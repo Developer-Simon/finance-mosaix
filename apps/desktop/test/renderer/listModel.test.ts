@@ -1,0 +1,42 @@
+import { beforeAll, expect, test } from 'vitest';
+import { setLocale } from '../../src/renderer/src/i18n';
+import { applyListEdit, listCell, parseDateInput, resolveCategory } from '../../src/renderer/src/ledger/listModel';
+import { cats, LEBENSMITTEL, lk, mkTx, SONSTIGES_CHILD } from './fixtures';
+
+beforeAll(() => setLocale('de'));
+
+test('displays cells', () => {
+  const tx = mkTx({ date: '2026-06-03', dateIsEstimated: true, lines: [{ categoryId: LEBENSMITTEL, amountCents: -64500, expression: '=-145-500' }] });
+  expect(listCell(tx, 'date', lk)).toMatchObject({ display: '≈ 03.06.', raw: '03.06.2026', tone: 'muted' });
+  expect(listCell(tx, 'category', lk)).toMatchObject({ display: 'Wohnen & Leben / Lebensmittel', tone: 'normal' });
+  expect(listCell(tx, 'amount', lk)).toMatchObject({ display: '-645,00', raw: '=-145-500' });
+  const split = mkTx({ totalCents: -1000, lines: [{ categoryId: null, amountCents: -400 }, { categoryId: LEBENSMITTEL, amountCents: -600 }] });
+  expect(listCell(split, 'category', lk).display).toBe('Aufgeteilt (2)');
+  expect(listCell(mkTx({ lines: [{ categoryId: null, amountCents: 5 }] }), 'category', lk).tone).toBe('warning');
+});
+
+test.each([
+  ['3.6.', '2026-06-03'], ['03.06.', '2026-06-03'], ['31.12.25', '2025-12-31'], ['01.07.2026', '2026-07-01'],
+  ['2026-06-30', '2026-06-30'], ['31.06.', null], ['heute', null],
+])('parseDateInput(%j) = %j', (raw, iso) => {
+  expect(parseDateInput(raw, '2026-06')).toBe(iso);
+});
+
+test('resolves categories by path or unique child name', () => {
+  expect(resolveCategory('lebensmittel', cats)).toBe(LEBENSMITTEL);
+  expect(resolveCategory('Wohnen & Leben / Lebensmittel', cats)).toBe(LEBENSMITTEL);
+  expect(resolveCategory('Sonstiges', cats)).toBe(SONSTIGES_CHILD);   // eindeutig, weil Hauptkategorien mit Kindern nicht zählen
+  expect(resolveCategory('', cats)).toBeNull();
+  expect(resolveCategory('Gibtsnicht', cats)).toBeUndefined();
+});
+
+test('edits produce ops or errors', () => {
+  const tx = mkTx({ id: 7, lines: [{ id: 70, categoryId: null, amountCents: -100 }] });
+  expect(applyListEdit(tx, 'amount', '=-145-500', lk, { accountId: 1 })).toEqual({ op: { type: 'update', id: 7, input: expect.objectContaining({ lines: [{ id: 70, categoryId: null, expression: '=-145-500', amountCents: undefined, linkedLineId: null }] }) } });
+  expect(applyListEdit(tx, 'amount', '12,3,4', lk, { accountId: 1 })).toEqual({ error: 'ledger.error.amount' });
+  expect(applyListEdit(tx, 'category', 'Lebensmittel', lk, { accountId: 1 })).toMatchObject({ op: { input: { lines: [{ id: 70, categoryId: LEBENSMITTEL }] } } });
+  expect(applyListEdit(tx, 'account', 'giro', lk, { accountId: 1 })).toMatchObject({ op: { input: { accountId: 2 } } });
+  expect(applyListEdit(tx, 'date', '31.06.', lk, { accountId: 1 })).toEqual({ error: 'ledger.error.date' });
+  expect(applyListEdit(null, 'text', 'Bäcker', lk, { accountId: 2 })).toEqual({ op: { type: 'create', input: expect.objectContaining({ text: 'Bäcker', accountId: 2, lines: [{ categoryId: null, amountCents: 0 }] }) } });
+  expect(applyListEdit(null, 'amount', '', lk, { accountId: 1 })).toEqual({ noop: true });
+});
