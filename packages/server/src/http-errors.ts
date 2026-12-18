@@ -1,0 +1,31 @@
+import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { MosaixError, type MosaixErrorCode } from '@mosaix/core';
+
+const STATUS_BY_CODE: Record<MosaixErrorCode, number> = {
+  wrong_password: 401,
+  password_required: 423,
+  invalid_password: 400,
+  invalid_book_name: 400,
+  book_not_found: 404,
+  book_not_open: 409,
+  duplicate_book: 409,
+  book_too_new: 409,
+  corrupt_index: 500,
+};
+
+export function statusForCode(code: MosaixErrorCode): number {
+  return STATUS_BY_CODE[code];
+}
+
+export function registerErrorHandler(app: FastifyInstance): void {
+  app.setErrorHandler((error: FastifyError | Error, _request: FastifyRequest, reply: FastifyReply) => {
+    if (error instanceof MosaixError) {
+      return reply.status(statusForCode(error.code)).send({ error: error.code, message: error.message });
+    }
+    if ('validation' in error && error.validation) {
+      return reply.status(400).send({ error: 'invalid_request', message: error.message });
+    }
+    console.error(error);
+    return reply.status(500).send({ error: 'internal', message: 'Interner Fehler' });
+  });
+}
