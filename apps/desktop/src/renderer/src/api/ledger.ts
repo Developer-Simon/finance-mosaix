@@ -16,6 +16,7 @@ export interface LedgerApi {
   accounts(): Promise<Account[]>;
   createAccount(name: string): Promise<Account>;
   updateAccount(id: number, patch: { name?: string; archived?: boolean }): Promise<Account>;
+  deleteAccount(id: number): Promise<void>;
   categories(): Promise<CategoryNode[]>;
   createCategory(input: { name: string; parentId: number | null; kind?: CategoryKind }): Promise<Category>;
   updateCategory(id: number, patch: { name?: string; kind?: CategoryKind; sortOrder?: number }): Promise<Category>;
@@ -35,6 +36,9 @@ export function createLedgerApi(request: Request, bookId: string): LedgerApi {
     accounts: () => request('GET', `${base}/accounts`),
     createAccount: (name) => request('POST', `${base}/accounts`, { name }),
     updateAccount: (id, patch) => request('PATCH', `${base}/accounts/${id}`, patch),
+    deleteAccount: async (id) => {
+      await request<unknown>('DELETE', `${base}/accounts/${id}`);
+    },
     categories: () => request('GET', `${base}/categories`),
     createCategory: (input) => request('POST', `${base}/categories`, input),
     updateCategory: (id, patch) => request('PATCH', `${base}/categories/${id}`, patch),

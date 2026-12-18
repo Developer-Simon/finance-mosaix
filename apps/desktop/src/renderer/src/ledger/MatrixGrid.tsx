@@ -20,6 +20,7 @@ import { listCell, type ListColumn } from './listModel';
 import { matrixCell, matrixColumns, matrixColumnTotals, type MatrixColumn } from './matrixModel';
 import { applyCell, blankBookingOp, editsToOps, pasteToEdits, type CellEdit, type EditColumn } from './pasteBatch';
 import { shortcutFor } from './shortcuts';
+import { useTabReturn } from './useTabReturn';
 import type { ListGrid } from './ListGrid';
 import { useAppendedRow } from './useAppendedRow';
 
@@ -106,6 +107,14 @@ export function MatrixGrid(props: Omit<Parameters<typeof ListGrid>[0], 'onOpenSp
     const result: BatchResult | null = await onOps([blankBookingOp(lookups.month, defaultAccountId, transactions[transactions.length - 1]?.date)], { skipped: 0 });
     return result?.created[0];
   }, [lookups.month, defaultAccountId, onOps, transactions]);
+
+  const scrollTo = useCallback((col: number, row: number) => gridRef.current?.scrollTo(col, row), []);
+  const tabReturn = useTabReturn({
+    selection,
+    applySelection: onGridSelectionChange,
+    scrollTo,
+    lastRow: transactions.length - 1,
+  });
 
   const appendBlank = useAppendedRow({ transactions, focusNewRow, createBlank, focusRow });
 
@@ -269,7 +278,12 @@ export function MatrixGrid(props: Omit<Parameters<typeof ListGrid>[0], 'onOpenSp
   }
 
   return (
-    <div className="gridwrap" onKeyDown={onKeyDown}>
+    <div
+      className="gridwrap"
+      onKeyDown={onKeyDown}
+      onKeyDownCapture={tabReturn.onKeyDownCapture}
+      onMouseDownCapture={tabReturn.onMouseDownCapture}
+    >
       <DataEditor
         ref={gridRef}
         columns={glideColumns}
@@ -290,6 +304,7 @@ export function MatrixGrid(props: Omit<Parameters<typeof ListGrid>[0], 'onOpenSp
         onGridSelectionChange={onGridSelectionChange}
         onCellsEdited={onCellsEdited}
         onDelete={onDelete}
+        onFinishedEditing={tabReturn.onFinishedEditing}
       />
     </div>
   );

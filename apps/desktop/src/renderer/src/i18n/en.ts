@@ -20,6 +20,8 @@ export const en: Messages = {
   'cats.addChild': 'Add subcategory',
   'cats.addTop': 'Add main category',
   'cats.merge': 'Merge into …',
+  'cats.kindToggle': 'change kind',
+  'accounts.inUse': 'Still has bookings – cannot delete',
   'cats.collapse': 'Collapse',
   'cats.expand': 'Expand',
   'cats.more': 'More actions',

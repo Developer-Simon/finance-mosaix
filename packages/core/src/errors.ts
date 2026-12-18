@@ -3,7 +3,7 @@ export type MosaixErrorCode =
   | 'book_not_found' | 'book_not_open' | 'duplicate_book' | 'invalid_book_name'
   | 'book_too_new' | 'corrupt_index'
   | 'not_found' | 'duplicate_name' | 'invalid_transaction' | 'invalid_amount'
-  | 'invalid_category' | 'invalid_name' | 'invalid_link' | 'category_in_use' | 'nothing_to_undo';
+  | 'invalid_category' | 'invalid_name' | 'invalid_link' | 'category_in_use' | 'account_in_use' | 'nothing_to_undo';
 
 export class MosaixError extends Error {
   constructor(readonly code: MosaixErrorCode, message: string) {
@@ -78,6 +78,10 @@ export class InvalidLinkError extends MosaixError {
 
 export class CategoryInUseError extends MosaixError {
   constructor(message = 'The category is still in use.') { super('category_in_use', message); }
+}
+
+export class AccountInUseError extends MosaixError {
+  constructor(message = 'The account is still in use.') { super('account_in_use', message); }
 }
 
 export class NothingToUndoError extends MosaixError {

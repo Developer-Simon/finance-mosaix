@@ -18,6 +18,7 @@ import { gridThemeFromCss } from './gridTheme';
 import { defaultDate, LIST_COLUMNS, listCell, netCents, type ListColumn, type Lookups } from './listModel';
 import { applyCell, editsToOps, pasteToEdits, type CellEdit } from './pasteBatch';
 import { shortcutFor } from './shortcuts';
+import { useTabReturn } from './useTabReturn';
 import { useAppendedRow } from './useAppendedRow';
 
 type Tone = 'muted' | 'warning' | 'positive';
@@ -25,6 +26,8 @@ interface Styles { theme: Partial<Theme>; tones: Record<Tone, string> }
 
 /** Breite Spalten teilen sich den freien Platz, damit die Tabelle die Fensterbreite füllt. */
 const GROW: Record<ListColumn, number> = { date: 0, account: 1, text: 3, category: 2, amount: 0 };
+const CATEGORY_COLUMN = LIST_COLUMNS.findIndex((c) => c.id === 'category');
+const SKIP_COLUMNS = [CATEGORY_COLUMN];
 const AMOUNT_COLUMN = LIST_COLUMNS.findIndex((c) => c.id === 'amount');
 const EMPTY_SELECTION: GridSelection = { current: undefined, columns: CompactSelection.empty(), rows: CompactSelection.empty() };
 
@@ -99,6 +102,15 @@ export function ListGrid(props: {
     }], { skipped: 0 });
     return result?.created[0];
   }, [lookups.month, defaultAccountId, onOps, transactions]);
+
+  const scrollTo = useCallback((col: number, row: number) => gridRef.current?.scrollTo(col, row), []);
+  const tabReturn = useTabReturn({
+    selection,
+    applySelection: onGridSelectionChange,
+    scrollTo,
+    lastRow: transactions.length - 1,
+    skipColumns: SKIP_COLUMNS,
+  });
 
   const appendBlank = useAppendedRow({ transactions, focusNewRow, createBlank, focusRow });
 
@@ -242,7 +254,12 @@ export function ListGrid(props: {
   }
 
   return (
-    <div className="gridwrap" onKeyDown={onKeyDown}>
+    <div
+      className="gridwrap"
+      onKeyDown={onKeyDown}
+      onKeyDownCapture={tabReturn.onKeyDownCapture}
+      onMouseDownCapture={tabReturn.onMouseDownCapture}
+    >
       <DataEditor
         ref={gridRef}
         columns={LIST_COLUMNS.map((c) => ({ id: c.id, title: t(c.titleKey), width: c.width, grow: GROW[c.id] }))}
@@ -262,6 +279,7 @@ export function ListGrid(props: {
         onCellsEdited={onCellsEdited}
         onDelete={onDelete}
         onCellActivated={onCellActivated}
+        onFinishedEditing={tabReturn.onFinishedEditing}
       />
     </div>
   );

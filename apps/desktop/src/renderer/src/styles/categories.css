@@ -53,3 +53,13 @@
 .cat-menu .menu-item.danger, .cat-menu .menu-item.danger .icon { color: var(--danger); }
 .cat-menu[data-anchored="pointer"] { transform-origin: top left; }
 @media (hover: hover) and (pointer: fine) { .cat-menu .menu-item.danger:hover { background: var(--danger-soft); } }
+
+/* Art-Icon als Schalter und quadratischer Menüknopf */
+button.kind-icon { all: unset; box-sizing: border-box; flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; cursor: default; transition: transform 100ms var(--ease-out); }
+button.kind-icon:active { transform: scale(.92); }
+button.kind-icon:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.kind-icon .icon { width: 14px; height: 14px; }
+.cat-row > .cat-menu-toggle { flex: none; width: 28px; height: 28px; padding: 0; display: grid; place-items: center; line-height: 1; }
+.btn.danger, .btn.danger .icon { color: var(--danger); }
+@media (hover: hover) and (pointer: fine) { .btn.danger:hover { background: var(--danger-soft); } }
+@media (prefers-reduced-motion: reduce) { button.kind-icon { transition: none; } }

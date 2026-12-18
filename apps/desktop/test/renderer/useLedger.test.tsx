@@ -8,6 +8,7 @@ const fakeLedger = (over: Partial<LedgerApi> = {}): LedgerApi => ({
   accounts: vi.fn().mockResolvedValue([{ id: 1, name: 'Giro', archived: false }]),
   createAccount: vi.fn(),
   updateAccount: vi.fn(),
+  deleteAccount: vi.fn(),
   categories: vi.fn().mockResolvedValue([]),
   createCategory: vi.fn(),
   updateCategory: vi.fn(),

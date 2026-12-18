@@ -15,6 +15,7 @@ function fakeApi(over: Partial<LedgerApi> = {}): LedgerApi {
     accounts: vi.fn(async () => structuredClone(accounts)),
     createAccount: vi.fn(async (name: string) => ({ id: 3, name, archived: false })),
     updateAccount: vi.fn(async (id: number) => ({ id, name: 'Haushalt', archived: false })),
+    deleteAccount: vi.fn(async () => {}),
     categories: vi.fn(async () => structuredClone(cats)),
     createCategory: vi.fn(async (input) => ({
       id: 99, parentId: input.parentId, name: input.name, kind: input.kind ?? 'expense', sortOrder: 0,
@@ -123,6 +124,31 @@ describe('CategoriesScreen', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     await user.click(toggle);
     expect(screen.getByRole('button', { name: 'Hobby und Freizeit: Ausklappen' }).getAttribute('aria-expanded')).toBe('false');
+  });
+
+  test('das Art-Icon schaltet die Art der Kategorie weiter', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    render(<CategoriesScreen api={api} />);
+    const row = await rowOf('Bargeld');
+    await user.click(within(row).getByRole('button', { name: /^Art: Ausgabe/ }));
+    expect(api.updateCategory).toHaveBeenCalledWith(BARGELD, { kind: 'saving' });
+  });
+
+  test('ein archiviertes Konto lässt sich löschen, ein aktives nicht', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({
+      accounts: vi.fn(async () => [
+        { id: 1, name: 'Haushalt', archived: false },
+        { id: 2, name: 'Altes Konto', archived: true },
+      ]),
+    });
+    render(<CategoriesScreen api={api} />);
+    const alt = (await screen.findByText('Altes Konto', { selector: '.cat-name' })).closest('li') as HTMLElement;
+    const aktiv = screen.getByText('Haushalt', { selector: '.cat-name' }).closest('li') as HTMLElement;
+    expect(within(aktiv).queryByRole('button', { name: 'Löschen' })).toBeNull();
+    await user.click(within(alt).getByRole('button', { name: 'Löschen' }));
+    expect(api.deleteAccount).toHaveBeenCalledWith(2);
   });
 
   test('Konto hinzufügen legt ein Konto an', async () => {

@@ -43,6 +43,8 @@ export const de = {
   'cats.addChild': 'Unterkategorie hinzufügen',
   'cats.addTop': 'Hauptkategorie hinzufügen',
   'cats.merge': 'Zusammenlegen mit …',
+  'cats.kindToggle': 'Art ändern',
+  'accounts.inUse': 'Hat noch Buchungen – nicht löschbar',
   'cats.collapse': 'Einklappen',
   'cats.expand': 'Ausklappen',
   'cats.more': 'Weitere Aktionen',

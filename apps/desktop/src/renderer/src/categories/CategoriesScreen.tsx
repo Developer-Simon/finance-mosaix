@@ -16,10 +16,16 @@ const KIND_LABEL: Record<CategoryKind, MessageKey> = {
   transfer: 'cats.kind.transfer',
 };
 
+/** Reihenfolge, in der der Schalter am Art-Icon weiterschaltet. */
+function nextKind(kind: CategoryKind): CategoryKind {
+  return KINDS[(KINDS.indexOf(kind) + 1) % KINDS.length]!;
+}
+
 /** Fehlertext: Belegung durch den Server, sonst die Standardmeldung. */
 function failText(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.code === 'category_in_use') return t('cats.inUse');
+    if (err.code === 'account_in_use') return t('accounts.inUse');
     if (['duplicate_name', 'invalid_name', 'invalid_category'].includes(err.code) && err.message) return err.message;
   }
   return errorText(err);
@@ -186,9 +192,15 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
           )
         ) : null}
         <EditableName name={node.name} onRename={(name) => void run(() => api.updateCategory(node.id, { name }))} />
-        <span className={`kind-icon kind-${node.kind}`} title={t(KIND_LABEL[node.kind])}>
+        <button
+          type="button"
+          className={`kind-icon kind-${node.kind}`}
+          title={`${t(KIND_LABEL[node.kind])} → ${t(KIND_LABEL[nextKind(node.kind)])}`}
+          aria-label={`${t('cats.kind')}: ${t(KIND_LABEL[node.kind])}. ${t('cats.kindToggle')}`}
+          onClick={() => void run(() => api.updateCategory(node.id, { kind: nextKind(node.kind) }))}
+        >
           <Icon name={node.kind} />
-        </span>
+        </button>
         <select
           aria-label={`${t('cats.kind')}: ${node.name}`}
           value={node.kind}
@@ -314,6 +326,15 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
               >
                 {account.archived ? t('accounts.restore') : t('accounts.archive')}
               </button>
+              {account.archived && (
+                <button
+                  type="button"
+                  className="btn with-icon danger"
+                  onClick={() => void run(() => api.deleteAccount(account.id))}
+                >
+                  <Icon name="trash" />{t('cats.delete')}
+                </button>
+              )}
             </li>
           ))}
         </ul>

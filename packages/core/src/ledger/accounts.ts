@@ -1,5 +1,5 @@
 import type { Db } from '../db/database';
-import { DuplicateNameError, InvalidNameError, NotFoundError } from '../errors';
+import { AccountInUseError, DuplicateNameError, InvalidNameError, NotFoundError } from '../errors';
 import type { Account } from './types';
 
 interface AccountRow { id: number; name: string; archived: number }
@@ -36,4 +36,13 @@ export function updateAccount(db: Db, id: number, patch: { name?: string; archiv
   const archived = patch.archived === undefined ? row.archived : patch.archived ? 1 : 0;
   db.prepare('UPDATE accounts SET name = ?, archived = ? WHERE id = ?').run(name, archived, id);
   return toAccount({ id, name, archived });
+}
+
+/** Löscht ein Konto, das keine Buchungen mehr hat. Benutzte Konten bleiben (archivieren statt löschen). */
+export function deleteAccount(db: Db, id: number): void {
+  const row = db.prepare('SELECT id FROM accounts WHERE id = ?').get(id);
+  if (!row) throw new NotFoundError('The account was not found.');
+  const used = db.prepare('SELECT 1 FROM transactions WHERE account_id = ? LIMIT 1').get(id);
+  if (used) throw new AccountInUseError('The account still has bookings.');
+  db.prepare('DELETE FROM accounts WHERE id = ?').run(id);
 }

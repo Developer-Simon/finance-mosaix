@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import {
-  createAccount, createCategory, deleteCategory, listAccounts, listCategories, listTransactions,
+  createAccount, createCategory, deleteAccount, deleteCategory, listAccounts, listCategories, listTransactions,
   mergeCategory, updateAccount, updateCategory, type BookRegistry, type LedgerOp,
 } from '@mosaix/core';
 import type { BookSessions } from '../sessions';
@@ -208,6 +208,27 @@ export const ledgerRoutes: FastifyPluginAsync<LedgerRoutesOptions> = async (app,
       },
     },
     async (request) => updateAccount(db(request.params.id), request.params.accountId, request.body),
+  );
+
+  app.delete<{ Params: { id: string; accountId: number } }>(
+    '/api/books/:id/accounts/:accountId',
+    {
+      schema: {
+        params: accountParams,
+        operationId: 'deleteAccount',
+        summary: 'Löscht ein Konto ohne Buchungen.',
+        tags: ['accounts'],
+        response: {
+          204: { description: 'Gelöscht' },
+          ...errors(401, 403, 404, 409),
+        },
+      },
+    },
+    async (request, reply) => {
+      deleteAccount(db(request.params.id), request.params.accountId);
+      sessions.drop(request.params.id);
+      return reply.status(204).send();
+    },
   );
 
   app.get<BookParams>(
