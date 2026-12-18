@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Account, Category, CategoryKind, CategoryNode } from '@mosaix/core';
 import type { LedgerApi } from '../api/ledger';
 import { ApiError } from '../api/client';
@@ -15,6 +15,46 @@ const KIND_LABEL: Record<CategoryKind, MessageKey> = {
   saving: 'cats.kind.saving',
   transfer: 'cats.kind.transfer',
 };
+
+/** Ankerpunkt in Fensterkoordinaten; `altY` ist die Kante, an der das Menü nach oben aufklappt. */
+interface Anchor { x: number; y: number; altY: number; alignRight: boolean }
+
+const EDGE = 8;
+
+/**
+ * Schwebende Fläche am Fenster (position: fixed): wird von keinem überlaufenden Bereich abgeschnitten
+ * und bleibt im sichtbaren Fenster, indem sie bei Platzmangel nach oben und nach links ausweicht.
+ */
+function Floating({ anchor, className, children, ...rest }: {
+  anchor: Anchor;
+  className: string;
+  children: ReactNode;
+  role?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const { width, height } = el.getBoundingClientRect();
+    let left = anchor.alignRight ? anchor.x - width : anchor.x;
+    left = Math.max(EDGE, Math.min(left, window.innerWidth - width - EDGE));
+    let top = anchor.y;
+    if (top + height > window.innerHeight - EDGE) top = anchor.altY - height;
+    top = Math.max(EDGE, Math.min(top, window.innerHeight - height - EDGE));
+    setPos({ left, top });
+  }, [anchor]);
+  return (
+    <div
+      ref={ref}
+      className={className}
+      style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? 'visible' : 'hidden' }}
+      {...rest}
+    >
+      {children}
+    </div>
+  );
+}
 
 /** Reihenfolge, in der der Schalter am Art-Icon weiterschaltet. */
 function nextKind(kind: CategoryKind): CategoryKind {
@@ -100,9 +140,9 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
   const [error, setError] = useState<string | null>(null);
   const [openMenu, setOpenMenu] = useState<number | null>(null);
   /** Position des Kontextmenüs relativ zur Zeile; null = unter dem „…“-Knopf. */
-  const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
+  const [menuAnchor, setMenuAnchor] = useState<Anchor | null>(null);
   const [collapsed, setCollapsed] = useState<ReadonlySet<number>>(new Set());
-  const [mergeFor, setMergeFor] = useState<number | null>(null);
+  const [mergeFor, setMergeFor] = useState<{ id: number; anchor: Anchor } | null>(null);
   const [addingChildOf, setAddingChildOf] = useState<number | null>(null);
   const [addingTop, setAddingTop] = useState(false);
   const [addingAccount, setAddingAccount] = useState(false);
@@ -119,7 +159,7 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
 
   function closeMenu() {
     setOpenMenu(null);
-    setMenuPos(null);
+    setMenuAnchor(null);
   }
 
   function toggleCollapsed(id: number, force?: boolean) {
@@ -133,22 +173,36 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
   }
 
   // Menü schließt bei Klick außerhalb und mit Esc.
+  const floatingOpen = openMenu !== null || mergeFor !== null;
   useEffect(() => {
-    if (openMenu === null) return;
+    if (!floatingOpen) return;
+    const close = () => {
+      closeMenu();
+      setMergeFor(null);
+    };
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Element | null;
-      if (!target?.closest('.cat-menu, .cat-menu-toggle')) closeMenu();
+      if (!target?.closest('.cat-menu, .cat-menu-toggle, .cat-merge')) close();
     };
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') closeMenu();
+      if (event.key === 'Escape') close();
     };
+    // Die Fläche hängt am Fenster, nicht am Inhalt: beim Scrollen oder Ändern der Größe schließt sie.
     window.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('keydown', onKey);
+    const onScroll = (event: Event) => {
+      // Scrollen innerhalb der Fläche selbst (lange Auswahlliste) schließt sie nicht.
+      if (!(event.target as Element | null)?.closest?.('.cat-menu, .cat-merge')) close();
+    };
+    window.addEventListener('resize', close);
+    window.addEventListener('scroll', onScroll, true);
     return () => {
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('scroll', onScroll, true);
     };
-  }, [openMenu]);
+  }, [floatingOpen]);
 
   async function run(action: () => Promise<unknown>): Promise<void> {
     setError(null);
@@ -171,9 +225,8 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
         className="cat-row"
         onContextMenu={(event) => {
           event.preventDefault();
-          const rect = event.currentTarget.getBoundingClientRect();
           setOpenMenu(node.id);
-          setMenuPos({ x: event.clientX - rect.left, y: event.clientY - rect.top });
+          setMenuAnchor({ x: event.clientX, y: event.clientY, altY: event.clientY, alignRight: false });
         }}
       >
         {isTop ? (
@@ -216,46 +269,44 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
           aria-label={t('cats.more')}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
-          onClick={() => {
-            setMenuPos(null);
+          onClick={(event) => {
+            const rect = event.currentTarget.getBoundingClientRect();
+            setMenuAnchor({ x: rect.right, y: rect.bottom + 4, altY: rect.top - 4, alignRight: true });
             setOpenMenu(menuOpen ? null : node.id);
           }}
         >
           …
         </button>
-        {menuOpen && (
-          <div
-            className="cat-menu"
-            role="menu"
-            style={menuPos ? { left: menuPos.x, top: menuPos.y, right: 'auto' } : undefined}
-            data-anchored={menuPos ? 'pointer' : 'button'}
-          >
+        {menuOpen && menuAnchor && (
+          <Floating anchor={menuAnchor} className="cat-menu" role="menu">
             {isTop && (
               <button type="button" role="menuitem" className="menu-item" onClick={() => { closeMenu(); toggleCollapsed(node.id, false); setAddingChildOf(node.id); }}>
                 <Icon name="plus" />{t('cats.addChild')}
               </button>
             )}
             {!isTop && (
-              <button type="button" role="menuitem" className="menu-item" onClick={() => { closeMenu(); setMergeFor(node.id); }}>
+              <button type="button" role="menuitem" className="menu-item" onClick={() => { const anchor = menuAnchor; closeMenu(); setMergeFor({ id: node.id, anchor }); }}>
                 <Icon name="merge" />{t('cats.merge')}
               </button>
             )}
             <button type="button" role="menuitem" className="menu-item danger" onClick={() => { closeMenu(); void run(() => api.deleteCategory(node.id)); }}>
               <Icon name="trash" />{t('cats.delete')}
             </button>
-          </div>
+          </Floating>
         )}
-        {mergeFor === node.id && (
-          <ChoiceEditor
-            choices={siblings}
-            initial=""
-            onCancel={() => setMergeFor(null)}
-            onPick={(choice) => {
-              setMergeFor(null);
-              const targetId = choice.id;
-              if (targetId !== null) void run(() => api.mergeCategory(node.id, targetId));
-            }}
-          />
+        {mergeFor?.id === node.id && (
+          <Floating anchor={mergeFor.anchor} className="cat-merge">
+            <ChoiceEditor
+              choices={siblings}
+              initial=""
+              onCancel={() => setMergeFor(null)}
+              onPick={(choice) => {
+                setMergeFor(null);
+                const targetId = choice.id;
+                if (targetId !== null) void run(() => api.mergeCategory(node.id, targetId));
+              }}
+            />
+          </Floating>
         )}
       </div>
     );
