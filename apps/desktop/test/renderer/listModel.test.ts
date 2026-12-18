@@ -40,3 +40,11 @@ test('edits produce ops or errors', () => {
   expect(applyListEdit(null, 'text', 'Bäcker', lk, { accountId: 2 })).toEqual({ op: { type: 'create', input: expect.objectContaining({ text: 'Bäcker', accountId: 2, lines: [{ categoryId: null, amountCents: 0 }] }) } });
   expect(applyListEdit(null, 'amount', '', lk, { accountId: 1 })).toEqual({ noop: true });
 });
+
+test.each(['text', 'category', 'account'] as const)('leere Eingabe in der Anhängezeile ist noop (%s)', (col) => {
+  expect(applyListEdit(null, col, '  ', lk, { accountId: 1 })).toEqual({ noop: true });
+});
+
+test('leeres Datum in der Anhängezeile bleibt ein Fehler', () => {
+  expect(applyListEdit(null, 'date', '', lk, { accountId: 1 })).toEqual({ error: 'ledger.error.date' });
+});

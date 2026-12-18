@@ -155,6 +155,9 @@ export function applyListEdit(
 ): EditResult {
   const value = raw.trim();
   if (tx !== null && listCell(tx, col, lk).raw === value) return { noop: true };
+  if (tx === null && value === '' && (col === 'text' || col === 'category' || col === 'account')) {
+    return { noop: true };
+  }
 
   const input = tx !== null ? toInput(tx) : newDraft(lk, defaults);
   const line = input.lines[0];
