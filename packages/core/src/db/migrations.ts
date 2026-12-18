@@ -3,6 +3,7 @@ import type { Db } from './database';
 import { seedDefaults } from '../ledger/defaults';
 import { INIT_SQL } from './schema/001-init';
 import { SPLIT_TOTAL_SQL } from './schema/002-split-total';
+import { IMPORT_SQL } from './schema/003-import';
 
 export interface Migration { version: number; sql: string }
 
@@ -11,6 +12,7 @@ export type CategoryKind = 'income' | 'expense' | 'saving' | 'transfer';
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: INIT_SQL },
   { version: 2, sql: SPLIT_TOTAL_SQL },
+  { version: 3, sql: IMPORT_SQL },
 ];
 
 export const LATEST_SCHEMA_VERSION = Math.max(...MIGRATIONS.map((m) => m.version));

@@ -1,7 +1,9 @@
 import type { Db } from '../db/database';
 import { NothingToUndoError } from '../errors';
-import { createTransaction, deleteTransaction, dependentTransactionIds, updateTransaction } from './transactions';
-import type { BatchResult, LedgerOp } from './types';
+import {
+  createTransaction, deleteTransaction, dependentTransactionIds, linkLine, setImportSource, updateTransaction, writeTombstone,
+} from './transactions';
+import type { BatchResult, LedgerOp, LinkRef } from './types';
 
 type Row = Record<string, unknown>;
 interface Snap { tx: Row; lines: Row[]; source: Row | null }
@@ -94,20 +96,46 @@ export class LedgerHistory {
     return this.redoStack.length > 0;
   }
 
-  /** Führt alle Operationen atomar aus; ein Batch ist ein Undo-Schritt. */
+  /**
+   * Führt alle Operationen atomar aus; ein Batch ist ein Undo-Schritt.
+   * Phase 1 schreibt Buchungen, Herkunft und Tombstones. Phase 2 löst die Verweise (linkRef) auf,
+   * sobald alle Buchungen des Batches existieren.
+   */
   apply(ops: readonly LedgerOp[]): BatchResult {
     if (ops.length === 0) return { created: [], updated: [], deleted: [] };
     const { db } = this;
     const result = db.transaction((): BatchResult => {
-      const targets = unique(ops.flatMap((op) => (op.type === 'create' ? [] : [op.id])));
+      const targets = unique(ops.flatMap((op) => (op.type === 'create' || op.type === 'tombstone' ? [] : [op.id])));
       const affected = unique(closure(db, targets));
       const before = snapshot(db, affected);
       const created: number[] = [];
+      const pendingLinks: { lineId: number; ref: LinkRef }[] = [];
       for (const op of ops) {
-        if (op.type === 'create') created.push(createTransaction(db, op.input).id);
-        else if (op.type === 'update') updateTransaction(db, op.id, op.input);
-        else deleteTransaction(db, op.id);
+        if (op.type === 'tombstone') {
+          // Bewusst kein Undo-Eintrag: ein Tombstone bleibt auch nach Undo bestehen.
+          writeTombstone(db, op.month, op.excelNr, op.lastImported);
+          continue;
+        }
+        if (op.type === 'delete') {
+          deleteTransaction(db, op.id);
+          continue;
+        }
+        // Verweise werden vorläufig ohne Betrag und ohne Link angelegt, Phase 2 setzt sie.
+        const input = {
+          ...op.input,
+          lines: op.input.lines.map((line) => {
+            const { linkRef, ...rest } = line;
+            return linkRef ? { ...rest, amountCents: 0 } : line;
+          }),
+        };
+        const tx = op.type === 'create' ? createTransaction(db, input) : updateTransaction(db, op.id, input);
+        op.input.lines.forEach((line, index) => {
+          if (line.linkRef) pendingLinks.push({ lineId: tx.lines[index]!.id, ref: line.linkRef });
+        });
+        if (op.source) setImportSource(db, tx.id, op.source);
+        if (op.type === 'create') created.push(tx.id);
       }
+      for (const link of pendingLinks) linkLine(db, link.lineId, link.ref);
       const touched = unique([...affected, ...created]);
       const after = snapshot(db, closure(db, touched));
       for (const id of after.keys()) {

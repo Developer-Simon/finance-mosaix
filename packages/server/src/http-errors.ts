@@ -21,6 +21,9 @@ const STATUS_BY_CODE: Record<MosaixErrorCode, number> = {
   category_in_use: 409,
   account_in_use: 409,
   nothing_to_undo: 409,
+  invalid_file: 400,
+  unresolved_conflicts: 409,
+  import_not_found: 404,
 };
 
 export function statusForCode(code: MosaixErrorCode): number {

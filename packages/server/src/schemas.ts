@@ -105,6 +105,30 @@ const transaction = {
   },
 } as const;
 
+const linkRef = {
+  type: 'object',
+  required: ['month', 'excelNr', 'categoryId'],
+  additionalProperties: false,
+  properties: {
+    month: { type: 'string' },
+    excelNr: { type: 'integer' },
+    categoryId: { type: 'integer' },
+  },
+} as const;
+
+const importSource = {
+  type: 'object',
+  required: ['fileName', 'sheetName', 'month', 'excelNr', 'lastImported'],
+  additionalProperties: false,
+  properties: {
+    fileName: { type: 'string' },
+    sheetName: { type: 'string' },
+    month: { type: 'string' },
+    excelNr: { type: 'integer' },
+    lastImported: { type: 'string' },
+  },
+} as const;
+
 const lineInput = {
   type: 'object',
   required: ['categoryId'],
@@ -115,6 +139,7 @@ const lineInput = {
     amountCents: { type: 'integer' },
     expression: nullableString,
     linkedLineId: nullableInt,
+    linkRef,
   },
 } as const;
 
@@ -140,19 +165,30 @@ const ledgerOp = {
       type: 'object',
       required: ['type', 'input'],
       additionalProperties: false,
-      properties: { type: { const: 'create' }, input: transactionInput },
+      properties: { type: { const: 'create' }, input: transactionInput, source: importSource },
     },
     {
       type: 'object',
       required: ['type', 'id', 'input'],
       additionalProperties: false,
-      properties: { type: { const: 'update' }, id: { type: 'integer' }, input: transactionInput },
+      properties: { type: { const: 'update' }, id: { type: 'integer' }, input: transactionInput, source: importSource },
     },
     {
       type: 'object',
       required: ['type', 'id'],
       additionalProperties: false,
       properties: { type: { const: 'delete' }, id: { type: 'integer' } },
+    },
+    {
+      type: 'object',
+      required: ['type', 'month', 'excelNr', 'lastImported'],
+      additionalProperties: false,
+      properties: {
+        type: { const: 'tombstone' },
+        month: { type: 'string' },
+        excelNr: { type: 'integer' },
+        lastImported: { type: 'string' },
+      },
     },
   ],
 } as const;

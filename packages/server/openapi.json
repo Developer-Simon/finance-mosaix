@@ -325,9 +325,57 @@
                             "integer",
                             "null"
                           ]
+                        },
+                        "linkRef": {
+                          "type": "object",
+                          "required": [
+                            "month",
+                            "excelNr",
+                            "categoryId"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "month": {
+                              "type": "string"
+                            },
+                            "excelNr": {
+                              "type": "integer"
+                            },
+                            "categoryId": {
+                              "type": "integer"
+                            }
+                          }
                         }
                       }
                     }
+                  }
+                }
+              },
+              "source": {
+                "type": "object",
+                "required": [
+                  "fileName",
+                  "sheetName",
+                  "month",
+                  "excelNr",
+                  "lastImported"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "fileName": {
+                    "type": "string"
+                  },
+                  "sheetName": {
+                    "type": "string"
+                  },
+                  "month": {
+                    "type": "string"
+                  },
+                  "excelNr": {
+                    "type": "integer"
+                  },
+                  "lastImported": {
+                    "type": "string"
                   }
                 }
               }
@@ -414,9 +462,57 @@
                             "integer",
                             "null"
                           ]
+                        },
+                        "linkRef": {
+                          "type": "object",
+                          "required": [
+                            "month",
+                            "excelNr",
+                            "categoryId"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "month": {
+                              "type": "string"
+                            },
+                            "excelNr": {
+                              "type": "integer"
+                            },
+                            "categoryId": {
+                              "type": "integer"
+                            }
+                          }
                         }
                       }
                     }
+                  }
+                }
+              },
+              "source": {
+                "type": "object",
+                "required": [
+                  "fileName",
+                  "sheetName",
+                  "month",
+                  "excelNr",
+                  "lastImported"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "fileName": {
+                    "type": "string"
+                  },
+                  "sheetName": {
+                    "type": "string"
+                  },
+                  "month": {
+                    "type": "string"
+                  },
+                  "excelNr": {
+                    "type": "integer"
+                  },
+                  "lastImported": {
+                    "type": "string"
                   }
                 }
               }
@@ -437,6 +533,32 @@
               },
               "id": {
                 "type": "integer"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "month",
+              "excelNr",
+              "lastImported"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "enum": [
+                  "tombstone"
+                ]
+              },
+              "month": {
+                "type": "string"
+              },
+              "excelNr": {
+                "type": "integer"
+              },
+              "lastImported": {
+                "type": "string"
               }
             }
           }
