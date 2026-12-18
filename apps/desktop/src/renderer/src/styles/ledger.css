@@ -43,3 +43,23 @@
   .split-panel { animation: split-fade-in 150ms ease both; }
   .split-panel.closing { animation: split-fade-out 150ms ease both; }
 }
+
+/* Buchungsseite: Leiste oben, Grid füllt die Fläche, Fußzeile und Meldung darunter. */
+.ledger-screen { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 8px 24px 16px; box-sizing: border-box; }
+.ledger-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.ledger-bar .ledger-search { width: 200px; padding: 5px 10px; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px; }
+.ledger-bar .ledger-seg { position: relative; display: flex; border-radius: 8px; background: var(--line); padding: 2px; }
+.ledger-bar .ledger-seg button { position: relative; z-index: 1; padding: 4px 12px; border: 0; background: none; font: inherit; color: var(--text); }
+.ledger-bar .ledger-seg button[aria-pressed="true"] { font-weight: 600; }
+.ledger-bar .ledger-seg .thumb { position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc(50% - 2px); border-radius: 6px; background: var(--surface); box-shadow: 0 1px 3px rgba(0,0,0,.12); transition: transform 200ms var(--ease-out); }
+.ledger-bar .ledger-seg[data-value="1"] .thumb { transform: translateX(100%); }
+.ledger-bar .btn:disabled { opacity: .45; }
+.ledger-body { flex: 1; min-height: 0; display: flex; position: relative; }
+.ledger-body > .gridwrap { min-width: 0; }
+.ledger-footer { display: flex; gap: 6px; color: var(--text-2); font-size: 12px; }
+.ledger-notice-host { position: absolute; right: 24px; bottom: 16px; pointer-events: none; }
+.ledger-notice { padding: 8px 12px; border-radius: 8px; background: var(--surface); color: var(--text); box-shadow: 0 4px 14px rgba(0,0,0,.16); animation: ledger-notice-in 150ms ease both; }
+@keyframes ledger-notice-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .ledger-bar .ledger-seg .thumb { transition: none; }
+}

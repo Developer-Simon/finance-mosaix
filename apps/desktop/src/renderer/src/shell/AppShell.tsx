@@ -4,6 +4,7 @@ import type { Api } from '../api/client';
 import { shortcutFor, shiftMonth, currentMonth, isTextInput } from '../ledger/shortcuts';
 import { t, useLocale } from '../i18n';
 import { Placeholder } from '../screens/Placeholder';
+import { LedgerScreen } from '../ledger/LedgerScreen';
 import { Sidebar } from './Sidebar';
 import { NAV, type ScreenId } from './nav';
 
@@ -26,6 +27,9 @@ type Props = {
 };
 
 const MONTH_SCREENS: ReadonlySet<ScreenId> = new Set(['overview', 'ledger', 'trend', 'flow']);
+
+// Die Buchungsseite wechselt den Monat nicht selbst; ihre Meldung „Buchung nach … verschoben“ reicht.
+const keepMonth = (): void => {};
 
 function monthLabel(month: string): string {
   const [year, mon] = month.split('-').map(Number) as [number, number];
@@ -85,9 +89,13 @@ export function AppShell({ bookId, api, bookSwitcher }: Props) {
               </nav>
             )}
           </div>
-          <div className="content">
-            <Placeholder screen={title} />
-          </div>
+          {active === 'ledger' ? (
+            <LedgerScreen api={ctx.api} month={month} onMonthHint={keepMonth} registerActions={registerActions} />
+          ) : (
+            <div className="content">
+              <Placeholder screen={title} />
+            </div>
+          )}
         </main>
       </div>
     </ShellContext.Provider>
