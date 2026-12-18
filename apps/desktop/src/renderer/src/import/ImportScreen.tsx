@@ -1,19 +1,31 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Account, CategoryNode } from '@mosaix/core';
-import type { ImportSession, ImportsApi, PreviewBody, SheetDiff } from '../api/imports';
+import type { DiffAction, DiffStatus, ImportSession, ImportsApi, PreviewBody, SheetDiff } from '../api/imports';
 import type { LedgerApi } from '../api/ledger';
 import { errorText, t, useLocale, type MessageKey } from '../i18n';
 import { FileStep } from './FileStep';
 import {
   accountRows, accountTarget, columnTarget, parseMonthInput, sheetChoice, MappingStep, type AccountRow, type Mapping,
 } from './MappingStep';
+import { ReviewStep } from './ReviewStep';
 
-type Step = 'file' | 'sheets' | 'review';
+type Step = 'file' | 'sheets' | 'review' | 'commit';
 
 const STEPS: readonly MessageKey[] = ['import.step.file', 'import.step.sheets', 'import.step.review', 'import.step.commit'];
-const STEP_INDEX: Record<Step, number> = { file: 0, sheets: 1, review: 2 };
+const STEP_INDEX: Record<Step, number> = { file: 0, sheets: 1, review: 2, commit: 3 };
 
 const EMPTY_MAPPING: Mapping = { sheets: {}, columns: {}, accounts: {} };
+
+/** Vorbelegte Entscheidungen: jede Zeile mit Standardaktion; Konflikte bleiben offen. */
+function defaultDecisions(diffs: SheetDiff[]): Record<string, DiffAction> {
+  const out: Record<string, DiffAction> = {};
+  for (const diff of diffs) {
+    for (const row of diff.rows) {
+      if (row.defaultAction !== null) out[row.key] = row.defaultAction;
+    }
+  }
+  return out;
+}
 
 /** Anfrage für die Vorschau aus der Sitzung und der aktuellen Zuordnung. */
 function previewBody(session: ImportSession, mapping: Mapping, rows: AccountRow[]): PreviewBody {
@@ -35,7 +47,8 @@ export function ImportScreen({ api, ledger, bookId }: { api: ImportsApi; ledger:
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [, setDiffs] = useState<SheetDiff[] | null>(null);
+  const [diffs, setDiffs] = useState<SheetDiff[] | null>(null);
+  const [decisions, setDecisions] = useState<Record<string, DiffAction>>({});
 
   useEffect(() => {
     let alive = true;
@@ -72,12 +85,30 @@ export function ImportScreen({ api, ledger, bookId }: { api: ImportsApi; ledger:
     try {
       const result = await api.preview(session.importId, previewBody(session, mapping, rows));
       setDiffs(result.sheets);
+      setDecisions(defaultDecisions(result.sheets));
       setStep('review');
     } catch (err) {
       setError(errorText(err));
     } finally {
       setBusy(false);
     }
+  }
+
+  function onDecide(key: string, action: DiffAction) {
+    setDecisions((prev) => ({ ...prev, [key]: action }));
+  }
+
+  function onBulk(sheet: string, status: DiffStatus, action: DiffAction) {
+    setDecisions((prev) => {
+      const next = { ...prev };
+      for (const diff of diffs ?? []) {
+        if (diff.sheet !== sheet) continue;
+        for (const row of diff.rows) {
+          if (row.status === status && row.allowed.includes(action)) next[row.key] = action;
+        }
+      }
+      return next;
+    });
   }
 
   return (
@@ -105,7 +136,16 @@ export function ImportScreen({ api, ledger, bookId }: { api: ImportsApi; ledger:
           onNext={() => void onNext()}
         />
       )}
-      {step === 'review' && <p className="import-placeholder">{t('import.review.placeholder')}</p>}
+      {step === 'review' && diffs && (
+        <ReviewStep
+          diffs={diffs}
+          lookups={{ categories, accounts }}
+          decisions={decisions}
+          onDecide={onDecide}
+          onBulk={onBulk}
+          onNext={() => setStep('commit')}
+        />
+      )}
     </div>
   );
 }
