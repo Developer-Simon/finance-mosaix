@@ -1,0 +1,42 @@
+import { BookTooNewError } from '../errors';
+import type { Db } from './database';
+import { INIT_SQL } from './schema/001-init';
+
+export interface Migration { version: number; sql: string }
+
+export type CategoryKind = 'income' | 'expense' | 'saving' | 'transfer';
+
+export const MIGRATIONS: readonly Migration[] = [{ version: 1, sql: INIT_SQL }];
+
+export const LATEST_SCHEMA_VERSION = Math.max(...MIGRATIONS.map((m) => m.version));
+
+export function getSchemaVersion(db: Db): number {
+  const hasMeta = db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'")
+    .get();
+  if (!hasMeta) return 0;
+  const row = db
+    .prepare("SELECT value FROM meta WHERE key = 'schema_version'")
+    .get() as { value: string } | undefined;
+  return row ? Number(row.value) : 0;
+}
+
+export function needsMigration(db: Db): boolean {
+  return getSchemaVersion(db) < LATEST_SCHEMA_VERSION;
+}
+
+export function migrate(db: Db): { from: number; to: number } {
+  const from = getSchemaVersion(db);
+  if (from > LATEST_SCHEMA_VERSION) throw new BookTooNewError();
+  for (const migration of MIGRATIONS) {
+    if (migration.version <= from) continue;
+    db.transaction(() => {
+      db.exec(migration.sql);
+      db.prepare(
+        "INSERT INTO meta (key, value) VALUES ('schema_version', ?) " +
+          'ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+      ).run(String(migration.version));
+    })();
+  }
+  return { from, to: getSchemaVersion(db) };
+}

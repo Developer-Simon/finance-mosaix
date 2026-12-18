@@ -1,0 +1,20 @@
+{
+  "name": "@mosaix/server",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "fastify": "5.12.10",
+    "@fastify/static": "11.0.0",
+    "@fastify/cors": "11.4.3",
+    "@mosaix/core": "*"
+  },
+  "devDependencies": {
+    "tsx": "4.23.16"
+  }
+}
