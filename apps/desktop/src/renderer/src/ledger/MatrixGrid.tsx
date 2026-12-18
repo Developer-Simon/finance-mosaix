@@ -40,6 +40,11 @@ function readStyles(): Styles {
   };
 }
 
+/** Schmal genug für kurze Namen, breit genug für Summen wie -12.345,67 und lange Namen wie „Bildung/Beruf“. */
+function categoryWidth(title: string): number {
+  return Math.min(112, Math.max(92, Math.ceil([...title].length * 6.3 + 26)));
+}
+
 function choiceEditor(choices: Choice[]): ProvideEditorComponent<GridCell> {
   return function ChoiceCellEditor({ value, onFinishedEditing }) {
     const initial = value.kind === GridCellKind.Text ? value.data : '';
@@ -78,9 +83,9 @@ export function MatrixGrid(props: Omit<Parameters<typeof ListGrid>[0], 'onOpenSp
   );
   const glideColumns = useMemo(
     () => [
-      { id: 'text', title: t('ledger.col.text'), width: 240 },
-      ...columns.map((c) => ({ id: `cat-${c.categoryId}`, title: c.title, group: c.group, width: 110 })),
-      { id: 'account', title: t('ledger.col.account'), width: 140 },
+      { id: 'text', title: t('ledger.col.text'), width: 200, grow: 1 },
+      ...columns.map((c) => ({ id: `cat-${c.categoryId}`, title: c.title, group: c.group, width: categoryWidth(c.title) })),
+      { id: 'account', title: t('ledger.col.account'), width: 120 },
     ],
     [columns],
   );

@@ -6,6 +6,7 @@ const VARIABLES: [keyof Theme, string][] = [
   ['textMedium', '--text-2'],
   ['textLight', '--text-3'],
   ['textHeader', '--text-2'],
+  ['textGroupHeader', '--accent'],
   ['textBubble', '--text'],
   ['bgBubble', '--line'],
   ['bgCellMedium', '--bg'],
