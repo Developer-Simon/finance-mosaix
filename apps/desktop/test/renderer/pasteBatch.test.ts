@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { editsToOps } from '../../src/renderer/src/ledger/pasteBatch';
+import { editsToOps, pasteToEdits } from '../../src/renderer/src/ledger/pasteBatch';
 import { KFZ_BETRIEB, lk, mkTx } from './fixtures';
 
 test('a pasted block becomes one batch, new rows become creates, bad cells are skipped', () => {
@@ -14,4 +14,30 @@ test('a pasted block becomes one batch, new rows become creates, bad cells are s
   expect(ops[0]).toMatchObject({ type: 'update', id: 1, input: { text: 'REWE', lines: [{ id: 10, amountCents: -3283 }] } });
   expect(ops[1]).toMatchObject({ type: 'create', input: { text: 'Bäcker', lines: [{ amountCents: 0 }] } });
   expect(ops[2]).toMatchObject({ type: 'create', input: { text: 'Tankstelle', lines: [{ categoryId: KFZ_BETRIEB, expression: '=-60-8,10' }] } });
+});
+
+test('a 3x3 block from row 0 reaches rows beyond the existing ones', () => {
+  const block = [['a', 'b', 'c'], ['d', 'e', 'f'], ['g', 'h', 'i']];
+  const edits = pasteToEdits([0, 0], block);
+  expect(edits).toHaveLength(9);
+  expect([...new Set(edits.map((e) => e.row))]).toEqual([0, 1, 2]);
+  expect(edits[0]).toEqual({ row: 0, col: 'date', raw: 'a' });
+  expect(edits[8]).toEqual({ row: 2, col: 'text', raw: 'i' });
+});
+
+test('columns beyond the last list column are cut off', () => {
+  const edits = pasteToEdits([3, 0], [['x', 'y', 'z']]);
+  expect(edits).toEqual([
+    { row: 0, col: 'category', raw: 'x' },
+    { row: 0, col: 'amount', raw: 'y' },
+  ]);
+});
+
+test('rows without any non-empty value are ignored', () => {
+  const edits = pasteToEdits([2, 5], [['', ' ', ''], ['Miete', '', '']]);
+  expect(edits).toEqual([
+    { row: 6, col: 'text', raw: 'Miete' },
+    { row: 6, col: 'category', raw: '' },
+    { row: 6, col: 'amount', raw: '' },
+  ]);
 });

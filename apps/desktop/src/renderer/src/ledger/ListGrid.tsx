@@ -15,8 +15,8 @@ import type { LedgerOp, Transaction } from '@mosaix/core';
 import { t } from '../i18n';
 import { ChoiceEditor, type Choice } from './ChoiceEditor';
 import { gridThemeFromCss } from './gridTheme';
-import { applyListEdit, LIST_COLUMNS, listCell, netCents, type ListColumn, type Lookups } from './listModel';
-import { editsToOps, type CellEdit } from './pasteBatch';
+import { applyListEdit, defaultDate, LIST_COLUMNS, listCell, netCents, type ListColumn, type Lookups } from './listModel';
+import { editsToOps, pasteToEdits, type CellEdit } from './pasteBatch';
 import { shortcutFor } from './shortcuts';
 
 type Tone = 'muted' | 'warning' | 'positive';
@@ -66,6 +66,7 @@ export function ListGrid(props: {
   const columnOf = useRef(new WeakMap<object, ListColumn>());
   const [styles, setStyles] = useState<Styles>(readStyles);
   const [selection, setSelection] = useState<GridSelection>(EMPTY_SELECTION);
+  const pendingRows = useRef<number | null>(null);
 
   useEffect(() => {
     const query = window.matchMedia('(prefers-color-scheme: dark)');
@@ -74,9 +75,34 @@ export function ListGrid(props: {
     return () => query.removeEventListener('change', refresh);
   }, []);
 
+  // Anhängen: legt eine leere Buchung an. Glide fokussiert die Anhängezeile, sobald rows wächst.
+  const appendBlank = useCallback(() => {
+    pendingRows.current = transactions.length + 1;
+    onOps([{
+      type: 'create',
+      input: {
+        date: defaultDate(lookups.month),
+        accountId: defaultAccountId,
+        text: '',
+        lines: [{ categoryId: null, amountCents: 0 }],
+      },
+    }], { skipped: 0 });
+  }, [transactions.length, lookups.month, defaultAccountId, onOps]);
+
+  // Der Zähler focusNewRow löst dasselbe Anhängen aus; der Mount-Wert zählt nicht.
+  const seenCounter = useRef(focusNewRow);
   useEffect(() => {
-    if (focusNewRow === undefined || focusNewRow === 0) return;
-    const row = transactions.length;
+    if (focusNewRow === undefined || focusNewRow === seenCounter.current) return;
+    seenCounter.current = focusNewRow;
+    appendBlank();
+  }, [focusNewRow, appendBlank]);
+
+  // Nach dem Anhängen die neue letzte Zeile in Spalte Text markieren.
+  useEffect(() => {
+    const target = pendingRows.current;
+    if (target === null || transactions.length < target) return;
+    pendingRows.current = null;
+    const row = transactions.length - 1;
     const col = LIST_COLUMNS.findIndex((c) => c.id === 'text');
     setSelection({
       current: { cell: [col, row], range: { x: col, y: row, width: 1, height: 1 }, rangeStack: [] },
@@ -84,8 +110,7 @@ export function ListGrid(props: {
       rows: CompactSelection.empty(),
     });
     gridRef.current?.scrollTo(col, row);
-    // Nur bei neuem Zähler fokussieren, nicht bei jeder Datenänderung.
-  }, [focusNewRow]);
+  }, [transactions.length]);
 
   const accountEditor = useMemo(
     () => choiceEditor(lookups.accounts.filter((a) => !a.archived).map((a) => ({ id: a.id, label: a.name }))),
@@ -203,6 +228,13 @@ export function ListGrid(props: {
     onSelectionChange({ rows, amountCents });
   }
 
+  function onPaste(target: Item, values: readonly (readonly string[])[]): boolean {
+    const edits = pasteToEdits([target[0], target[1]], values);
+    const { ops, skipped } = editsToOps(edits, transactions, lookups, { accountId: defaultAccountId });
+    if (ops.length > 0 || skipped > 0) onOps(ops, { skipped });
+    return false;
+  }
+
   function onCellActivated([col, row]: Item): void {
     const tx = transactions[row];
     if (tx && LIST_COLUMNS[col]?.id === 'category' && tx.totalCents !== null) onOpenSplit(tx);
@@ -213,7 +245,7 @@ export function ListGrid(props: {
     if (shortcutFor(event.nativeEvent, platform) !== 'split') return;
     const cell = selection.current?.cell;
     const tx = cell ? transactions[cell[1]] : undefined;
-    if (tx && tx.totalCents !== null) {
+    if (tx) {
       event.preventDefault();
       onOpenSplit(tx);
     }
@@ -230,7 +262,8 @@ export function ListGrid(props: {
         rowMarkers="number"
         trailingRowOptions={{ hint: t('ledger.newRow'), sticky: true, tint: true, targetColumn: 2 }}
         getCellsForSelection
-        onPaste
+        onPaste={onPaste}
+        onRowAppended={appendBlank}
         smoothScrollX={false}
         smoothScrollY={false}
         theme={styles.theme}

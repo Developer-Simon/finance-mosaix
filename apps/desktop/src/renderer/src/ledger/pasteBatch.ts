@@ -1,5 +1,5 @@
 import type { LedgerOp, Transaction, TransactionInput } from '@mosaix/core';
-import { applyListEdit, toInput, type ListColumn, type Lookups } from './listModel';
+import { applyListEdit, LIST_COLUMNS, toInput, type ListColumn, type Lookups } from './listModel';
 
 export interface CellEdit { row: number; col: ListColumn; raw: string }
 
@@ -34,6 +34,24 @@ function withoutDraftIds(input: TransactionInput): TransactionInput {
       return id !== undefined && id < 0 ? rest : line;
     }),
   };
+}
+
+/**
+ * Übersetzt einen eingefügten Block (Ziel = [Spalte, Zeile], Werte zeilenweise) in Zellbearbeitungen.
+ * Zeilen ohne nichtleeren Wert werden ignoriert, Spalten über das Ende hinaus abgeschnitten.
+ * Zeilen jenseits der vorhandenen Buchungen bleiben erhalten; editsToOps macht sie zu neuen Buchungen.
+ */
+export function pasteToEdits(target: readonly [number, number], values: readonly (readonly string[])[]): CellEdit[] {
+  const edits: CellEdit[] = [];
+  values.forEach((cells, offset) => {
+    if (cells.every((raw) => raw.trim() === '')) return;
+    cells.forEach((raw, index) => {
+      const column = LIST_COLUMNS[target[0] + index];
+      if (column === undefined) return;
+      edits.push({ row: target[1] + offset, col: column.id, raw });
+    });
+  });
+  return edits;
 }
 
 /**
