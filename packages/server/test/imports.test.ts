@@ -46,6 +46,17 @@ test('rejects non-xlsx uploads and missing file names', async () => {
   expect(noName.statusCode).toBe(400);
 });
 
+test('rejects malformed file name encodings with 400', async () => {
+  const app = await make();
+  const id = await book(app);
+  const res = await app.inject({
+    method: 'POST', url: `/api/books/${id}/imports`, payload: sample,
+    headers: { ...auth, 'content-type': 'application/octet-stream', 'x-file-name': '%E0%A4%A' },
+  });
+  expect(res.statusCode).toBe(400);
+  expect(res.json().error).toBe('invalid_file');
+});
+
 test('closing the book drops import sessions; sessions expire after 30 minutes', async () => {
   let now = 0;
   const s = new ImportSessions(() => now);

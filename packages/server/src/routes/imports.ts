@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import type { BookRegistry } from '@mosaix/core';
+import { MosaixError, type BookRegistry } from '@mosaix/core';
 import {
   commitImport, previewImport, proposeAccounts, proposeColumns, parseWorkbook, type CommitRequest,
 } from '@mosaix/core/import';
@@ -90,7 +90,12 @@ export const importRoutes: FastifyPluginAsync<ImportRoutesOptions> = async (app,
     },
     async (request, reply) => {
       const bookId = request.params.id;
-      const fileName = decodeURIComponent(request.headers['x-file-name']);
+      let fileName: string;
+      try {
+        fileName = decodeURIComponent(request.headers['x-file-name']);
+      } catch {
+        throw new MosaixError('invalid_file', 'Der Dateiname ist ungültig.');
+      }
       const data = request.body;
       const workbook = await parseWorkbook(data);
       const importId = sessions.imports.create(bookId, fileName, data, workbook);
