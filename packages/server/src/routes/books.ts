@@ -1,8 +1,10 @@
 import type { FastifyPluginAsync } from 'fastify';
 import type { BookRegistry } from '@mosaix/core';
+import type { BookSessions } from '../sessions';
 
 export interface BooksRoutesOptions {
   registry: BookRegistry;
+  sessions: BookSessions;
 }
 
 const passwordSchema = { type: ['string', 'null'] } as const;
@@ -31,7 +33,7 @@ const idParamsSchema = {
 } as const;
 
 export const booksRoutes: FastifyPluginAsync<BooksRoutesOptions> = async (app, opts) => {
-  const { registry } = opts;
+  const { registry, sessions } = opts;
 
   app.get('/api/books', async () => registry.list());
 
@@ -55,6 +57,7 @@ export const booksRoutes: FastifyPluginAsync<BooksRoutesOptions> = async (app, o
     { schema: { params: idParamsSchema } },
     async (request, reply) => {
       registry.close(request.params.id);
+      sessions.drop(request.params.id);
       return reply.status(204).send();
     },
   );
@@ -64,6 +67,7 @@ export const booksRoutes: FastifyPluginAsync<BooksRoutesOptions> = async (app, o
     { schema: { params: idParamsSchema, body: passwordOnlyBodySchema } },
     async (request, reply) => {
       registry.setPassword(request.params.id, request.body.password);
+      sessions.drop(request.params.id);
       return reply.status(204).send();
     },
   );

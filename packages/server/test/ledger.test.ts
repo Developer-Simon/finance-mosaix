@@ -1,0 +1,53 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { FastifyInstance } from 'fastify';
+import { BookRegistry } from '@mosaix/core';
+import { beforeEach, expect, test } from 'vitest';
+import { buildServer } from '../src/app';
+
+const TOKEN = 'a'.repeat(64);
+let dataDir: string;
+beforeEach(() => { dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mosaix-ledger-')); });
+const make = (extra = {}) => buildServer({ registry: new BookRegistry(dataDir), token: TOKEN, version: '0.0.0-test', ...extra });
+const auth = { authorization: `Bearer ${TOKEN}`, host: '127.0.0.1:1234' };
+const req = (app: FastifyInstance, method: string, url: string, payload?: object) => app.inject({ method: method as 'GET', url, headers: auth, payload });
+const book = async (app: FastifyInstance) => (await req(app, 'POST', '/api/books', { name: 'Privat', password: null })).json().id;
+
+test('books start with defaults and accept bookings', async () => {
+  const app = await make();
+  const id = await book(app);
+  expect((await req(app, 'GET', `/api/books/${id}/accounts`)).json()).toEqual([{ id: 1, name: 'Haushalt', archived: false }]);
+  const cats = (await req(app, 'GET', `/api/books/${id}/categories`)).json();
+  const lebensmittel = cats.find((c: any) => c.name === 'Wohnen & Leben').children.find((c: any) => c.name === 'Lebensmittel').id;
+  const res = await req(app, 'POST', `/api/books/${id}/transactions/batch`, { ops: [
+    { type: 'create', input: { date: '2026-06-03', accountId: 1, text: 'REWE', lines: [{ categoryId: lebensmittel, expression: '=-30-2,83' }] } },
+  ] });
+  expect(res.json()).toMatchObject({ created: [expect.any(Number)], canUndo: true, canRedo: false });
+  const list = (await req(app, 'GET', `/api/books/${id}/transactions?month=2026-06`)).json();
+  expect(list[0].lines[0]).toMatchObject({ amountCents: -3283, expression: '=-30-2,83' });
+  expect((await req(app, 'POST', `/api/books/${id}/undo`)).json()).toMatchObject({ canUndo: false, canRedo: true });
+  expect((await req(app, 'GET', `/api/books/${id}/transactions?month=2026-06`)).json()).toEqual([]);
+  expect((await req(app, 'POST', `/api/books/${id}/undo`)).json().error).toBe('nothing_to_undo');
+});
+
+test('maps validation and domain errors', async () => {
+  const app = await make();
+  const id = await book(app);
+  expect((await req(app, 'GET', `/api/books/${id}/transactions`)).statusCode).toBe(400);
+  expect((await req(app, 'GET', `/api/books/${id}/transactions?month=2026-6`)).statusCode).toBe(400);
+  const bad = await req(app, 'POST', `/api/books/${id}/transactions/batch`, { ops: [{ type: 'create', input: { date: '2026-06-03', accountId: 1, text: '', lines: [{ categoryId: null, expression: '=1/0' }] } }] });
+  expect([bad.statusCode, bad.json().error]).toEqual([400, 'invalid_amount']);
+  expect((await req(app, 'POST', `/api/books/${id}/categories`, { name: 'X', parentId: null, kind: 'foo' })).statusCode).toBe(400);
+  await req(app, 'POST', `/api/books/${id}/close`);
+  expect((await req(app, 'GET', `/api/books/${id}/accounts`)).json().error).toBe('book_not_open');
+});
+
+test('closing a book drops its undo history', async () => {
+  const app = await make();
+  const id = await book(app);
+  await req(app, 'POST', `/api/books/${id}/transactions/batch`, { ops: [{ type: 'create', input: { date: '2026-06-03', accountId: 1, text: 'A', lines: [{ categoryId: null, amountCents: 1 }] } }] });
+  await req(app, 'POST', `/api/books/${id}/close`);
+  await req(app, 'POST', `/api/books/${id}/open`, { password: null });
+  expect((await req(app, 'GET', `/api/books/${id}/history`)).json()).toEqual({ canUndo: false, canRedo: false });
+});

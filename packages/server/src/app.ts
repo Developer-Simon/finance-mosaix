@@ -6,6 +6,8 @@ import type { BookRegistry } from '@mosaix/core';
 import { registerAuth } from './auth';
 import { registerErrorHandler } from './http-errors';
 import { booksRoutes } from './routes/books';
+import { ledgerRoutes } from './routes/ledger';
+import { BookSessions } from './sessions';
 
 export interface ServerOptions {
   registry: BookRegistry;
@@ -23,7 +25,7 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
     await app.register(fastifyCors, {
       origin: [opts.devOrigin],
       allowedHeaders: ['authorization', 'content-type'],
-      methods: ['GET', 'POST', 'PUT', 'DELETE'],
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     });
   }
 
@@ -39,7 +41,9 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
   }
 
   app.get('/api/health', async () => ({ ok: true, version: opts.version }));
-  await app.register(booksRoutes, { registry: opts.registry });
+  const sessions = new BookSessions(opts.registry);
+  await app.register(booksRoutes, { registry: opts.registry, sessions });
+  await app.register(ledgerRoutes, { registry: opts.registry, sessions });
 
   return app;
 }
