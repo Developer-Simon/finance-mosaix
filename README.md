@@ -2,20 +2,20 @@
 
 <img src="legacy/electron/assets/icon.png" alt="Finance mosaix icon" width="100" align="right">
 
-Finance mosaix wird gerade neu gebaut: ein Haushaltsbuch als Desktop-App (Electron, Node.js, SQLite), mit einer Buchungstabelle im Excel-Stil, Excel-Import und -Export und Auswertungen.
+Finance mosaix is being rebuilt as a household budget book for the desktop (Electron, Node.js, SQLite), with a spreadsheet-style transaction table, Excel import and export, and reports.
 
-Der bisherige Stand (Python, Streamlit, DuckDB) liegt unverändert in [`legacy/`](legacy/README.md).
+The previous version (Python, Streamlit, DuckDB) lives unchanged in [`legacy/`](legacy/README.md).
 
-## Entwicklung
+## Development
 
     npm install
     npm test
     npm run dev
 
-`npm run dev` startet die App im Entwicklungsmodus. Die Daten liegen dann in `.dev-data/` (nicht versioniert).
+`npm run dev` starts the app in development mode. Its data is stored in `.dev-data/` (not versioned).
 
-Der Smoke-Test baut die App, startet den eingebetteten Server und prüft `/api/health`:
+The smoke test builds the app, starts the embedded server and checks `/api/health`:
 
     npm run smoke -w @mosaix/desktop
 
-Unter Linux ohne Display: `xvfb-run -a npm run smoke -w @mosaix/desktop -- --no-sandbox`.
+On Linux without a display: `xvfb-run -a npm run smoke -w @mosaix/desktop -- --no-sandbox`.
