@@ -115,11 +115,17 @@ function validateCategory(db: Db, categoryId: number | null): void {
 function resolveAmount(db: Db, line: LineInput, txId: number | null): Pick<ResolvedLine, 'amountCents' | 'expression' | 'linkedLineId'> {
   if (line.linkedLineId != null) {
     const target = db.prepare(
-      'SELECT transaction_id, amount_cents, linked_line_id FROM transaction_lines WHERE id = ?',
-    ).get(line.linkedLineId) as { transaction_id: number; amount_cents: number; linked_line_id: number | null } | undefined;
+      `SELECT l.transaction_id, l.position, l.amount_cents, l.linked_line_id, t.total_cents
+         FROM transaction_lines l JOIN transactions t ON t.id = l.transaction_id WHERE l.id = ?`,
+    ).get(line.linkedLineId) as {
+      transaction_id: number; position: number; amount_cents: number; linked_line_id: number | null; total_cents: number | null;
+    } | undefined;
     if (!target) throw new InvalidLinkError('Die verknüpfte Teilzeile existiert nicht.');
     if (target.transaction_id === txId) throw new InvalidLinkError('Eine Teilzeile kann nicht mit derselben Buchung verknüpft werden.');
     if (target.linked_line_id !== null) throw new InvalidLinkError('Verknüpfungen dürfen nicht verkettet werden.');
+    if (target.total_cents !== null && target.position === 0) {
+      throw new InvalidLinkError('Auf den Rest einer Aufteilung kann nicht verknüpft werden.');
+    }
     return { amountCents: -target.amount_cents, expression: null, linkedLineId: line.linkedLineId };
   }
   if (line.expression != null) {
@@ -149,6 +155,10 @@ function resolveLines(db: Db, input: TransactionInput, txId: number | null): Res
   }
   const resolved = input.lines.map((line, index): ResolvedLine => {
     const categoryId = line.categoryId ?? null;
+    if (line.id !== undefined && line.linkedLineId != null) {
+      const { n } = db.prepare('SELECT COUNT(*) AS n FROM transaction_lines WHERE linked_line_id = ?').get(line.id) as { n: number };
+      if (n > 0) throw new InvalidLinkError('Eine Teilzeile mit Verknüpfungen auf sich kann selbst keine Verknüpfung bekommen.');
+    }
     validateCategory(db, categoryId);
     if (total !== null && index === 0) {
       return { id: line.id, categoryId, amountCents: 0, expression: null, linkedLineId: null };

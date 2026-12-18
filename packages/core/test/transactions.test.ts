@@ -83,3 +83,28 @@ test('update keeps line ids, adds and removes lines', () => {
   expect(up.lines.map((l) => [l.id === l1!.id, l.position, l.amountCents])).toEqual([[true, 0, -250], [false, 1, -5]]);
   expect(db.prepare('SELECT count(*) AS n FROM transaction_lines WHERE id = ?').get(l0!.id)).toEqual({ n: 0 });
 });
+
+test('rejects links onto a split remainder', () => {
+  const db = freshDb();
+  const split = createTransaction(db, {
+    date: '2026-06-10', accountId: 1, text: 'Möbelhaus', totalCents: -89347,
+    lines: [{ categoryId: cat(db, 'Einrichtung') }, { categoryId: cat(db, 'Darlehn'), amountCents: -85099 }],
+  });
+  const rest = split.lines[0]!.id;
+  expect(() => createTransaction(db, { date: '2026-06-11', accountId: 1, text: 'Kette', lines: [{ categoryId: null, linkedLineId: rest }] })).toThrow(InvalidLinkError);
+});
+
+test('rejects linking a line that already has dependents', () => {
+  const db = freshDb();
+  const repay = createTransaction(db, { date: '2026-07-01', accountId: 1, text: 'Rückzahlung', lines: [{ categoryId: cat(db, 'Darlehn'), amountCents: 85099 }] });
+  const target = repay.lines[0]!.id;
+  createTransaction(db, {
+    date: '2026-06-10', accountId: 1, text: 'Möbelhaus', totalCents: -89347,
+    lines: [{ categoryId: cat(db, 'Einrichtung') }, { categoryId: cat(db, 'Darlehn'), linkedLineId: target }],
+  });
+  const other = createTransaction(db, { date: '2026-07-02', accountId: 1, text: 'Andere', lines: [{ categoryId: null, amountCents: -5 }] });
+  expect(() => updateTransaction(db, repay.id, {
+    date: '2026-07-01', accountId: 1, text: 'Rückzahlung',
+    lines: [{ id: target, categoryId: cat(db, 'Darlehn'), linkedLineId: other.lines[0]!.id }],
+  })).toThrow(InvalidLinkError);
+});
