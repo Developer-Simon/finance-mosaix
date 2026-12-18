@@ -1,0 +1,26 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { expect, test } from 'vitest';
+import { openDatabase } from '../src/db/database';
+import { migrate } from '../src/db/migrations';
+import { DuplicateNameError, NotFoundError } from '../src/errors';
+import { seedDefaults } from '../src/ledger/defaults';
+import { createAccount, listAccounts, updateAccount } from '../src/ledger/accounts';
+
+const freshDb = () => {
+  const db = openDatabase(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mosaix-acc-')), 'b.db'), null);
+  migrate(db);
+  seedDefaults(db);
+  return db;
+};
+
+test('creates, renames and archives accounts', () => {
+  const db = freshDb();
+  const giro = createAccount(db, ' Giro ');
+  expect(giro).toMatchObject({ name: 'Giro', archived: false });
+  expect(() => createAccount(db, 'giro')).toThrow(DuplicateNameError);
+  expect(updateAccount(db, giro.id, { name: 'Girokonto', archived: true })).toMatchObject({ name: 'Girokonto', archived: true });
+  expect(listAccounts(db).map((a) => a.name)).toEqual(['Girokonto', 'Haushalt']);
+  expect(() => updateAccount(db, 999, { name: 'X' })).toThrow(NotFoundError);
+});
