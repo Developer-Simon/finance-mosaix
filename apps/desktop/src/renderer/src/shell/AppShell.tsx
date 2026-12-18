@@ -1,26 +1,110 @@
-import { useState, type ReactNode } from 'react';
-import { t, useLocale } from '../i18n';
+import { createContext, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { LedgerApi } from '../api/ledger';
+import type { Api } from '../api/client';
+import { shortcutFor, shiftMonth, currentMonth, isTextInput } from '../ledger/shortcuts';
+import { getLocale, t, useLocale } from '../i18n';
 import { Placeholder } from '../screens/Placeholder';
+import { LedgerScreen } from '../ledger/LedgerScreen';
+import { CategoriesScreen } from '../categories/CategoriesScreen';
 import { Sidebar } from './Sidebar';
 import { NAV, type ScreenId } from './nav';
 
-export function AppShell({ bookSwitcher }: { bookName: string; bookSwitcher: ReactNode }) {
+export interface LedgerActions { undo(): void; redo(): void }
+
+export interface ShellContextValue {
+  bookId: string;
+  api: LedgerApi;
+  month: string;
+  registerActions(actions: LedgerActions | null): void;
+}
+
+export const ShellContext = createContext<ShellContextValue | null>(null);
+
+type Props = {
+  bookName: string;
+  bookId: string;
+  api: Api;
+  bookSwitcher: ReactNode;
+};
+
+const MONTH_SCREENS: ReadonlySet<ScreenId> = new Set(['overview', 'ledger', 'trend', 'flow']);
+
+// Die Buchungsseite wechselt den Monat nicht selbst; ihre Meldung „Buchung nach … verschoben“ reicht.
+const keepMonth = (): void => {};
+
+function monthLabel(month: string): string {
+  const [year, mon] = month.split('-').map(Number) as [number, number];
+  const locale = getLocale() === 'de' ? 'de-DE' : 'en-US';
+  return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(new Date(year, mon - 1, 1));
+}
+
+export function AppShell({ bookId, api, bookSwitcher }: Props) {
   useLocale();
   const [active, setActive] = useState<ScreenId>('overview');
+  const [month, setMonth] = useState(() => currentMonth());
+  const actions = useRef<LedgerActions | null>(null);
+  const registerActions = useCallback((a: LedgerActions | null) => {
+    actions.current = a;
+  }, []);
+
+  useEffect(() => {
+    const isMac = /Mac|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? '');
+    const onKey = (e: KeyboardEvent) => {
+      const action = shortcutFor(e, isMac ? 'mac' : 'other');
+      if (!action) return;
+      if (action === 'prevMonth' || action === 'nextMonth') {
+        if (!MONTH_SCREENS.has(active)) return;
+        e.preventDefault();
+        setMonth((m) => shiftMonth(m, action === 'prevMonth' ? -1 : 1));
+        return;
+      }
+      if (action === 'undo' || action === 'redo') {
+        if (isTextInput(e.target)) return;
+        const handler = actions.current;
+        if (!handler) return;
+        e.preventDefault();
+        handler[action]();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [active]);
+
   const current = NAV.find((n) => n.id === active) ?? NAV[0]!;
   const title = t(current.labelKey);
+  const ctx = useMemo(
+    () => ({ bookId, api: api.ledger(bookId), month, registerActions }),
+    [api, bookId, month, registerActions],
+  );
 
   return (
-    <div className="window">
-      <Sidebar active={active} onNavigate={setActive} bookSwitcher={bookSwitcher} />
-      <main>
-        <div className="toolbar">
-          <h1>{title}</h1>
-        </div>
-        <div className="content">
-          <Placeholder screen={title} />
-        </div>
-      </main>
-    </div>
+    <ShellContext.Provider value={ctx}>
+      <div className="window">
+        <Sidebar active={active} onNavigate={setActive} bookSwitcher={bookSwitcher} />
+        <main>
+          <div className="toolbar">
+            <h1>{title}</h1>
+            {MONTH_SCREENS.has(active) && (
+              <nav className="month-nav">
+                <button type="button" className="btn" aria-label={t('month.prev')} onClick={() => setMonth((m) => shiftMonth(m, -1))}>‹</button>
+                <span>{monthLabel(month)}</span>
+                <button type="button" className="btn" aria-label={t('month.next')} onClick={() => setMonth((m) => shiftMonth(m, 1))}>›</button>
+              </nav>
+            )}
+          </div>
+          {active === 'ledger' ? (
+            <LedgerScreen api={ctx.api} month={month} onMonthHint={keepMonth} registerActions={registerActions} />
+          ) : active === 'categories' ? (
+            <div className="content">
+              <CategoriesScreen api={ctx.api} />
+            </div>
+          ) : (
+            <div className="content">
+              <Placeholder screen={title} />
+            </div>
+          )}
+        </main>
+      </div>
+    </ShellContext.Provider>
   );
 }

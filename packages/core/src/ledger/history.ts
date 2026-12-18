@@ -1,0 +1,154 @@
+import type { Db } from '../db/database';
+import { NothingToUndoError } from '../errors';
+import { createTransaction, deleteTransaction, dependentTransactionIds, updateTransaction } from './transactions';
+import type { BatchResult, LedgerOp } from './types';
+
+type Row = Record<string, unknown>;
+interface Snap { tx: Row; lines: Row[]; source: Row | null }
+type Snapshot = Map<number, Snap | null>;
+interface Step { before: Snapshot; after: Snapshot }
+
+const placeholders = (n: number) => Array.from({ length: n }, () => '?').join(', ');
+const unique = (ids: readonly number[]) => [...new Set(ids)];
+
+/** Rohzeilen aller Buchungen mit den angegebenen IDs; null, wenn die Buchung nicht existiert. */
+function snapshot(db: Db, ids: readonly number[]): Snapshot {
+  const result: Snapshot = new Map();
+  for (const id of unique(ids)) {
+    const tx = db.prepare('SELECT * FROM transactions WHERE id = ?').get(id) as Row | undefined;
+    if (!tx) {
+      result.set(id, null);
+      continue;
+    }
+    const lines = db.prepare('SELECT * FROM transaction_lines WHERE transaction_id = ? ORDER BY id').all(id) as Row[];
+    const source = (db.prepare('SELECT * FROM import_sources WHERE transaction_id = ?').get(id) as Row | undefined) ?? null;
+    result.set(id, { tx, lines, source });
+  }
+  return result;
+}
+
+function insertRow(db: Db, table: string, row: Row): void {
+  const columns = Object.keys(row);
+  db.prepare(`INSERT INTO ${table} (${columns.join(', ')}) VALUES (${placeholders(columns.length)})`)
+    .run(...columns.map((c) => row[c] as number | string | null));
+}
+
+/** Stellt den Zustand aus dem Snapshot wieder her. IDs mit null werden gelöscht. */
+function restore(db: Db, snap: Snapshot): void {
+  db.transaction((): void => {
+    const ids = [...snap.keys()];
+    if (ids.length > 0) {
+      const ph = placeholders(ids.length);
+      db.prepare(`DELETE FROM import_sources WHERE transaction_id IN (${ph})`).run(...ids);
+      db.prepare(`DELETE FROM transaction_lines WHERE transaction_id IN (${ph})`).run(...ids);
+      db.prepare(`DELETE FROM transactions WHERE id IN (${ph})`).run(...ids);
+    }
+    const live = [...snap.values()].filter((s): s is Snap => s !== null);
+    for (const s of live) insertRow(db, 'transactions', s.tx);
+    for (const s of live) {
+      for (const line of s.lines) insertRow(db, 'transaction_lines', { ...line, linked_line_id: null });
+    }
+    for (const s of live) {
+      if (s.source) insertRow(db, 'import_sources', s.source);
+    }
+    for (const s of live) {
+      for (const line of s.lines) {
+        if (line.linked_line_id != null) {
+          db.prepare('UPDATE transaction_lines SET linked_line_id = ? WHERE id = ?').run(line.linked_line_id, line.id);
+        }
+      }
+    }
+  })();
+}
+
+/** Transitive Hülle unter dependentTransactionIds: alle Buchungen, deren Verknüpfungen mit den IDs zusammenhängen. */
+function closure(db: Db, ids: readonly number[]): number[] {
+  const all = new Set(ids);
+  let frontier = [...all];
+  while (frontier.length > 0) {
+    const next = dependentTransactionIds(db, frontier).filter((id) => !all.has(id));
+    for (const id of next) all.add(id);
+    frontier = next;
+  }
+  return [...all];
+}
+
+function summarize(snap: Snapshot): BatchResult {
+  const updated: number[] = [];
+  const deleted: number[] = [];
+  for (const [id, s] of snap) (s === null ? deleted : updated).push(id);
+  return { created: [], updated, deleted };
+}
+
+export class LedgerHistory {
+  private undoStack: Step[] = [];
+  private redoStack: Step[] = [];
+
+  constructor(private readonly db: Db, private readonly limit = 200) {}
+
+  get canUndo(): boolean {
+    return this.undoStack.length > 0;
+  }
+
+  get canRedo(): boolean {
+    return this.redoStack.length > 0;
+  }
+
+  /** Führt alle Operationen atomar aus; ein Batch ist ein Undo-Schritt. */
+  apply(ops: readonly LedgerOp[]): BatchResult {
+    if (ops.length === 0) return { created: [], updated: [], deleted: [] };
+    const { db } = this;
+    const result = db.transaction((): BatchResult => {
+      const targets = unique(ops.flatMap((op) => (op.type === 'create' ? [] : [op.id])));
+      const affected = unique(closure(db, targets));
+      const before = snapshot(db, affected);
+      const created: number[] = [];
+      for (const op of ops) {
+        if (op.type === 'create') created.push(createTransaction(db, op.input).id);
+        else if (op.type === 'update') updateTransaction(db, op.id, op.input);
+        else deleteTransaction(db, op.id);
+      }
+      const touched = unique([...affected, ...created]);
+      const after = snapshot(db, closure(db, touched));
+      for (const id of after.keys()) {
+        if (!before.has(id)) before.set(id, null);
+      }
+      this.push({ before, after });
+      return {
+        created,
+        updated: ops.flatMap((op) => (op.type === 'update' ? [op.id] : [])),
+        deleted: ops.flatMap((op) => (op.type === 'delete' ? [op.id] : [])),
+      };
+    })();
+    this.redoStack = [];
+    return result;
+  }
+
+  // Der Schritt wird vor dem Wiederherstellen vom Stapel genommen: scheitert restore (z. B. weil eine
+  // referenzierte Kategorie inzwischen fehlt), ist er verworfen und blockiert die älteren Schritte nicht.
+  undo(): BatchResult {
+    const step = this.undoStack.pop();
+    if (!step) throw new NothingToUndoError();
+    restore(this.db, step.before);
+    this.redoStack.push(step);
+    return summarize(step.before);
+  }
+
+  redo(): BatchResult {
+    const step = this.redoStack.pop();
+    if (!step) throw new NothingToUndoError();
+    restore(this.db, step.after);
+    this.undoStack.push(step);
+    this.trim();
+    return summarize(step.after);
+  }
+
+  private push(step: Step): void {
+    this.undoStack.push(step);
+    this.trim();
+  }
+
+  private trim(): void {
+    while (this.undoStack.length > this.limit) this.undoStack.shift();
+  }
+}

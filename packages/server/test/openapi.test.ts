@@ -1,0 +1,37 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import SwaggerParser from '@apidevtools/swagger-parser';
+import { expect, test } from 'vitest';
+import { generateOpenApi } from '../src/openapi';
+
+const committed = path.join(__dirname, '..', 'openapi.json');
+
+test('the committed openapi.json is up to date', async () => {
+  const spec = await generateOpenApi();
+  expect(JSON.parse(fs.readFileSync(committed, 'utf8')), 'openapi.json ist veraltet: npm run openapi -w @mosaix/server').toEqual(spec);
+});
+
+test('the description is valid OpenAPI 3.1', async () => {
+  const spec = await generateOpenApi();
+  await expect(SwaggerParser.validate(structuredClone(spec) as never)).resolves.toBeTruthy();
+  expect(spec.openapi).toBe('3.1.0');
+});
+
+test('every api route is described with an operationId and a 401 response', async () => {
+  const spec = (await generateOpenApi()) as { paths: Record<string, Record<string, { operationId?: string; responses?: Record<string, unknown> }>> };
+  const ops = Object.entries(spec.paths).flatMap(([p, methods]) => Object.entries(methods).map(([m, op]) => ({ key: `${m.toUpperCase()} ${p}`, op })));
+  const expected = [
+    'GET /api/health', 'GET /api/books', 'POST /api/books', 'POST /api/books/{id}/open', 'POST /api/books/{id}/close', 'PUT /api/books/{id}/password',
+    'GET /api/books/{id}/accounts', 'POST /api/books/{id}/accounts', 'PATCH /api/books/{id}/accounts/{accountId}', 'DELETE /api/books/{id}/accounts/{accountId}',
+    'GET /api/books/{id}/categories', 'POST /api/books/{id}/categories', 'PATCH /api/books/{id}/categories/{categoryId}',
+    'POST /api/books/{id}/categories/{categoryId}/merge', 'DELETE /api/books/{id}/categories/{categoryId}',
+    'GET /api/books/{id}/transactions', 'POST /api/books/{id}/transactions/batch',
+    'POST /api/books/{id}/undo', 'POST /api/books/{id}/redo', 'GET /api/books/{id}/history',
+  ];
+  expect(ops.map((o) => o.key).sort()).toEqual([...expected].sort());
+  for (const { key, op } of ops) {
+    expect(op.operationId, key).toMatch(/^[a-z][A-Za-z]+$/);
+    expect(Object.keys(op.responses ?? {}), key).toContain('401');
+  }
+  expect(new Set(ops.map((o) => o.op.operationId)).size).toBe(ops.length);
+});

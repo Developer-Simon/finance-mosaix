@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
 import { ApiError, type Api } from '../../src/renderer/src/api/client';
+import type { LedgerApi } from '../../src/renderer/src/api/ledger';
 import { BookGate } from '../../src/renderer/src/books/BookGate';
 
 const memory = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m }; };
@@ -11,6 +12,7 @@ const fakeApi = (over: Partial<Api> = {}): Api => ({
   openBook: vi.fn(async (id) => ({ id, name: 'Privat', encrypted: false, open: true })),
   closeBook: vi.fn().mockResolvedValue(undefined),
   setPassword: vi.fn().mockResolvedValue(undefined),
+  ledger: vi.fn(() => ({}) as LedgerApi),
   ...over,
 });
 

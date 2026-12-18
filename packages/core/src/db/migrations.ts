@@ -1,12 +1,17 @@
 import { BookTooNewError } from '../errors';
 import type { Db } from './database';
+import { seedDefaults } from '../ledger/defaults';
 import { INIT_SQL } from './schema/001-init';
+import { SPLIT_TOTAL_SQL } from './schema/002-split-total';
 
 export interface Migration { version: number; sql: string }
 
 export type CategoryKind = 'income' | 'expense' | 'saving' | 'transfer';
 
-export const MIGRATIONS: readonly Migration[] = [{ version: 1, sql: INIT_SQL }];
+export const MIGRATIONS: readonly Migration[] = [
+  { version: 1, sql: INIT_SQL },
+  { version: 2, sql: SPLIT_TOTAL_SQL },
+];
 
 export const LATEST_SCHEMA_VERSION = Math.max(...MIGRATIONS.map((m) => m.version));
 
@@ -32,6 +37,8 @@ export function migrate(db: Db): { from: number; to: number } {
     if (migration.version <= from) continue;
     db.transaction(() => {
       db.exec(migration.sql);
+      // Bücher aus Version 1 haben noch keine Standardkonten und -kategorien.
+      if (migration.version === 2) seedDefaults(db);
       db.prepare(
         "INSERT INTO meta (key, value) VALUES ('schema_version', ?) " +
           'ON CONFLICT(key) DO UPDATE SET value = excluded.value',

@@ -8,6 +8,7 @@
   --danger: #d70015; --danger-soft: rgba(215,0,21,.10);
   --c1:#0071e3; --c2:#5e5ce6; --c3:#bf5af2; --c4:#ff9f0a; --c5:#30b0c7; --c6:#248a3d;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --radius: 10px;
   font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
   color-scheme: light dark;

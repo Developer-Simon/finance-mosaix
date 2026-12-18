@@ -6,15 +6,18 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "openapi": "tsx scripts/write-openapi.ts"
   },
   "dependencies": {
     "fastify": "5.12.10",
     "@fastify/static": "11.0.0",
     "@fastify/cors": "11.4.3",
+    "@fastify/swagger": "9.10.0",
     "@mosaix/core": "*"
   },
   "devDependencies": {
+    "@apidevtools/swagger-parser": "13.1.0",
     "tsx": "4.23.16"
   }
 }

@@ -2,11 +2,13 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test } from 'vitest';
 import { errorText, getLocale } from '../../src/renderer/src/i18n';
-import { ApiError } from '../../src/renderer/src/api/client';
+import { ApiError, type Api } from '../../src/renderer/src/api/client';
 import { AppShell } from '../../src/renderer/src/shell/AppShell';
 
+const api = { ledger: () => ({}) } as unknown as Api;
+
 test('switches the whole shell between German and English', async () => {
-  render(<AppShell bookName="Privat" bookSwitcher={null} />);
+  render(<AppShell bookName="Privat" bookId="privat" api={api} bookSwitcher={null} />);
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Übersicht');
   await userEvent.click(screen.getByRole('button', { name: 'EN' }));
   expect(getLocale()).toBe('en');

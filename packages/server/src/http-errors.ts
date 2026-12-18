@@ -11,6 +11,16 @@ const STATUS_BY_CODE: Record<MosaixErrorCode, number> = {
   duplicate_book: 409,
   book_too_new: 409,
   corrupt_index: 500,
+  not_found: 404,
+  duplicate_name: 409,
+  invalid_transaction: 400,
+  invalid_amount: 400,
+  invalid_category: 400,
+  invalid_name: 400,
+  invalid_link: 400,
+  category_in_use: 409,
+  account_in_use: 409,
+  nothing_to_undo: 409,
 };
 
 export function statusForCode(code: MosaixErrorCode): number {

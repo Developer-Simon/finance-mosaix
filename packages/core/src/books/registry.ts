@@ -7,6 +7,7 @@ import {
   assertValidPassword, isEncryptedFile, openDatabase, setDatabasePassword, type Db,
 } from '../db/database';
 import { getSchemaVersion, migrate, needsMigration } from '../db/migrations';
+import { seedDefaults } from '../ledger/defaults';
 import { backupFile } from './backup';
 import { slugify } from './slug';
 
@@ -50,6 +51,7 @@ export class BookRegistry {
     const db = openDatabase(file, input.password);
     try {
       migrate(db);
+      seedDefaults(db);
       db.prepare("INSERT INTO meta (key, value) VALUES ('book_name', ?)").run(name);
     } catch (err) {
       db.close();

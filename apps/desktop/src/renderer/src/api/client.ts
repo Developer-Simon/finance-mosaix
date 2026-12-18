@@ -1,4 +1,5 @@
 import type { BookInfo } from '@mosaix/core';
+import { createLedgerApi, type LedgerApi, type Request } from './ledger';
 
 export interface Connection {
   apiBase: string;
@@ -22,10 +23,11 @@ export interface Api {
   openBook(id: string, password: string | null): Promise<BookInfo>;
   closeBook(id: string): Promise<void>;
   setPassword(id: string, password: string | null): Promise<void>;
+  ledger(bookId: string): LedgerApi;
 }
 
 export function createApi(conn: Connection, fetchFn: typeof fetch = fetch): Api {
-  async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const request: Request = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
     const headers: Record<string, string> = { authorization: `Bearer ${conn.token}` };
     const init: RequestInit = { method, headers };
     if (body !== undefined) {
@@ -40,7 +42,7 @@ export function createApi(conn: Connection, fetchFn: typeof fetch = fetch): Api 
       throw new ApiError(res.status, err.error ?? 'internal', err.message ?? '');
     }
     return data as T;
-  }
+  };
 
   return {
     listBooks: () => request<BookInfo[]>('GET', '/api/books'),
@@ -53,5 +55,6 @@ export function createApi(conn: Connection, fetchFn: typeof fetch = fetch): Api 
     setPassword: async (id, password) => {
       await request<unknown>('PUT', `/api/books/${encodeURIComponent(id)}/password`, { password });
     },
+    ledger: (bookId) => createLedgerApi(request, bookId),
   };
 }

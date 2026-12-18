@@ -1,0 +1,47 @@
+import { expect, test, vi } from 'vitest';
+import { createApi } from '../../src/renderer/src/api/client';
+
+function setup() {
+  const fetchFn = vi.fn(async () => new Response(JSON.stringify({ created: [], updated: [], deleted: [], canUndo: false, canRedo: false }), { status: 200 }));
+  const api = createApi({ apiBase: 'http://127.0.0.1:1', token: 'tok' }, fetchFn as unknown as typeof fetch);
+  const last = () => fetchFn.mock.calls.at(-1)! as unknown as [string, RequestInit];
+  return { api, last };
+}
+
+test('transactions builds the query string', async () => {
+  const { api, last } = setup();
+  await api.ledger('privat').transactions({ month: '2026-06', q: 'a b' });
+  const [url, init] = last();
+  expect(url).toBe('http://127.0.0.1:1/api/books/privat/transactions?month=2026-06&q=a+b');
+  expect(init.method).toBe('GET');
+});
+
+test('batch posts the ops', async () => {
+  const { api, last } = setup();
+  const ops = [{ type: 'delete' as const, id: 3 }];
+  await api.ledger('privat').batch(ops);
+  const [url, init] = last();
+  expect(url).toBe('http://127.0.0.1:1/api/books/privat/transactions/batch');
+  expect(init.method).toBe('POST');
+  expect(init.body).toBe(JSON.stringify({ ops }));
+});
+
+test('mergeCategory posts the target', async () => {
+  const { api, last } = setup();
+  await api.ledger('privat').mergeCategory(5, 7);
+  const [url, init] = last();
+  expect(url).toBe('http://127.0.0.1:1/api/books/privat/categories/5/merge');
+  expect(init.method).toBe('POST');
+  expect(init.body).toBe(JSON.stringify({ targetId: 7 }));
+});
+
+test('undo, redo and history use their routes', async () => {
+  const { api, last } = setup();
+  const ledger = api.ledger('privat');
+  await ledger.undo();
+  expect(last()[0]).toBe('http://127.0.0.1:1/api/books/privat/undo');
+  await ledger.redo();
+  expect(last()[0]).toBe('http://127.0.0.1:1/api/books/privat/redo');
+  await ledger.history();
+  expect(last()[0]).toBe('http://127.0.0.1:1/api/books/privat/history');
+});

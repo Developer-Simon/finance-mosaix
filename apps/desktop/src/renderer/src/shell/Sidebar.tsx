@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '../i18n';
 import { LanguageSwitch } from './LanguageSwitch';
+import { Icon } from './icons';
 import { Logo } from './Logo';
 import { NAV, type ScreenId } from './nav';
 
@@ -41,6 +42,7 @@ export function Sidebar({ active, onNavigate, bookSwitcher }: Props) {
         aria-current={active === n.id ? 'page' : undefined}
         onClick={() => onNavigate(n.id)}
       >
+        <Icon name={n.id} />
         {t(n.labelKey)}
       </button>
     ));

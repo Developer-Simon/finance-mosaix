@@ -1,0 +1,163 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, test, vi } from 'vitest';
+import type { LedgerApi } from '../../src/renderer/src/api/ledger';
+import { ApiError } from '../../src/renderer/src/api/client';
+import { CategoriesScreen } from '../../src/renderer/src/categories/CategoriesScreen';
+import { accounts, cats } from './fixtures';
+
+const ABOS = cats[3]!.children[2]!.id;
+const HOBBY = cats[3]!.children[0]!.id;
+const BARGELD = cats[0]!.children[2]!.id;
+
+function fakeApi(over: Partial<LedgerApi> = {}): LedgerApi {
+  return {
+    accounts: vi.fn(async () => structuredClone(accounts)),
+    createAccount: vi.fn(async (name: string) => ({ id: 3, name, archived: false })),
+    updateAccount: vi.fn(async (id: number) => ({ id, name: 'Haushalt', archived: false })),
+    deleteAccount: vi.fn(async () => {}),
+    categories: vi.fn(async () => structuredClone(cats)),
+    createCategory: vi.fn(async (input) => ({
+      id: 99, parentId: input.parentId, name: input.name, kind: input.kind ?? 'expense', sortOrder: 0,
+    })),
+    updateCategory: vi.fn(async (id: number, patch) => ({
+      id, parentId: null, name: 'x', kind: 'expense' as const, sortOrder: 0, ...patch,
+    })),
+    mergeCategory: vi.fn(async () => {}),
+    deleteCategory: vi.fn(async () => {}),
+    transactions: vi.fn(async () => []),
+    batch: vi.fn(),
+    undo: vi.fn(),
+    redo: vi.fn(),
+    history: vi.fn(),
+    ...over,
+  } as unknown as LedgerApi;
+}
+
+/** Zeile (li) eines Kategorienamens im Baum. */
+async function rowOf(name: string): Promise<HTMLElement> {
+  const name$ = await screen.findByText(name, { selector: '.cat-name' });
+  return name$.closest('li') as HTMLElement;
+}
+
+describe('CategoriesScreen', () => {
+  test('zeigt Einnahmen mit drei Unterkategorien', async () => {
+    render(<CategoriesScreen api={fakeApi()} />);
+    // „Einnahmen“ ist Haupt- und Unterkategorie zugleich; die erste Fundstelle ist der Hauptknoten.
+    const [top] = await screen.findAllByText('Einnahmen', { selector: '.cat-name' });
+    const item = top!.closest('li') as HTMLElement;
+    expect(within(item).getAllByRole('listitem')).toHaveLength(3);
+  });
+
+  test('Art auf Ausgabe stellen speichert sofort', async () => {
+    const user = userEvent.setup();
+    const tree = structuredClone(cats);
+    tree[0]!.children[2]!.kind = 'income';
+    const api = fakeApi({ categories: vi.fn(async () => tree) });
+    render(<CategoriesScreen api={api} />);
+    const select = within(await rowOf('Bargeld')).getByRole('combobox');
+    await user.selectOptions(select, 'Ausgabe');
+    expect(api.updateCategory).toHaveBeenCalledWith(BARGELD, { kind: 'expense' });
+  });
+
+  test('Doppelklick und Enter benennt um', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    render(<CategoriesScreen api={api} />);
+    await user.dblClick(await screen.findByText('Abos', { selector: '.cat-name' }));
+    await user.keyboard('Streaming{Enter}');
+    expect(api.updateCategory).toHaveBeenCalledWith(ABOS, { name: 'Streaming' });
+  });
+
+  test('category_in_use beim Löschen zeigt die Meldung', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({
+      deleteCategory: vi.fn(async () => {
+        throw new ApiError(409, 'category_in_use', 'in use');
+      }),
+    });
+    render(<CategoriesScreen api={api} />);
+    const row = await rowOf('Abos');
+    await user.click(within(row).getByRole('button', { name: 'Weitere Aktionen' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Löschen' }));
+    expect(await screen.findByText('Wird noch verwendet – stattdessen zusammenlegen')).toBeTruthy();
+  });
+
+  test('Zusammenlegen mit einer Unterkategorie ruft mergeCategory und lädt neu', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    render(<CategoriesScreen api={api} />);
+    const row = await rowOf('Abos');
+    await user.click(within(row).getByRole('button', { name: 'Weitere Aktionen' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Zusammenlegen mit …' }));
+    await user.type(screen.getByRole('textbox'), 'Hobby{Enter}');
+    expect(api.mergeCategory).toHaveBeenCalledWith(ABOS, HOBBY);
+    expect(api.categories).toHaveBeenCalledTimes(2);
+  });
+
+  test('Rechtsklick auf eine Hauptkategorie öffnet das Menü mit Unterkategorie hinzufügen', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    render(<CategoriesScreen api={api} />);
+    const row = await rowOf('Hobby und Freizeit');
+    fireEvent.contextMenu(row.querySelector('.cat-row')!);
+    await user.click(screen.getByRole('menuitem', { name: 'Unterkategorie hinzufügen' }));
+    await user.type(screen.getByPlaceholderText('Neuer Name'), 'Sport{Enter}');
+    expect(api.createCategory).toHaveBeenCalledWith({ name: 'Sport', parentId: cats[3]!.id });
+  });
+
+  test('Esc schließt das Menü', async () => {
+    const user = userEvent.setup();
+    render(<CategoriesScreen api={fakeApi()} />);
+    const row = await rowOf('Abos');
+    await user.click(within(row).getByRole('button', { name: 'Weitere Aktionen' }));
+    expect(screen.getByRole('menu')).toBeTruthy();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  test('Unterkategorien lassen sich ein- und ausklappen', async () => {
+    const user = userEvent.setup();
+    render(<CategoriesScreen api={fakeApi()} />);
+    await rowOf('Abos');
+    const toggle = screen.getByRole('button', { name: 'Hobby und Freizeit: Einklappen' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    await user.click(toggle);
+    expect(screen.getByRole('button', { name: 'Hobby und Freizeit: Ausklappen' }).getAttribute('aria-expanded')).toBe('false');
+  });
+
+  test('das Art-Icon schaltet die Art der Kategorie weiter', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    render(<CategoriesScreen api={api} />);
+    const row = await rowOf('Bargeld');
+    await user.click(within(row).getByRole('button', { name: /^Art: Ausgabe/ }));
+    expect(api.updateCategory).toHaveBeenCalledWith(BARGELD, { kind: 'saving' });
+  });
+
+  test('ein archiviertes Konto lässt sich löschen, ein aktives nicht', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({
+      accounts: vi.fn(async () => [
+        { id: 1, name: 'Haushalt', archived: false },
+        { id: 2, name: 'Altes Konto', archived: true },
+      ]),
+    });
+    render(<CategoriesScreen api={api} />);
+    const alt = (await screen.findByText('Altes Konto', { selector: '.cat-name' })).closest('li') as HTMLElement;
+    const aktiv = screen.getByText('Haushalt', { selector: '.cat-name' }).closest('li') as HTMLElement;
+    expect(within(aktiv).queryByRole('button', { name: 'Löschen' })).toBeNull();
+    await user.click(within(alt).getByRole('button', { name: 'Löschen' }));
+    expect(api.deleteAccount).toHaveBeenCalledWith(2);
+  });
+
+  test('Konto hinzufügen legt ein Konto an', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    render(<CategoriesScreen api={api} />);
+    await user.click(await screen.findByRole('button', { name: 'Konto hinzufügen' }));
+    await user.keyboard('Giro{Enter}');
+    expect(api.createAccount).toHaveBeenCalledWith('Giro');
+  });
+});
+
