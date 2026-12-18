@@ -9,3 +9,37 @@
 .choice-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .choice-hint { color: var(--text-2); font-size: 12px; white-space: nowrap; }
 .choice-empty { padding: 8px 10px; color: var(--text-2); }
+
+/* Aufteilen-Bereich: gleitet von rechts herein und geht auf demselben Weg zurück. */
+.split-panel { position: absolute; top: 0; right: 0; bottom: 0; width: 360px; box-sizing: border-box; padding: 16px; overflow-y: auto;
+  background: var(--surface); border-left: 1px solid var(--line-strong); box-shadow: -8px 0 24px rgba(0,0,0,.12); color: var(--text);
+  animation: split-in 240ms var(--ease-out) both; }
+.split-panel.closing { animation: split-out 240ms var(--ease-out) both; }
+.split-heading { margin: 0 0 12px; font-size: 17px; font-weight: 600; }
+.split-total { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; color: var(--text-2); font-size: 12px; }
+.split-total input, .split-row input, .split-search input { box-sizing: border-box; width: 100%; padding: 6px 8px; font: inherit; color: var(--text);
+  background: transparent; border: 1px solid var(--line-strong); border-radius: 6px; }
+.split-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.split-row .split-amount { width: 110px; flex: none; text-align: right; }
+.split-cat { flex: 1; min-width: 0; text-align: left; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--text); font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.split-rest-text { flex: none; min-width: 110px; text-align: right; color: var(--text-2); }
+.split-popover { position: relative; z-index: 2; margin: -2px 0 8px; }
+.split-search { margin: 0 0 8px; }
+.split-hits { list-style: none; margin: 4px 0 0; padding: 0; max-height: 200px; overflow-y: auto; }
+.split-hits button { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 5px 8px; border-radius: 6px; cursor: default; color: var(--text); }
+.split-hits button:hover { background: var(--accent-soft); }
+.split-error { color: var(--warn); font-size: 12px; margin: -2px 0 6px; }
+.split-add { margin: 4px 0 16px; background: none; border: 0; color: var(--accent); font: inherit; cursor: default; padding: 0; }
+.split-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; }
+.split-actions button { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font: inherit; }
+.split-actions button.primary { background: var(--accent); border-color: transparent; color: #fff; }
+.split-actions button:disabled { opacity: .45; }
+
+@keyframes split-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes split-out { from { transform: translateX(0); } to { transform: translateX(100%); } }
+@keyframes split-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes split-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .split-panel { animation: split-fade-in 150ms ease both; }
+  .split-panel.closing { animation: split-fade-out 150ms ease both; }
+}
