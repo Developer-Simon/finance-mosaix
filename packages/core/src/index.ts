@@ -3,3 +3,5 @@ export * from './errors';
 export * from './db/database';
 export * from './db/migrations';
 export * from './books/backup';
+export * from './books/slug';
+export * from './books/registry';
