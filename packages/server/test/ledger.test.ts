@@ -23,9 +23,35 @@ test('books start with defaults and accept bookings', async () => {
   const res = await req(app, 'POST', `/api/books/${id}/transactions/batch`, { ops: [
     { type: 'create', input: { date: '2026-06-03', accountId: 1, text: 'REWE', lines: [{ categoryId: lebensmittel, expression: '=-30-2,83' }] } },
   ] });
-  expect(res.json()).toMatchObject({ created: [expect.any(Number)], canUndo: true, canRedo: false });
+  expect(res.json()).toEqual({ created: [expect.any(Number)], updated: [], deleted: [], canUndo: true, canRedo: false });
   const list = (await req(app, 'GET', `/api/books/${id}/transactions?month=2026-06`)).json();
-  expect(list[0].lines[0]).toMatchObject({ amountCents: -3283, expression: '=-30-2,83' });
+  expect(list).toEqual([{
+    id: expect.any(Number),
+    date: '2026-06-03',
+    dateIsEstimated: false,
+    accountId: 1,
+    text: 'REWE',
+    note: '',
+    totalCents: null,
+    lines: [{
+      id: expect.any(Number),
+      position: 0,
+      categoryId: lebensmittel,
+      amountCents: -3283,
+      expression: '=-30-2,83',
+      linkedLineId: null,
+    }],
+    excelNr: null,
+  }]);
+  expect(cats).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'Wohnen & Leben', children: expect.any(Array) })]));
+  expect(cats.find((c: any) => c.name === 'Wohnen & Leben')).toEqual({
+    id: expect.any(Number),
+    parentId: null,
+    name: 'Wohnen & Leben',
+    kind: expect.any(String),
+    sortOrder: expect.any(Number),
+    children: expect.arrayContaining([expect.objectContaining({ name: 'Lebensmittel', parentId: expect.any(Number) })]),
+  });
   expect((await req(app, 'POST', `/api/books/${id}/undo`)).json()).toMatchObject({ canUndo: false, canRedo: true });
   expect((await req(app, 'GET', `/api/books/${id}/transactions?month=2026-06`)).json()).toEqual([]);
   expect((await req(app, 'POST', `/api/books/${id}/undo`)).json().error).toBe('nothing_to_undo');
