@@ -9,7 +9,7 @@
   box-shadow: 0 10px 32px rgba(0,0,0,.2), 0 1px 0 rgba(255,255,255,.3) inset; }
 .choice-input { width: 100%; border: 0; border-bottom: 1px solid var(--line); padding: 9px 12px; font: inherit; color: var(--text); background: transparent; outline: none; }
 .choice-input::placeholder { color: var(--text-3); }
-.choice-list { list-style: none; margin: 0; padding: 4px; max-height: 336px; overflow: hidden; }
+.choice-list { list-style: none; margin: 0; padding: 4px; max-height: 336px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .choice-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: default; color: var(--text); }
 .choice-item.active { background: var(--accent); color: #fff; }
 .choice-item.active .choice-hint { color: rgba(255,255,255,.75); }

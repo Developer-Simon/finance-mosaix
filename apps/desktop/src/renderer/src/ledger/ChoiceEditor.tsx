@@ -36,9 +36,13 @@ export function ChoiceEditor({ choices, initial, preselect = false, onPick, onCa
   });
   const matches = useMemo(() => filterChoices(choices, query), [choices, query]);
   const activeRef = useRef<HTMLLIElement>(null);
+  // Nur Tastatur und Anfangsmarkierung scrollen die Liste; Mausbewegung und Mausrad nicht.
+  const scrollToActive = useRef(true);
 
   // Die Markierung bleibt beim Durchlaufen mit den Pfeiltasten im sichtbaren Bereich.
   useEffect(() => {
+    if (!scrollToActive.current) return;
+    scrollToActive.current = false;
     activeRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [active, matches]);
 
@@ -46,10 +50,12 @@ export function ChoiceEditor({ choices, initial, preselect = false, onPick, onCa
     switch (event.key) {
       case 'ArrowDown':
         event.preventDefault();
+        scrollToActive.current = true;
         setActive((index) => Math.min(index + 1, Math.max(matches.length - 1, 0)));
         break;
       case 'ArrowUp':
         event.preventDefault();
+        scrollToActive.current = true;
         setActive((index) => Math.max(index - 1, 0));
         break;
       case 'Enter':
@@ -76,6 +82,7 @@ export function ChoiceEditor({ choices, initial, preselect = false, onPick, onCa
         value={query}
         placeholder={placeholder}
         onChange={(event) => {
+          scrollToActive.current = true;
           setQuery(event.target.value);
           setActive(0);
         }}
