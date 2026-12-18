@@ -4,6 +4,7 @@ import {
   mergeCategory, updateAccount, updateCategory, type BookRegistry, type LedgerOp,
 } from '@mosaix/core';
 import type { BookSessions } from '../sessions';
+import { errorResponses as errors } from '../schemas';
 
 export interface LedgerRoutesOptions {
   registry: BookRegistry;
@@ -158,43 +159,125 @@ export const ledgerRoutes: FastifyPluginAsync<LedgerRoutesOptions> = async (app,
 
   app.get<BookParams>(
     '/api/books/:id/accounts',
-    { schema: { params: bookParams } },
+    {
+      schema: {
+        params: bookParams,
+        operationId: 'listAccounts',
+        summary: 'Listet alle Konten des Buches.',
+        tags: ['accounts'],
+        response: {
+          200: { description: 'Alle Konten', type: 'array', items: { $ref: 'Account#' } },
+          ...errors(401, 403, 409),
+        },
+      },
+    },
     async (request) => listAccounts(db(request.params.id)),
   );
 
   app.post<BookParams & { Body: { name: string } }>(
     '/api/books/:id/accounts',
-    { schema: { params: bookParams, body: accountCreateBody } },
+    {
+      schema: {
+        params: bookParams,
+        body: accountCreateBody,
+        operationId: 'createAccount',
+        summary: 'Legt ein neues Konto an.',
+        tags: ['accounts'],
+        response: {
+          201: { description: 'Das angelegte Konto', $ref: 'Account#' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
     async (request, reply) => reply.status(201).send(createAccount(db(request.params.id), request.body.name)),
   );
 
   app.patch<{ Params: { id: string; accountId: number }; Body: { name?: string; archived?: boolean } }>(
     '/api/books/:id/accounts/:accountId',
-    { schema: { params: accountParams, body: accountPatchBody } },
+    {
+      schema: {
+        params: accountParams,
+        body: accountPatchBody,
+        operationId: 'updateAccount',
+        summary: 'Benennt ein Konto um oder archiviert es.',
+        tags: ['accounts'],
+        response: {
+          200: { description: 'Das geänderte Konto', $ref: 'Account#' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
     async (request) => updateAccount(db(request.params.id), request.params.accountId, request.body),
   );
 
   app.get<BookParams>(
     '/api/books/:id/categories',
-    { schema: { params: bookParams } },
+    {
+      schema: {
+        params: bookParams,
+        operationId: 'listCategories',
+        summary: 'Listet alle Kategorien als Baum mit ihren Unterkategorien.',
+        tags: ['categories'],
+        response: {
+          200: { description: 'Alle Kategorien', type: 'array', items: { $ref: 'CategoryNode#' } },
+          ...errors(401, 403, 409),
+        },
+      },
+    },
     async (request) => listCategories(db(request.params.id)),
   );
 
   app.post<BookParams & { Body: { name: string; parentId: number | null; kind?: (typeof KINDS)[number] } }>(
     '/api/books/:id/categories',
-    { schema: { params: bookParams, body: categoryCreateBody } },
+    {
+      schema: {
+        params: bookParams,
+        body: categoryCreateBody,
+        operationId: 'createCategory',
+        summary: 'Legt eine Kategorie oder Unterkategorie an.',
+        tags: ['categories'],
+        response: {
+          201: { description: 'Die angelegte Kategorie', $ref: 'Category#' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
     async (request, reply) => reply.status(201).send(createCategory(db(request.params.id), request.body)),
   );
 
   app.patch<{ Params: { id: string; categoryId: number }; Body: { name?: string; kind?: (typeof KINDS)[number]; sortOrder?: number } }>(
     '/api/books/:id/categories/:categoryId',
-    { schema: { params: categoryParams, body: categoryPatchBody } },
+    {
+      schema: {
+        params: categoryParams,
+        body: categoryPatchBody,
+        operationId: 'updateCategory',
+        summary: 'Ändert Name, Art oder Reihenfolge einer Kategorie.',
+        tags: ['categories'],
+        response: {
+          200: { description: 'Die geänderte Kategorie', $ref: 'Category#' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
     async (request) => updateCategory(db(request.params.id), request.params.categoryId, request.body),
   );
 
   app.post<{ Params: { id: string; categoryId: number }; Body: { targetId: number } }>(
     '/api/books/:id/categories/:categoryId/merge',
-    { schema: { params: categoryParams, body: mergeBody } },
+    {
+      schema: {
+        params: categoryParams,
+        body: mergeBody,
+        operationId: 'mergeCategory',
+        summary: 'Führt eine Kategorie in eine andere zusammen.',
+        tags: ['categories'],
+        response: {
+          204: { description: 'Zusammengeführt' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
     async (request, reply) => {
       mergeCategory(db(request.params.id), request.params.categoryId, request.body.targetId);
       return reply.status(204).send();
@@ -203,7 +286,18 @@ export const ledgerRoutes: FastifyPluginAsync<LedgerRoutesOptions> = async (app,
 
   app.delete<{ Params: { id: string; categoryId: number } }>(
     '/api/books/:id/categories/:categoryId',
-    { schema: { params: categoryParams } },
+    {
+      schema: {
+        params: categoryParams,
+        operationId: 'deleteCategory',
+        summary: 'Löscht eine Kategorie, die nicht mehr benutzt wird.',
+        tags: ['categories'],
+        response: {
+          204: { description: 'Gelöscht' },
+          ...errors(401, 403, 404, 409),
+        },
+      },
+    },
     async (request, reply) => {
       deleteCategory(db(request.params.id), request.params.categoryId);
       return reply.status(204).send();
@@ -212,13 +306,37 @@ export const ledgerRoutes: FastifyPluginAsync<LedgerRoutesOptions> = async (app,
 
   app.get<BookParams & { Querystring: { month?: string; q?: string } }>(
     '/api/books/:id/transactions',
-    { schema: { params: bookParams, querystring: transactionsQuery } },
+    {
+      schema: {
+        params: bookParams,
+        querystring: transactionsQuery,
+        operationId: 'listTransactions',
+        summary: 'Listet die Buchungen eines Monats oder die Treffer einer Suche.',
+        tags: ['transactions'],
+        response: {
+          200: { description: 'Die passenden Buchungen', type: 'array', items: { $ref: 'Transaction#' } },
+          ...errors(400, 401, 403, 409),
+        },
+      },
+    },
     async (request) => listTransactions(db(request.params.id), request.query),
   );
 
   app.post<BookParams & { Body: { ops: LedgerOp[] } }>(
     '/api/books/:id/transactions/batch',
-    { schema: { params: bookParams, body: batchBody } },
+    {
+      schema: {
+        params: bookParams,
+        body: batchBody,
+        operationId: 'applyLedgerBatch',
+        summary: 'Wendet mehrere Buchungsänderungen atomar an und legt sie in die Undo-Historie.',
+        tags: ['transactions'],
+        response: {
+          200: { description: 'Ergebnis der Änderungen', $ref: 'BatchResult#' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
     async (request) => {
       const history = sessions.history(request.params.id);
       const result = history.apply(request.body.ops);
@@ -228,7 +346,18 @@ export const ledgerRoutes: FastifyPluginAsync<LedgerRoutesOptions> = async (app,
 
   app.post<BookParams>(
     '/api/books/:id/undo',
-    { schema: { params: bookParams } },
+    {
+      schema: {
+        params: bookParams,
+        operationId: 'undo',
+        summary: 'Macht die letzte Buchungsänderung rückgängig.',
+        tags: ['history'],
+        response: {
+          200: { description: 'Ergebnis des Rückgängigmachens', $ref: 'BatchResult#' },
+          ...errors(401, 403, 409),
+        },
+      },
+    },
     async (request) => {
       const result = sessions.history(request.params.id).undo();
       return { ...result, ...withHistory(request.params.id) };
@@ -237,7 +366,18 @@ export const ledgerRoutes: FastifyPluginAsync<LedgerRoutesOptions> = async (app,
 
   app.post<BookParams>(
     '/api/books/:id/redo',
-    { schema: { params: bookParams } },
+    {
+      schema: {
+        params: bookParams,
+        operationId: 'redo',
+        summary: 'Stellt die zuletzt rückgängig gemachte Änderung wieder her.',
+        tags: ['history'],
+        response: {
+          200: { description: 'Ergebnis des Wiederherstellens', $ref: 'BatchResult#' },
+          ...errors(401, 403, 409),
+        },
+      },
+    },
     async (request) => {
       const result = sessions.history(request.params.id).redo();
       return { ...result, ...withHistory(request.params.id) };
@@ -246,7 +386,18 @@ export const ledgerRoutes: FastifyPluginAsync<LedgerRoutesOptions> = async (app,
 
   app.get<BookParams>(
     '/api/books/:id/history',
-    { schema: { params: bookParams } },
+    {
+      schema: {
+        params: bookParams,
+        operationId: 'getHistory',
+        summary: 'Liefert, ob Undo und Redo gerade möglich sind.',
+        tags: ['history'],
+        response: {
+          200: { description: 'Der Historienzustand', $ref: 'HistoryState#' },
+          ...errors(401, 403, 409),
+        },
+      },
+    },
     async (request) => withHistory(request.params.id),
   );
 };
