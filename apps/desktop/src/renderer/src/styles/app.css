@@ -13,9 +13,14 @@ body { margin:0; background:var(--bg); color:var(--text); }
 .book .mark { width:8px; height:8px; border-radius:2px; background:var(--accent); }
 .book .chev { margin-left:auto; color:var(--text-2); font-weight:400; }
 .nav-label { font-size:11px; font-weight:600; color:var(--text-3); padding:12px 10px 4px; letter-spacing:.02em; }
+.sidebar { position:relative; }
+.nav-indicator { position:absolute; top:0; left:10px; right:10px; border-radius:7px; background:var(--line-strong);
+  opacity:0; pointer-events:none; }
+.nav-indicator[data-animate="on"] { transition: transform 160ms var(--ease-out); }
 .nav { all:unset; display:flex; align-items:center; gap:9px; padding:6px 10px; border-radius:7px; cursor:default; color:var(--text); }
 .nav svg { width:16px; height:16px; color:var(--accent); flex:none; }
-.nav[aria-current="page"] { background:var(--line-strong); font-weight:600; }
+.nav { position:relative; z-index:1; }
+.nav[aria-current="page"] { font-weight:600; }
 .nav:focus-visible { outline:2px solid var(--accent); }
 /* Main + translucent toolbar */
 main { overflow:auto; position:relative; }
@@ -38,7 +43,7 @@ main { overflow:auto; position:relative; }
 .seg[data-value="1"] .thumb { transform: translateX(100%); }
 .content { padding: 8px 24px 40px; }
 @media (prefers-reduced-motion: reduce) {
-  .seg .thumb, .btn:active { transition: none; }
+  .seg .thumb, .btn:active, .nav-indicator[data-animate="on"] { transition: none; }
   .lockscreen.on .lockcard { animation: fade 200ms ease; }
   @keyframes fade { from { opacity:0; } }
 }

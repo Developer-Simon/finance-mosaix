@@ -12,6 +12,8 @@ const smokeMode = process.argv.includes('--smoke');
 const devUrl = process.env.ELECTRON_RENDERER_URL;
 
 app.setName('Finance Mosaix');
+// Unter Wayland ordnet die Shell das Taskleisten-Symbol über den Namen der .desktop-Datei zu.
+app.setDesktopName('finance-mosaix.desktop');
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -79,6 +81,7 @@ function createWindow(url: string, appOrigin: string): void {
     minWidth: 900,
     minHeight: 600,
     show: false,
+    icon: path.join(__dirname, '../../resources/icon.png'),
     backgroundColor: chromeColors(dark).color,
     titleBarStyle: 'hidden',
     ...(isMac
