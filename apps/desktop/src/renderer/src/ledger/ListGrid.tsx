@@ -11,13 +11,14 @@ import {
   type ProvideEditorComponent,
   type Theme,
 } from '@glideapps/glide-data-grid';
-import type { LedgerOp, Transaction } from '@mosaix/core';
+import type { BatchResult, LedgerOp, Transaction } from '@mosaix/core';
 import { t } from '../i18n';
 import { ChoiceEditor, type Choice } from './ChoiceEditor';
 import { gridThemeFromCss } from './gridTheme';
 import { defaultDate, LIST_COLUMNS, listCell, netCents, type ListColumn, type Lookups } from './listModel';
 import { applyCell, editsToOps, pasteToEdits, type CellEdit } from './pasteBatch';
 import { shortcutFor } from './shortcuts';
+import { useAppendedRow } from './useAppendedRow';
 
 type Tone = 'muted' | 'warning' | 'positive';
 interface Styles { theme: Partial<Theme>; tones: Record<Tone, string> }
@@ -55,7 +56,7 @@ export function ListGrid(props: {
   transactions: Transaction[];
   lookups: Lookups;
   defaultAccountId: number;
-  onOps(ops: LedgerOp[], info: { skipped: number }): void;
+  onOps(ops: LedgerOp[], info: { skipped: number }): Promise<BatchResult | null>;
   onError(message: string): void;
   onSelectionChange(info: { rows: number[]; amountCents: number | null }): void;
   onOpenSplit(tx: Transaction): void;
@@ -66,7 +67,6 @@ export function ListGrid(props: {
   const columnOf = useRef(new WeakMap<object, ListColumn>());
   const [styles, setStyles] = useState<Styles>(readStyles);
   const [selection, setSelection] = useState<GridSelection>(EMPTY_SELECTION);
-  const pendingRows = useRef<number | null>(null);
 
   useEffect(() => {
     const query = window.matchMedia('(prefers-color-scheme: dark)');
@@ -75,10 +75,18 @@ export function ListGrid(props: {
     return () => query.removeEventListener('change', refresh);
   }, []);
 
-  // Anhängen: legt eine leere Buchung an. Glide fokussiert die Anhängezeile, sobald rows wächst.
-  const appendBlank = useCallback(() => {
-    pendingRows.current = transactions.length + 1;
-    onOps([{
+  const focusRow = useCallback((row: number) => {
+    const col = LIST_COLUMNS.findIndex((c) => c.id === 'text');
+    setSelection({
+      current: { cell: [col, row], range: { x: col, y: row, width: 1, height: 1 }, rangeStack: [] },
+      columns: CompactSelection.empty(),
+      rows: CompactSelection.empty(),
+    });
+    gridRef.current?.scrollTo(col, row);
+  }, []);
+
+  const createBlank = useCallback(async (): Promise<number | undefined> => {
+    const result = await onOps([{
       type: 'create',
       input: {
         date: defaultDate(lookups.month),
@@ -87,30 +95,10 @@ export function ListGrid(props: {
         lines: [{ categoryId: null, amountCents: 0 }],
       },
     }], { skipped: 0 });
-  }, [transactions.length, lookups.month, defaultAccountId, onOps]);
+    return result?.created[0];
+  }, [lookups.month, defaultAccountId, onOps]);
 
-  // Der Zähler focusNewRow löst dasselbe Anhängen aus; der Mount-Wert zählt nicht.
-  const seenCounter = useRef(focusNewRow);
-  useEffect(() => {
-    if (focusNewRow === undefined || focusNewRow === seenCounter.current) return;
-    seenCounter.current = focusNewRow;
-    appendBlank();
-  }, [focusNewRow, appendBlank]);
-
-  // Nach dem Anhängen die neue letzte Zeile in Spalte Text markieren.
-  useEffect(() => {
-    const target = pendingRows.current;
-    if (target === null || transactions.length < target) return;
-    pendingRows.current = null;
-    const row = transactions.length - 1;
-    const col = LIST_COLUMNS.findIndex((c) => c.id === 'text');
-    setSelection({
-      current: { cell: [col, row], range: { x: col, y: row, width: 1, height: 1 }, rangeStack: [] },
-      columns: CompactSelection.empty(),
-      rows: CompactSelection.empty(),
-    });
-    gridRef.current?.scrollTo(col, row);
-  }, [transactions.length]);
+  const appendBlank = useAppendedRow({ transactions, focusNewRow, createBlank, focusRow });
 
   const accountEditor = useMemo(
     () => choiceEditor(lookups.accounts.filter((a) => !a.archived).map((a) => ({ id: a.id, label: a.name }))),

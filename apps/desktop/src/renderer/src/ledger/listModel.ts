@@ -12,6 +12,9 @@ export const LIST_COLUMNS: readonly { id: ListColumn; titleKey: MessageKey; widt
   { id: 'amount', titleKey: 'ledger.col.amount', width: 130 },
 ];
 
+/** Obergrenze für den Buchungstext, wie der Server sie prüft (Zeichen, nicht Bytes). */
+export const MAX_TEXT_LENGTH = 200;
+
 export interface Lookups { accounts: Account[]; categories: CategoryNode[]; month: string }
 export interface CellValue { display: string; raw: string; tone: 'normal' | 'muted' | 'warning' | 'positive' }
 export type EditResult = { op: LedgerOp } | { error: MessageKey; vars?: Record<string, string> } | { noop: true };
@@ -93,7 +96,7 @@ export function listCell(tx: Transaction, col: ListColumn, lk: Lookups): CellVal
     case 'text':
       return { display: tx.text, raw: tx.text, tone: 'normal' };
     case 'category': {
-      if (tx.totalCents !== null) {
+      if (tx.totalCents !== null || tx.lines.length > 1) {
         return { display: t('ledger.split', { n: tx.lines.length }), raw: '', tone: 'normal' };
       }
       const path = categoryPath(tx.lines[0]?.categoryId ?? null, lk.categories);
@@ -178,6 +181,7 @@ export function applyListEdit(
       break;
     }
     case 'text':
+      if ([...value].length > MAX_TEXT_LENGTH) return { error: 'ledger.error.textTooLong' };
       input.text = value;
       break;
     case 'category': {
@@ -189,7 +193,8 @@ export function applyListEdit(
       break;
     }
     case 'amount': {
-      if (input.totalCents !== null) return { error: 'ledger.error.splitAmount' };
+      if (input.totalCents !== null || input.lines.length > 1) return { error: 'ledger.error.splitAmount' };
+      if (line.linkedLineId != null) return { error: 'ledger.error.linkedAmount' };
       if (value === '' && tx === null) return { noop: true };
       let parsed;
       try {

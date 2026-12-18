@@ -48,3 +48,23 @@ test.each(['text', 'category', 'account'] as const)('leere Eingabe in der Anhän
 test('leeres Datum in der Anhängezeile bleibt ein Fehler', () => {
   expect(applyListEdit(null, 'date', '', lk, { accountId: 1 })).toEqual({ error: 'ledger.error.date' });
 });
+
+test('a booking with several lines refuses an amount change and shows the split label', () => {
+  const tx = mkTx({ id: 3, totalCents: null, lines: [
+    { id: 30, categoryId: LEBENSMITTEL, amountCents: -10000 },
+    { id: 31, categoryId: SONSTIGES_CHILD, amountCents: -4000 },
+  ] });
+  expect(applyListEdit(tx, 'amount', '-200', lk, { accountId: 1 })).toEqual({ error: 'ledger.error.splitAmount' });
+  expect(listCell(tx, 'category', lk)).toMatchObject({ display: 'Aufgeteilt (2)' });
+});
+
+test('text longer than 200 characters is refused before the server sees it', () => {
+  const tx = mkTx({ id: 4 });
+  expect(applyListEdit(tx, 'text', 'a'.repeat(201), lk, { accountId: 1 })).toEqual({ error: 'ledger.error.textTooLong' });
+  expect(applyListEdit(tx, 'text', 'a'.repeat(200), lk, { accountId: 1 })).toMatchObject({ op: { type: 'update' } });
+});
+
+test('a linked line refuses an amount change', () => {
+  const tx = mkTx({ id: 5, lines: [{ id: 50, categoryId: LEBENSMITTEL, amountCents: -500, linkedLineId: 9 }] });
+  expect(applyListEdit(tx, 'amount', '-7', lk, { accountId: 1 })).toEqual({ error: 'ledger.error.linkedAmount' });
+});

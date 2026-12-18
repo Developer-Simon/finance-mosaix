@@ -56,3 +56,13 @@ test('matrix targets batch per row and clearing the only line deletes the bookin
     { type: 'update', id: 2, input: expect.objectContaining({ lines: [expect.objectContaining({ id: 20, categoryId: GEHALT, amountCents: -500 })] }) },
   ]);
 });
+
+test('pasted rows past the last booking become creates, the former summary row included', () => {
+  const txs = [mkTx({ id: 1, text: 'A' }), mkTx({ id: 2, text: 'B' })];
+  const { ops, skipped } = editsToOps(
+    pasteToEdits([2, 1], [['X'], ['Y'], ['Z']]),
+    txs, lk, { accountId: 1 },
+  );
+  expect(skipped).toBe(0);
+  expect(ops.map((op) => op.type)).toEqual(['update', 'create', 'create']);
+});

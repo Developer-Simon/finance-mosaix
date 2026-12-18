@@ -135,3 +135,17 @@ describe('SplitPanel', () => {
     expect(onApply).not.toHaveBeenCalled();
   });
 });
+
+test('the counter-booking search hides splits and bookings that are already linked', async () => {
+  const user = userEvent.setup();
+  const split = mkTx({ id: 11, text: 'Split', totalCents: -100, lines: [{ id: 111, amountCents: -100 }] });
+  const linked = mkTx({ id: 12, text: 'Verknüpft', lines: [{ id: 121, amountCents: 50, linkedLineId: 7 }] });
+  const free = mkTx({ id: 13, text: 'Frei', lines: [{ id: 131, amountCents: 50 }] });
+  setup({ search: vi.fn((_q: string) => Promise.resolve([split, linked, free])) });
+  await user.click(screen.getByRole('button', { name: 'Teilbetrag hinzufügen' }));
+  await user.click(screen.getByRole('button', { name: 'verknüpfen …' }));
+  await user.type(screen.getByPlaceholderText('Gegenbuchung suchen'), 'x');
+  expect(await screen.findByText('01.06.2026 · Frei · 0,50')).toBeTruthy();
+  expect(screen.queryByText(/Split ·/)).toBeNull();
+  expect(screen.queryByText(/Verknüpft ·/)).toBeNull();
+});

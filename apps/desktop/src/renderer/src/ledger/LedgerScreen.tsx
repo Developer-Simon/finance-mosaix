@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatCents } from '@mosaix/core/money';
-import type { LedgerOp, Transaction } from '@mosaix/core';
+import type { BatchResult, LedgerOp, Transaction } from '@mosaix/core';
 import type { LedgerApi } from '../api/ledger';
 import { getLocale, t, useLocale } from '../i18n';
 import { ListGrid } from './ListGrid';
@@ -92,10 +92,10 @@ export function LedgerScreen({ api, month, onMonthHint, registerActions }: {
   const balance = ledger.transactions.reduce((sum, tx) => sum + netCents(tx), 0);
 
   const handleOps = useCallback(
-    (ops: LedgerOp[], info: { skipped: number }) => {
+    async (ops: LedgerOp[], info: { skipped: number }): Promise<BatchResult | null> => {
       if (info.skipped > 0) notify(t('ledger.pasteSkipped', { n: info.skipped }));
       for (const op of ops) {
-        if (op.type !== 'update') continue;
+        if (op.type === 'delete') continue;
         const target = op.input.date.slice(0, 7);
         if (target !== month) {
           onMonthHint(target);
@@ -103,7 +103,8 @@ export function LedgerScreen({ api, month, onMonthHint, registerActions }: {
           break;
         }
       }
-      if (ops.length > 0) void ledger.apply(ops);
+      if (ops.length === 0) return null;
+      return ledger.apply(ops);
     },
     [ledger.apply, month, notify, onMonthHint],
   );
@@ -162,7 +163,7 @@ export function LedgerScreen({ api, month, onMonthHint, registerActions }: {
             lookups={lookups}
             searchTransactions={(text) => api.transactions({ q: text })}
             onApply={(op) => {
-              handleOps([op], { skipped: 0 });
+              void handleOps([op], { skipped: 0 });
               setSplitTx(null);
             }}
             onClose={() => setSplitTx(null)}

@@ -45,6 +45,8 @@ export const en: Messages = {
   'ledger.error.amount': 'Amount not recognised (e.g. -12.50 or =-145-500)',
   'ledger.error.matrixRemainder': 'The remainder of a split follows from the total amount',
   'ledger.error.matrixMulti': 'Several partial amounts in this category – please change them in the split area',
+  'ledger.error.textTooLong': 'Text is longer than 200 characters',
+  'ledger.error.linkedAmount': 'The amount follows the counter-booking – unlink it in the split area',
   'ledger.matrix.total': 'Total',
   'ledger.newRow': 'New booking',
   'ledger.choice.none': 'No matches',

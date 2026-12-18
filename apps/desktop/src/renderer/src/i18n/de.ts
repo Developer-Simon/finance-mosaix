@@ -68,6 +68,8 @@ export const de = {
   'ledger.error.amount': 'Betrag nicht erkannt (z. B. -12,50 oder =-145-500)',
   'ledger.error.matrixRemainder': 'Der Rest einer Aufteilung ergibt sich aus dem Gesamtbetrag',
   'ledger.error.matrixMulti': 'Mehrere Teilbeträge in dieser Kategorie – bitte im Aufteilen-Bereich ändern',
+  'ledger.error.textTooLong': 'Text ist länger als 200 Zeichen',
+  'ledger.error.linkedAmount': 'Betrag folgt der Gegenbuchung – im Aufteilen-Bereich lösen',
   'ledger.matrix.total': 'Summe',
   'ledger.newRow': 'Neue Buchung',
   'ledger.choice.none': 'Keine Treffer',

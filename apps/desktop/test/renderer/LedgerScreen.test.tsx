@@ -21,6 +21,9 @@ vi.mock('../../src/renderer/src/ledger/ListGrid', async () => {
           onClick: () => props.onOps([{ type: 'update', id: 1, input: { date: '2026-07-03', accountId: 1, text: '', lines: [] } }], { skipped: 0 }),
         }, 'stub-move'),
         createElement('button', { onClick: () => props.onSelectionChange({ rows: [0], amountCents: 500 }) }, 'stub-select'),
+        createElement('button', {
+          onClick: () => props.onOps([{ type: 'create', input: { date: '2026-07-01', accountId: 1, text: '', lines: [] } }], { skipped: 0 }),
+        }, 'stub-create-move'),
       ),
   };
 });
@@ -120,4 +123,12 @@ describe('LedgerScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: '+ Buchung' }));
     expect(screen.getByTestId('list').getAttribute('data-focus')).toBe('1');
   });
+});
+
+test('a created booking in another month also shows the hint', async () => {
+  const api = fakeApi();
+  const { onMonthHint } = renderScreen(api);
+  fireEvent.click(screen.getByRole('button', { name: 'stub-create-move' }));
+  expect(onMonthHint).toHaveBeenCalledWith('2026-07');
+  expect(await screen.findByText('Buchung nach Juli 2026 verschoben')).toBeTruthy();
 });

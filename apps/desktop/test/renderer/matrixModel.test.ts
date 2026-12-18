@@ -50,11 +50,13 @@ test('rule 1: clearing the remainder line of a split is an error', () => {
 });
 
 test('rule 1: clearing a non-remainder split line removes it and keeps the other line ids', () => {
-  const tx = mkTx({ id: 7, totalCents: -1000, lines: [{ categoryId: null, amountCents: -400 }, { categoryId: LEBENSMITTEL, amountCents: -600 }] });
+  const tx = mkTx({ id: 7, totalCents: -1000, lines: [
+    { categoryId: null, amountCents: -400 }, { categoryId: LEBENSMITTEL, amountCents: -400 }, { categoryId: GEHALT, amountCents: -200 },
+  ] });
   const result = applyMatrixEdit(tx, LEBENSMITTEL, '', lk, defaults);
   expect(result).toMatchObject({ op: { type: 'update', id: 7, input: { totalCents: -1000 } } });
   if (!('op' in result) || result.op.type !== 'update') throw new Error('expected update');
-  expect(result.op.input.lines).toHaveLength(1);
+  expect(result.op.input.lines).toHaveLength(2);
   expect(result.op.input.lines[0]).toMatchObject({ id: 1, categoryId: null, amountCents: -400 });
 });
 
@@ -119,4 +121,20 @@ test('rule 7: without a booking the edit creates one with empty text', () => {
       },
     },
   });
+});
+
+test('clearing a partial that would leave one line of a split is refused', () => {
+  const tx = mkTx({ id: 6, totalCents: -10000, lines: [
+    { id: 60, categoryId: LEBENSMITTEL, amountCents: -6000 },
+    { id: 61, categoryId: GEHALT, amountCents: -4000 },
+  ] });
+  expect(applyMatrixEdit(tx, GEHALT, '', lk, defaults)).toEqual({ error: 'ledger.error.matrixRemainder' });
+});
+
+test('a linked partial refuses an amount change in the matrix', () => {
+  const tx = mkTx({ id: 7, totalCents: -10000, lines: [
+    { id: 70, categoryId: LEBENSMITTEL, amountCents: -6000 },
+    { id: 71, categoryId: GEHALT, amountCents: -4000, linkedLineId: 9 },
+  ] });
+  expect(applyMatrixEdit(tx, GEHALT, '-5', lk, defaults)).toEqual({ error: 'ledger.error.linkedAmount' });
 });

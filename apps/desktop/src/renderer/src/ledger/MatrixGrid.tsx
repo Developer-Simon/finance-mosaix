@@ -12,7 +12,7 @@ import {
   type Theme,
 } from '@glideapps/glide-data-grid';
 import { formatCents } from '@mosaix/core/money';
-import type { LedgerOp, Transaction } from '@mosaix/core';
+import type { BatchResult, LedgerOp, Transaction } from '@mosaix/core';
 import { t } from '../i18n';
 import { ChoiceEditor, type Choice } from './ChoiceEditor';
 import { gridThemeFromCss } from './gridTheme';
@@ -21,6 +21,7 @@ import { matrixCell, matrixColumns, matrixColumnTotals, type MatrixColumn } from
 import { applyCell, blankBookingOp, editsToOps, pasteToEdits, type CellEdit, type EditColumn } from './pasteBatch';
 import { shortcutFor } from './shortcuts';
 import type { ListGrid } from './ListGrid';
+import { useAppendedRow } from './useAppendedRow';
 
 type Tone = 'muted' | 'warning' | 'positive';
 interface Styles { theme: Partial<Theme>; tones: Record<Tone, string>; summaryBg: string }
@@ -66,7 +67,6 @@ export function MatrixGrid(props: Omit<Parameters<typeof ListGrid>[0], 'onOpenSp
   const columnOf = useRef(new WeakMap<object, ListColumn>());
   const [styles, setStyles] = useState<Styles>(readStyles);
   const [selection, setSelection] = useState<GridSelection>(EMPTY_SELECTION);
-  const pendingRows = useRef<number | null>(null);
 
   const columns: MatrixColumn[] = useMemo(() => matrixColumns(lookups.categories), [lookups.categories]);
   // Spalte 0 = Text, 1..n = Kategorien, letzte = Konto. Die Summenzeile ist die letzte Datenzeile.
@@ -93,33 +93,21 @@ export function MatrixGrid(props: Omit<Parameters<typeof ListGrid>[0], 'onOpenSp
     return () => query.removeEventListener('change', refresh);
   }, []);
 
-  // Anhängen: legt eine leere Buchung an. Glide fokussiert die Anhängezeile, sobald rows wächst.
-  const appendBlank = useCallback(() => {
-    pendingRows.current = transactions.length + 1;
-    onOps([blankBookingOp(lookups.month, defaultAccountId)], { skipped: 0 });
-  }, [transactions.length, lookups.month, defaultAccountId, onOps]);
-
-  // Der Zähler focusNewRow löst dasselbe Anhängen aus; der Mount-Wert zählt nicht.
-  const seenCounter = useRef(focusNewRow);
-  useEffect(() => {
-    if (focusNewRow === undefined || focusNewRow === seenCounter.current) return;
-    seenCounter.current = focusNewRow;
-    appendBlank();
-  }, [focusNewRow, appendBlank]);
-
-  // Nach dem Anhängen die neue letzte Buchung in Spalte Text markieren.
-  useEffect(() => {
-    const target = pendingRows.current;
-    if (target === null || transactions.length < target) return;
-    pendingRows.current = null;
-    const row = transactions.length - 1;
+  const focusRow = useCallback((row: number) => {
     setSelection({
       current: { cell: [TEXT_COLUMN, row], range: { x: TEXT_COLUMN, y: row, width: 1, height: 1 }, rangeStack: [] },
       columns: CompactSelection.empty(),
       rows: CompactSelection.empty(),
     });
     gridRef.current?.scrollTo(TEXT_COLUMN, row);
-  }, [transactions.length]);
+  }, []);
+
+  const createBlank = useCallback(async (): Promise<number | undefined> => {
+    const result: BatchResult | null = await onOps([blankBookingOp(lookups.month, defaultAccountId)], { skipped: 0 });
+    return result?.created[0];
+  }, [lookups.month, defaultAccountId, onOps]);
+
+  const appendBlank = useAppendedRow({ transactions, focusNewRow, createBlank, focusRow });
 
   const accountEditor = useMemo(
     () => choiceEditor(lookups.accounts.filter((a) => !a.archived).map((a) => ({ id: a.id, label: a.name }))),
@@ -262,7 +250,8 @@ export function MatrixGrid(props: Omit<Parameters<typeof ListGrid>[0], 'onOpenSp
   }
 
   function onPaste(target: Item, values: readonly (readonly string[])[]): boolean {
-    const edits = bookingEdits(pasteToEdits([target[0], target[1]], values, editColumns));
+    // Zeilen hinter dem letzten Eintrag (inkl. der Summenzeile) werden zu neuen Buchungen.
+    const edits = pasteToEdits([target[0], target[1]], values, editColumns);
     const { ops, skipped } = editsToOps(edits, transactions, lookups, { accountId: defaultAccountId });
     if (ops.length > 0 || skipped > 0) onOps(ops, { skipped });
     return false;

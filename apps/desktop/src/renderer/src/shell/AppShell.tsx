@@ -2,7 +2,7 @@ import { createContext, useCallback, useEffect, useMemo, useRef, useState, type 
 import type { LedgerApi } from '../api/ledger';
 import type { Api } from '../api/client';
 import { shortcutFor, shiftMonth, currentMonth, isTextInput } from '../ledger/shortcuts';
-import { t, useLocale } from '../i18n';
+import { getLocale, t, useLocale } from '../i18n';
 import { Placeholder } from '../screens/Placeholder';
 import { LedgerScreen } from '../ledger/LedgerScreen';
 import { CategoriesScreen } from '../categories/CategoriesScreen';
@@ -34,7 +34,8 @@ const keepMonth = (): void => {};
 
 function monthLabel(month: string): string {
   const [year, mon] = month.split('-').map(Number) as [number, number];
-  return new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' }).format(new Date(year, mon - 1, 1));
+  const locale = getLocale() === 'de' ? 'de-DE' : 'en-US';
+  return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(new Date(year, mon - 1, 1));
 }
 
 export function AppShell({ bookId, api, bookSwitcher }: Props) {
@@ -52,6 +53,7 @@ export function AppShell({ bookId, api, bookSwitcher }: Props) {
       const action = shortcutFor(e, isMac ? 'mac' : 'other');
       if (!action) return;
       if (action === 'prevMonth' || action === 'nextMonth') {
+        if (!MONTH_SCREENS.has(active)) return;
         e.preventDefault();
         setMonth((m) => shiftMonth(m, action === 'prevMonth' ? -1 : 1));
         return;
@@ -66,7 +68,7 @@ export function AppShell({ bookId, api, bookSwitcher }: Props) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [active]);
 
   const current = NAV.find((n) => n.id === active) ?? NAV[0]!;
   const title = t(current.labelKey);

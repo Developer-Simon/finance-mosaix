@@ -74,6 +74,8 @@ export function applyMatrixEdit(
     if (tx === null || rows.length === 0) return { noop: true };
     if (tx.lines.length === 1) return { op: { type: 'delete', id: tx.id } };
     if (split && rows.some((line) => line.position === 0)) return { error: 'ledger.error.matrixRemainder' };
+    // Eine Aufteilung braucht mindestens zwei Teilzeilen; der Server lehnt weniger ab.
+    if (split && tx.lines.length - rows.length < 2) return { error: 'ledger.error.matrixRemainder' };
     const input = toInput(tx);
     const removed = new Set(rows.map((line) => line.id));
     input.lines = input.lines.filter((line) => !removed.has(line.id!));
@@ -88,6 +90,7 @@ export function applyMatrixEdit(
   if (tx !== null && rows.length === 1) {
     const only = rows[0]!;
     if (split && only.position === 0) return { error: 'ledger.error.matrixRemainder' };
+    if (only.linkedLineId !== null) return { error: 'ledger.error.linkedAmount' };
     const input = toInput(tx);
     input.lines = input.lines.map((line) =>
       line.id === only.id ? { ...line, ...withAmount(only, amount) } : line,

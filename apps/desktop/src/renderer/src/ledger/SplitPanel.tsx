@@ -95,7 +95,13 @@ export function SplitPanel({ tx, lookups, searchTransactions, onApply, onClose }
     const timer = setTimeout(() => {
       searchTransactions(q)
         .then((found) => {
-          if (!cancelled) setHits(found.filter((candidate) => candidate.id !== tx.id));
+          // Die Buchung selbst, geteilte Buchungen und schon verknüpfte Treffer kann der Server nicht als Ziel nehmen.
+          const linkable = found.filter((candidate) =>
+            candidate.id !== tx.id
+            && candidate.totalCents === null
+            && (candidate.lines[0]?.linkedLineId ?? null) === null,
+          );
+          if (!cancelled) setHits(linkable);
         })
         .catch(() => {
           if (!cancelled) setHits([]);
