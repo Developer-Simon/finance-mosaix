@@ -201,6 +201,7 @@ export function SplitPanel({ tx, lookups, searchTransactions, onApply, onClose }
         <ChoiceEditor
           choices={choices}
           initial={categoryPath(categoryId, lookups.categories)}
+          preselect
           onPick={(choice) => pickCategory(target, choice)}
           onCancel={() => setPicker(null)}
         />

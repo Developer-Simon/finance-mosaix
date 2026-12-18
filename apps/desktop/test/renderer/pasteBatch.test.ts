@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { editsToOps, pasteToEdits, type EditColumn } from '../../src/renderer/src/ledger/pasteBatch';
+import { blankBookingOp, editsToOps, pasteToEdits, type EditColumn } from '../../src/renderer/src/ledger/pasteBatch';
 import { GEHALT, KFZ_BETRIEB, LEBENSMITTEL, lk, mkTx } from './fixtures';
 
 test('a pasted block becomes one batch, new rows become creates, bad cells are skipped', () => {
@@ -65,4 +65,14 @@ test('pasted rows past the last booking become creates, the former summary row i
   );
   expect(skipped).toBe(0);
   expect(ops.map((op) => op.type)).toEqual(['update', 'create', 'create']);
+});
+
+test('a blank appended booking inherits date and account of the row above', () => {
+  expect(blankBookingOp('2026-06', 1, { date: '2026-06-20', accountId: 2 })).toMatchObject({
+    type: 'create', input: { date: '2026-06-20', accountId: 2 },
+  });
+  expect(blankBookingOp('2026-06', 1, { date: '2026-05-31', accountId: 2 })).toMatchObject({
+    input: { date: '2026-06-01', accountId: 2 },
+  });
+  expect(blankBookingOp('2026-06', 1)).toMatchObject({ input: { accountId: 1 } });
 });

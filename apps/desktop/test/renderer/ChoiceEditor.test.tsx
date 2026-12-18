@@ -12,6 +12,22 @@ const choices: Choice[] = cats.flatMap((top) =>
 );
 
 describe('ChoiceEditor', () => {
+  test('preselect shows all entries and marks the current one without filtering', async () => {
+    const current = 'Wohnen & Leben / Lebensmittel';
+    const onPick = vi.fn();
+    render(<ChoiceEditor choices={choices} initial={current} preselect onPick={onPick} onCancel={vi.fn()} />);
+    expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe('');
+    expect(screen.getAllByRole('option').length).toBe(choices.length);
+    expect(screen.getByRole('option', { selected: true }).textContent).toBe(current);
+    await userEvent.setup().keyboard('{Enter}');
+    expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ label: current }));
+  });
+
+  test('preselect filters when the text is not an entry, for example a typed character', () => {
+    render(<ChoiceEditor choices={choices} initial="x" preselect onPick={vi.fn()} onCancel={vi.fn()} />);
+    expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe('x');
+  });
+
   test('filters by the initial text', () => {
     render(<ChoiceEditor choices={choices} initial="lebens" onPick={vi.fn()} onCancel={vi.fn()} />);
     const options = screen.getAllByRole('option');

@@ -47,6 +47,7 @@ function choiceEditor(choices: Choice[]): ProvideEditorComponent<GridCell> {
       <ChoiceEditor
         choices={choices}
         initial={initial}
+        preselect
         onPick={(choice) => {
           if (value.kind !== GridCellKind.Text) return onFinishedEditing(undefined);
           onFinishedEditing({ ...value, data: choice.label, displayData: choice.label });
@@ -104,7 +105,7 @@ export function MatrixGrid(props: Omit<Parameters<typeof ListGrid>[0], 'onOpenSp
   }, []);
 
   const createBlank = useCallback(async (): Promise<number | undefined> => {
-    const result: BatchResult | null = await onOps([blankBookingOp(lookups.month, defaultAccountId, transactions[transactions.length - 1]?.date)], { skipped: 0 });
+    const result: BatchResult | null = await onOps([blankBookingOp(lookups.month, defaultAccountId, transactions[transactions.length - 1])], { skipped: 0 });
     return result?.created[0];
   }, [lookups.month, defaultAccountId, onOps, transactions]);
 

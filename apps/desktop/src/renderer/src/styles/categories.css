@@ -63,3 +63,9 @@ button.kind-icon:focus-visible { outline: 2px solid var(--accent); outline-offse
 .btn.danger, .btn.danger .icon { color: var(--danger); }
 @media (hover: hover) and (pointer: fine) { .btn.danger:hover { background: var(--danger-soft); } }
 @media (prefers-reduced-motion: reduce) { button.kind-icon { transition: none; } }
+
+/* Die Farben der Arten gelten auch für den Schalter (button.kind-icon setzt sonst alles zurück) */
+button.kind-income { color: var(--income); background: var(--income-soft); }
+button.kind-expense { color: var(--text-2); background: var(--line); }
+button.kind-saving { color: var(--accent); background: var(--accent-soft); }
+button.kind-transfer { color: var(--warn); background: var(--warn-soft); }

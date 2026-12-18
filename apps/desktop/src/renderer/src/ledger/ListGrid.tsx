@@ -47,6 +47,7 @@ function choiceEditor(choices: Choice[]): ProvideEditorComponent<GridCell> {
       <ChoiceEditor
         choices={choices}
         initial={initial}
+        preselect
         onPick={(choice) => {
           if (value.kind !== GridCellKind.Text) return onFinishedEditing(undefined);
           onFinishedEditing({ ...value, data: choice.label, displayData: choice.label });

@@ -16,15 +16,24 @@ export function filterChoices(choices: readonly Choice[], query: string): Choice
     .slice(0, MAX_MATCHES);
 }
 
-export function ChoiceEditor({ choices, initial, onPick, onCancel, placeholder }: {
+export function ChoiceEditor({ choices, initial, preselect = false, onPick, onCancel, placeholder }: {
   choices: Choice[];
   initial: string;
+  /**
+   * Entspricht `initial` genau einem Eintrag, bleibt das Suchfeld leer und dieser Eintrag ist nur markiert,
+   * damit alle anderen Einträge sichtbar bleiben. Anderer Text (z. B. ein getipptes Zeichen) filtert wie gehabt.
+   */
+  preselect?: boolean;
   onPick(choice: Choice): void;
   onCancel(): void;
   placeholder?: string;
 }) {
-  const [query, setQuery] = useState(initial);
-  const [active, setActive] = useState(0);
+  const selected = preselect && choices.some((choice) => choice.label === initial) ? initial : null;
+  const [query, setQuery] = useState(selected === null ? initial : '');
+  const [active, setActive] = useState(() => {
+    if (selected === null) return 0;
+    return Math.max(0, filterChoices(choices, '').findIndex((choice) => choice.label === selected));
+  });
   const matches = useMemo(() => filterChoices(choices, query), [choices, query]);
   const activeRef = useRef<HTMLLIElement>(null);
 
