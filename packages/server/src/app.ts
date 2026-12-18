@@ -27,7 +27,7 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
   if (opts.devOrigin) {
     await app.register(fastifyCors, {
       origin: [opts.devOrigin],
-      allowedHeaders: ['authorization', 'content-type'],
+      allowedHeaders: ['authorization', 'content-type', 'x-file-name'],
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     });
   }

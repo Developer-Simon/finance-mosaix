@@ -37,6 +37,18 @@ test('serves static files without token but never the api', async () => {
   expect((await app.inject({ url: '/api/books', headers: { host: 'localhost:1234' } })).statusCode).toBe(401);
 });
 
+test('allows the upload file name header in the dev preflight', async () => {
+  const app = await make({ devOrigin: 'http://localhost:5173' });
+  const pre = await app.inject({
+    method: 'OPTIONS', url: '/api/books/privat/imports',
+    headers: {
+      host: '127.0.0.1:1234', origin: 'http://localhost:5173', 'access-control-request-method': 'POST',
+      'access-control-request-headers': 'authorization,content-type,x-file-name',
+    },
+  });
+  expect(pre.headers['access-control-allow-headers']).toContain('x-file-name');
+});
+
 test('answers CORS preflight only for the dev origin', async () => {
   const app = await make({ devOrigin: 'http://localhost:5173' });
   const pre = await app.inject({
