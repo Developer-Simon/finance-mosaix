@@ -49,7 +49,7 @@ function fakeApi(over: Partial<ImportsApi> = {}): ImportsApi {
 /** Öffnet den Assistenten und lädt die Beispieldatei hoch; danach steht der Zuordnungsschritt. */
 async function openMapping(api: ImportsApi) {
   const user = userEvent.setup();
-  render(<ImportScreen api={api} ledger={ledger} bookId="privat" />);
+  render(<ImportScreen api={api} ledger={ledger} bookId="privat" onNavigate={vi.fn()} />);
   await user.upload(screen.getByLabelText('Excel-Datei wählen …'), new File(['PK\u0003\u0004'], 'Haushalt.xlsx'));
   await screen.findByRole('heading', { name: 'Blätter' });
   return user;
@@ -102,7 +102,7 @@ describe('ImportScreen: Datei und Zuordnung', () => {
       }),
     });
     const user = userEvent.setup();
-    render(<ImportScreen api={api} ledger={ledger} bookId="privat" />);
+    render(<ImportScreen api={api} ledger={ledger} bookId="privat" onNavigate={vi.fn()} />);
     await user.upload(screen.getByLabelText('Excel-Datei wählen …'), new File(['text'], 'Haushalt.xlsx'));
     expect(await screen.findByText('Das ist keine Excel-Datei (.xlsx).')).toBeTruthy();
   });

@@ -101,7 +101,15 @@ export function AppShell({ bookId, api, bookSwitcher }: Props) {
             </div>
           ) : active === 'import' ? (
             <div className="content">
-              <ImportScreen api={api.imports(bookId)} ledger={ctx.api} bookId={bookId} />
+              <ImportScreen
+                api={api.imports(bookId)}
+                ledger={ctx.api}
+                bookId={bookId}
+                onNavigate={(screen, target) => {
+                  setMonth(target);
+                  setActive(screen);
+                }}
+              />
             </div>
           ) : (
             <div className="content">

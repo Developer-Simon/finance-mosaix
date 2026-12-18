@@ -7,7 +7,9 @@ import { FileStep } from './FileStep';
 import {
   accountRows, accountTarget, columnTarget, parseMonthInput, sheetChoice, MappingStep, type AccountRow, type Mapping,
 } from './MappingStep';
+import { CommitStep } from './CommitStep';
 import { ReviewStep } from './ReviewStep';
+import type { ScreenId } from '../shell/nav';
 
 type Step = 'file' | 'sheets' | 'review' | 'commit';
 
@@ -38,7 +40,12 @@ function previewBody(session: ImportSession, mapping: Mapping, rows: AccountRow[
   };
 }
 
-export function ImportScreen({ api, ledger, bookId }: { api: ImportsApi; ledger: LedgerApi; bookId: string }) {
+export function ImportScreen({ api, ledger, bookId, onNavigate }: {
+  api: ImportsApi;
+  ledger: LedgerApi;
+  bookId: string;
+  onNavigate(screen: ScreenId, month: string): void;
+}) {
   useLocale();
   const [step, setStep] = useState<Step>('file');
   const [session, setSession] = useState<ImportSession | null>(null);
@@ -94,6 +101,15 @@ export function ImportScreen({ api, ledger, bookId }: { api: ImportsApi; ledger:
     }
   }
 
+  function onAnotherFile() {
+    setSession(null);
+    setMapping(EMPTY_MAPPING);
+    setDiffs(null);
+    setDecisions({});
+    setError(null);
+    setStep('file');
+  }
+
   function onDecide(key: string, action: DiffAction) {
     setDecisions((prev) => ({ ...prev, [key]: action }));
   }
@@ -144,6 +160,18 @@ export function ImportScreen({ api, ledger, bookId }: { api: ImportsApi; ledger:
           onDecide={onDecide}
           onBulk={onBulk}
           onNext={() => setStep('commit')}
+        />
+      )}
+      {step === 'commit' && session && diffs && (
+        <CommitStep
+          api={api}
+          session={session}
+          body={{ ...previewBody(session, mapping, rows), decisions }}
+          diffs={diffs}
+          decisions={decisions}
+          bookId={bookId}
+          onNavigate={onNavigate}
+          onAnother={onAnotherFile}
         />
       )}
     </div>
