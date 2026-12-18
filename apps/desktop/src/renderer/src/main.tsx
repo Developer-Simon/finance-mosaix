@@ -5,6 +5,7 @@ import './styles/tokens.css';
 import './styles/app.css';
 import './styles/books.css';
 import './styles/ledger.css';
+import './styles/categories.css';
 import '@glideapps/glide-data-grid/dist/index.css';
 
 async function start() {

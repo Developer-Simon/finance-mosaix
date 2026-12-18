@@ -5,6 +5,7 @@ import { shortcutFor, shiftMonth, currentMonth, isTextInput } from '../ledger/sh
 import { t, useLocale } from '../i18n';
 import { Placeholder } from '../screens/Placeholder';
 import { LedgerScreen } from '../ledger/LedgerScreen';
+import { CategoriesScreen } from '../categories/CategoriesScreen';
 import { Sidebar } from './Sidebar';
 import { NAV, type ScreenId } from './nav';
 
@@ -91,6 +92,10 @@ export function AppShell({ bookId, api, bookSwitcher }: Props) {
           </div>
           {active === 'ledger' ? (
             <LedgerScreen api={ctx.api} month={month} onMonthHint={keepMonth} registerActions={registerActions} />
+          ) : active === 'categories' ? (
+            <div className="content">
+              <CategoriesScreen api={ctx.api} />
+            </div>
           ) : (
             <div className="content">
               <Placeholder screen={title} />
