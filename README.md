@@ -11,3 +11,11 @@ Der bisherige Stand (Python, Streamlit, DuckDB) liegt unverändert in [`legacy/`
     npm install
     npm test
     npm run dev
+
+`npm run dev` startet die App im Entwicklungsmodus. Die Daten liegen dann in `.dev-data/` (nicht versioniert).
+
+Der Smoke-Test baut die App, startet den eingebetteten Server und prüft `/api/health`:
+
+    npm run smoke -w @mosaix/desktop
+
+Unter Linux ohne Display: `xvfb-run -a npm run smoke -w @mosaix/desktop -- --no-sandbox`.
