@@ -1,7 +1,9 @@
 export type MosaixErrorCode =
   | 'wrong_password' | 'password_required' | 'invalid_password'
   | 'book_not_found' | 'book_not_open' | 'duplicate_book' | 'invalid_book_name'
-  | 'book_too_new' | 'corrupt_index';
+  | 'book_too_new' | 'corrupt_index'
+  | 'not_found' | 'duplicate_name' | 'invalid_transaction' | 'invalid_amount'
+  | 'invalid_category' | 'invalid_link' | 'category_in_use' | 'nothing_to_undo';
 
 export class MosaixError extends Error {
   constructor(readonly code: MosaixErrorCode, message: string) {
@@ -44,4 +46,36 @@ export class BookTooNewError extends MosaixError {
 
 export class CorruptIndexError extends MosaixError {
   constructor(message = 'The book index is corrupted.') { super('corrupt_index', message); }
+}
+
+export class NotFoundError extends MosaixError {
+  constructor(message = 'The item was not found.') { super('not_found', message); }
+}
+
+export class DuplicateNameError extends MosaixError {
+  constructor(message = 'An item with this name already exists.') { super('duplicate_name', message); }
+}
+
+export class InvalidTransactionError extends MosaixError {
+  constructor(message = 'The transaction is invalid.') { super('invalid_transaction', message); }
+}
+
+export class InvalidAmountError extends MosaixError {
+  constructor(message = 'The amount is invalid.') { super('invalid_amount', message); }
+}
+
+export class InvalidCategoryError extends MosaixError {
+  constructor(message = 'The category is invalid.') { super('invalid_category', message); }
+}
+
+export class InvalidLinkError extends MosaixError {
+  constructor(message = 'The link is invalid.') { super('invalid_link', message); }
+}
+
+export class CategoryInUseError extends MosaixError {
+  constructor(message = 'The category is still in use.') { super('category_in_use', message); }
+}
+
+export class NothingToUndoError extends MosaixError {
+  constructor(message = 'There is nothing to undo.') { super('nothing_to_undo', message); }
 }

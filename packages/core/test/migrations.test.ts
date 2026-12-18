@@ -16,10 +16,10 @@ test('migrates a fresh database to the latest version', () => {
   expect(getSchemaVersion(db)).toBe(0);
   expect(needsMigration(db)).toBe(true);
   expect(migrate(db)).toEqual({ from: 0, to: LATEST_SCHEMA_VERSION });
-  expect(LATEST_SCHEMA_VERSION).toBe(1);
+  expect(LATEST_SCHEMA_VERSION).toBe(2);
   expect(tables()).toEqual(['accounts', 'categories', 'category_mappings', 'import_sources',
     'meta', 'opening_balances', 'transaction_lines', 'transactions']);
-  expect(migrate(db)).toEqual({ from: 1, to: 1 });
+  expect(migrate(db)).toEqual({ from: 2, to: 2 });
   expect(needsMigration(db)).toBe(false);
 });
 
