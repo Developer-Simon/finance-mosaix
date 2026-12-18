@@ -47,7 +47,7 @@ export function createCategory(db: Db, input: { name: string; parentId: number |
     if (parent.parent_id !== null) throw new InvalidCategoryError('Categories can only have two levels.');
     kind ??= parent.kind;
   }
-  if (kind === undefined) throw new InvalidCategoryError('A main category needs a kind.');
+  kind ??= 'expense'; // a new main category without a stated kind is an expense
   assertNameFree(db, input.parentId, name, null);
   const max = db.prepare('SELECT COALESCE(MAX(sort_order), -1) AS m FROM categories WHERE parent_id IS ?')
     .get(input.parentId) as { m: number };

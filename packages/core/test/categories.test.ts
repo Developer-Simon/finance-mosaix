@@ -64,3 +64,8 @@ test('rejects empty and overlong category names', () => {
   expect(() => createCategory(db, { name: '  ', parentId: null, kind: 'expense' })).toThrow(InvalidNameError);
   expect(() => createCategory(db, { name: 'x'.repeat(61), parentId: null, kind: 'expense' })).toThrow(InvalidNameError);
 });
+
+test('a main category without a stated kind becomes an expense', () => {
+  const db = freshDb();
+  expect(createCategory(db, { name: 'Haustier', parentId: null })).toMatchObject({ kind: 'expense', parentId: null });
+});
