@@ -42,3 +42,10 @@ Thumbs.db
 *.lock
 # Local planning notes (gitignored)
 /.docs/
+
+# Node / TypeScript build artifacts
+node_modules/
+out/
+dist/
+.dev-data/
+*.tsbuildinfo
