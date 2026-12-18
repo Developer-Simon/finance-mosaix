@@ -30,3 +30,12 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - name: Install xvfb
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -yq xvfb
+      - name: Desktop smoke (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run smoke -w @mosaix/desktop -- --no-sandbox
+      - name: Desktop smoke
+        if: runner.os != 'Linux'
+        run: npm run smoke -w @mosaix/desktop
