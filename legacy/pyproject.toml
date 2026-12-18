@@ -44,6 +44,7 @@ where = ["src"]
 include = ["finance_mosaix*"]
 
 [tool.setuptools_scm]
+root = ".."
 fallback_version = "0.2.0"
 local_scheme = "dirty-tag"
 version_scheme = "guess-next-dev"
