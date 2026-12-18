@@ -62,7 +62,12 @@ const forkServer: ForkFn = (entry, env) => {
 };
 
 async function startServer(): Promise<ServerHandle> {
+  // Keep the parent environment: on Windows the server needs SystemRoot and friends for Winsock to start.
+  const inherited = Object.fromEntries(
+    Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined),
+  );
   const env: Record<string, string> = {
+    ...inherited,
     MOSAIX_DATA_DIR: dataDir(),
     MOSAIX_TOKEN: token,
     MOSAIX_VERSION: app.getVersion(),
