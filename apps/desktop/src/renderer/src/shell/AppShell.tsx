@@ -6,6 +6,7 @@ import { getLocale, t, useLocale } from '../i18n';
 import { Placeholder } from '../screens/Placeholder';
 import { LedgerScreen } from '../ledger/LedgerScreen';
 import { CategoriesScreen } from '../categories/CategoriesScreen';
+import { ImportScreen } from '../import/ImportScreen';
 import { Sidebar } from './Sidebar';
 import { NAV, type ScreenId } from './nav';
 
@@ -97,6 +98,18 @@ export function AppShell({ bookId, api, bookSwitcher }: Props) {
           ) : active === 'categories' ? (
             <div className="content">
               <CategoriesScreen api={ctx.api} />
+            </div>
+          ) : active === 'import' ? (
+            <div className="content">
+              <ImportScreen
+                api={api.imports(bookId)}
+                ledger={ctx.api}
+                bookId={bookId}
+                onNavigate={(screen, target) => {
+                  setMonth(target);
+                  setActive(screen);
+                }}
+              />
             </div>
           ) : (
             <div className="content">

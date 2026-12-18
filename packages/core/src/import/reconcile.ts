@@ -1,0 +1,125 @@
+import type { Db } from '../db/database';
+import { getTransaction } from '../ledger/transactions';
+import type { Transaction } from '../ledger/types';
+import { canonFromSheetRow, canonFromTransaction, canonKey } from './canon';
+import type { CanonRow, MappingContext } from './canon';
+import type { ParsedSheet } from './types';
+
+export type DiffStatus = 'new' | 'unchanged' | 'excel_changed' | 'app_changed' | 'conflict' | 'missing_in_excel';
+export type DiffAction = 'add' | 'skip' | 'ignore' | 'take_excel' | 'keep_app' | 'keep' | 'delete';
+export interface DiffRow {
+  key: string;                      // `${month}#${excelNr}` bzw. `tx:${id}` bei missing_in_excel
+  sheet: string; month: string; excelNr: number | null; transactionId: number | null;
+  status: DiffStatus; renumbered: boolean; previouslyDeleted: boolean;
+  excel: CanonRow | null; app: CanonRow | null; base: CanonRow | null;
+  defaultAction: DiffAction | null; allowed: DiffAction[];
+}
+export interface SheetDiff { sheet: string; month: string; rows: DiffRow[]; counts: Record<DiffStatus | 'ignored', number> }
+
+interface Existing { tx: Transaction; excelNr: number; base: CanonRow; app: CanonRow }
+
+const normalizedText = (text: string): string => text.trim().toLowerCase();
+const netCents = (row: CanonRow): number => row.lines.reduce((sum, line) => sum + line.cents, 0);
+
+export function reconcileSheet(db: Db, sheet: ParsedSheet, month: string, ctx: MappingContext): SheetDiff {
+  const incoming = sheet.rows.map((row) => ({ excelNr: row.excelNr, canon: canonFromSheetRow(row, sheet, ctx) }));
+
+  const sources = db.prepare(
+    'SELECT transaction_id, excel_nr, last_imported FROM import_sources WHERE month = ? ORDER BY excel_nr',
+  ).all(month) as { transaction_id: number; excel_nr: number; last_imported: string }[];
+  const existing: Existing[] = sources.map((source) => {
+    const tx = getTransaction(db, source.transaction_id);
+    return {
+      tx,
+      excelNr: source.excel_nr,
+      base: JSON.parse(source.last_imported) as CanonRow,
+      app: canonFromTransaction(db, tx),
+    };
+  });
+
+  // Zuordnung über die Nummer, danach Ausweichzuordnung über Text und Netto-Summe.
+  const pairs = new Map<number, number>();          // Index eingehend → Index vorhanden
+  const used = new Set<number>();                   // belegte vorhandene Zeilen
+  const renumbered = new Set<number>();
+  incoming.forEach((inc, i) => {
+    const j = existing.findIndex((ex, k) => !used.has(k) && ex.excelNr === inc.excelNr);
+    if (j >= 0) {
+      pairs.set(i, j);
+      used.add(j);
+    }
+  });
+  incoming.forEach((inc, i) => {
+    if (pairs.has(i)) return;
+    const text = normalizedText(inc.canon.text);
+    const net = netCents(inc.canon);
+    const j = existing.findIndex((ex, k) => !used.has(k)
+      && normalizedText(ex.base.text) === text && netCents(ex.base) === net);
+    if (j >= 0) {
+      pairs.set(i, j);
+      used.add(j);
+      renumbered.add(i);
+    }
+  });
+
+  const rows: SheetDiff['rows'] = [];
+  const counts: SheetDiff['counts'] = {
+    new: 0, unchanged: 0, excel_changed: 0, app_changed: 0, conflict: 0, missing_in_excel: 0, ignored: 0,
+  };
+
+  incoming.forEach((inc, i) => {
+    const E = canonKey(inc.canon);
+    const j = pairs.get(i);
+    if (j === undefined) {
+      const tombstone = db.prepare(
+        'SELECT last_imported FROM import_tombstones WHERE month = ? AND excel_nr = ?',
+      ).get(month, inc.excelNr) as { last_imported: string } | undefined;
+      if (tombstone?.last_imported === E) {
+        counts.ignored++;
+        return;
+      }
+      const previouslyDeleted = tombstone !== undefined;
+      rows.push({
+        key: `${month}#${inc.excelNr}`, sheet: sheet.name, month, excelNr: inc.excelNr, transactionId: null,
+        status: 'new', renumbered: false, previouslyDeleted,
+        excel: inc.canon, app: null, base: null,
+        defaultAction: previouslyDeleted ? 'skip' : 'add', allowed: ['add', 'skip', 'ignore'],
+      });
+      counts.new++;
+      return;
+    }
+
+    const ex = existing[j]!;
+    const A = canonKey(ex.app);
+    const B = canonKey(ex.base);
+    let status: DiffStatus;
+    let defaultAction: DiffAction | null;
+    let allowed: DiffAction[];
+    if (E === A) {
+      status = 'unchanged'; defaultAction = 'take_excel'; allowed = ['take_excel'];
+    } else if (A === B) {
+      status = 'excel_changed'; defaultAction = 'take_excel'; allowed = ['take_excel', 'keep_app'];
+    } else if (E === B) {
+      status = 'app_changed'; defaultAction = 'keep_app'; allowed = ['keep_app', 'take_excel'];
+    } else {
+      status = 'conflict'; defaultAction = null; allowed = ['take_excel', 'keep_app'];
+    }
+    rows.push({
+      key: `${month}#${inc.excelNr}`, sheet: sheet.name, month, excelNr: inc.excelNr, transactionId: ex.tx.id,
+      status, renumbered: renumbered.has(i), previouslyDeleted: false,
+      excel: inc.canon, app: ex.app, base: ex.base, defaultAction, allowed,
+    });
+    counts[status]++;
+  });
+
+  existing.forEach((ex, k) => {
+    if (used.has(k)) return;
+    rows.push({
+      key: `tx:${ex.tx.id}`, sheet: sheet.name, month, excelNr: ex.excelNr, transactionId: ex.tx.id,
+      status: 'missing_in_excel', renumbered: false, previouslyDeleted: false,
+      excel: null, app: ex.app, base: ex.base, defaultAction: 'keep', allowed: ['keep', 'delete'],
+    });
+    counts.missing_in_excel++;
+  });
+
+  return { sheet: sheet.name, month, rows, counts };
+}

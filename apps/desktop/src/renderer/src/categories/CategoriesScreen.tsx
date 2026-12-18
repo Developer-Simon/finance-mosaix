@@ -143,6 +143,7 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
   const [menuAnchor, setMenuAnchor] = useState<Anchor | null>(null);
   const [collapsed, setCollapsed] = useState<ReadonlySet<number>>(new Set());
   const [mergeFor, setMergeFor] = useState<{ id: number; anchor: Anchor } | null>(null);
+  const [accountMergeFor, setAccountMergeFor] = useState<{ id: number; anchor: Anchor } | null>(null);
   const [addingChildOf, setAddingChildOf] = useState<number | null>(null);
   const [addingTop, setAddingTop] = useState(false);
   const [addingAccount, setAddingAccount] = useState(false);
@@ -173,12 +174,13 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
   }
 
   // Menü schließt bei Klick außerhalb und mit Esc.
-  const floatingOpen = openMenu !== null || mergeFor !== null;
+  const floatingOpen = openMenu !== null || mergeFor !== null || accountMergeFor !== null;
   useEffect(() => {
     if (!floatingOpen) return;
     const close = () => {
       closeMenu();
       setMergeFor(null);
+      setAccountMergeFor(null);
     };
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Element | null;
@@ -373,6 +375,17 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
               <button
                 type="button"
                 className="btn"
+                onClick={(event) => {
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  const anchor = { x: rect.right, y: rect.bottom + 4, altY: rect.top - 4, alignRight: true };
+                  setAccountMergeFor({ id: account.id, anchor });
+                }}
+              >
+                {t('accounts.merge')}
+              </button>
+              <button
+                type="button"
+                className="btn"
                 onClick={() => void run(() => api.updateAccount(account.id, { archived: !account.archived }))}
               >
                 {account.archived ? t('accounts.restore') : t('accounts.archive')}
@@ -385,6 +398,22 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
                 >
                   <Icon name="trash" />{t('cats.delete')}
                 </button>
+              )}
+              {accountMergeFor?.id === account.id && (
+                <Floating anchor={accountMergeFor.anchor} className="cat-merge">
+                  <ChoiceEditor
+                    choices={accounts
+                      .filter((other) => other.id !== account.id)
+                      .map((other) => ({ id: other.id, label: other.name }))}
+                    initial=""
+                    onCancel={() => setAccountMergeFor(null)}
+                    onPick={(choice) => {
+                      setAccountMergeFor(null);
+                      const targetId = choice.id;
+                      if (targetId !== null) void run(() => api.mergeAccount(account.id, targetId));
+                    }}
+                  />
+                </Floating>
               )}
             </li>
           ))}

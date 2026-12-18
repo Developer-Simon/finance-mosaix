@@ -22,11 +22,13 @@ test('every api route is described with an operationId and a 401 response', asyn
   const ops = Object.entries(spec.paths).flatMap(([p, methods]) => Object.entries(methods).map(([m, op]) => ({ key: `${m.toUpperCase()} ${p}`, op })));
   const expected = [
     'GET /api/health', 'GET /api/books', 'POST /api/books', 'POST /api/books/{id}/open', 'POST /api/books/{id}/close', 'PUT /api/books/{id}/password',
-    'GET /api/books/{id}/accounts', 'POST /api/books/{id}/accounts', 'PATCH /api/books/{id}/accounts/{accountId}', 'DELETE /api/books/{id}/accounts/{accountId}',
+    'GET /api/books/{id}/accounts', 'POST /api/books/{id}/accounts', 'PATCH /api/books/{id}/accounts/{accountId}', 'DELETE /api/books/{id}/accounts/{accountId}', 'POST /api/books/{id}/accounts/{accountId}/merge',
     'GET /api/books/{id}/categories', 'POST /api/books/{id}/categories', 'PATCH /api/books/{id}/categories/{categoryId}',
     'POST /api/books/{id}/categories/{categoryId}/merge', 'DELETE /api/books/{id}/categories/{categoryId}',
     'GET /api/books/{id}/transactions', 'POST /api/books/{id}/transactions/batch',
     'POST /api/books/{id}/undo', 'POST /api/books/{id}/redo', 'GET /api/books/{id}/history',
+    'POST /api/books/{id}/imports', 'POST /api/books/{id}/imports/{importId}/preview',
+    'POST /api/books/{id}/imports/{importId}/commit', 'DELETE /api/books/{id}/imports/{importId}',
   ];
   expect(ops.map((o) => o.key).sort()).toEqual([...expected].sort());
   for (const { key, op } of ops) {

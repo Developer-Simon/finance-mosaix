@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
 import { ApiError, type Api } from '../../src/renderer/src/api/client';
+import type { ImportsApi } from '../../src/renderer/src/api/imports';
 import type { LedgerApi } from '../../src/renderer/src/api/ledger';
 import { BookGate } from '../../src/renderer/src/books/BookGate';
 
@@ -13,6 +14,7 @@ const fakeApi = (over: Partial<Api> = {}): Api => ({
   closeBook: vi.fn().mockResolvedValue(undefined),
   setPassword: vi.fn().mockResolvedValue(undefined),
   ledger: vi.fn(() => ({}) as LedgerApi),
+  imports: vi.fn(() => ({}) as ImportsApi),
   ...over,
 });
 

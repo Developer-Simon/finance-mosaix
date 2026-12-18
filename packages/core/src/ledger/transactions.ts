@@ -3,7 +3,7 @@ import {
   InvalidAmountError, InvalidCategoryError, InvalidLinkError, InvalidTransactionError, NotFoundError,
 } from '../errors';
 import { AmountParseError, MAX_ABS_CENTS, parseAmountInput } from '../money';
-import type { LineInput, Line, Transaction, TransactionInput } from './types';
+import type { ImportSourceInput, LinkRef, LineInput, Line, Transaction, TransactionInput } from './types';
 
 interface TxRow {
   id: number; date: string; date_is_estimated: number; account_id: number; text: string; note: string;
@@ -272,9 +272,51 @@ export function updateTransaction(db: Db, id: number, input: TransactionInput): 
   })();
 }
 
+/**
+ * Herkunft aus Excel setzen. Ein Tombstone mit gleichem Schlüssel wird dabei aufgehoben.
+ * Gehört die Excel-Nummer noch einer anderen Buchung, wird nichts überschrieben: die Operation schlägt fehl.
+ */
+export function setImportSource(db: Db, txId: number, source: ImportSourceInput): void {
+  const holder = db.prepare(
+    'SELECT transaction_id FROM import_sources WHERE month = ? AND excel_nr = ? AND transaction_id <> ?',
+  ).get(source.month, source.excelNr, txId);
+  if (holder) throw new InvalidTransactionError('Die Excel-Nummer gehört schon zu einer anderen Buchung.');
+  db.prepare('DELETE FROM import_tombstones WHERE month = ? AND excel_nr = ?').run(source.month, source.excelNr);
+  db.prepare(
+    `INSERT OR REPLACE INTO import_sources (transaction_id, file_name, sheet_name, month, excel_nr, last_imported, imported_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(txId, source.fileName, source.sheetName, source.month, source.excelNr, source.lastImported, new Date().toISOString());
+}
+
+/** Merkt sich eine Excel-Zeile, die nicht (mehr) als Buchung übernommen werden soll. */
+export function writeTombstone(db: Db, month: string, excelNr: number, lastImported: string): void {
+  db.prepare(
+    'INSERT OR REPLACE INTO import_tombstones (month, excel_nr, last_imported, deleted_at) VALUES (?, ?, ?, ?)',
+  ).run(month, excelNr, lastImported, new Date().toISOString());
+}
+
+/** Verknüpft eine Teilzeile mit der Teilzeile der Excel-Buchung (month, excelNr) mit passender Kategorie. */
+export function linkLine(db: Db, lineId: number, ref: LinkRef): void {
+  const own = db.prepare('SELECT transaction_id FROM transaction_lines WHERE id = ?').get(lineId) as { transaction_id: number };
+  const target = db.prepare(
+    `SELECT l.id, l.amount_cents
+       FROM transaction_lines l JOIN import_sources s ON s.transaction_id = l.transaction_id
+      WHERE s.month = ? AND s.excel_nr = ? AND l.category_id = ? AND l.transaction_id <> ?
+      ORDER BY l.id LIMIT 1`,
+  ).get(ref.month, ref.excelNr, ref.categoryId, own.transaction_id) as { id: number; amount_cents: number } | undefined;
+  if (!target) throw new InvalidLinkError('Die verknüpfte Teilzeile wurde nicht gefunden.');
+  db.prepare('UPDATE transaction_lines SET linked_line_id = ?, amount_cents = ? WHERE id = ?')
+    .run(target.id, -target.amount_cents, lineId);
+  refreshRest(db, own.transaction_id);
+}
+
 export function deleteTransaction(db: Db, id: number): void {
   db.transaction((): void => {
     getTransaction(db, id);
+    const source = db.prepare(
+      'SELECT month, excel_nr, last_imported FROM import_sources WHERE transaction_id = ?',
+    ).get(id) as { month: string; excel_nr: number; last_imported: string } | undefined;
+    if (source) writeTombstone(db, source.month, source.excel_nr, source.last_imported);
     db.prepare('DELETE FROM transactions WHERE id = ?').run(id);
   })();
 }

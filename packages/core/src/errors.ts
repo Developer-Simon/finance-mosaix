@@ -3,7 +3,8 @@ export type MosaixErrorCode =
   | 'book_not_found' | 'book_not_open' | 'duplicate_book' | 'invalid_book_name'
   | 'book_too_new' | 'corrupt_index'
   | 'not_found' | 'duplicate_name' | 'invalid_transaction' | 'invalid_amount'
-  | 'invalid_category' | 'invalid_name' | 'invalid_link' | 'category_in_use' | 'account_in_use' | 'nothing_to_undo';
+  | 'invalid_category' | 'invalid_name' | 'invalid_link' | 'category_in_use' | 'account_in_use' | 'nothing_to_undo'
+  | 'invalid_file' | 'unresolved_conflicts' | 'import_not_found';
 
 export class MosaixError extends Error {
   constructor(readonly code: MosaixErrorCode, message: string) {
@@ -86,4 +87,8 @@ export class AccountInUseError extends MosaixError {
 
 export class NothingToUndoError extends MosaixError {
   constructor(message = 'There is nothing to undo.') { super('nothing_to_undo', message); }
+}
+
+export class UnresolvedConflictsError extends MosaixError {
+  constructor(message = 'Some rows still need a decision.') { super('unresolved_conflicts', message); }
 }

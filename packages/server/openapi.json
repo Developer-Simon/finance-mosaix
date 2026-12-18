@@ -325,9 +325,57 @@
                             "integer",
                             "null"
                           ]
+                        },
+                        "linkRef": {
+                          "type": "object",
+                          "required": [
+                            "month",
+                            "excelNr",
+                            "categoryId"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "month": {
+                              "type": "string"
+                            },
+                            "excelNr": {
+                              "type": "integer"
+                            },
+                            "categoryId": {
+                              "type": "integer"
+                            }
+                          }
                         }
                       }
                     }
+                  }
+                }
+              },
+              "source": {
+                "type": "object",
+                "required": [
+                  "fileName",
+                  "sheetName",
+                  "month",
+                  "excelNr",
+                  "lastImported"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "fileName": {
+                    "type": "string"
+                  },
+                  "sheetName": {
+                    "type": "string"
+                  },
+                  "month": {
+                    "type": "string"
+                  },
+                  "excelNr": {
+                    "type": "integer"
+                  },
+                  "lastImported": {
+                    "type": "string"
                   }
                 }
               }
@@ -414,9 +462,57 @@
                             "integer",
                             "null"
                           ]
+                        },
+                        "linkRef": {
+                          "type": "object",
+                          "required": [
+                            "month",
+                            "excelNr",
+                            "categoryId"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "month": {
+                              "type": "string"
+                            },
+                            "excelNr": {
+                              "type": "integer"
+                            },
+                            "categoryId": {
+                              "type": "integer"
+                            }
+                          }
                         }
                       }
                     }
+                  }
+                }
+              },
+              "source": {
+                "type": "object",
+                "required": [
+                  "fileName",
+                  "sheetName",
+                  "month",
+                  "excelNr",
+                  "lastImported"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "fileName": {
+                    "type": "string"
+                  },
+                  "sheetName": {
+                    "type": "string"
+                  },
+                  "month": {
+                    "type": "string"
+                  },
+                  "excelNr": {
+                    "type": "integer"
+                  },
+                  "lastImported": {
+                    "type": "string"
                   }
                 }
               }
@@ -437,6 +533,32 @@
               },
               "id": {
                 "type": "integer"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "month",
+              "excelNr",
+              "lastImported"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "enum": [
+                  "tombstone"
+                ]
+              },
+              "month": {
+                "type": "string"
+              },
+              "excelNr": {
+                "type": "integer"
+              },
+              "lastImported": {
+                "type": "string"
               }
             }
           }
@@ -487,6 +609,617 @@
         ],
         "additionalProperties": false,
         "properties": {
+          "canUndo": {
+            "type": "boolean"
+          },
+          "canRedo": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CategoryKey": {
+        "oneOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "string",
+            "pattern": "^new:"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "AccountKey": {
+        "oneOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "string",
+            "pattern": "^new:"
+          }
+        ]
+      },
+      "SheetIssue": {
+        "type": "object",
+        "required": [
+          "code",
+          "sheetRow",
+          "col"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "text_number",
+              "formula_flattened",
+              "formula_cached",
+              "link_chain",
+              "missing_nr",
+              "duplicate_nr",
+              "no_end_marker",
+              "split_ambiguous",
+              "formula_no_value",
+              "not_a_number"
+            ]
+          },
+          "sheetRow": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "col": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      },
+      "CategoryTarget": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "categoryId"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "categoryId": {
+                "type": "integer"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "create"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "create": {
+                "type": "object",
+                "required": [
+                  "main",
+                  "sub",
+                  "kind"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "main": {
+                    "type": "string"
+                  },
+                  "sub": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "income",
+                      "expense",
+                      "saving",
+                      "transfer"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "skip"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "skip": {
+                "enum": [
+                  true
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "AccountTarget": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "accountId"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "accountId": {
+                "type": "integer"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "create"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "create": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "ColumnProposal": {
+        "type": "object",
+        "required": [
+          "label",
+          "main",
+          "sub",
+          "letters",
+          "target",
+          "source"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "main": {
+            "type": "string"
+          },
+          "sub": {
+            "type": "string"
+          },
+          "letters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "target": {
+            "$ref": "#/components/schemas/CategoryTarget"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "saved",
+              "name",
+              "new"
+            ]
+          }
+        }
+      },
+      "AccountProposal": {
+        "type": "object",
+        "required": [
+          "name",
+          "target",
+          "source"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target": {
+            "$ref": "#/components/schemas/AccountTarget"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "name",
+              "new",
+              "default"
+            ]
+          }
+        }
+      },
+      "ImportSheet": {
+        "type": "object",
+        "required": [
+          "name",
+          "month",
+          "hidden",
+          "rows",
+          "issues"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "month": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "rows": {
+            "type": "integer"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SheetIssue"
+            }
+          }
+        }
+      },
+      "ImportSession": {
+        "type": "object",
+        "required": [
+          "importId",
+          "fileName",
+          "sheets",
+          "skipped",
+          "columns",
+          "accounts"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "importId": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "sheets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportSheet"
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "reason"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "no_ledger",
+                    "empty"
+                  ]
+                }
+              }
+            }
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ColumnProposal"
+            }
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountProposal"
+            }
+          }
+        }
+      },
+      "CanonLine": {
+        "type": "object",
+        "required": [
+          "category",
+          "cents",
+          "expression",
+          "link"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/CategoryKey"
+          },
+          "cents": {
+            "type": "integer"
+          },
+          "expression": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "link": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CanonRow": {
+        "type": "object",
+        "required": [
+          "text",
+          "account",
+          "totalCents",
+          "lines"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "account": {
+            "$ref": "#/components/schemas/AccountKey"
+          },
+          "totalCents": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CanonLine"
+            }
+          }
+        }
+      },
+      "DiffRow": {
+        "type": "object",
+        "required": [
+          "key",
+          "sheet",
+          "month",
+          "excelNr",
+          "transactionId",
+          "status",
+          "renumbered",
+          "previouslyDeleted",
+          "excel",
+          "app",
+          "base",
+          "defaultAction",
+          "allowed"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "sheet": {
+            "type": "string"
+          },
+          "month": {
+            "type": "string"
+          },
+          "excelNr": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "transactionId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "unchanged",
+              "excel_changed",
+              "app_changed",
+              "conflict",
+              "missing_in_excel"
+            ]
+          },
+          "renumbered": {
+            "type": "boolean"
+          },
+          "previouslyDeleted": {
+            "type": "boolean"
+          },
+          "excel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CanonRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "app": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CanonRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "base": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CanonRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "defaultAction": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "add",
+              "skip",
+              "ignore",
+              "take_excel",
+              "keep_app",
+              "keep",
+              "delete",
+              null
+            ]
+          },
+          "allowed": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "add",
+                "skip",
+                "ignore",
+                "take_excel",
+                "keep_app",
+                "keep",
+                "delete"
+              ]
+            }
+          }
+        }
+      },
+      "SheetDiff": {
+        "type": "object",
+        "required": [
+          "sheet",
+          "month",
+          "rows",
+          "counts"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "sheet": {
+            "type": "string"
+          },
+          "month": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiffRow"
+            }
+          },
+          "counts": {
+            "type": "object",
+            "required": [
+              "new",
+              "unchanged",
+              "excel_changed",
+              "app_changed",
+              "conflict",
+              "missing_in_excel",
+              "ignored"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "new": {
+                "type": "integer"
+              },
+              "unchanged": {
+                "type": "integer"
+              },
+              "excel_changed": {
+                "type": "integer"
+              },
+              "app_changed": {
+                "type": "integer"
+              },
+              "conflict": {
+                "type": "integer"
+              },
+              "missing_in_excel": {
+                "type": "integer"
+              },
+              "ignored": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "CommitResult": {
+        "type": "object",
+        "required": [
+          "created",
+          "updated",
+          "deleted",
+          "ignored",
+          "skipped",
+          "backupFile",
+          "canUndo",
+          "canRedo"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "type": "integer"
+          },
+          "updated": {
+            "type": "integer"
+          },
+          "deleted": {
+            "type": "integer"
+          },
+          "ignored": {
+            "type": "integer"
+          },
+          "skipped": {
+            "type": "integer"
+          },
+          "backupFile": {
+            "type": "string"
+          },
           "canUndo": {
             "type": "boolean"
           },
@@ -1247,6 +1980,114 @@
               "application/json": {
                 "schema": {
                   "description": "Gelöscht"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/accounts/{accountId}/merge": {
+      "post": {
+        "operationId": "mergeAccount",
+        "summary": "Führt ein Konto in ein anderes zusammen.",
+        "tags": [
+          "accounts"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "targetId"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "targetId": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "accountId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Zusammengeführt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Zusammengeführt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -2341,6 +3182,462 @@
           },
           "409": {
             "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/imports": {
+      "post": {
+        "operationId": "uploadImport",
+        "summary": "Lädt eine Excel-Datei hoch und legt eine Import-Sitzung an (höchstens 25 MB, nur .xlsx).",
+        "tags": [
+          "imports"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "in": "header",
+            "name": "x-file-name",
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Die Import-Sitzung mit dem Inhalt der Datei",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/imports/{importId}/preview": {
+      "post": {
+        "operationId": "previewImport",
+        "summary": "Vergleicht die gewählten Blätter mit den Buchungen des Buches, ohne etwas zu schreiben.",
+        "tags": [
+          "imports"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "sheets",
+                  "columns",
+                  "accounts"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "sheets": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "month"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "month": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}$"
+                        }
+                      }
+                    }
+                  },
+                  "columns": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "$ref": "#/components/schemas/CategoryTarget"
+                    }
+                  },
+                  "accounts": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "$ref": "#/components/schemas/AccountTarget"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "importId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Abgleich je gewähltem Blatt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Abgleich je gewähltem Blatt",
+                  "type": "object",
+                  "required": [
+                    "sheets"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "sheets": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SheetDiff"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/imports/{importId}/commit": {
+      "post": {
+        "operationId": "commitImport",
+        "summary": "Übernimmt den Excel-Import als einen Undo-Schritt. Die Sitzung wird danach verworfen.",
+        "tags": [
+          "imports"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "sheets",
+                  "columns",
+                  "accounts",
+                  "decisions"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "sheets": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "month"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "month": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}$"
+                        }
+                      }
+                    }
+                  },
+                  "columns": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "$ref": "#/components/schemas/CategoryTarget"
+                    }
+                  },
+                  "accounts": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "$ref": "#/components/schemas/AccountTarget"
+                    }
+                  },
+                  "decisions": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string",
+                      "enum": [
+                        "add",
+                        "skip",
+                        "ignore",
+                        "take_excel",
+                        "keep_app",
+                        "keep",
+                        "delete"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "importId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ergebnis der Übernahme",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommitResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/imports/{importId}": {
+      "delete": {
+        "operationId": "deleteImport",
+        "summary": "Verwirft eine Import-Sitzung ohne Übernahme.",
+        "tags": [
+          "imports"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "importId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Sitzung verworfen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Sitzung verworfen"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
             "content": {
               "application/json": {
                 "schema": {

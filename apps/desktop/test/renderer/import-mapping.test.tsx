@@ -1,0 +1,140 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, test, vi } from 'vitest';
+import type { LedgerApi } from '../../src/renderer/src/api/ledger';
+import { ApiError } from '../../src/renderer/src/api/client';
+import type { ImportSession, ImportsApi, SheetColumn } from '../../src/renderer/src/api/imports';
+import { ImportScreen } from '../../src/renderer/src/import/ImportScreen';
+import { issueText } from '../../src/renderer/src/import/labels';
+import { accounts, cats } from './fixtures';
+
+const DARLEHN = cats[6]!.children[1]!.id;
+
+const session: ImportSession = {
+  importId: 'imp-1',
+  fileName: 'Haushalt.xlsx',
+  sheets: [
+    { name: 'Juni 2026', month: '2026-06', hidden: false, rows: 2, issues: [] },
+    { name: 'Notizen', month: null, hidden: false, rows: 1, issues: [] },
+  ],
+  skipped: [{ name: 'Vorlage', reason: 'no_ledger' }],
+  columns: [
+    {
+      label: 'sonstiges/darlehn', main: 'Sonstiges', sub: 'Darlehn', letters: ['Q'],
+      target: { categoryId: DARLEHN }, source: 'name',
+    },
+    {
+      label: '/Sonstiges', main: '', sub: 'Sonstiges', letters: ['Y'],
+      target: { create: { main: '', sub: 'Sonstiges', kind: 'expense' } }, source: 'new',
+    },
+  ],
+  accounts: [{ name: null, target: { accountId: 1 }, source: 'default' }],
+};
+
+const ledger = {
+  categories: vi.fn(async () => structuredClone(cats)),
+  accounts: vi.fn(async () => structuredClone(accounts)),
+} as unknown as LedgerApi;
+
+function fakeApi(over: Partial<ImportsApi> = {}): ImportsApi {
+  return {
+    upload: vi.fn(async () => structuredClone(session)),
+    preview: vi.fn(async () => ({ sheets: [] })),
+    commit: vi.fn(),
+    discard: vi.fn(async () => {}),
+    ...over,
+  } as unknown as ImportsApi;
+}
+
+/** Öffnet den Assistenten und lädt die Beispieldatei hoch; danach steht der Zuordnungsschritt. */
+async function openMapping(api: ImportsApi) {
+  const user = userEvent.setup();
+  render(<ImportScreen api={api} ledger={ledger} bookId="privat" onNavigate={vi.fn()} />);
+  await user.upload(screen.getByLabelText('Excel-Datei wählen …'), new File(['PK\u0003\u0004'], 'Haushalt.xlsx'));
+  await screen.findByRole('heading', { name: 'Blätter' });
+  return user;
+}
+
+describe('ImportScreen: Datei und Zuordnung', () => {
+  test('ein Blatt ohne Monat ist abgewählt, Weiter bleibt ohne gültigen Monat deaktiviert', async () => {
+    const api = fakeApi();
+    const user = await openMapping(api);
+    const notes = screen.getByRole('checkbox', { name: 'Notizen' });
+    expect((notes as HTMLInputElement).checked).toBe(false);
+    await user.click(notes);
+    const row = notes.closest('tr') as HTMLElement;
+    expect(screen.getByRole('button', { name: 'Weiter' })).toHaveProperty('disabled', true);
+    await user.type(within(row).getByRole('textbox', { name: 'Monat' }), '06.2026');
+    expect(screen.getByRole('button', { name: 'Weiter' })).toHaveProperty('disabled', false);
+  });
+
+  test('ein Spaltenvorschlag mit gleichem Namen zeigt die Marke „gleicher Name“', async () => {
+    await openMapping(fakeApi());
+    const row = screen.getByText('Sonstiges / Darlehn', { selector: 'td' }).closest('tr') as HTMLElement;
+    expect(within(row).getByText('gleicher Name')).toBeTruthy();
+    expect(within(row).getByRole('button', { name: 'Sonstiges / Darlehn' })).toBeTruthy();
+  });
+
+  test('„Nicht importieren“ ergibt im Vorschau-Körper skip für die Spalte', async () => {
+    const api = fakeApi();
+    const user = await openMapping(api);
+    const row = screen.getByText('Sonstiges', { selector: 'td' }).closest('tr') as HTMLElement;
+    await user.click(within(row).getByRole('button'));
+    await user.click(screen.getByRole('option', { name: 'Nicht importieren' }));
+    await user.click(screen.getByRole('button', { name: 'Weiter' }));
+    expect(api.preview).toHaveBeenCalledWith(
+      'imp-1',
+      expect.objectContaining({ columns: expect.objectContaining({ '/Sonstiges': { skip: true } }) }),
+    );
+  });
+
+  test('der Name eines neuen Kontos ist änderbar und geht in den Vorschau-Körper', async () => {
+    const api = fakeApi({
+      upload: vi.fn(async () => ({
+        ...structuredClone(session),
+        accounts: [{ name: 'Sparkonto', target: { create: { name: 'Sparkonto' } }, source: 'new' as const }],
+      })),
+    });
+    const user = await openMapping(api);
+    const input = screen.getByRole('textbox', { name: 'Name des neuen Kontos' });
+    expect((input as HTMLInputElement).value).toBe('Sparkonto');
+    await user.clear(input);
+    await user.type(input, 'Mein Konto');
+    await user.click(screen.getByRole('button', { name: 'Weiter' }));
+    expect(api.preview).toHaveBeenCalledWith(
+      'imp-1',
+      expect.objectContaining({ accounts: expect.objectContaining({ Sparkonto: { create: { name: 'Mein Konto' } } }) }),
+    );
+  });
+
+  test('ein leerer Name für ein neues Konto deaktiviert Weiter', async () => {
+    const api = fakeApi({
+      upload: vi.fn(async () => ({
+        ...structuredClone(session),
+        accounts: [{ name: 'Sparkonto', target: { create: { name: 'Sparkonto' } }, source: 'new' as const }],
+      })),
+    });
+    const user = await openMapping(api);
+    await user.clear(screen.getByRole('textbox', { name: 'Name des neuen Kontos' }));
+    expect(screen.getByRole('button', { name: 'Weiter' })).toHaveProperty('disabled', true);
+  });
+
+  test('issueText setzt Spaltenbuchstabe und Zeile ein', () => {
+    const cols = [{ col: 17, letter: 'Q', main: '', sub: '', label: '/' }] as SheetColumn[];
+    expect(issueText({ code: 'formula_no_value', sheetRow: 8, col: 17 }, cols)).toBe(
+      'Q8: Formel ohne gespeicherten Wert – Zeile nicht importiert. Datei in Excel einmal speichern.',
+    );
+  });
+
+  test('ein Upload-Fehler invalid_file zeigt den Text', async () => {
+    const api = fakeApi({
+      upload: vi.fn(async () => {
+        throw new ApiError(400, 'invalid_file', 'x');
+      }),
+    });
+    const user = userEvent.setup();
+    render(<ImportScreen api={api} ledger={ledger} bookId="privat" onNavigate={vi.fn()} />);
+    await user.upload(screen.getByLabelText('Excel-Datei wählen …'), new File(['text'], 'Haushalt.xlsx'));
+    expect(await screen.findByText('Das ist keine Excel-Datei (.xlsx).')).toBeTruthy();
+  });
+});

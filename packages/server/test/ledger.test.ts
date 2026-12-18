@@ -91,6 +91,19 @@ test('deleting a category drops the undo history', async () => {
   expect((await req(app, 'GET', `/api/books/${id}/history`)).json()).toEqual({ canUndo: false, canRedo: false });
 });
 
+test('merging an account moves its bookings and removes it', async () => {
+  const app = await make();
+  const id = await book(app);
+  const giro = (await req(app, 'POST', `/api/books/${id}/accounts`, { name: 'Giro' })).json().id;
+  await req(app, 'POST', `/api/books/${id}/transactions/batch`, { ops: [
+    { type: 'create', input: { date: '2026-06-03', accountId: giro, text: 'REWE', lines: [{ categoryId: null, amountCents: -500 }] } },
+  ] });
+  expect((await req(app, 'POST', `/api/books/${id}/accounts/${giro}/merge`, { targetId: 1 })).statusCode).toBe(204);
+  expect((await req(app, 'GET', `/api/books/${id}/accounts`)).json()).toEqual([{ id: 1, name: 'Haushalt', archived: false }]);
+  const txs = (await req(app, 'GET', `/api/books/${id}/transactions?month=2026-06`)).json();
+  expect(txs.map((t: any) => t.accountId)).toEqual([1]);
+});
+
 test('merging a category drops the undo history', async () => {
   const app = await make();
   const id = await book(app);

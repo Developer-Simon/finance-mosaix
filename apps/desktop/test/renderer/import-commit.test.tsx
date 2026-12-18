@@ -1,0 +1,125 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+import type { CanonRow, CommitBody, CommitResult, DiffAction, DiffRow, ImportSession, ImportsApi, SheetDiff } from '../../src/renderer/src/api/imports';
+import { CommitStep } from '../../src/renderer/src/import/CommitStep';
+import { accounts, cats } from './fixtures';
+
+const DARLEHN = cats[6]!.children[1]!.id;
+const KONTO = accounts[0]!.id;
+
+function canon(text: string, cents: number): CanonRow {
+  return {
+    text,
+    account: KONTO,
+    totalCents: null,
+    lines: [{ category: DARLEHN, cents, expression: null, link: null }],
+  };
+}
+
+function row(over: Partial<DiffRow> & Pick<DiffRow, 'key' | 'status'>): DiffRow {
+  return {
+    sheet: 'Juni 2026',
+    month: '2026-06',
+    excelNr: 1,
+    transactionId: 1,
+    renumbered: false,
+    previouslyDeleted: false,
+    excel: canon('Miete', -5810),
+    app: canon('Miete', -5810),
+    base: canon('Miete', -5810),
+    defaultAction: null,
+    allowed: [],
+    ...over,
+  };
+}
+
+const diffs: SheetDiff[] = [
+  {
+    sheet: 'Juni 2026',
+    month: '2026-06',
+    counts: { new: 1, unchanged: 1, excel_changed: 1, app_changed: 0, conflict: 0, missing_in_excel: 0, ignored: 1 },
+    rows: [
+      row({
+        key: '2026-06#62', excelNr: 62, status: 'new', transactionId: null,
+        excel: canon('Gehalt Juni', 250000), app: null, base: null,
+        defaultAction: 'add', allowed: ['add', 'skip', 'ignore'],
+      }),
+      row({
+        key: '2026-06#3', excelNr: 3, status: 'excel_changed',
+        excel: canon('Darlehen', -6810), app: canon('Darlehen', -5810), base: canon('Darlehen', -5810),
+        defaultAction: 'take_excel', allowed: ['take_excel', 'keep_app'],
+      }),
+      row({
+        key: '2026-06#5', excelNr: 5, status: 'new', transactionId: null,
+        excel: canon('Kino', -1200), app: null, base: null,
+        defaultAction: null, allowed: ['add', 'skip', 'ignore'],
+      }),
+    ],
+  },
+];
+
+const decisions: Record<string, DiffAction> = { '2026-06#5': 'ignore' };
+
+const session = {
+  importId: 'imp-1',
+  fileName: 'Haushalt.xlsx',
+  sheets: [],
+  skipped: [],
+  columns: [],
+  accounts: [],
+} as unknown as ImportSession;
+
+const body: CommitBody = { sheets: [], columns: {}, accounts: {}, decisions };
+
+const result: CommitResult = {
+  created: 1, updated: 1, deleted: 0, ignored: 1, skipped: 0,
+  backupFile: 'backup.db', canUndo: true, canRedo: false,
+};
+
+function renderCommit(commit = vi.fn().mockResolvedValue(result)) {
+  const api = { commit } as unknown as ImportsApi;
+  const onNavigate = vi.fn();
+  const onAnother = vi.fn();
+  render(
+    <CommitStep
+      api={api}
+      session={session}
+      body={body}
+      diffs={diffs}
+      decisions={decisions}
+      bookId="book-1"
+      onNavigate={onNavigate}
+      onAnother={onAnother}
+    />,
+  );
+  return { commit, onNavigate, onAnother };
+}
+
+describe('CommitStep', () => {
+  beforeEach(() => {
+    globalThis.localStorage?.clear();
+  });
+
+  test('zeigt die Zusammenfassung aus Entscheidungen und Standardaktionen', () => {
+    renderCommit();
+    expect(screen.getByText('1 neu · 1 aktualisiert · 0 gelöscht · 1 ignoriert')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '2 Änderungen übernehmen' })).toBeTruthy();
+    expect(screen.getByText(/Vor der Übernahme wird eine Sicherung angelegt/)).toBeTruthy();
+  });
+
+  test('nach dem Commit erscheinen Erfolgsmeldung, Merker und Navigation zu den Buchungen', async () => {
+    const { commit, onNavigate, onAnother } = renderCommit();
+    await userEvent.click(screen.getByRole('button', { name: '2 Änderungen übernehmen' }));
+
+    expect(commit).toHaveBeenCalledWith('imp-1', body);
+    expect(await screen.findByText('Import abgeschlossen')).toBeTruthy();
+    expect(globalThis.localStorage?.getItem('mosaix.lastImport.book-1')).toBe('Haushalt.xlsx');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Zu den Buchungen' }));
+    expect(onNavigate).toHaveBeenCalledWith('ledger', '2026-06');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Weitere Datei importieren' }));
+    expect(onAnother).toHaveBeenCalledTimes(1);
+  });
+});

@@ -1,0 +1,92 @@
+/* Excel-Import-Assistent */
+.import { display: flex; flex-direction: column; gap: 16px; max-width: 880px; }
+.import-step { display: flex; flex-direction: column; gap: 16px; }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; font-size: 13px; color: var(--text-2); }
+.steps span { display: inline-block; padding: 3px 10px; border-radius: 999px; letter-spacing: .005em; }
+.steps span.on { background: var(--accent); color: #fff; }
+
+.import-drop { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 32px; border-radius: 12px;
+  border: 1.5px dashed var(--line-strong); background: var(--surface); }
+.import-drop { transition: border-color 150ms ease, background-color 150ms ease; }
+.import-drop.dragging { border-color: var(--accent); background: var(--accent-soft); }
+.import-file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.import-file { position: relative; overflow: hidden; }
+.import-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: default; }
+.import-hint, .import-last, .import-placeholder { font-size: 12px; color: var(--text-2); }
+.import-last { margin: 0; }
+
+.import-progress { width: 100%; max-width: 320px; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.import-progress-bar { height: 100%; background: var(--accent); transform-origin: left center; transform: scaleX(0);
+  transition: transform 150ms linear; }
+
+.import-card { padding: 16px 18px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.import-card h2 { font-size: 15px; font-weight: 700; letter-spacing: -.01em; margin: 0 0 8px; }
+.import-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.import-table th { text-align: left; font-weight: 600; color: var(--text-2); padding: 4px 6px; }
+.import-table td { padding: 5px 6px; vertical-align: top; }
+.import-table input[type="text"] { width: 84px; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--line-strong);
+  background: var(--surface); color: var(--text); font: inherit; }
+.import-table select { padding: 3px 24px 3px 9px; border-radius: 7px; border: 1px solid var(--line-strong);
+  background-color: var(--surface); color: var(--text); font: inherit; }
+.import-skipped td { color: var(--text-2); }
+
+.import-target { position: relative; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.import-target .cat-input { flex: 1 1 140px; min-width: 120px; }
+.import-target .choice-editor { position: absolute; z-index: 20; top: 100%; left: 0; min-width: 260px; margin-top: 4px; }
+
+.import-source { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--line); color: var(--text-2); }
+.import-source.saved { background: var(--accent-soft); color: var(--accent); }
+.import-source.name { color: var(--text); }
+
+.import-errors { margin: 6px 0 0; padding: 8px 12px; list-style: none; border-radius: 8px; background: var(--danger-soft); color: var(--danger); }
+.import-errors li + li { margin-top: 3px; }
+.import-hints { margin-top: 6px; font-size: 12px; color: var(--warn); }
+.import-hints summary { cursor: default; }
+.import-hints ul { margin: 4px 0 0; padding-left: 18px; }
+
+.import-error { margin: 0; padding: 9px 14px; border-radius: 10px; background: var(--danger-soft); color: var(--danger); }
+.import-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* Abgleich (Schritt 3) */
+.review { display: grid; grid-template-columns: 200px 1fr; gap: 16px; align-items: start; }
+.review-sheets ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.review-sheets button { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px;
+  border-radius: 8px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: default; }
+.review-sheets button.on { background: var(--accent-soft); }
+.review-muted { font-size: 12px; color: var(--text-3); }
+.review-warn { font-size: 12px; color: var(--warn); }
+.review-new { font-size: 12px; color: var(--income); }
+.review-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.review-bulk { display: flex; gap: 8px; flex-wrap: wrap; }
+.review-mark { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--line); color: var(--text-2); }
+.review-mark.new { background: var(--income-soft); color: var(--income); }
+.review-mark.excel_changed, .review-mark.app_changed { background: var(--warn-soft); color: var(--warn); }
+.review-mark.conflict, .review-mark.missing_in_excel { background: var(--danger-soft); color: var(--danger); }
+.review-tag { display: inline-block; margin-left: 4px; font-size: 11px; color: var(--text-2); }
+.review-amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.old { text-decoration: line-through; color: var(--text-3); margin-right: 4px; }
+.review-sub td { padding-top: 0; font-size: 12px; color: var(--text-2); }
+.review-group td { padding-top: 10px; }
+.review-group button { border: 0; background: transparent; color: var(--text-2); font: inherit; font-size: 12px; padding: 0; cursor: default; }
+.review-foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 14px; font-size: 12px; color: var(--text-2); }
+
+/* Feinschliff: Fokus, Hover, Entscheidungsbedarf */
+.import-table input[type="text"]:focus-visible, .import-table select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.review-sheets button:focus-visible, .review-group button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.review-group button { border-radius: 6px; padding: 2px 4px; margin-left: -4px; }
+.review-mark { letter-spacing: .02em; }
+.import-table { font-variant-numeric: tabular-nums; }
+.import-table tbody tr + tr td { border-top: 1px solid var(--line); }
+.import-table tbody tr.review-sub td, .import-table tbody tr.review-group td { border-top: 0; }
+/* Konflikte haben keine Standardaktion und fallen deshalb zuerst ins Auge */
+.import-table tbody tr:has(.review-mark.conflict) { background: color-mix(in srgb, var(--danger-soft) 55%, transparent); }
+.import-table tbody tr:has(.review-mark.conflict) select { border-color: var(--danger); }
+.review-sheets button, .review-group button { transition: background-color 100ms ease; }
+@media (hover: hover) and (pointer: fine) {
+  .review-sheets button:not(.on):hover { background: var(--line); }
+  .review-group button:hover { color: var(--text); background: var(--line); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .import-drop, .review-sheets button, .review-group button { transition: none; }
+  .import-progress-bar { transition: none; }
+}
