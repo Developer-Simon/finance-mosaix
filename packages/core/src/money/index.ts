@@ -94,9 +94,12 @@ function toParsedAmount(value: Fraction, expression: string | null): ParsedAmoun
  * Parst eine Betragseingabe. Ohne `=` eine einzelne Zahl, mit `=` ein
  * Rechenausdruck, der exakt gerechnet und erst am Ende auf Cent gerundet wird.
  */
+const MAX_INPUT_LENGTH = 200;
+
 export function parseAmountInput(input: string): ParsedAmount {
   const cleaned = input.replace(/[\s€]/g, '');
   if (cleaned === '') fail('empty');
+  if (cleaned.length > MAX_INPUT_LENGTH) fail('syntax');
 
   if (cleaned.startsWith('=')) {
     const body = cleaned.slice(1);
@@ -118,7 +121,7 @@ export function parseAmountInput(input: string): ParsedAmount {
     if (!/^\d+,\d+$/.test(body)) fail('syntax');
     decimal = body.replace(',', '.');
   } else if (hasDot) {
-    if (/^\d{1,3}(\.\d{3})+$/.test(body)) {
+    if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(body)) {
       decimal = body.replace(/\./g, '');
     } else if (/^\d+\.\d+$/.test(body)) {
       decimal = body;

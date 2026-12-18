@@ -41,3 +41,19 @@ test.each([
 ])('formatCents(%i) = %s', (cents, text) => {
   expect(formatCents(cents)).toBe(text);
 });
+
+describe('parseAmountInput: thousand groups and length', () => {
+  test.each([['0.500', 50], ['-0.500', -50], ['1.000', 100000]])('%s → %i cents', (input, cents) => {
+    expect(parseAmountInput(input)).toEqual({ cents, expression: null });
+  });
+
+  test('english grouping stays a syntax error', () => {
+    expect(() => parseAmountInput('1,234.56')).toThrow(AmountParseError);
+  });
+
+  test('overlong input is rejected as syntax before it is parsed', () => {
+    const err = (() => { try { parseAmountInput('=' + '-'.repeat(20000) + '5'); } catch (e) { return e; } })();
+    expect(err).toBeInstanceOf(AmountParseError);
+    expect((err as AmountParseError).reason).toBe('syntax');
+  });
+});

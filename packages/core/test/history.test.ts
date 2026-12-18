@@ -8,6 +8,7 @@ import { InvalidTransactionError, NothingToUndoError } from '../src/errors';
 import { LedgerHistory } from '../src/ledger/history';
 import { seedDefaults } from '../src/ledger/defaults';
 import { getTransaction, listTransactions } from '../src/ledger/transactions';
+import { deleteCategory } from '../src/ledger/categories';
 
 const freshDb = () => {
   const db = openDatabase(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mosaix-hist-')), 'b.db'), null);
@@ -109,4 +110,16 @@ test('apply with no operations is a no-op and keeps the redo stack', () => {
   expect(h.apply([])).toEqual({ created: [], updated: [], deleted: [] });
   expect(h.canUndo).toBe(false);
   expect(h.canRedo).toBe(true);
+});
+
+test('a step whose restore fails is discarded and the error is rethrown', () => {
+  const db = freshDb();
+  const h = new LedgerHistory(db);
+  const cat = db.prepare('SELECT id FROM categories WHERE name = ?').get('Lebensmittel') as { id: number };
+  const [id] = h.apply([{ type: 'create', input: { date: '2026-06-01', accountId: 1, text: 'A', lines: [{ categoryId: cat.id, amountCents: -100 }] } }]).created;
+  h.apply([{ type: 'update', id: id!, input: { date: '2026-06-01', accountId: 1, text: 'A', lines: [{ categoryId: null, amountCents: -100 }] } }]);
+  deleteCategory(db, cat.id);
+  expect(() => h.undo()).toThrow();
+  expect(() => h.undo()).not.toThrow();
+  expect(h.canUndo).toBe(false);
 });

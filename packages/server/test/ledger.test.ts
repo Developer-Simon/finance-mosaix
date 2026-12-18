@@ -77,3 +77,30 @@ test('closing a book drops its undo history', async () => {
   await req(app, 'POST', `/api/books/${id}/open`, { password: null });
   expect((await req(app, 'GET', `/api/books/${id}/history`)).json()).toEqual({ canUndo: false, canRedo: false });
 });
+
+test('deleting a category drops the undo history', async () => {
+  const app = await make();
+  const id = await book(app);
+  const cats = (await req(app, 'GET', `/api/books/${id}/categories`)).json();
+  const lebensmittel = cats.find((c: any) => c.name === 'Wohnen & Leben').children.find((c: any) => c.name === 'Lebensmittel').id;
+  const created = (await req(app, 'POST', `/api/books/${id}/transactions/batch`, { ops: [
+    { type: 'create', input: { date: '2026-06-03', accountId: 1, text: 'REWE', lines: [{ categoryId: lebensmittel, amountCents: -500 }] } },
+  ] })).json().created[0];
+  await req(app, 'POST', `/api/books/${id}/transactions/batch`, { ops: [{ type: 'delete', id: created }] });
+  expect((await req(app, 'DELETE', `/api/books/${id}/categories/${lebensmittel}`)).statusCode).toBe(204);
+  expect((await req(app, 'GET', `/api/books/${id}/history`)).json()).toEqual({ canUndo: false, canRedo: false });
+});
+
+test('merging a category drops the undo history', async () => {
+  const app = await make();
+  const id = await book(app);
+  const cats = (await req(app, 'GET', `/api/books/${id}/categories`)).json();
+  const find = (parent: string, child: string) => cats.find((c: any) => c.name === parent).children.find((c: any) => c.name === child).id;
+  const lebensmittel = find('Wohnen & Leben', 'Lebensmittel');
+  const gehalt = find('Einnahmen', 'Gehalt');
+  await req(app, 'POST', `/api/books/${id}/transactions/batch`, { ops: [
+    { type: 'create', input: { date: '2026-06-03', accountId: 1, text: 'REWE', lines: [{ categoryId: lebensmittel, amountCents: -500 }] } },
+  ] });
+  expect((await req(app, 'POST', `/api/books/${id}/categories/${lebensmittel}/merge`, { targetId: gehalt })).statusCode).toBe(204);
+  expect((await req(app, 'GET', `/api/books/${id}/history`)).json()).toEqual({ canUndo: false, canRedo: false });
+});

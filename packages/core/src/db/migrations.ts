@@ -1,5 +1,6 @@
 import { BookTooNewError } from '../errors';
 import type { Db } from './database';
+import { seedDefaults } from '../ledger/defaults';
 import { INIT_SQL } from './schema/001-init';
 import { SPLIT_TOTAL_SQL } from './schema/002-split-total';
 
@@ -36,6 +37,8 @@ export function migrate(db: Db): { from: number; to: number } {
     if (migration.version <= from) continue;
     db.transaction(() => {
       db.exec(migration.sql);
+      // Bücher aus Version 1 haben noch keine Standardkonten und -kategorien.
+      if (migration.version === 2) seedDefaults(db);
       db.prepare(
         "INSERT INTO meta (key, value) VALUES ('schema_version', ?) " +
           'ON CONFLICT(key) DO UPDATE SET value = excluded.value',

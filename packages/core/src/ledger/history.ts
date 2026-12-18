@@ -124,20 +124,20 @@ export class LedgerHistory {
     return result;
   }
 
+  // Der Schritt wird vor dem Wiederherstellen vom Stapel genommen: scheitert restore (z. B. weil eine
+  // referenzierte Kategorie inzwischen fehlt), ist er verworfen und blockiert die älteren Schritte nicht.
   undo(): BatchResult {
-    const step = this.undoStack.at(-1);
+    const step = this.undoStack.pop();
     if (!step) throw new NothingToUndoError();
     restore(this.db, step.before);
-    this.undoStack.pop();
     this.redoStack.push(step);
     return summarize(step.before);
   }
 
   redo(): BatchResult {
-    const step = this.redoStack.at(-1);
+    const step = this.redoStack.pop();
     if (!step) throw new NothingToUndoError();
     restore(this.db, step.after);
-    this.redoStack.pop();
     this.undoStack.push(step);
     this.trim();
     return summarize(step.after);

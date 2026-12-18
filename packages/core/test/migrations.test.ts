@@ -5,6 +5,7 @@ import { beforeEach, expect, test } from 'vitest';
 import { openDatabase, type Db } from '../src/db/database';
 import { LATEST_SCHEMA_VERSION, getSchemaVersion, migrate, needsMigration } from '../src/db/migrations';
 import { BookTooNewError } from '../src/errors';
+import { INIT_SQL } from '../src/db/schema/001-init';
 
 let db: Db;
 beforeEach(() => {
@@ -41,4 +42,12 @@ test('refuses a database from a newer app version', () => {
   migrate(db);
   db.prepare("UPDATE meta SET value = '99' WHERE key = 'schema_version'").run();
   expect(() => migrate(db)).toThrow(BookTooNewError);
+});
+
+test('a version 1 book without accounts or categories gets the defaults on migration', () => {
+  db.exec(INIT_SQL);
+  db.prepare("INSERT INTO meta (key, value) VALUES ('schema_version', '1')").run();
+  expect(migrate(db)).toEqual({ from: 1, to: LATEST_SCHEMA_VERSION });
+  expect(db.prepare('SELECT count(*) AS n FROM accounts').get()).toEqual({ n: 1 });
+  expect(db.prepare('SELECT count(*) AS n FROM categories').get()).toEqual({ n: 30 });
 });

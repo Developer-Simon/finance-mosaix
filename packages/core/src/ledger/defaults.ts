@@ -33,7 +33,12 @@ export const DEFAULT_CATEGORIES: readonly {
   ] },
 ];
 
+/** Legt Standardkonto und -kategorien nur an, wenn beide Tabellen leer sind; sonst passiert nichts. */
 export function seedDefaults(db: Db): void {
+  const counts = db.prepare(
+    'SELECT (SELECT count(*) FROM accounts) AS accounts, (SELECT count(*) FROM categories) AS categories',
+  ).get() as { accounts: number; categories: number };
+  if (counts.accounts > 0 || counts.categories > 0) return;
   db.transaction(() => {
     db.prepare('INSERT INTO accounts (name) VALUES (?)').run(DEFAULT_ACCOUNT);
     const insertCategory = db.prepare(

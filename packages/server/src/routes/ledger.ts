@@ -280,6 +280,8 @@ export const ledgerRoutes: FastifyPluginAsync<LedgerRoutesOptions> = async (app,
     },
     async (request, reply) => {
       mergeCategory(db(request.params.id), request.params.categoryId, request.body.targetId);
+      // Snapshots der Historie können die alte Kategorie noch referenzieren; Undo würde dann scheitern.
+      sessions.drop(request.params.id);
       return reply.status(204).send();
     },
   );
@@ -300,6 +302,7 @@ export const ledgerRoutes: FastifyPluginAsync<LedgerRoutesOptions> = async (app,
     },
     async (request, reply) => {
       deleteCategory(db(request.params.id), request.params.categoryId);
+      sessions.drop(request.params.id);
       return reply.status(204).send();
     },
   );
