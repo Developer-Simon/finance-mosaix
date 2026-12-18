@@ -27,6 +27,7 @@ const childId = (parent: string, child: string): number =>
 export const GEHALT = childId('Einnahmen', 'Gehalt');
 export const LEBENSMITTEL = childId('Wohnen & Leben', 'Lebensmittel');
 export const SONSTIGES_CHILD = childId('Sonstiges', 'Sonstiges');
+export const KFZ_BETRIEB = childId('Mobilität', 'KFZ Betrieb');
 
 export const accounts: Account[] = [
   { id: 1, name: 'Haushalt', archived: false },

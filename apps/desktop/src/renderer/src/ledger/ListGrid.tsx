@@ -1,0 +1,245 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  CompactSelection,
+  DataEditor,
+  GridCellKind,
+  type DataEditorRef,
+  type EditListItem,
+  type GridCell,
+  type GridSelection,
+  type Item,
+  type ProvideEditorComponent,
+  type Theme,
+} from '@glideapps/glide-data-grid';
+import type { LedgerOp, Transaction } from '@mosaix/core';
+import { t } from '../i18n';
+import { ChoiceEditor, type Choice } from './ChoiceEditor';
+import { gridThemeFromCss } from './gridTheme';
+import { applyListEdit, LIST_COLUMNS, listCell, netCents, type ListColumn, type Lookups } from './listModel';
+import { editsToOps, type CellEdit } from './pasteBatch';
+import { shortcutFor } from './shortcuts';
+
+type Tone = 'muted' | 'warning' | 'positive';
+interface Styles { theme: Partial<Theme>; tones: Record<Tone, string> }
+
+const AMOUNT_COLUMN = LIST_COLUMNS.findIndex((c) => c.id === 'amount');
+const EMPTY_SELECTION: GridSelection = { current: undefined, columns: CompactSelection.empty(), rows: CompactSelection.empty() };
+
+function readStyles(): Styles {
+  const style = getComputedStyle(document.documentElement);
+  const read = (name: string) => style.getPropertyValue(name).trim();
+  return {
+    theme: gridThemeFromCss(style),
+    tones: { muted: read('--text-3'), warning: read('--warn'), positive: read('--income') },
+  };
+}
+
+function choiceEditor(choices: Choice[]): ProvideEditorComponent<GridCell> {
+  return function ChoiceCellEditor({ value, onFinishedEditing }) {
+    const initial = value.kind === GridCellKind.Text ? value.data : '';
+    return (
+      <ChoiceEditor
+        choices={choices}
+        initial={initial}
+        onPick={(choice) => {
+          if (value.kind !== GridCellKind.Text) return onFinishedEditing(undefined);
+          onFinishedEditing({ ...value, data: choice.label, displayData: choice.label });
+        }}
+        onCancel={() => onFinishedEditing(undefined)}
+      />
+    );
+  };
+}
+
+export function ListGrid(props: {
+  transactions: Transaction[];
+  lookups: Lookups;
+  defaultAccountId: number;
+  onOps(ops: LedgerOp[], info: { skipped: number }): void;
+  onError(message: string): void;
+  onSelectionChange(info: { rows: number[]; amountCents: number | null }): void;
+  onOpenSplit(tx: Transaction): void;
+  focusNewRow?: number;
+}) {
+  const { transactions, lookups, defaultAccountId, onOps, onError, onSelectionChange, onOpenSplit, focusNewRow } = props;
+  const gridRef = useRef<DataEditorRef>(null);
+  const columnOf = useRef(new WeakMap<object, ListColumn>());
+  const [styles, setStyles] = useState<Styles>(readStyles);
+  const [selection, setSelection] = useState<GridSelection>(EMPTY_SELECTION);
+
+  useEffect(() => {
+    const query = window.matchMedia('(prefers-color-scheme: dark)');
+    const refresh = () => setStyles(readStyles());
+    query.addEventListener('change', refresh);
+    return () => query.removeEventListener('change', refresh);
+  }, []);
+
+  useEffect(() => {
+    if (focusNewRow === undefined || focusNewRow === 0) return;
+    const row = transactions.length;
+    const col = LIST_COLUMNS.findIndex((c) => c.id === 'text');
+    setSelection({
+      current: { cell: [col, row], range: { x: col, y: row, width: 1, height: 1 }, rangeStack: [] },
+      columns: CompactSelection.empty(),
+      rows: CompactSelection.empty(),
+    });
+    gridRef.current?.scrollTo(col, row);
+    // Nur bei neuem Zähler fokussieren, nicht bei jeder Datenänderung.
+  }, [focusNewRow]);
+
+  const accountEditor = useMemo(
+    () => choiceEditor(lookups.accounts.filter((a) => !a.archived).map((a) => ({ id: a.id, label: a.name }))),
+    [lookups.accounts],
+  );
+  const categoryEditor = useMemo(() => {
+    const choices: Choice[] = lookups.categories.flatMap((top) =>
+      top.children.length === 0
+        ? [{ id: top.id, label: top.name }]
+        : top.children.map((child) => ({ id: child.id, label: `${top.name} / ${child.name}` })),
+    );
+    return choiceEditor(choices);
+  }, [lookups.categories]);
+
+  const getCellContent = useCallback(
+    ([col, row]: Item): GridCell => {
+      const column = LIST_COLUMNS[col]!.id;
+      const tx = transactions[row];
+      const cell = tx ? listCell(tx, column, lookups) : { display: '', raw: '', tone: 'normal' as const };
+      const content: GridCell = {
+        kind: GridCellKind.Text,
+        data: cell.raw,
+        displayData: cell.display,
+        allowOverlay: true,
+        contentAlign: column === 'amount' ? 'right' : undefined,
+        themeOverride: cell.tone === 'normal' ? undefined : { textDark: styles.tones[cell.tone] },
+      };
+      if (column === 'account' || column === 'category') columnOf.current.set(content, column);
+      return content;
+    },
+    [transactions, lookups, styles],
+  );
+
+  const provideEditor = useCallback(
+    (content: GridCell) => {
+      const column = columnOf.current.get(content);
+      if (column === 'account') return { editor: accountEditor };
+      if (column === 'category') return { editor: categoryEditor };
+      return undefined;
+    },
+    [accountEditor, categoryEditor],
+  );
+
+  function onCellsEdited(newValues: readonly EditListItem[]): boolean {
+    const edits: CellEdit[] = [];
+    for (const { location, value } of newValues) {
+      const [col, row] = location;
+      const column = LIST_COLUMNS[col];
+      if (!column || value.kind !== GridCellKind.Text) continue;
+      edits.push({ row, col: column.id, raw: value.data });
+    }
+
+    // Einzelne Zelle mit Fehler: Meldung direkt anzeigen, nichts übernehmen.
+    const [only] = edits;
+    if (edits.length === 1 && only) {
+      const tx = transactions[only.row] ?? null;
+      if (tx === null && only.raw.trim() === '') return true;
+      const result = applyListEdit(tx, only.col, only.raw, lookups, { accountId: defaultAccountId });
+      if ('error' in result) {
+        onError(t(result.error, result.vars));
+        return true;
+      }
+    }
+
+    const { ops, skipped } = editsToOps(edits, transactions, lookups, { accountId: defaultAccountId });
+    if (ops.length > 0 || skipped > 0) onOps(ops, { skipped });
+    return true;
+  }
+
+  function onDelete(sel: GridSelection): boolean {
+    const rows = sel.rows.toArray();
+    if (rows.length > 0) {
+      const ops: LedgerOp[] = rows
+        .map((row) => transactions[row])
+        .filter((tx): tx is Transaction => tx !== undefined)
+        .map((tx) => ({ type: 'delete', id: tx.id }));
+      if (ops.length > 0) onOps(ops, { skipped: 0 });
+      return false;
+    }
+
+    const range = sel.current?.range;
+    if (!range) return false;
+    const edits: CellEdit[] = [];
+    let skipped = 0;
+    for (let row = range.y; row < range.y + range.height; row++) {
+      for (let col = range.x; col < range.x + range.width; col++) {
+        const column = LIST_COLUMNS[col]?.id;
+        if (column === 'text') edits.push({ row, col: 'text', raw: '' });
+        else if (column === 'category') edits.push({ row, col: 'category', raw: '' });
+        else skipped++;
+      }
+    }
+    const result = editsToOps(edits, transactions, lookups, { accountId: defaultAccountId });
+    if (result.ops.length > 0 || result.skipped + skipped > 0) {
+      onOps(result.ops, { skipped: result.skipped + skipped });
+    }
+    return false;
+  }
+
+  function onGridSelectionChange(sel: GridSelection): void {
+    setSelection(sel);
+    const selectedRows = sel.rows.toArray();
+    const range = sel.current?.range;
+    const rows = selectedRows.length > 0
+      ? selectedRows
+      : range
+        ? Array.from({ length: range.height }, (_, i) => range.y + i).filter((row) => row < transactions.length)
+        : [];
+
+    let amountCents: number | null = null;
+    const amountSelected = selectedRows.length > 0 || (range !== undefined && range.x <= AMOUNT_COLUMN && AMOUNT_COLUMN < range.x + range.width);
+    if (amountSelected) {
+      amountCents = rows.reduce((sum, row) => sum + (transactions[row] ? netCents(transactions[row]) : 0), 0);
+    }
+    onSelectionChange({ rows, amountCents });
+  }
+
+  function onCellActivated([col, row]: Item): void {
+    const tx = transactions[row];
+    if (tx && LIST_COLUMNS[col]?.id === 'category' && tx.totalCents !== null) onOpenSplit(tx);
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
+    const platform = navigator.platform.includes('Mac') ? 'mac' : 'other';
+    if (shortcutFor(event.nativeEvent, platform) !== 'split') return;
+    const cell = selection.current?.cell;
+    const tx = cell ? transactions[cell[1]] : undefined;
+    if (tx && tx.totalCents !== null) {
+      event.preventDefault();
+      onOpenSplit(tx);
+    }
+  }
+
+  return (
+    <div className="gridwrap" onKeyDown={onKeyDown}>
+      <DataEditor
+        ref={gridRef}
+        columns={LIST_COLUMNS.map((c) => ({ id: c.id, title: t(c.titleKey), width: c.width }))}
+        rows={transactions.length}
+        getCellContent={getCellContent}
+        provideEditor={provideEditor}
+        rowMarkers="number"
+        trailingRowOptions={{ hint: t('ledger.newRow'), sticky: true, tint: true, targetColumn: 2 }}
+        getCellsForSelection
+        onPaste
+        smoothScrollX={false}
+        smoothScrollY={false}
+        theme={styles.theme}
+        gridSelection={selection}
+        onGridSelectionChange={onGridSelectionChange}
+        onCellsEdited={onCellsEdited}
+        onDelete={onDelete}
+        onCellActivated={onCellActivated}
+      />
+    </div>
+  );
+}

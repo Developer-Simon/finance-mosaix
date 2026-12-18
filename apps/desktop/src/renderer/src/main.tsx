@@ -4,6 +4,8 @@ import { BookGate } from './books/BookGate';
 import './styles/tokens.css';
 import './styles/app.css';
 import './styles/books.css';
+import './styles/ledger.css';
+import '@glideapps/glide-data-grid/dist/index.css';
 
 async function start() {
   const conn = await window.mosaix.connection();

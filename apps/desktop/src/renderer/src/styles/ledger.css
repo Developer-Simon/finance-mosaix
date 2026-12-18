@@ -1,0 +1,11 @@
+.gridwrap { flex: 1; min-height: 0; display: flex; border: 1px solid var(--line-strong); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.gridwrap > div { flex: 1; }
+
+.choice-editor { width: 320px; background: var(--surface); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.18); overflow: hidden; }
+.choice-input { width: 100%; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--line); padding: 6px 10px; font: inherit; color: var(--text); background: transparent; outline: none; }
+.choice-list { list-style: none; margin: 0; padding: 4px; max-height: 300px; overflow: hidden; }
+.choice-item { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; cursor: default; color: var(--text); }
+.choice-item:hover, .choice-item.active { background: var(--accent-soft); }
+.choice-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.choice-hint { color: var(--text-2); font-size: 12px; white-space: nowrap; }
+.choice-empty { padding: 8px 10px; color: var(--text-2); }
