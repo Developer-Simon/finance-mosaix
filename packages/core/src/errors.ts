@@ -88,3 +88,7 @@ export class AccountInUseError extends MosaixError {
 export class NothingToUndoError extends MosaixError {
   constructor(message = 'There is nothing to undo.') { super('nothing_to_undo', message); }
 }
+
+export class UnresolvedConflictsError extends MosaixError {
+  constructor(message = 'Some rows still need a decision.') { super('unresolved_conflicts', message); }
+}

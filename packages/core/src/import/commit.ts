@@ -1,0 +1,271 @@
+import type { Db } from '../db/database';
+import { NotFoundError, UnresolvedConflictsError } from '../errors';
+import { createAccount, listAccounts } from '../ledger/accounts';
+import { createCategory, listCategories } from '../ledger/categories';
+import type { LedgerHistory } from '../ledger/history';
+import { getTransaction } from '../ledger/transactions';
+import type { Transaction, LedgerOp, LineInput, TransactionInput } from '../ledger/types';
+import { canonFromSheetRow, canonKey } from './canon';
+import type { CanonLine, CanonRow, CategoryKey, MappingContext } from './canon';
+import { proposeAccounts, proposeColumns, saveColumnMappings } from './mapping';
+import type { AccountTarget, CategoryTarget } from './mapping';
+import { reconcileSheet } from './reconcile';
+import type { DiffAction, DiffRow, SheetDiff } from './reconcile';
+import type { ParsedSheet, ParsedWorkbook } from './types';
+
+export interface SheetSelection { name: string; month: string }          // month überschreibt/ersetzt die Erkennung
+export interface CommitRequest {
+  fileName: string; data: Uint8Array; workbook: ParsedWorkbook;
+  sheets: SheetSelection[];
+  columns: Record<string, CategoryTarget>;    // label → Ziel; fehlende Labels → Vorschlag aus proposeColumns
+  accounts: Record<string, AccountTarget>;    // Kontoname bzw. '' für „ohne Konto“
+  decisions: Record<string, DiffAction>;      // DiffRow.key → Aktion; fehlende → defaultAction
+}
+export interface CommitResult { created: number; updated: number; deleted: number; ignored: number; skipped: number; backupFile: string; canUndo: boolean; canRedo: boolean }
+
+const selectSheets = (workbook: ParsedWorkbook, selections: SheetSelection[]): ParsedSheet[] =>
+  selections.map((selection) => {
+    const sheet = workbook.sheets.find((s) => s.name === selection.name);
+    if (!sheet) throw new NotFoundError('Das Blatt wurde nicht gefunden.');
+    return { ...sheet, month: selection.month };
+  });
+
+export function buildMappingContext(
+  db: Db,
+  workbook: ParsedWorkbook,
+  req: Pick<CommitRequest, 'sheets' | 'columns' | 'accounts'>,
+): MappingContext {
+  const sheets = selectSheets(workbook, req.sheets);
+  const columns = new Map<string, CategoryTarget>();
+  for (const proposal of proposeColumns(db, sheets)) {
+    columns.set(proposal.label, req.columns[proposal.label] ?? proposal.target);
+  }
+  const accounts = new Map<string | null, AccountTarget>();
+  for (const proposal of proposeAccounts(db, sheets)) {
+    const key = proposal.name ?? '';
+    accounts.set(proposal.name, req.accounts[key] ?? proposal.target);
+  }
+  return { columns, accounts };
+}
+
+interface Plan { ctx: MappingContext; diffs: SheetDiff[]; sheets: ParsedSheet[] }
+
+function planImport(db: Db, req: Pick<CommitRequest, 'sheets' | 'workbook' | 'columns' | 'accounts'>): Plan {
+  const sheets = selectSheets(req.workbook, req.sheets);
+  const ctx = buildMappingContext(db, req.workbook, req);
+  const diffs = sheets.map((sheet) => reconcileSheet(db, sheet, sheet.month!, ctx));
+  return { ctx, diffs, sheets };
+}
+
+export function previewImport(db: Db, req: Omit<CommitRequest, 'decisions' | 'data' | 'fileName'>): SheetDiff[] {
+  return planImport(db, req).diffs;
+}
+
+const sameText = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Legt angeforderte Kategorien und Konten an und liefert die Ids je `new:`-Schlüssel. */
+function createTargets(db: Db, ctx: MappingContext): { categoryIds: Map<string, number>; accountIds: Map<string, number> } {
+  const categoryIds = new Map<string, number>();
+  for (const target of ctx.columns.values()) {
+    if (!('create' in target)) continue;
+    const { main, sub, kind } = target.create;
+    const key = `new:${main}/${sub}`;
+    if (categoryIds.has(key)) continue;
+    const top = listCategories(db).find((node) => sameText(node.name, main));
+    const parentId = top?.id ?? createCategory(db, { name: main, parentId: null, kind }).id;
+    const existingSub = (top?.children ?? []).find((c) => sameText(c.name, sub));
+    categoryIds.set(key, existingSub?.id ?? createCategory(db, { name: sub, parentId, kind }).id);
+  }
+
+  const accountIds = new Map<string, number>();
+  for (const target of ctx.accounts.values()) {
+    if ('accountId' in target) continue;
+    const { name } = target.create;
+    const existing = listAccounts(db).find((a) => sameText(a.name, name));
+    accountIds.set(`new:${name}`, existing?.id ?? createAccount(db, name).id);
+  }
+  return { categoryIds, accountIds };
+}
+
+/** Ersetzt `new:`-Schlüssel durch die angelegten Ids; Verweise auf neue Kategorien werden mit umgeschrieben. */
+function resolveCanon(canon: CanonRow, categoryIds: Map<string, number>, accountIds: Map<string, number>): CanonRow {
+  const categoryOf = (key: CategoryKey): CategoryKey => (typeof key === 'string' ? categoryIds.get(key) ?? key : key);
+  const relink = (link: string | null): string | null => {
+    if (link === null) return null;
+    const cut = link.indexOf('#', link.indexOf('#') + 1);
+    const categoryPart = link.slice(cut + 1);
+    if (!categoryPart.startsWith('new:')) return link;
+    return `${link.slice(0, cut + 1)}${categoryIds.get(categoryPart) ?? categoryPart}`;
+  };
+  return {
+    text: canon.text,
+    account: typeof canon.account === 'string' ? accountIds.get(canon.account) ?? canon.account : canon.account,
+    totalCents: canon.totalCents,
+    lines: canon.lines.map((line): CanonLine => ({
+      category: categoryOf(line.category),
+      cents: line.cents,
+      expression: line.expression,
+      link: relink(line.link),
+    })),
+  };
+}
+
+/** Eingabe aus der App-Buchung; Teilzeilen behalten ihre Ids und Verknüpfungen. */
+function inputFromTransaction(tx: Transaction): TransactionInput {
+  return {
+    date: tx.date,
+    dateIsEstimated: tx.dateIsEstimated,
+    accountId: tx.accountId,
+    text: tx.text,
+    note: tx.note,
+    totalCents: tx.totalCents,
+    lines: tx.lines.map((line): LineInput => ({
+      id: line.id,
+      categoryId: line.categoryId,
+      ...(line.linkedLineId !== null
+        ? { linkedLineId: line.linkedLineId }
+        : line.expression !== null ? { expression: line.expression } : { amountCents: line.amountCents }),
+    })),
+  };
+}
+
+function parseLink(link: string | null): { month: string; excelNr: number; categoryId: number } | null {
+  if (link === null) return null;
+  const [month, nr, categoryId] = link.split('#');
+  return { month: month!, excelNr: Number(nr), categoryId: Number(categoryId) };
+}
+
+/** Eingabe aus der Excel-Zeile: Datum, Notiz und Teilzeilen-Ids kommen aus der bestehenden Buchung, falls vorhanden. */
+function inputFromExcel(canon: CanonRow, month: string, existing: Transaction | null): TransactionInput {
+  const lines: LineInput[] = canon.lines.map((line, index): LineInput => {
+    const isRest = canon.totalCents !== null && index === 0;
+    const amount: Pick<LineInput, 'amountCents' | 'expression'> = isRest
+      ? { amountCents: 0 }
+      : line.expression !== null ? { expression: line.expression } : { amountCents: line.cents };
+    const link = parseLink(line.link);
+    return { categoryId: line.category as number | null, ...amount, ...(link ? { linkRef: link } : {}) };
+  });
+  if (existing) {
+    const used = new Set<number>();
+    for (const line of lines) {
+      const match = existing.lines.find((l) => !used.has(l.id) && l.categoryId === line.categoryId);
+      if (match) {
+        used.add(match.id);
+        line.id = match.id;
+      }
+    }
+  }
+  return {
+    date: existing ? existing.date : `${month}-01`,
+    dateIsEstimated: existing ? existing.dateIsEstimated : true,
+    accountId: canon.account as number,
+    text: canon.text,
+    note: existing?.note,
+    totalCents: canon.totalCents,
+    lines,
+  };
+}
+
+/** Konto-Id zu einem Kontonamen (null = ohne Konto) aus Zuordnung oder neu angelegt. */
+function accountIdOf(ctx: MappingContext, created: Map<string, number>, name: string | null): number {
+  const target = ctx.accounts.get(name);
+  if (target === undefined) throw new NotFoundError('Das Konto fehlt in der Zuordnung.');
+  return 'accountId' in target ? target.accountId : created.get(`new:${target.create.name}`)!;
+}
+
+function actionOf(row: DiffRow, decisions: Record<string, DiffAction>): DiffAction {
+  const action = decisions[row.key] ?? row.defaultAction;
+  if (action === null || !row.allowed.includes(action)) {
+    throw new UnresolvedConflictsError('Für diese Zeile fehlt eine gültige Entscheidung.');
+  }
+  return action;
+}
+
+export function commitImport(db: Db, history: LedgerHistory, backup: () => string, req: CommitRequest): CommitResult {
+  // 1. Abgleich und Entscheidungen prüfen, bevor etwas geschrieben wird.
+  const plan = planImport(db, req);
+  const actions = plan.diffs.flatMap((diff) => diff.rows.map((row) => ({ row, action: actionOf(row, req.decisions), sheet: diff.sheet })));
+
+  // 2. Sicherung vor jeder Übernahme.
+  const backupFile = backup();
+
+  // 3. Kategorien, Konten, Zuordnungen, Anfangskapital und Datei in einer Transaktion.
+  const { categoryIds, accountIds } = db.transaction(() => {
+    const targets = createTargets(db, plan.ctx);
+    const labelMappings: { label: string; categoryId: number }[] = [];
+    for (const [label, target] of plan.ctx.columns) {
+      if ('skip' in target) continue;
+      const categoryId = 'categoryId' in target ? target.categoryId : targets.categoryIds.get(`new:${target.create.main}/${target.create.sub}`)!;
+      labelMappings.push({ label, categoryId });
+    }
+    saveColumnMappings(db, labelMappings);
+
+    for (const sheet of plan.sheets) {
+      if (!sheet.opening) continue;
+      const accountId = accountIdOf(plan.ctx, targets.accountIds, sheet.opening.account);
+      db.prepare('INSERT OR REPLACE INTO opening_balances (account_id, month, amount_cents) VALUES (?, ?, ?)')
+        .run(accountId, sheet.month, sheet.opening.cents);
+    }
+
+    const imported = new Date().toISOString();
+    db.prepare('INSERT INTO import_files (file_name, sha256, imported_at, content) VALUES (?, ?, ?, ?)')
+      .run(req.fileName, req.workbook.sha256, imported, Buffer.from(req.data));
+    db.prepare(
+      `DELETE FROM import_files WHERE file_name = ? AND id NOT IN (
+         SELECT id FROM import_files WHERE file_name = ? ORDER BY imported_at DESC, id DESC LIMIT 3)`,
+    ).run(req.fileName, req.fileName);
+    return targets;
+  })();
+
+  // 4. Buchungen als ein Undo-Schritt. Schlägt dieser Schritt fehl, ist Schritt 3 bereits geschrieben und
+  // die Buchungen fehlen. Ein erneuter Import ist idempotent, daher ist das in Ordnung.
+  const ops: LedgerOp[] = [];
+  const counts = { created: 0, updated: 0, deleted: 0, ignored: 0, skipped: 0 };
+  for (const { row, action, sheet } of actions) {
+    const excel = row.excel ? resolveCanon(row.excel, categoryIds, accountIds) : null;
+    const lastImported = excel ? canonKey(excel) : '';
+    const source = excel && row.excelNr !== null
+      ? { fileName: req.fileName, sheetName: sheet, month: row.month, excelNr: row.excelNr, lastImported }
+      : undefined;
+    const existing = row.transactionId !== null ? getTransaction(db, row.transactionId) : null;
+
+    switch (action) {
+      case 'add':
+        ops.push({ type: 'create', source, input: inputFromExcel(excel!, row.month, null) });
+        counts.created++;
+        break;
+      case 'take_excel':
+        ops.push({ type: 'update', id: existing!.id, source, input: inputFromExcel(excel!, row.month, existing) });
+        counts.updated++;
+        break;
+      case 'keep_app':
+        ops.push({ type: 'update', id: existing!.id, source, input: inputFromTransaction(existing!) });
+        counts.updated++;
+        break;
+      case 'ignore':
+        ops.push({ type: 'tombstone', month: row.month, excelNr: row.excelNr!, lastImported });
+        counts.ignored++;
+        break;
+      case 'delete':
+        ops.push({ type: 'delete', id: existing!.id });
+        counts.deleted++;
+        break;
+      case 'skip':
+      case 'keep':
+        counts.skipped++;
+        break;
+    }
+  }
+  const result = history.apply(ops);
+
+  return {
+    created: result.created.length,
+    updated: result.updated.length,
+    deleted: result.deleted.length,
+    ignored: counts.ignored,
+    skipped: counts.skipped,
+    backupFile,
+    canUndo: history.canUndo,
+    canRedo: history.canRedo,
+  };
+}
