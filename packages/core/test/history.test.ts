@@ -69,3 +69,44 @@ test('keeps at most limit steps', () => {
   expect(h.canUndo).toBe(false);
   expect(listTransactions(db, { month: '2026-06' }).map((t) => t.text)).toEqual(['A']);
 });
+
+test('undo and redo keep links from transitive dependents', () => {
+  for (const mode of ['update', 'delete'] as const) {
+    const db = freshDb();
+    const h = new LedgerHistory(db);
+    const [tId] = h.apply([{ type: 'create', input: { date: '2026-06-01', accountId: 1, text: 'T', lines: [{ categoryId: null, amountCents: -100 }] } }]).created;
+    const t1 = getTransaction(db, tId!).lines[0]!.id;
+    const [xId] = h.apply([{ type: 'create', input: { date: '2026-06-02', accountId: 1, text: 'X', lines: [
+      { categoryId: null, linkedLineId: t1 },
+      { categoryId: null, amountCents: -50 },
+    ] } }]).created;
+    const x2 = getTransaction(db, xId!).lines[1]!.id;
+    const [yId] = h.apply([{ type: 'create', input: { date: '2026-06-03', accountId: 1, text: 'Y', lines: [{ categoryId: null, linkedLineId: x2 }] } }]).created;
+    const op = mode === 'update'
+      ? { type: 'update' as const, id: tId!, input: { date: '2026-06-01', accountId: 1, text: 'T', lines: [{ id: t1, categoryId: null, amountCents: -200 }] } }
+      : { type: 'delete' as const, id: tId! };
+    h.apply([op]);
+    const y = () => getTransaction(db, yId!).lines[0];
+    expect(y()).toMatchObject({ linkedLineId: x2, amountCents: 50 });
+    h.undo();
+    expect(getTransaction(db, tId!).lines[0]).toMatchObject({ id: t1, amountCents: -100 });
+    expect(getTransaction(db, xId!).lines[0]).toMatchObject({ linkedLineId: t1, amountCents: 100 });
+    expect(y()).toMatchObject({ linkedLineId: x2, amountCents: 50 });
+    h.redo();
+    expect(y()).toMatchObject({ linkedLineId: x2, amountCents: 50 });
+    h.undo();
+    expect(getTransaction(db, xId!).lines[1]).toMatchObject({ id: x2, amountCents: -50 });
+    expect(y()).toMatchObject({ linkedLineId: x2, amountCents: 50 });
+  }
+});
+
+test('apply with no operations is a no-op and keeps the redo stack', () => {
+  const db = freshDb();
+  const h = new LedgerHistory(db);
+  h.apply([{ type: 'create', input: { date: '2026-06-01', accountId: 1, text: 'A', lines: [{ categoryId: null, amountCents: 1 }] } }]);
+  h.undo();
+  expect(h.canRedo).toBe(true);
+  expect(h.apply([])).toEqual({ created: [], updated: [], deleted: [] });
+  expect(h.canUndo).toBe(false);
+  expect(h.canRedo).toBe(true);
+});

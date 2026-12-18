@@ -61,6 +61,18 @@ function restore(db: Db, snap: Snapshot): void {
   })();
 }
 
+/** Transitive Hülle unter dependentTransactionIds: alle Buchungen, deren Verknüpfungen mit den IDs zusammenhängen. */
+function closure(db: Db, ids: readonly number[]): number[] {
+  const all = new Set(ids);
+  let frontier = [...all];
+  while (frontier.length > 0) {
+    const next = dependentTransactionIds(db, frontier).filter((id) => !all.has(id));
+    for (const id of next) all.add(id);
+    frontier = next;
+  }
+  return [...all];
+}
+
 function summarize(snap: Snapshot): BatchResult {
   const updated: number[] = [];
   const deleted: number[] = [];
@@ -84,10 +96,11 @@ export class LedgerHistory {
 
   /** Führt alle Operationen atomar aus; ein Batch ist ein Undo-Schritt. */
   apply(ops: readonly LedgerOp[]): BatchResult {
+    if (ops.length === 0) return { created: [], updated: [], deleted: [] };
     const { db } = this;
     const result = db.transaction((): BatchResult => {
       const targets = unique(ops.flatMap((op) => (op.type === 'create' ? [] : [op.id])));
-      const affected = unique([...targets, ...dependentTransactionIds(db, targets)]);
+      const affected = unique(closure(db, targets));
       const before = snapshot(db, affected);
       const created: number[] = [];
       for (const op of ops) {
@@ -96,7 +109,7 @@ export class LedgerHistory {
         else deleteTransaction(db, op.id);
       }
       const touched = unique([...affected, ...created]);
-      const after = snapshot(db, unique([...touched, ...dependentTransactionIds(db, touched)]));
+      const after = snapshot(db, closure(db, touched));
       for (const id of after.keys()) {
         if (!before.has(id)) before.set(id, null);
       }
