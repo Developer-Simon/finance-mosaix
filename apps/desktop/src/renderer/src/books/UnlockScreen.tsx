@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { BookInfo } from '@mosaix/core';
 import { ApiError, type Api } from '../api/client';
 import { Logo } from '../shell/Logo';
-import { t } from '../i18n';
+import { errorText, t } from '../i18n';
 
 type Props = {
   api: Api;
@@ -35,7 +35,7 @@ export function UnlockScreen({ api, book, onOpened }: Props) {
         setPassword('');
         inputRef.current?.focus();
       } else {
-        setError(t('error.generic', { message: err instanceof Error ? err.message : '' }));
+        setError(errorText(err));
       }
     } finally {
       setBusy(false);

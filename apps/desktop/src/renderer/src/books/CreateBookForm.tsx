@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from 'react';
-import { ApiError, type Api } from '../api/client';
+import type { Api } from '../api/client';
 import type { BookInfo } from '@mosaix/core';
-import { t } from '../i18n';
+import { errorText, t } from '../i18n';
 import { isValidPassword, passwordError } from './passwordRules';
 
 type Props = {
@@ -32,8 +32,7 @@ export function CreateBookForm({ api, onCreated }: Props) {
       const book = await api.createBook(trimmed, encrypt ? password : null);
       onCreated(book);
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'duplicate_book') setError(t('books.error.duplicate'));
-      else setError(t('error.generic', { message: err instanceof Error ? err.message : '' }));
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }

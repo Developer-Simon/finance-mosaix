@@ -6,8 +6,8 @@ test.each([
   ['Gemeinsam Ü', 'gemeinsam-ue'],
   ['Straße & Haus', 'strasse-haus'],
   ['../../etc', 'etc'],
-  ['   ', 'buch'],
-  ['日本', 'buch'],
+  ['   ', 'book'],
+  ['日本', 'book'],
 ])('slugify(%j) = %j', (input, expected) => {
   expect(slugify(input)).toBe(expected);
 });

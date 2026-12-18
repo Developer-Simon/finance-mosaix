@@ -52,6 +52,10 @@ main { overflow:auto; position:relative; }
   .sidebar { background: var(--bg); }
 }
 
-/* Titelleiste: Toolbar liegt unter der Titelzeile und ist ziehbar */
+/* Title bar: the toolbar sits below the title row and is draggable */
 .toolbar { padding-top: 36px; -webkit-app-region: drag; }
 .toolbar button, .toolbar .btn { -webkit-app-region: no-drag; }
+
+/* Language switch at the bottom of the sidebar */
+.lang { margin-top:auto; padding:10px 10px 2px; }
+.lang .seg { display:grid; font-size:12px; }

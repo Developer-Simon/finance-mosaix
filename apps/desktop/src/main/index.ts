@@ -12,7 +12,7 @@ const smokeMode = process.argv.includes('--smoke');
 const devUrl = process.env.ELECTRON_RENDERER_URL;
 
 app.setName('Finance Mosaix');
-// Unter Wayland ordnet die Shell das Taskleisten-Symbol über den Namen der .desktop-Datei zu.
+// On Wayland the shell matches the taskbar icon through the name of the .desktop file.
 app.setDesktopName('finance-mosaix.desktop');
 
 const gotLock = app.requestSingleInstanceLock();
@@ -103,7 +103,7 @@ function createWindow(url: string, appOrigin: string): void {
     try {
       win.setTitleBarOverlay({ ...chromeColors(nativeTheme.shouldUseDarkColors), height: TITLEBAR_HEIGHT });
     } catch {
-      // Fenster bereits geschlossen oder Overlay nicht verfügbar: ignorieren.
+      // Window already closed or overlay unavailable: ignore.
     }
   });
 

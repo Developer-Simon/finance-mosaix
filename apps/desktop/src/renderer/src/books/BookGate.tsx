@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { BookInfo } from '@mosaix/core';
 import type { Api } from '../api/client';
 import { AppShell } from '../shell/AppShell';
-import { t } from '../i18n';
+import { errorText, t, useLocale } from '../i18n';
 import { BookSwitcher } from './BookSwitcher';
 import { CreateBookForm } from './CreateBookForm';
 import { PasswordDialog } from './PasswordDialog';
@@ -29,8 +29,9 @@ export function BookGate({ api, storage = window.localStorage }: Props) {
   const [books, setBooks] = useState<BookInfo[]>([]);
   const [dialog, setDialog] = useState<Dialog>(null);
 
-  const fail = (err: unknown) =>
-    setPhase({ kind: 'error', message: t('error.generic', { message: err instanceof Error ? err.message : '' }) });
+  useLocale(); // re-render the whole tree below when the language changes
+
+  const fail = (err: unknown) => setPhase({ kind: 'error', message: errorText(err) });
 
   function upsert(book: BookInfo) {
     setBooks((prev) => [...prev.filter((b) => b.id !== book.id), book]);

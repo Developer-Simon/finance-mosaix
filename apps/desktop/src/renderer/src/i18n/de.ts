@@ -35,5 +35,18 @@ export const de = {
   'password.removeConfirm': 'Das Buch wird danach unverschlüsselt gespeichert. Fortfahren?',
   'common.cancel': 'Abbrechen',
   'common.save': 'Speichern',
+  'language.label': 'Sprache',
   'error.generic': 'Etwas ist schiefgelaufen: {message}',
+  'error.password_required': 'Dieses Buch ist verschlüsselt. Bitte Passwort eingeben.',
+  'error.wrong_password': 'Falsches Passwort',
+  'error.invalid_password': 'Das Passwort muss mindestens 8 Zeichen lang sein.',
+  'error.book_not_found': 'Das Buch wurde nicht gefunden.',
+  'error.book_not_open': 'Das Buch ist nicht geöffnet.',
+  'error.duplicate_book': 'Ein Buch mit diesem Namen gibt es schon',
+  'error.invalid_book_name': 'Der Buchname ist ungültig.',
+  'error.book_too_new': 'Das Buch wurde mit einer neueren Version der App erstellt.',
+  'error.corrupt_index': 'Der Bücher-Index ist beschädigt.',
 } as const;
+
+export type MessageKey = keyof typeof de;
+export type Messages = Record<MessageKey, string>;

@@ -26,6 +26,6 @@ export function registerErrorHandler(app: FastifyInstance): void {
       return reply.status(400).send({ error: 'invalid_request', message: error.message });
     }
     console.error(error);
-    return reply.status(500).send({ error: 'internal', message: 'Interner Fehler' });
+    return reply.status(500).send({ error: 'internal', message: 'Internal error' });
   });
 }

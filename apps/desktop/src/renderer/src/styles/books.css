@@ -1,4 +1,4 @@
-/* Bücher: Buchwechsler, Popover, Dialoge, Sperrbildschirm */
+/* Books: book switcher, popover, dialogs, lock screen */
 .book-switcher { position: relative; }
 .book-switcher .book { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 8px;
   margin: 8px 0 6px; padding: 6px 10px; border-radius: 7px; background: var(--line); font-weight: 500; cursor: default; }
@@ -33,7 +33,7 @@
 .sheet { width: min(420px, 90vw); padding: 20px; border-radius: 12px; background: var(--surface); box-shadow: 0 12px 40px rgba(0,0,0,.25); }
 .sheet h2 { margin: 0 0 12px; font-size: 18px; }
 
-/* Sperrbildschirm: Vollbild-Overlay, Karte mit Einblendung */
+/* Lock screen: full-screen overlay, card with fade-in */
 .lockscreen { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: var(--bg); }
 .lockcard { width: min(360px, 90vw); display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 28px;
   border-radius: 14px; background: var(--surface); box-shadow: 0 12px 40px rgba(0,0,0,.15);

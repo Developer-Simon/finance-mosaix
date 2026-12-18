@@ -7,6 +7,7 @@ export default defineConfig({
     name: 'desktop-renderer',
     environment: 'jsdom',
     globals: true,
+    setupFiles: ['test/renderer/setup.ts'],
     include: ['test/renderer/**/*.test.tsx'],
   },
 });

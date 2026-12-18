@@ -22,7 +22,7 @@ export async function startFromEnv(env: NodeJS.ProcessEnv): Promise<RunningServe
   const host = env.MOSAIX_HOST || '127.0.0.1';
   const port = Number(env.MOSAIX_PORT || '0');
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
-    throw new ConfigError('MOSAIX_PORT ist ungültig');
+    throw new ConfigError('MOSAIX_PORT is invalid');
   }
 
   const registry = new BookRegistry(dataDir);
