@@ -5,11 +5,11 @@ import { t, type MessageKey } from '../i18n';
 export type ListColumn = 'date' | 'account' | 'text' | 'category' | 'amount';
 
 export const LIST_COLUMNS: readonly { id: ListColumn; titleKey: MessageKey; width: number }[] = [
-  { id: 'date', titleKey: 'ledger.col.date', width: 90 },
-  { id: 'account', titleKey: 'ledger.col.account', width: 140 },
-  { id: 'text', titleKey: 'ledger.col.text', width: 320 },
-  { id: 'category', titleKey: 'ledger.col.category', width: 260 },
-  { id: 'amount', titleKey: 'ledger.col.amount', width: 130 },
+  { id: 'date', titleKey: 'ledger.col.date', width: 84 },
+  { id: 'account', titleKey: 'ledger.col.account', width: 120 },
+  { id: 'text', titleKey: 'ledger.col.text', width: 220 },
+  { id: 'category', titleKey: 'ledger.col.category', width: 220 },
+  { id: 'amount', titleKey: 'ledger.col.amount', width: 110 },
 ];
 
 /** Obergrenze für den Buchungstext, wie der Server sie prüft (Zeichen, nicht Bytes). */

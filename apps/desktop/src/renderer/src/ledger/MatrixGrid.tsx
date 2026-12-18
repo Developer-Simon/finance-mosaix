@@ -103,9 +103,9 @@ export function MatrixGrid(props: Omit<Parameters<typeof ListGrid>[0], 'onOpenSp
   }, []);
 
   const createBlank = useCallback(async (): Promise<number | undefined> => {
-    const result: BatchResult | null = await onOps([blankBookingOp(lookups.month, defaultAccountId)], { skipped: 0 });
+    const result: BatchResult | null = await onOps([blankBookingOp(lookups.month, defaultAccountId, transactions[transactions.length - 1]?.date)], { skipped: 0 });
     return result?.created[0];
-  }, [lookups.month, defaultAccountId, onOps]);
+  }, [lookups.month, defaultAccountId, onOps, transactions]);
 
   const appendBlank = useAppendedRow({ transactions, focusNewRow, createBlank, focusRow });
 

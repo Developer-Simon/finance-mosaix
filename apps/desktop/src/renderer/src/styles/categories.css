@@ -22,3 +22,34 @@
 .cat-hint { margin: 12px 0 0; font-size: 12px; color: var(--text-2); }
 .cat-error { margin: 0; padding: 9px 14px; border-radius: 10px; background: var(--danger-soft); color: var(--danger); }
 @media (prefers-reduced-transparency: reduce) { .cat-menu { background: var(--surface); backdrop-filter: none; } }
+
+/* Auf- und Zuklappen der Unterkategorien: Höhe über grid-template-rows, ohne Layout-Sprung */
+.cat-toggle, .cat-toggle-spacer { flex: none; width: 20px; height: 20px; }
+.cat-toggle { all: unset; box-sizing: border-box; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; color: var(--text-2); cursor: default; }
+.cat-toggle:focus-visible { outline: 2px solid var(--accent); }
+.cat-toggle .icon { width: 12px; height: 12px; transition: transform 200ms var(--ease-out); transform: rotate(90deg); }
+.cat-toggle[aria-expanded="false"] .icon { transform: rotate(0deg); }
+@media (hover: hover) and (pointer: fine) { .cat-toggle:hover { background: var(--line-strong); color: var(--text); } }
+.cat-children { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 200ms var(--ease-out), opacity 160ms var(--ease-out); }
+.cat-children > ul { min-height: 0; overflow: hidden; }
+.cat-children[data-collapsed="true"] { grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows 200ms var(--ease-out), opacity 160ms var(--ease-out), visibility 0s 200ms; }
+.cat-card .cat-children > ul { margin-left: 18px; }
+@media (prefers-reduced-motion: reduce) {
+  .cat-children, .cat-children[data-collapsed="true"] { transition: none; }
+  .cat-toggle .icon { transition: none; }
+}
+
+/* Art der Kategorie als Icon, eingefärbt */
+.kind-icon { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; }
+.kind-icon .icon { width: 14px; height: 14px; }
+.kind-income { color: var(--income); background: var(--income-soft); }
+.kind-expense { color: var(--text-2); background: var(--line); }
+.kind-saving { color: var(--accent); background: var(--accent-soft); }
+.kind-transfer { color: var(--warn); background: var(--warn-soft); }
+
+/* Menüeinträge mit Icon; Löschen in Warnfarbe */
+.cat-menu .menu-item { gap: 9px; padding: 6px 9px; }
+.cat-menu .menu-item .icon { width: 14px; height: 14px; color: var(--text-2); }
+.cat-menu .menu-item.danger, .cat-menu .menu-item.danger .icon { color: var(--danger); }
+.cat-menu[data-anchored="pointer"] { transform-origin: top left; }
+@media (hover: hover) and (pointer: fine) { .cat-menu .menu-item.danger:hover { background: var(--danger-soft); } }

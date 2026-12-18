@@ -5,6 +5,7 @@ import type { LedgerApi } from '../api/ledger';
 import { getLocale, t, useLocale } from '../i18n';
 import { ListGrid } from './ListGrid';
 import { MatrixGrid } from './MatrixGrid';
+import { Icon } from '../shell/icons';
 import { SplitPanel } from './SplitPanel';
 import { netCents, type Lookups } from './listModel';
 import { useLedger } from './useLedger';
@@ -144,15 +145,17 @@ export function LedgerScreen({ api, month, onMonthHint, registerActions }: {
             {t('ledger.view.matrix')}
           </button>
         </div>
-        <button type="button" className="btn" onClick={() => setFocusNewRow((n) => n + 1)}>
-          {t('ledger.add')}
+        <button type="button" className="btn with-icon" onClick={() => setFocusNewRow((n) => n + 1)}>
+          <Icon name="plus" />{t('ledger.add')}
         </button>
-        <button type="button" className="btn" disabled={!ledger.history.canUndo} onClick={() => void undo()}>
-          {t('ledger.undo')}
-        </button>
-        <button type="button" className="btn" disabled={!ledger.history.canRedo} onClick={() => void redo()}>
-          {t('ledger.redo')}
-        </button>
+        <div className="ledger-undo">
+          <button type="button" className="btn icon-only" aria-label={t('ledger.undo')} title={`${t('ledger.undo')} (Strg+Z)`} disabled={!ledger.history.canUndo} onClick={() => void undo()}>
+            <Icon name="undo" />
+          </button>
+          <button type="button" className="btn icon-only" aria-label={t('ledger.redo')} title={`${t('ledger.redo')} (Strg+Umschalt+Z)`} disabled={!ledger.history.canRedo} onClick={() => void redo()}>
+            <Icon name="redo" />
+          </button>
+        </div>
       </div>
 
       <div className="ledger-body">

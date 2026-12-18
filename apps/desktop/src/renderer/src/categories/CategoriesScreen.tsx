@@ -5,6 +5,7 @@ import { ApiError } from '../api/client';
 import { ChoiceEditor, type Choice } from '../ledger/ChoiceEditor';
 import { categoryPath } from '../ledger/listModel';
 import { errorText, t, useLocale, type MessageKey } from '../i18n';
+import { Icon } from '../shell/icons';
 
 const KINDS: readonly CategoryKind[] = ['income', 'expense', 'saving', 'transfer'];
 
@@ -92,6 +93,9 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [openMenu, setOpenMenu] = useState<number | null>(null);
+  /** Position des Kontextmenüs relativ zur Zeile; null = unter dem „…“-Knopf. */
+  const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
+  const [collapsed, setCollapsed] = useState<ReadonlySet<number>>(new Set());
   const [mergeFor, setMergeFor] = useState<number | null>(null);
   const [addingChildOf, setAddingChildOf] = useState<number | null>(null);
   const [addingTop, setAddingTop] = useState(false);
@@ -106,6 +110,39 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
   useEffect(() => {
     load().catch((err: unknown) => setError(failText(err)));
   }, [load]);
+
+  function closeMenu() {
+    setOpenMenu(null);
+    setMenuPos(null);
+  }
+
+  function toggleCollapsed(id: number, force?: boolean) {
+    setCollapsed((current) => {
+      const next = new Set(current);
+      const shouldCollapse = force ?? !next.has(id);
+      if (shouldCollapse) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  // Menü schließt bei Klick außerhalb und mit Esc.
+  useEffect(() => {
+    if (openMenu === null) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (!target?.closest('.cat-menu, .cat-menu-toggle')) closeMenu();
+    };
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') closeMenu();
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [openMenu]);
 
   async function run(action: () => Promise<unknown>): Promise<void> {
     setError(null);
@@ -122,9 +159,36 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
     const siblings: Choice[] = tree.flatMap((top) => top.children)
       .filter((child) => child.id !== node.id)
       .map((child) => ({ id: child.id, label: categoryPath(child.id, tree) }));
+    const hasChildren = isTop && 'children' in node && (node as CategoryNode).children.length > 0;
     return (
-      <div className="cat-row">
+      <div
+        className="cat-row"
+        onContextMenu={(event) => {
+          event.preventDefault();
+          const rect = event.currentTarget.getBoundingClientRect();
+          setOpenMenu(node.id);
+          setMenuPos({ x: event.clientX - rect.left, y: event.clientY - rect.top });
+        }}
+      >
+        {isTop ? (
+          hasChildren ? (
+            <button
+              type="button"
+              className="cat-toggle"
+              aria-expanded={!collapsed.has(node.id)}
+              aria-label={`${node.name}: ${collapsed.has(node.id) ? t('cats.expand') : t('cats.collapse')}`}
+              onClick={() => toggleCollapsed(node.id)}
+            >
+              <Icon name="chevron" />
+            </button>
+          ) : (
+            <span className="cat-toggle-spacer" />
+          )
+        ) : null}
         <EditableName name={node.name} onRename={(name) => void run(() => api.updateCategory(node.id, { name }))} />
+        <span className={`kind-icon kind-${node.kind}`} title={t(KIND_LABEL[node.kind])}>
+          <Icon name={node.kind} />
+        </span>
         <select
           aria-label={`${t('cats.kind')}: ${node.name}`}
           value={node.kind}
@@ -134,21 +198,38 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
             <option key={kind} value={kind}>{t(KIND_LABEL[kind])}</option>
           ))}
         </select>
-        <button type="button" className="btn" onClick={() => setOpenMenu(menuOpen ? null : node.id)}>…</button>
+        <button
+          type="button"
+          className="btn cat-menu-toggle"
+          aria-label={t('cats.more')}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          onClick={() => {
+            setMenuPos(null);
+            setOpenMenu(menuOpen ? null : node.id);
+          }}
+        >
+          …
+        </button>
         {menuOpen && (
-          <div className="cat-menu" role="menu">
+          <div
+            className="cat-menu"
+            role="menu"
+            style={menuPos ? { left: menuPos.x, top: menuPos.y, right: 'auto' } : undefined}
+            data-anchored={menuPos ? 'pointer' : 'button'}
+          >
             {isTop && (
-              <button type="button" role="menuitem" className="menu-item" onClick={() => { setOpenMenu(null); setAddingChildOf(node.id); }}>
-                {t('cats.addChild')}
+              <button type="button" role="menuitem" className="menu-item" onClick={() => { closeMenu(); toggleCollapsed(node.id, false); setAddingChildOf(node.id); }}>
+                <Icon name="plus" />{t('cats.addChild')}
               </button>
             )}
             {!isTop && (
-              <button type="button" role="menuitem" className="menu-item" onClick={() => { setOpenMenu(null); setMergeFor(node.id); }}>
-                {t('cats.merge')}
+              <button type="button" role="menuitem" className="menu-item" onClick={() => { closeMenu(); setMergeFor(node.id); }}>
+                <Icon name="merge" />{t('cats.merge')}
               </button>
             )}
-            <button type="button" role="menuitem" className="menu-item" onClick={() => { setOpenMenu(null); void run(() => api.deleteCategory(node.id)); }}>
-              {t('cats.delete')}
+            <button type="button" role="menuitem" className="menu-item danger" onClick={() => { closeMenu(); void run(() => api.deleteCategory(node.id)); }}>
+              <Icon name="trash" />{t('cats.delete')}
             </button>
           </div>
         )}
@@ -178,6 +259,7 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
           {tree.map((top) => (
             <li key={top.id}>
               {renderRow(top, true)}
+              <div className="cat-children" data-collapsed={collapsed.has(top.id)}>
               <ul>
                 {top.children.map((child) => (
                   <li key={child.id}>{renderRow(child, false)}</li>
@@ -196,6 +278,7 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
                   </li>
                 )}
               </ul>
+              </div>
             </li>
           ))}
         </ul>
@@ -210,7 +293,7 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
             }}
           />
         ) : (
-          <button type="button" className="btn" onClick={() => setAddingTop(true)}>{t('cats.addTop')}</button>
+          <button type="button" className="btn with-icon" onClick={() => setAddingTop(true)}><Icon name="plus" />{t('cats.addTop')}</button>
         )}
         <p className="cat-hint">{t('cats.kindHint')}</p>
       </section>
@@ -245,7 +328,7 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
             }}
           />
         ) : (
-          <button type="button" className="btn" onClick={() => setAddingAccount(true)}>{t('accounts.add')}</button>
+          <button type="button" className="btn with-icon" onClick={() => setAddingAccount(true)}><Icon name="plus" />{t('accounts.add')}</button>
         )}
       </section>
     </div>

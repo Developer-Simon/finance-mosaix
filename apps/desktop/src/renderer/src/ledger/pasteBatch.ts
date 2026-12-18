@@ -71,10 +71,12 @@ export function applyCell(current: Transaction | null, edit: CellEdit, lk: Looku
 }
 
 /** Leere Buchung für „Anhängen“ oder die Zeile unter dem letzten Eintrag. */
-export function blankBookingOp(month: string, accountId: number): LedgerOp {
+export function blankBookingOp(month: string, accountId: number, lastDate?: string): LedgerOp {
+  // Neue Zeilen erben das Datum der letzten Buchung des Monats: sie landen unten und die Auswahl bleibt dort.
+  const date = lastDate !== undefined && lastDate.startsWith(month) ? lastDate : defaultDate(month);
   return {
     type: 'create',
-    input: { date: defaultDate(month), accountId, text: '', lines: [{ categoryId: null, amountCents: 0 }] },
+    input: { date, accountId, text: '', lines: [{ categoryId: null, amountCents: 0 }] },
   };
 }
 

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import type { LedgerApi } from '../../src/renderer/src/api/ledger';
@@ -77,7 +77,7 @@ describe('CategoriesScreen', () => {
     });
     render(<CategoriesScreen api={api} />);
     const row = await rowOf('Abos');
-    await user.click(within(row).getByRole('button', { name: '…' }));
+    await user.click(within(row).getByRole('button', { name: 'Weitere Aktionen' }));
     await user.click(screen.getByRole('menuitem', { name: 'Löschen' }));
     expect(await screen.findByText('Wird noch verwendet – stattdessen zusammenlegen')).toBeTruthy();
   });
@@ -87,11 +87,42 @@ describe('CategoriesScreen', () => {
     const api = fakeApi();
     render(<CategoriesScreen api={api} />);
     const row = await rowOf('Abos');
-    await user.click(within(row).getByRole('button', { name: '…' }));
+    await user.click(within(row).getByRole('button', { name: 'Weitere Aktionen' }));
     await user.click(screen.getByRole('menuitem', { name: 'Zusammenlegen mit …' }));
     await user.type(screen.getByRole('textbox'), 'Hobby{Enter}');
     expect(api.mergeCategory).toHaveBeenCalledWith(ABOS, HOBBY);
     expect(api.categories).toHaveBeenCalledTimes(2);
+  });
+
+  test('Rechtsklick auf eine Hauptkategorie öffnet das Menü mit Unterkategorie hinzufügen', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    render(<CategoriesScreen api={api} />);
+    const row = await rowOf('Hobby und Freizeit');
+    fireEvent.contextMenu(row.querySelector('.cat-row')!);
+    await user.click(screen.getByRole('menuitem', { name: 'Unterkategorie hinzufügen' }));
+    await user.type(screen.getByPlaceholderText('Neuer Name'), 'Sport{Enter}');
+    expect(api.createCategory).toHaveBeenCalledWith({ name: 'Sport', parentId: cats[3]!.id });
+  });
+
+  test('Esc schließt das Menü', async () => {
+    const user = userEvent.setup();
+    render(<CategoriesScreen api={fakeApi()} />);
+    const row = await rowOf('Abos');
+    await user.click(within(row).getByRole('button', { name: 'Weitere Aktionen' }));
+    expect(screen.getByRole('menu')).toBeTruthy();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  test('Unterkategorien lassen sich ein- und ausklappen', async () => {
+    const user = userEvent.setup();
+    render(<CategoriesScreen api={fakeApi()} />);
+    await rowOf('Abos');
+    const toggle = screen.getByRole('button', { name: 'Hobby und Freizeit: Einklappen' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    await user.click(toggle);
+    expect(screen.getByRole('button', { name: 'Hobby und Freizeit: Ausklappen' }).getAttribute('aria-expanded')).toBe('false');
   });
 
   test('Konto hinzufügen legt ein Konto an', async () => {

@@ -120,7 +120,7 @@ describe('LedgerScreen', () => {
   test('add button raises focusNewRow for the grid', () => {
     renderScreen(fakeApi());
     expect(screen.getByTestId('list').getAttribute('data-focus')).toBe('0');
-    fireEvent.click(screen.getByRole('button', { name: '+ Buchung' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Buchung' }));
     expect(screen.getByTestId('list').getAttribute('data-focus')).toBe('1');
   });
 });

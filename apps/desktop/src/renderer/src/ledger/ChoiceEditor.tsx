@@ -1,9 +1,9 @@
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { t } from '../i18n';
 
 export interface Choice { id: number | null; label: string; hint?: string }
 
-const MAX_VISIBLE = 12;
+const MAX_MATCHES = 200;
 
 /** Jedes Leerzeichen-getrennte Wort der Eingabe muss (ohne Groß-/Kleinschreibung) im Label vorkommen. */
 export function filterChoices(choices: readonly Choice[], query: string): Choice[] {
@@ -13,7 +13,7 @@ export function filterChoices(choices: readonly Choice[], query: string): Choice
       const label = choice.label.toLowerCase();
       return words.every((word) => label.includes(word));
     })
-    .slice(0, MAX_VISIBLE);
+    .slice(0, MAX_MATCHES);
 }
 
 export function ChoiceEditor({ choices, initial, onPick, onCancel, placeholder }: {
@@ -26,6 +26,12 @@ export function ChoiceEditor({ choices, initial, onPick, onCancel, placeholder }
   const [query, setQuery] = useState(initial);
   const [active, setActive] = useState(0);
   const matches = useMemo(() => filterChoices(choices, query), [choices, query]);
+  const activeRef = useRef<HTMLLIElement>(null);
+
+  // Die Markierung bleibt beim Durchlaufen mit den Pfeiltasten im sichtbaren Bereich.
+  useEffect(() => {
+    activeRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [active, matches]);
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     switch (event.key) {
@@ -73,6 +79,7 @@ export function ChoiceEditor({ choices, initial, onPick, onCancel, placeholder }
           {matches.map((choice, index) => (
             <li
               key={`${choice.id ?? 'none'}-${choice.label}`}
+              ref={index === active ? activeRef : undefined}
               role="option"
               aria-selected={index === active}
               className={index === active ? 'choice-item active' : 'choice-item'}

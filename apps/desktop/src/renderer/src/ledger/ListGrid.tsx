@@ -23,6 +23,8 @@ import { useAppendedRow } from './useAppendedRow';
 type Tone = 'muted' | 'warning' | 'positive';
 interface Styles { theme: Partial<Theme>; tones: Record<Tone, string> }
 
+/** Breite Spalten teilen sich den freien Platz, damit die Tabelle die Fensterbreite füllt. */
+const GROW: Record<ListColumn, number> = { date: 0, account: 1, text: 3, category: 2, amount: 0 };
 const AMOUNT_COLUMN = LIST_COLUMNS.findIndex((c) => c.id === 'amount');
 const EMPTY_SELECTION: GridSelection = { current: undefined, columns: CompactSelection.empty(), rows: CompactSelection.empty() };
 
@@ -96,7 +98,7 @@ export function ListGrid(props: {
       },
     }], { skipped: 0 });
     return result?.created[0];
-  }, [lookups.month, defaultAccountId, onOps]);
+  }, [lookups.month, defaultAccountId, onOps, transactions]);
 
   const appendBlank = useAppendedRow({ transactions, focusNewRow, createBlank, focusRow });
 
@@ -243,7 +245,7 @@ export function ListGrid(props: {
     <div className="gridwrap" onKeyDown={onKeyDown}>
       <DataEditor
         ref={gridRef}
-        columns={LIST_COLUMNS.map((c) => ({ id: c.id, title: t(c.titleKey), width: c.width }))}
+        columns={LIST_COLUMNS.map((c) => ({ id: c.id, title: t(c.titleKey), width: c.width, grow: GROW[c.id] }))}
         rows={transactions.length}
         getCellContent={getCellContent}
         provideEditor={provideEditor}
