@@ -1,7 +1,7 @@
 import type { Db } from '../db/database';
 import type { CategoryKind } from '../db/migrations';
 import {
-  CategoryInUseError, DuplicateNameError, InvalidCategoryError, InvalidBookNameError, NotFoundError,
+  CategoryInUseError, DuplicateNameError, InvalidCategoryError, InvalidNameError, NotFoundError,
 } from '../errors';
 import type { Category, CategoryNode } from './types';
 
@@ -13,7 +13,7 @@ const toCategory = (row: CategoryRow): Category => ({
 
 function normalizeName(name: string): string {
   const trimmed = name.trim();
-  if (trimmed.length < 1 || trimmed.length > 60) throw new InvalidBookNameError('The category name must be 1 to 60 characters long.');
+  if (trimmed.length < 1 || trimmed.length > 60) throw new InvalidNameError('Der Name muss 1 bis 60 Zeichen lang sein.');
   return trimmed;
 }
 

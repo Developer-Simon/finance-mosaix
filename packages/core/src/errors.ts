@@ -3,7 +3,7 @@ export type MosaixErrorCode =
   | 'book_not_found' | 'book_not_open' | 'duplicate_book' | 'invalid_book_name'
   | 'book_too_new' | 'corrupt_index'
   | 'not_found' | 'duplicate_name' | 'invalid_transaction' | 'invalid_amount'
-  | 'invalid_category' | 'invalid_link' | 'category_in_use' | 'nothing_to_undo';
+  | 'invalid_category' | 'invalid_name' | 'invalid_link' | 'category_in_use' | 'nothing_to_undo';
 
 export class MosaixError extends Error {
   constructor(readonly code: MosaixErrorCode, message: string) {
@@ -66,6 +66,10 @@ export class InvalidAmountError extends MosaixError {
 
 export class InvalidCategoryError extends MosaixError {
   constructor(message = 'The category is invalid.') { super('invalid_category', message); }
+}
+
+export class InvalidNameError extends MosaixError {
+  constructor(message = 'Der Name muss 1 bis 60 Zeichen lang sein.') { super('invalid_name', message); }
 }
 
 export class InvalidLinkError extends MosaixError {

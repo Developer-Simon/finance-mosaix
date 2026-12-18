@@ -1,5 +1,5 @@
 import type { Db } from '../db/database';
-import { DuplicateNameError, InvalidBookNameError, NotFoundError } from '../errors';
+import { DuplicateNameError, InvalidNameError, NotFoundError } from '../errors';
 import type { Account } from './types';
 
 interface AccountRow { id: number; name: string; archived: number }
@@ -8,7 +8,7 @@ const toAccount = (row: AccountRow): Account => ({ id: row.id, name: row.name, a
 
 function normalizeName(name: string): string {
   const trimmed = name.trim();
-  if (trimmed.length < 1 || trimmed.length > 60) throw new InvalidBookNameError('The account name must be 1 to 60 characters long.');
+  if (trimmed.length < 1 || trimmed.length > 60) throw new InvalidNameError('Der Name muss 1 bis 60 Zeichen lang sein.');
   return trimmed;
 }
 

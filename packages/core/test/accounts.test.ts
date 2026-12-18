@@ -4,7 +4,7 @@ import path from 'node:path';
 import { expect, test } from 'vitest';
 import { openDatabase } from '../src/db/database';
 import { migrate } from '../src/db/migrations';
-import { DuplicateNameError, NotFoundError } from '../src/errors';
+import { DuplicateNameError, InvalidNameError, NotFoundError } from '../src/errors';
 import { seedDefaults } from '../src/ledger/defaults';
 import { createAccount, listAccounts, updateAccount } from '../src/ledger/accounts';
 
@@ -23,4 +23,10 @@ test('creates, renames and archives accounts', () => {
   expect(updateAccount(db, giro.id, { name: 'Girokonto', archived: true })).toMatchObject({ name: 'Girokonto', archived: true });
   expect(listAccounts(db).map((a) => a.name)).toEqual(['Girokonto', 'Haushalt']);
   expect(() => updateAccount(db, 999, { name: 'X' })).toThrow(NotFoundError);
+});
+
+test('rejects empty and overlong account names', () => {
+  const db = freshDb();
+  expect(() => createAccount(db, '   ')).toThrow(InvalidNameError);
+  expect(() => createAccount(db, 'x'.repeat(61))).toThrow(InvalidNameError);
 });

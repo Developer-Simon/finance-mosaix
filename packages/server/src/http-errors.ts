@@ -16,6 +16,7 @@ const STATUS_BY_CODE: Record<MosaixErrorCode, number> = {
   invalid_transaction: 400,
   invalid_amount: 400,
   invalid_category: 400,
+  invalid_name: 400,
   invalid_link: 400,
   category_in_use: 409,
   nothing_to_undo: 409,

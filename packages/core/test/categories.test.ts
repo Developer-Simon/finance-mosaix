@@ -4,7 +4,7 @@ import path from 'node:path';
 import { expect, test } from 'vitest';
 import { openDatabase } from '../src/db/database';
 import { migrate } from '../src/db/migrations';
-import { CategoryInUseError, DuplicateNameError, InvalidCategoryError, NotFoundError } from '../src/errors';
+import { CategoryInUseError, DuplicateNameError, InvalidCategoryError, InvalidNameError, NotFoundError } from '../src/errors';
 import { seedDefaults } from '../src/ledger/defaults';
 import {
   createCategory, deleteCategory, listCategories, mergeCategory, updateCategory,
@@ -57,4 +57,10 @@ test('changes the kind of one category only', () => {
   const sonst = listCategories(db).find((c) => c.name === 'Sonstiges')!;
   expect(updateCategory(db, sonst.id, { kind: 'transfer' }).kind).toBe('transfer');
   expect(listCategories(db).find((c) => c.name === 'Sonstiges')!.children.map((c) => c.kind)).toEqual(['expense', 'transfer', 'expense']);
+});
+
+test('rejects empty and overlong category names', () => {
+  const db = freshDb();
+  expect(() => createCategory(db, { name: '  ', parentId: null, kind: 'expense' })).toThrow(InvalidNameError);
+  expect(() => createCategory(db, { name: 'x'.repeat(61), parentId: null, kind: 'expense' })).toThrow(InvalidNameError);
 });
