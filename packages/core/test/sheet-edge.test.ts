@@ -41,7 +41,10 @@ test('text numbers are accepted with a warning, garbage is reported', async () =
   const s = (await parseWorkbook(data)).sheets[0]!;
   expect(row(s, 1).cells).toEqual([{ col: 3, cents: 1250, kind: 'value', expression: null, linkTo: null, warning: 'text_number' }]);
   expect(row(s, 2).cells).toEqual([]);
-  expect(s.issues).toEqual([{ code: 'not_a_number', sheetRow: 4, col: 3 }]);
+  expect(s.issues).toEqual([
+    { code: 'text_number', sheetRow: 3, col: 3 },
+    { code: 'not_a_number', sheetRow: 4, col: 3 },
+  ]);
 });
 
 test('unsupported formulas use the cached value or fail without it', async () => {
@@ -54,7 +57,10 @@ test('unsupported formulas use the cached value or fail without it', async () =>
   const s = (await parseWorkbook(data)).sheets[0]!;
   expect(row(s, 1).cells).toEqual([{ col: 3, cents: -500, kind: 'value', expression: null, linkTo: null, warning: 'formula_cached' }]);
   expect(s.rows.map((r) => r.excelNr)).toEqual([1]);
-  expect(s.issues).toEqual([{ code: 'formula_no_value', sheetRow: 4, col: 3 }]);
+  expect(s.issues).toEqual([
+    { code: 'formula_cached', sheetRow: 3, col: 3 },
+    { code: 'formula_no_value', sheetRow: 4, col: 3 },
+  ]);
 });
 
 test('positive cross-row references are flattened, chains too', async () => {
@@ -71,7 +77,10 @@ test('positive cross-row references are flattened, chains too', async () => {
   expect(row(s, 3).cells).toEqual([{ col: 4, cents: 500, kind: 'flattened', expression: null, linkTo: null, warning: 'link_chain' }]);
   expect(row(s, 4)).toMatchObject({ totalCents: 0, remainderCol: 3 });
   expect(row(s, 4).cells[0]).toMatchObject({ col: 3, cents: -500, kind: 'value' });
-  expect(s.issues).toEqual([]);
+  expect(s.issues).toEqual([
+    { code: 'formula_flattened', sheetRow: 4, col: 3 },
+    { code: 'link_chain', sheetRow: 5, col: 4 },
+  ]);
 });
 
 test('two remainder candidates in one row are ambiguous', async () => {
@@ -80,8 +89,13 @@ test('two remainder candidates in one row are ambiguous', async () => {
     [1, 'A', { formula: '-D3', result: -3 }, 3, { formula: '-D3', result: -3 }],
     END,
   ]);
-  const row1 = (await parseWorkbook(data)).sheets[0]!.rows[0]!;
+  const sheet = (await parseWorkbook(data)).sheets[0]!;
+  const row1 = sheet.rows[0]!;
   expect(row1).toMatchObject({ totalCents: null, remainderCol: null });
+  expect(sheet.issues).toEqual([
+    { code: 'split_ambiguous', sheetRow: 3, col: 3 },
+    { code: 'split_ambiguous', sheetRow: 3, col: 5 },
+  ]);
   expect(row1.cells.map((c) => [c.col, c.kind, c.warning])).toEqual([
     [3, 'flattened', 'split_ambiguous'],
     [4, 'value', null],

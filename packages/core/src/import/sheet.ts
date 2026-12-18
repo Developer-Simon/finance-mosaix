@@ -432,6 +432,13 @@ export function parseSheet(ws: Worksheet): ParsedSheet | { skipped: 'no_ledger' 
     });
   }
 
+  for (const row of rows) {
+    for (const cell of row.cells) {
+      if (cell.warning) issues.push({ code: cell.warning, sheetRow: row.sheetRow, col: cell.col });
+    }
+  }
+  issues.sort((a, b) => (a.sheetRow ?? 0) - (b.sheetRow ?? 0) || (a.col ?? 0) - (b.col ?? 0));
+
   return {
     name: ws.name,
     month: parseSheetMonth(ws.name),
