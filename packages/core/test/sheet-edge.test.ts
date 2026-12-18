@@ -121,3 +121,13 @@ test('rejects files that are not xlsx', async () => {
 });
 
 const row = (s: { rows: { excelNr: number; cells: unknown[] }[] }, nr: number) => s.rows.find((r) => r.excelNr === nr)!;
+
+test('large sheets parse in reasonable time (ExcelJS columnCount is not re-read per row)', async () => {
+  const rows: (string | number | null)[][] = [[null, null, 'Wohnen'], ['Nr.', 'Bezeichnung', 'Miete', 'Cash']];
+  for (let i = 1; i <= 30000; i++) rows.push([i, `Buchung ${i}`, -i, null]);
+  rows.push([null, null, null, 'Bilanz:']);
+  const started = Date.now();
+  const wb = await parseWorkbook(await buildWorkbook(rows));
+  expect(wb.sheets[0]!.rows).toHaveLength(30000);
+  expect(Date.now() - started).toBeLessThan(10000);
+}, 120000);

@@ -294,9 +294,12 @@ function classifyCell(ctx: Ctx, row: number, col: number, issues: SheetIssue[]):
   return 'skip';
 }
 
+// ExcelJS berechnet `columnCount` bei jedem Zugriff über alle Zeilen. Deshalb einmal lesen, nie in der Schleifenbedingung.
 function isBlank(ws: Worksheet): boolean {
-  for (let r = 1; r <= ws.rowCount; r++) {
-    for (let c = 1; c <= ws.columnCount; c++) {
+  const rows = ws.rowCount;
+  const cols = ws.columnCount;
+  for (let r = 1; r <= rows; r++) {
+    for (let c = 1; c <= cols; c++) {
       if (readCell(ws, r, c).kind !== 'empty') return false;
     }
   }
@@ -319,8 +322,10 @@ function findSaldo(ws: Worksheet, headerRow: number): number {
 }
 
 function findBilanz(ws: Worksheet, headerRow: number): number | null {
-  for (let r = headerRow + 1; r <= ws.rowCount; r++) {
-    for (let c = 1; c <= ws.columnCount; c++) {
+  const rows = ws.rowCount;
+  const cols = ws.columnCount;
+  for (let r = headerRow + 1; r <= rows; r++) {
+    for (let c = 1; c <= cols; c++) {
       if (END_MARKERS.includes(lowerText(ws, r, c))) return r;
     }
   }
