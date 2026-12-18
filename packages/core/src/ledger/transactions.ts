@@ -272,8 +272,15 @@ export function updateTransaction(db: Db, id: number, input: TransactionInput): 
   })();
 }
 
-/** Herkunft aus Excel setzen. Ein Tombstone mit gleichem Schlüssel wird dabei aufgehoben. */
+/**
+ * Herkunft aus Excel setzen. Ein Tombstone mit gleichem Schlüssel wird dabei aufgehoben.
+ * Gehört die Excel-Nummer noch einer anderen Buchung, wird nichts überschrieben: die Operation schlägt fehl.
+ */
 export function setImportSource(db: Db, txId: number, source: ImportSourceInput): void {
+  const holder = db.prepare(
+    'SELECT transaction_id FROM import_sources WHERE month = ? AND excel_nr = ? AND transaction_id <> ?',
+  ).get(source.month, source.excelNr, txId);
+  if (holder) throw new InvalidTransactionError('Die Excel-Nummer gehört schon zu einer anderen Buchung.');
   db.prepare('DELETE FROM import_tombstones WHERE month = ? AND excel_nr = ?').run(source.month, source.excelNr);
   db.prepare(
     `INSERT OR REPLACE INTO import_sources (transaction_id, file_name, sheet_name, month, excel_nr, last_imported, imported_at)

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { expect, test } from 'vitest';
 import { openDatabase, type Db } from '../src/db/database';
 import { migrate } from '../src/db/migrations';
-import { UnresolvedConflictsError } from '../src/errors';
+import { InvalidTransactionError, UnresolvedConflictsError } from '../src/errors';
 import { listAccounts } from '../src/ledger/accounts';
 import { listCategories } from '../src/ledger/categories';
 import { seedDefaults } from '../src/ledger/defaults';
@@ -13,6 +13,7 @@ import { getTransaction, listTransactions, updateTransaction } from '../src/ledg
 import type { Transaction } from '../src/ledger/types';
 import { commitImport, parseWorkbook, previewImport } from '../src/import';
 import type { CommitRequest } from '../src/import/commit';
+import type { ParsedRow } from '../src/import/types';
 
 const MONTH = '2026-06';
 
@@ -160,4 +161,79 @@ test('keeps only the newest 3 copies of a file', async () => {
   const src = await load('SampleDE.xlsx');
   for (let i = 0; i < 4; i++) commitImport(db, history, backups.fn, req(src));
   expect(db.prepare('SELECT count(*) AS n FROM import_files WHERE file_name = ?').get('SampleDE.xlsx')).toEqual({ n: 3 });
+});
+
+const withRows = (src: Awaited<ReturnType<typeof load>>, rows: ParsedRow[]) => ({
+  ...src,
+  workbook: { ...src.workbook, sheets: src.workbook.sheets.map((sheet, i) => (i === 0 ? { ...sheet, rows } : sheet)) },
+});
+
+const expectSourcesIntact = (db: Db, nrs: number[]): void => {
+  const txs = listTransactions(db, { month: MONTH });
+  const sources = db.prepare('SELECT count(*) AS n FROM import_sources WHERE month = ?').get(MONTH) as { n: number };
+  expect(sources.n).toBe(nrs.length);
+  expect(txs).toHaveLength(nrs.length);
+  expect(txs.every((t) => t.excelNr !== null)).toBe(true);
+  expect(new Set(txs.map((t) => t.excelNr)).size).toBe(nrs.length);
+  expect(txs.map((t) => t.excelNr!).sort((a, b) => a - b)).toEqual([...nrs].sort((a, b) => a - b));
+};
+
+test('inserting a row mid-sheet shifts excel numbers and keeps every import source', async () => {
+  const { db, history, backups } = freshBook();
+  const src = await load('SampleDE.xlsx');
+  commitImport(db, history, backups.fn, req(src));
+  const rows = [...src.workbook.sheets[0]!.rows].sort((a, b) => a.excelNr - b.excelNr);
+  const mid = rows[10]!;
+  const shifted = rows.map((r) => (r.excelNr >= mid.excelNr ? { ...r, excelNr: r.excelNr + 1 } : r));
+  const inserted = { ...mid, excelNr: mid.excelNr, text: 'Eingefügt' };
+  const next = [...shifted.slice(0, 10), inserted, ...shifted.slice(10)];
+  const nrs = next.map((r) => r.excelNr);
+
+  const res = commitImport(db, history, backups.fn, { ...req(withRows(src, next)) });
+  expect(res.skipped + res.updated + res.created).toBeGreaterThan(0);
+  expectSourcesIntact(db, nrs);
+});
+
+test('swapping two excel numbers keeps every import source', async () => {
+  const { db, history, backups } = freshBook();
+  const src = await load('SampleDE.xlsx');
+  commitImport(db, history, backups.fn, req(src));
+  const rows = src.workbook.sheets[0]!.rows;
+  const a = rows.find((r) => r.excelNr === 5)!;
+  const b = rows.find((r) => r.excelNr === 6)!;
+  const swapped = rows.map((r) => (r === a ? { ...r, excelNr: 6 } : r === b ? { ...r, excelNr: 5 } : r));
+
+  commitImport(db, history, backups.fn, req(withRows(src, swapped)));
+  expectSourcesIntact(db, rows.map((r) => r.excelNr));
+});
+
+test('moving a booking onto a number held by another booking fails and keeps that origin', () => {
+  const { db, history } = freshBook();
+  const account = listAccounts(db)[0]!.id;
+  const src = (excelNr: number) => ({ fileName: 'a.xlsx', sheetName: 'Juni 2026', month: MONTH, excelNr, lastImported: '{}' });
+  const input = (text: string) => ({ date: '2026-06-01', accountId: account, text, lines: [{ categoryId: null, amountCents: -1 }] });
+  const [a, c] = history.apply([
+    { type: 'create', source: src(5), input: input('A') },
+    { type: 'create', source: src(6), input: input('C') },
+  ]).created;
+  expect(() => history.apply([{ type: 'update', id: a!, source: src(6), input: input('A') }])).toThrow(InvalidTransactionError);
+  expect(db.prepare('SELECT transaction_id AS id, excel_nr AS nr FROM import_sources ORDER BY excel_nr').all())
+    .toEqual([{ id: a, nr: 5 }, { id: c, nr: 6 }]);
+});
+
+test('two bookings swapping numbers in one batch keep both origins', () => {
+  const { db, history } = freshBook();
+  const account = listAccounts(db)[0]!.id;
+  const src = (excelNr: number) => ({ fileName: 'a.xlsx', sheetName: 'Juni 2026', month: MONTH, excelNr, lastImported: '{}' });
+  const input = (text: string) => ({ date: '2026-06-01', accountId: account, text, lines: [{ categoryId: null, amountCents: -1 }] });
+  const [a, b] = history.apply([
+    { type: 'create', source: src(5), input: input('A') },
+    { type: 'create', source: src(6), input: input('B') },
+  ]).created;
+  history.apply([
+    { type: 'update', id: a!, source: src(6), input: input('A') },
+    { type: 'update', id: b!, source: src(5), input: input('B') },
+  ]);
+  expect(db.prepare('SELECT transaction_id AS id, excel_nr AS nr FROM import_sources ORDER BY excel_nr').all())
+    .toEqual([{ id: b, nr: 5 }, { id: a, nr: 6 }]);
 });

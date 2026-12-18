@@ -3,7 +3,7 @@ import { NothingToUndoError } from '../errors';
 import {
   createTransaction, deleteTransaction, dependentTransactionIds, linkLine, setImportSource, updateTransaction, writeTombstone,
 } from './transactions';
-import type { BatchResult, LedgerOp, LinkRef } from './types';
+import type { BatchResult, ImportSourceInput, LedgerOp, LinkRef } from './types';
 
 type Row = Record<string, unknown>;
 interface Snap { tx: Row; lines: Row[]; source: Row | null }
@@ -110,6 +110,7 @@ export class LedgerHistory {
       const before = snapshot(db, affected);
       const created: number[] = [];
       const pendingLinks: { lineId: number; ref: LinkRef }[] = [];
+      const pendingSources: { txId: number; source: ImportSourceInput }[] = [];
       for (const op of ops) {
         if (op.type === 'tombstone') {
           // Bewusst kein Undo-Eintrag: ein Tombstone bleibt auch nach Undo bestehen.
@@ -132,9 +133,12 @@ export class LedgerHistory {
         op.input.lines.forEach((line, index) => {
           if (line.linkRef) pendingLinks.push({ lineId: tx.lines[index]!.id, ref: line.linkRef });
         });
-        if (op.source) setImportSource(db, tx.id, op.source);
+        if (op.source) pendingSources.push({ txId: tx.id, source: op.source });
         if (op.type === 'create') created.push(tx.id);
       }
+      // Herkunft erst nach allen Operationen: Buchungen im Batch dürfen Excel-Nummern tauschen.
+      for (const pending of pendingSources) db.prepare('DELETE FROM import_sources WHERE transaction_id = ?').run(pending.txId);
+      for (const pending of pendingSources) setImportSource(db, pending.txId, pending.source);
       for (const link of pendingLinks) linkLine(db, link.lineId, link.ref);
       const touched = unique([...affected, ...created]);
       const after = snapshot(db, closure(db, touched));
