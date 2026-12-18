@@ -1,0 +1,105 @@
+import type {
+  AccountProposal,
+  AccountTarget,
+  CanonLine,
+  CanonRow,
+  CategoryTarget,
+  ColumnProposal,
+  CommitResult,
+  DiffAction,
+  DiffRow,
+  DiffStatus,
+  SheetColumn,
+  SheetDiff,
+  SheetIssue,
+  SheetSelection,
+  SkippedSheet,
+} from '@mosaix/core/import';
+import { ApiError, type Connection } from './client';
+import type { Request } from './ledger';
+
+export type {
+  AccountProposal,
+  AccountTarget,
+  CanonLine,
+  CanonRow,
+  CategoryTarget,
+  ColumnProposal,
+  CommitResult,
+  DiffAction,
+  DiffRow,
+  DiffStatus,
+  SheetColumn,
+  SheetDiff,
+  SheetIssue,
+  SkippedSheet,
+};
+
+/** Antwort auf den Upload: Blätter mit Hinweisen, Vorschläge für Spalten und Konten. */
+export interface ImportSession {
+  importId: string;
+  fileName: string;
+  sheets: { name: string; month: string | null; hidden: boolean; rows: number; issues: SheetIssue[] }[];
+  skipped: SkippedSheet[];
+  columns: ColumnProposal[];
+  accounts: AccountProposal[];
+}
+
+export interface PreviewBody {
+  sheets: SheetSelection[];
+  columns: Record<string, CategoryTarget>;
+  accounts: Record<string, AccountTarget>;
+}
+
+export interface CommitBody extends PreviewBody {
+  decisions: Record<string, DiffAction>;
+}
+
+export interface ImportsApi {
+  upload(file: File, onProgress?: (fraction: number) => void): Promise<ImportSession>;
+  preview(importId: string, body: PreviewBody): Promise<{ sheets: SheetDiff[] }>;
+  commit(importId: string, body: CommitBody): Promise<CommitResult>;
+  discard(importId: string): Promise<void>;
+}
+
+export function createImportsApi(conn: Connection, request: Request, bookId: string): ImportsApi {
+  const base = `/api/books/${encodeURIComponent(bookId)}/imports`;
+
+  return {
+    upload: (file, onProgress) =>
+      new Promise<ImportSession>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `${conn.apiBase}${base}`);
+        xhr.setRequestHeader('authorization', `Bearer ${conn.token}`);
+        xhr.setRequestHeader('content-type', 'application/octet-stream');
+        xhr.setRequestHeader('x-file-name', encodeURIComponent(file.name));
+        xhr.upload.onprogress = (event) => {
+          if (event.lengthComputable && onProgress) onProgress(event.loaded / event.total);
+        };
+        xhr.onload = () => {
+          let data: unknown;
+          try {
+            data = xhr.responseText ? (JSON.parse(xhr.responseText) as unknown) : undefined;
+          } catch {
+            reject(new ApiError(xhr.status, 'internal', xhr.responseText));
+            return;
+          }
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve(data as ImportSession);
+            return;
+          }
+          const err = (data ?? {}) as { error?: string; message?: string };
+          reject(new ApiError(xhr.status, err.error ?? 'internal', err.message ?? ''));
+        };
+        xhr.onerror = () => reject(new ApiError(0, 'internal', 'network error'));
+        xhr.send(file);
+      }),
+    preview: (importId, body) =>
+      request<{ sheets: SheetDiff[] }>('POST', `${base}/${encodeURIComponent(importId)}/preview`, body),
+    commit: (importId, body) =>
+      request<CommitResult>('POST', `${base}/${encodeURIComponent(importId)}/commit`, body),
+    discard: async (importId) => {
+      await request<unknown>('DELETE', `${base}/${encodeURIComponent(importId)}`);
+    },
+  };
+}
