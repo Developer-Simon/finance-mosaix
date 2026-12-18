@@ -1,18 +1,24 @@
 /* Categories and accounts screen */
 .categories { display: flex; flex-direction: column; gap: 16px; max-width: 760px; }
-.cat-card { padding: 14px 16px; border-radius: 10px; background: var(--surface); }
-.cat-card h2 { font-size: 15px; margin: 0 0 10px; }
+.cat-card { padding: 16px 18px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.cat-card h2 { font-size: 15px; font-weight: 700; letter-spacing: -.01em; margin: 0 0 8px; }
 .cat-card ul { list-style: none; margin: 0; padding: 0; }
-.cat-card ul ul { padding-left: 22px; }
-.cat-row { position: relative; display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.cat-card ul ul { margin-left: 8px; padding-left: 14px; border-left: 1px solid var(--line); }
+.cat-row { position: relative; display: flex; align-items: center; gap: 8px; padding: 3px 4px; border-radius: 8px; }
+@media (hover: hover) and (pointer: fine) { .cat-row:hover { background: var(--line); } }
 .cat-tree > li > .cat-row .cat-name { font-weight: 600; }
-.cat-name { flex: 1; min-width: 0; padding: 2px 4px; border-radius: 4px; cursor: default; }
+.cat-name { flex: 1; min-width: 0; padding: 3px 6px; border-radius: 5px; cursor: default; }
 .cat-name:focus-visible { outline: 2px solid var(--accent); }
-.cat-input { flex: 1; min-width: 0; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--line-strong); font: inherit; }
-.cat-row.archived .cat-name { color: var(--text-2); }
-.cat-menu { position: absolute; right: 0; top: 100%; z-index: 30; min-width: 200px; padding: 6px;
-  display: flex; flex-direction: column; gap: 1px; border-radius: 10px; background: var(--surface);
-  box-shadow: 0 8px 28px rgba(0,0,0,.18); }
+.cat-input { flex: 1; min-width: 0; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background: var(--surface); color: var(--text); font: inherit; outline: none; }
+.cat-row select, .cat-card select { flex: none; padding: 3px 24px 3px 9px; border-radius: 7px; border: 1px solid var(--line-strong); background-color: var(--surface); color: var(--text); font: inherit; }
+.cat-row select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cat-row > .btn { padding: 1px 9px 4px; line-height: 1.1; }
+.cat-row.archived .cat-name, .cat-accounts .archived { color: var(--text-2); }
+.cat-menu { position: absolute; right: 0; top: 100%; z-index: 30; min-width: 220px; padding: 6px; display: flex; flex-direction: column; gap: 1px;
+  border: 1px solid var(--line-strong); border-radius: 10px; background: color-mix(in srgb, var(--surface) 90%, transparent); backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: 0 10px 32px rgba(0,0,0,.2); transform-origin: top right; animation: popover-in 150ms var(--ease-out) both; }
 .cat-row > .choice-editor { position: absolute; right: 0; top: 100%; z-index: 30; }
-.cat-hint { margin: 10px 0 0; font-size: 12px; color: var(--text-2); }
-.cat-error { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--line); color: var(--text); }
+.cat-accounts li { display: flex; align-items: center; gap: 8px; padding: 4px; border-radius: 8px; }
+.cat-hint { margin: 12px 0 0; font-size: 12px; color: var(--text-2); }
+.cat-error { margin: 0; padding: 9px 14px; border-radius: 10px; background: var(--danger-soft); color: var(--danger); }
+@media (prefers-reduced-transparency: reduce) { .cat-menu { background: var(--surface); backdrop-filter: none; } }

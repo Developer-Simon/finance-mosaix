@@ -1,65 +1,96 @@
-.gridwrap { flex: 1; min-height: 0; display: flex; border: 1px solid var(--line-strong); border-radius: 10px; overflow: hidden; background: var(--surface); }
-.gridwrap > div { flex: 1; }
+/* ── Grid ─────────────────────────────────────────────────────────────── */
+.gridwrap { flex: 1; min-height: 0; min-width: 0; display: flex; overflow: hidden; background: var(--surface);
+  border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.gridwrap > div { flex: 1; min-width: 0; }
 
-.choice-editor { width: 320px; background: var(--surface); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.18); overflow: hidden; }
-.choice-input { width: 100%; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--line); padding: 6px 10px; font: inherit; color: var(--text); background: transparent; outline: none; }
-.choice-list { list-style: none; margin: 0; padding: 4px; max-height: 300px; overflow: hidden; }
-.choice-item { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; cursor: default; color: var(--text); }
-.choice-item:hover, .choice-item.active { background: var(--accent-soft); }
+/* ── Auswahlliste (Konto, Kategorie, Zusammenlegen): schwebende Fläche ─── */
+.choice-editor { width: 320px; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 10px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: 0 10px 32px rgba(0,0,0,.2), 0 1px 0 rgba(255,255,255,.3) inset; }
+.choice-input { width: 100%; border: 0; border-bottom: 1px solid var(--line); padding: 9px 12px; font: inherit; color: var(--text); background: transparent; outline: none; }
+.choice-input::placeholder { color: var(--text-3); }
+.choice-list { list-style: none; margin: 0; padding: 4px; max-height: 336px; overflow: hidden; }
+.choice-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: default; color: var(--text); }
+.choice-item.active { background: var(--accent); color: #fff; }
+.choice-item.active .choice-hint { color: rgba(255,255,255,.75); }
+@media (hover: hover) and (pointer: fine) { .choice-item:not(.active):hover { background: var(--accent-soft); } }
 .choice-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .choice-hint { color: var(--text-2); font-size: 12px; white-space: nowrap; }
-.choice-empty { padding: 8px 10px; color: var(--text-2); }
+.choice-empty { padding: 10px 12px; color: var(--text-2); }
 
-/* Aufteilen-Bereich: gleitet von rechts herein und geht auf demselben Weg zurück. */
-.split-panel { position: absolute; top: 0; right: 0; bottom: 0; width: 360px; box-sizing: border-box; padding: 16px; overflow-y: auto;
-  background: var(--surface); border-left: 1px solid var(--line-strong); box-shadow: -8px 0 24px rgba(0,0,0,.12); color: var(--text);
-  animation: split-in 240ms var(--ease-out) both; }
-.split-panel.closing { animation: split-out 240ms var(--ease-out) both; }
-.split-heading { margin: 0 0 12px; font-size: 17px; font-weight: 600; }
-.split-total { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; color: var(--text-2); font-size: 12px; }
-.split-total input, .split-row input, .split-search input { box-sizing: border-box; width: 100%; padding: 6px 8px; font: inherit; color: var(--text);
-  background: transparent; border: 1px solid var(--line-strong); border-radius: 6px; }
-.split-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
-.split-row .split-amount { width: 110px; flex: none; text-align: right; }
-.split-cat { flex: 1; min-width: 0; text-align: left; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--text); font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.split-rest-text { flex: none; min-width: 110px; text-align: right; color: var(--text-2); }
-.split-popover { position: relative; z-index: 2; margin: -2px 0 8px; }
-.split-search { margin: 0 0 8px; }
-.split-hits { list-style: none; margin: 4px 0 0; padding: 0; max-height: 200px; overflow-y: auto; }
-.split-hits button { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 5px 8px; border-radius: 6px; cursor: default; color: var(--text); }
-.split-hits button:hover { background: var(--accent-soft); }
-.split-error { color: var(--warn); font-size: 12px; margin: -2px 0 6px; }
-.split-add { margin: 4px 0 16px; background: none; border: 0; color: var(--accent); font: inherit; cursor: default; padding: 0; }
-.split-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; }
-.split-actions button { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font: inherit; }
-.split-actions button.primary { background: var(--accent); border-color: transparent; color: #fff; }
-.split-actions button:disabled { opacity: .45; }
-
-@keyframes split-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
-@keyframes split-out { from { transform: translateX(0); } to { transform: translateX(100%); } }
-@keyframes split-fade-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes split-fade-out { from { opacity: 1; } to { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .split-panel { animation: split-fade-in 150ms ease both; }
-  .split-panel.closing { animation: split-fade-out 150ms ease both; }
-}
-
-/* Buchungsseite: Leiste oben, Grid füllt die Fläche, Fußzeile und Meldung darunter. */
-.ledger-screen { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 8px 24px 16px; box-sizing: border-box; }
-.ledger-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-.ledger-bar .ledger-search { width: 200px; padding: 5px 10px; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px; }
-.ledger-bar .ledger-seg { position: relative; display: flex; border-radius: 8px; background: var(--line); padding: 2px; }
-.ledger-bar .ledger-seg button { position: relative; z-index: 1; padding: 4px 12px; border: 0; background: none; font: inherit; color: var(--text); }
+/* ── Buchungsseite: Leiste, Grid, Fußzeile ─────────────────────────────── */
+.ledger-screen { position: relative; flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 4px 24px 14px; }
+.ledger-bar { flex: none; display: flex; align-items: center; gap: 8px; }
+.ledger-bar .ledger-search { flex: 0 1 240px; min-width: 120px; padding: 5px 10px; font: inherit; color: var(--text); background: var(--surface);
+  border: 1px solid var(--line-strong); border-radius: 8px; outline: none; transition: border-color 120ms ease, box-shadow 120ms ease; }
+.ledger-bar .ledger-search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.ledger-bar .ledger-search::placeholder { color: var(--text-3); }
+.ledger-bar .ledger-seg { margin-left: auto; }
+.ledger-bar .ledger-seg button { padding: 3px 14px; }
 .ledger-bar .ledger-seg button[aria-pressed="true"] { font-weight: 600; }
-.ledger-bar .ledger-seg .thumb { position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc(50% - 2px); border-radius: 6px; background: var(--surface); box-shadow: 0 1px 3px rgba(0,0,0,.12); transition: transform 200ms var(--ease-out); }
-.ledger-bar .ledger-seg[data-value="1"] .thumb { transform: translateX(100%); }
-.ledger-bar .btn:disabled { opacity: .45; }
-.ledger-body { flex: 1; min-height: 0; display: flex; position: relative; }
-.ledger-body > .gridwrap { min-width: 0; }
-.ledger-footer { display: flex; gap: 6px; color: var(--text-2); font-size: 12px; }
-.ledger-notice-host { position: absolute; right: 24px; bottom: 16px; pointer-events: none; }
-.ledger-notice { padding: 8px 12px; border-radius: 8px; background: var(--surface); color: var(--text); box-shadow: 0 4px 14px rgba(0,0,0,.16); animation: ledger-notice-in 150ms ease both; }
+.ledger-bar .ledger-seg .thumb { transition: transform 200ms var(--ease-out); }
+.ledger-bar .ledger-undo { display: flex; gap: 4px; }
+.ledger-body { flex: 1; min-height: 0; min-width: 0; display: flex; position: relative; }
+.ledger-footer { flex: none; display: flex; gap: 8px; color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; padding: 0 4px; }
+
+/* ── Meldung unten rechts ──────────────────────────────────────────────── */
+.ledger-notice-host { position: absolute; right: 36px; bottom: 40px; z-index: 20; pointer-events: none; }
+.ledger-notice { max-width: 360px; padding: 9px 14px; border-radius: 10px; color: var(--text);
+  background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid var(--line-strong); box-shadow: 0 8px 24px rgba(0,0,0,.16); animation: ledger-notice-in 150ms ease both; }
 @keyframes ledger-notice-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* ── Aufteilen-Bereich ─────────────────────────────────────────────────────
+   Paralleler Bereich ohne Abdunkelung: schwebende Fläche am rechten Rand.
+   Rein per Transition, damit ein Schließen mitten im Einblenden von der
+   aktuellen Position aus zurückläuft. Gleicher Weg herein und hinaus. */
+.split-panel { position: absolute; top: 8px; right: 8px; bottom: 8px; z-index: 10; width: 360px; display: flex; flex-direction: column; gap: 4px;
+  padding: 16px; overflow-y: auto; color: var(--text);
+  background: color-mix(in srgb, var(--surface) 84%, transparent); backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.22);
+  transform: translateX(0); opacity: 1;
+  transition: transform 240ms var(--ease-drawer), opacity 200ms var(--ease-out); }
+@starting-style { .split-panel { transform: translateX(calc(100% + 16px)); opacity: 0; } }
+.split-panel.closing { transform: translateX(calc(100% + 16px)); opacity: 0; }
+.split-heading { margin: 0 0 8px; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
+.split-total { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; color: var(--text-2); font-size: 12px; font-weight: 500; }
+.split-total input, .split-row input, .split-search input { width: 100%; padding: 6px 9px; font: inherit; color: var(--text);
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: 7px; outline: none; font-variant-numeric: tabular-nums;
+  transition: border-color 120ms ease, box-shadow 120ms ease; }
+.split-total input:focus, .split-row input:focus, .split-search input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.split-total input[aria-invalid="true"], .split-row input[aria-invalid="true"] { border-color: var(--danger); }
+.split-row input:disabled { color: var(--text-2); background: var(--line); }
+.split-rows { display: flex; flex-direction: column; gap: 6px; }
+.split-part { display: flex; flex-direction: column; }
+.split-row { display: flex; align-items: center; gap: 6px; }
+.split-row .split-amount { width: 104px; flex: none; text-align: right; }
+.split-row button:not(.split-cat) { flex: none; padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: var(--accent); font: inherit; cursor: default; }
+.split-cat { flex: 1; min-width: 0; text-align: left; padding: 6px 9px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--surface);
+  color: var(--text); font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
+.split-rest .split-cat { background: var(--line); border-color: transparent; }
+.split-rest-text { flex: none; min-width: 104px; text-align: right; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.split-popover { position: relative; z-index: 2; margin: 2px 0 4px; }
+.split-popover .choice-editor { width: 100%; }
+.split-search { margin: 2px 0 4px; }
+.split-hits { list-style: none; margin: 4px 0 0; padding: 0; max-height: 200px; overflow-y: auto; }
+.split-hits button { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 6px 8px; border-radius: 6px; cursor: default; color: var(--text); }
+@media (hover: hover) and (pointer: fine) { .split-hits button:hover { background: var(--accent-soft); } }
+.split-error { color: var(--danger); font-size: 12px; margin: -4px 0 4px; }
+.split-add { align-self: flex-start; margin: 6px 0 12px; padding: 2px 0; background: none; border: 0; color: var(--accent); font: inherit; font-weight: 500; cursor: default; }
+.split-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
+.split-actions button { padding: 5px 14px; border-radius: 7px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font: inherit; font-weight: 500; cursor: default; }
+.split-actions button:active { transform: scale(.97); transition: transform 100ms var(--ease-out); }
+.split-actions button.primary { background: var(--accent); border-color: transparent; color: #fff; }
+.split-actions button:disabled { opacity: .4; }
+.split-panel button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
 @media (prefers-reduced-motion: reduce) {
+  .split-panel { transition: opacity 150ms ease; }
+  @starting-style { .split-panel { transform: none; opacity: 0; } }
+  .split-panel.closing { transform: none; opacity: 0; }
   .ledger-bar .ledger-seg .thumb { transition: none; }
+  .split-actions button:active { transition: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .split-panel, .choice-editor, .ledger-notice { background: var(--surface); backdrop-filter: none; }
 }

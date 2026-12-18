@@ -135,8 +135,8 @@ export function ListGrid(props: {
   const provideEditor = useCallback(
     (content: GridCell) => {
       const column = columnOf.current.get(content);
-      if (column === 'account') return { editor: accountEditor };
-      if (column === 'category') return { editor: categoryEditor };
+      if (column === 'account') return { editor: accountEditor, disablePadding: true, disableStyling: true };
+      if (column === 'category') return { editor: categoryEditor, disablePadding: true, disableStyling: true };
       return undefined;
     },
     [accountEditor, categoryEditor],

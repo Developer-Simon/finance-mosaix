@@ -154,7 +154,7 @@ export function MatrixGrid(props: Omit<Parameters<typeof ListGrid>[0], 'onOpenSp
   );
 
   const provideEditor = useCallback(
-    (content: GridCell) => (columnOf.current.get(content) === 'account' ? { editor: accountEditor } : undefined),
+    (content: GridCell) => (columnOf.current.get(content) === 'account' ? { editor: accountEditor, disablePadding: true, disableStyling: true } : undefined),
     [accountEditor],
   );
 
