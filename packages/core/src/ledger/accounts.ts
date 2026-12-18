@@ -1,5 +1,7 @@
 import type { Db } from '../db/database';
-import { AccountInUseError, DuplicateNameError, InvalidNameError, NotFoundError } from '../errors';
+import {
+  AccountInUseError, DuplicateNameError, InvalidNameError, InvalidTransactionError, NotFoundError,
+} from '../errors';
 import type { Account } from './types';
 
 interface AccountRow { id: number; name: string; archived: number }
@@ -45,4 +47,23 @@ export function deleteAccount(db: Db, id: number): void {
   const used = db.prepare('SELECT 1 FROM transactions WHERE account_id = ? LIMIT 1').get(id);
   if (used) throw new AccountInUseError('The account still has bookings.');
   db.prepare('DELETE FROM accounts WHERE id = ?').run(id);
+}
+
+/** Führt ein Konto in ein anderes zusammen: Buchungen und Anfangssalden wandern, das Quellkonto entfällt. */
+export function mergeAccount(db: Db, sourceId: number, targetId: number): void {
+  const exists = db.prepare('SELECT 1 FROM accounts WHERE id = ?');
+  if (!exists.get(sourceId) || !exists.get(targetId)) throw new NotFoundError('The account was not found.');
+  if (sourceId === targetId) throw new InvalidTransactionError('These accounts cannot be merged.');
+  db.transaction(() => {
+    db.prepare('UPDATE transactions SET account_id = ? WHERE account_id = ?').run(targetId, sourceId);
+    const moveBalance = db.prepare(
+      `INSERT INTO opening_balances (account_id, month, amount_cents) VALUES (?, ?, ?)
+       ON CONFLICT (account_id, month) DO UPDATE SET amount_cents = amount_cents + excluded.amount_cents`,
+    );
+    const sourceBalances = db.prepare('SELECT month, amount_cents FROM opening_balances WHERE account_id = ?')
+      .all(sourceId) as { month: string; amount_cents: number }[];
+    for (const row of sourceBalances) moveBalance.run(targetId, row.month, row.amount_cents);
+    db.prepare('DELETE FROM opening_balances WHERE account_id = ?').run(sourceId);
+    db.prepare('DELETE FROM accounts WHERE id = ?').run(sourceId);
+  })();
 }

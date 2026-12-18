@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import {
   createAccount, createCategory, deleteAccount, deleteCategory, listAccounts, listCategories, listTransactions,
-  mergeCategory, updateAccount, updateCategory, type BookRegistry, type LedgerOp,
+  mergeAccount, mergeCategory, updateAccount, updateCategory, type BookRegistry, type LedgerOp,
 } from '@mosaix/core';
 import type { BookSessions } from '../sessions';
 import { errorResponses as errors } from '../schemas';
@@ -226,6 +226,29 @@ export const ledgerRoutes: FastifyPluginAsync<LedgerRoutesOptions> = async (app,
     },
     async (request, reply) => {
       deleteAccount(db(request.params.id), request.params.accountId);
+      sessions.drop(request.params.id);
+      return reply.status(204).send();
+    },
+  );
+
+  app.post<{ Params: { id: string; accountId: number }; Body: { targetId: number } }>(
+    '/api/books/:id/accounts/:accountId/merge',
+    {
+      schema: {
+        params: accountParams,
+        body: mergeBody,
+        operationId: 'mergeAccount',
+        summary: 'Führt ein Konto in ein anderes zusammen.',
+        tags: ['accounts'],
+        response: {
+          204: { description: 'Zusammengeführt' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request, reply) => {
+      mergeAccount(db(request.params.id), request.params.accountId, request.body.targetId);
+      // Snapshots der Historie können das alte Konto noch referenzieren; Undo würde dann scheitern.
       sessions.drop(request.params.id);
       return reply.status(204).send();
     },
