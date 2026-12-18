@@ -1,0 +1,45 @@
+/* Excel-Import-Assistent */
+.import { display: flex; flex-direction: column; gap: 16px; max-width: 880px; }
+.import-step { display: flex; flex-direction: column; gap: 16px; }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; font-size: 13px; color: var(--text-2); }
+.steps span { display: inline-block; padding: 3px 10px; border-radius: 999px; }
+.steps span.on { background: var(--accent); color: #fff; }
+
+.import-drop { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 32px; border-radius: 12px;
+  border: 1.5px dashed var(--line-strong); background: var(--surface); }
+.import-drop.dragging { border-color: var(--accent); background: var(--accent-soft); }
+.import-file { position: relative; overflow: hidden; }
+.import-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: default; }
+.import-hint, .import-last, .import-placeholder { font-size: 12px; color: var(--text-2); }
+.import-last { margin: 0; }
+
+.import-progress { width: 100%; max-width: 320px; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.import-progress-bar { height: 100%; background: var(--accent); transform-origin: left center; transform: scaleX(0);
+  transition: transform 150ms linear; }
+
+.import-card { padding: 16px 18px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.import-card h2 { font-size: 15px; font-weight: 700; letter-spacing: -.01em; margin: 0 0 8px; }
+.import-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.import-table th { text-align: left; font-weight: 600; color: var(--text-2); padding: 4px 6px; }
+.import-table td { padding: 5px 6px; vertical-align: top; }
+.import-table input[type="text"] { width: 84px; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--line-strong);
+  background: var(--surface); color: var(--text); font: inherit; }
+.import-table select { padding: 3px 24px 3px 9px; border-radius: 7px; border: 1px solid var(--line-strong);
+  background-color: var(--surface); color: var(--text); font: inherit; }
+.import-skipped td { color: var(--text-2); }
+
+.import-target { position: relative; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.import-target .choice-editor { position: absolute; z-index: 20; top: 100%; left: 0; min-width: 260px; margin-top: 4px; }
+
+.import-source { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--line); color: var(--text-2); }
+.import-source.saved { background: var(--accent-soft); color: var(--accent); }
+.import-source.name { color: var(--text); }
+
+.import-errors { margin: 6px 0 0; padding: 8px 12px; list-style: none; border-radius: 8px; background: var(--danger-soft); color: var(--danger); }
+.import-errors li + li { margin-top: 3px; }
+.import-hints { margin-top: 6px; font-size: 12px; color: var(--warn); }
+.import-hints summary { cursor: default; }
+.import-hints ul { margin: 4px 0 0; padding-left: 18px; }
+
+.import-error { margin: 0; padding: 9px 14px; border-radius: 10px; background: var(--danger-soft); color: var(--danger); }
+.import-actions { display: flex; justify-content: flex-end; gap: 8px; }

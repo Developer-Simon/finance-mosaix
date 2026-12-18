@@ -146,6 +146,12 @@ export const de = {
   'import.issue.split_ambiguous': 'Zeile {row}: Aufteilung nicht eindeutig, Werte einzeln übernommen',
   'import.issue.formula_no_value': '{cell}: Formel ohne gespeicherten Wert – Zeile nicht importiert. Datei in Excel einmal speichern.',
   'import.issue.not_a_number': '{cell}: kein Betrag – Zelle nicht importiert',
+  'import.review.placeholder': 'Der Abgleich folgt in einem späteren Schritt.',
+  'import.column.excel': 'Hauptkategorie / Unterkategorie',
+  'import.column.letters': 'Spalte',
+  'import.target.label': 'Ziel',
+  'import.account.excel': 'Excel-Konto',
+  'import.account.create': 'Neu anlegen',
 } as const;
 
 export type MessageKey = keyof typeof de;
