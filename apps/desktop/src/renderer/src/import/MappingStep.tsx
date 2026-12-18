@@ -160,6 +160,15 @@ function AccountTargetPicker({ row, target, accounts, onPick }: {
   return (
     <div className="import-target">
       <button type="button" className="btn" onClick={() => setOpen((o) => !o)}>{label}</button>
+      {'create' in target && (
+        <input
+          type="text"
+          className="cat-input"
+          aria-label={t('import.account.name')}
+          value={target.create.name}
+          onChange={(event) => onPick({ create: { name: event.target.value } })}
+        />
+      )}
       {open && (
         <ChoiceEditor
           choices={[...choices, ...specials]}
@@ -195,7 +204,11 @@ export function MappingStep({
   const selected = session.sheets.filter((sheet) => sheetChoice(mapping, sheet).selected);
   const canNext = !busy
     && selected.length > 0
-    && selected.every((sheet) => parseMonthInput(sheetChoice(mapping, sheet).month) !== null);
+    && selected.every((sheet) => parseMonthInput(sheetChoice(mapping, sheet).month) !== null)
+    && rows.every((row) => {
+      const target = accountTarget(mapping, row);
+      return !('create' in target) || target.create.name.trim() !== '';
+    });
 
   const setSheet = (sheet: SheetInfo, patch: Partial<SheetChoice>) =>
     onMapping({ ...mapping, sheets: { ...mapping.sheets, [sheet.name]: { ...sheetChoice(mapping, sheet), ...patch } } });

@@ -1,6 +1,6 @@
 import type { Db } from '../db/database';
 import { NotFoundError, UnresolvedConflictsError } from '../errors';
-import { createAccount, listAccounts } from '../ledger/accounts';
+import { createAccount } from '../ledger/accounts';
 import { createCategory, listCategories } from '../ledger/categories';
 import type { LedgerHistory } from '../ledger/history';
 import { getTransaction } from '../ledger/transactions';
@@ -81,8 +81,9 @@ function createTargets(db: Db, ctx: MappingContext): { categoryIds: Map<string, 
   for (const target of ctx.accounts.values()) {
     if ('accountId' in target) continue;
     const { name } = target.create;
-    const existing = listAccounts(db).find((a) => sameText(a.name, name));
-    accountIds.set(`new:${name}`, existing?.id ?? createAccount(db, name).id);
+    if (accountIds.has(`new:${name}`)) continue;
+    // Ein vorhandenes Konto wird nicht still übernommen: createAccount meldet DuplicateNameError.
+    accountIds.set(`new:${name}`, createAccount(db, name).id);
   }
   return { categoryIds, accountIds };
 }

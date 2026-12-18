@@ -88,6 +88,37 @@ describe('ImportScreen: Datei und Zuordnung', () => {
     );
   });
 
+  test('der Name eines neuen Kontos ist änderbar und geht in den Vorschau-Körper', async () => {
+    const api = fakeApi({
+      upload: vi.fn(async () => ({
+        ...structuredClone(session),
+        accounts: [{ name: 'Sparkonto', target: { create: { name: 'Sparkonto' } }, source: 'new' as const }],
+      })),
+    });
+    const user = await openMapping(api);
+    const input = screen.getByRole('textbox', { name: 'Name des neuen Kontos' });
+    expect((input as HTMLInputElement).value).toBe('Sparkonto');
+    await user.clear(input);
+    await user.type(input, 'Mein Konto');
+    await user.click(screen.getByRole('button', { name: 'Weiter' }));
+    expect(api.preview).toHaveBeenCalledWith(
+      'imp-1',
+      expect.objectContaining({ accounts: expect.objectContaining({ Sparkonto: { create: { name: 'Mein Konto' } } }) }),
+    );
+  });
+
+  test('ein leerer Name für ein neues Konto deaktiviert Weiter', async () => {
+    const api = fakeApi({
+      upload: vi.fn(async () => ({
+        ...structuredClone(session),
+        accounts: [{ name: 'Sparkonto', target: { create: { name: 'Sparkonto' } }, source: 'new' as const }],
+      })),
+    });
+    const user = await openMapping(api);
+    await user.clear(screen.getByRole('textbox', { name: 'Name des neuen Kontos' }));
+    expect(screen.getByRole('button', { name: 'Weiter' })).toHaveProperty('disabled', true);
+  });
+
   test('issueText setzt Spaltenbuchstabe und Zeile ein', () => {
     const cols = [{ col: 17, letter: 'Q', main: '', sub: '', label: '/' }] as SheetColumn[];
     expect(issueText({ code: 'formula_no_value', sheetRow: 8, col: 17 }, cols)).toBe(

@@ -16,6 +16,7 @@ function fakeApi(over: Partial<LedgerApi> = {}): LedgerApi {
     createAccount: vi.fn(async (name: string) => ({ id: 3, name, archived: false })),
     updateAccount: vi.fn(async (id: number) => ({ id, name: 'Haushalt', archived: false })),
     deleteAccount: vi.fn(async () => {}),
+    mergeAccount: vi.fn(async () => {}),
     categories: vi.fn(async () => structuredClone(cats)),
     createCategory: vi.fn(async (input) => ({
       id: 99, parentId: input.parentId, name: input.name, kind: input.kind ?? 'expense', sortOrder: 0,
@@ -93,6 +94,17 @@ describe('CategoriesScreen', () => {
     await user.type(screen.getByRole('textbox'), 'Hobby{Enter}');
     expect(api.mergeCategory).toHaveBeenCalledWith(ABOS, HOBBY);
     expect(api.categories).toHaveBeenCalledTimes(2);
+  });
+
+  test('Konto zusammenführen ruft mergeAccount mit beiden IDs und lädt neu', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    render(<CategoriesScreen api={api} />);
+    const row = (await screen.findByText('Giro', { selector: '.cat-name' })).closest('li') as HTMLElement;
+    await user.click(within(row).getByRole('button', { name: 'Zusammenführen' }));
+    await user.type(screen.getByRole('textbox'), 'Haushalt{Enter}');
+    expect(api.mergeAccount).toHaveBeenCalledWith(2, 1);
+    expect(api.accounts).toHaveBeenCalledTimes(2);
   });
 
   test('Rechtsklick auf eine Hauptkategorie öffnet das Menü mit Unterkategorie hinzufügen', async () => {
