@@ -5,6 +5,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { BookRegistry } from '@mosaix/core';
 import { registerAuth } from './auth';
 import { registerErrorHandler } from './http-errors';
+import { booksRoutes } from './routes/books';
 
 export interface ServerOptions {
   registry: BookRegistry;
@@ -16,7 +17,7 @@ export interface ServerOptions {
 }
 
 export async function buildServer(opts: ServerOptions): Promise<FastifyInstance> {
-  const app = Fastify({ logger: false });
+  const app = Fastify({ logger: false, ajv: { customOptions: { removeAdditional: false } } });
 
   if (opts.devOrigin) {
     await app.register(fastifyCors, {
@@ -38,6 +39,7 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
   }
 
   app.get('/api/health', async () => ({ ok: true, version: opts.version }));
+  await app.register(booksRoutes, { registry: opts.registry });
 
   return app;
 }
