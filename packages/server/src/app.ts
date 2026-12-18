@@ -9,6 +9,7 @@ import { registerErrorHandler } from './http-errors';
 import { registerSchemas, API_VERSION } from './schemas';
 import { booksRoutes } from './routes/books';
 import { ledgerRoutes } from './routes/ledger';
+import { importRoutes } from './routes/imports';
 import { BookSessions } from './sessions';
 
 export interface ServerOptions {
@@ -37,6 +38,8 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
     ...(opts.devOrigin ? { devOrigin: opts.devOrigin } : {}),
   });
   registerErrorHandler(app);
+  // Excel-Uploads kommen als Rohbytes; das Größenlimit steht an der Upload-Route.
+  app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer' }, (_request, body, done) => done(null, body));
 
   // Swagger vor den Routen registrieren, damit ihre Schemas in die Beschreibung einfließen.
   // Keine UI und keine Route für die Beschreibung: sie liegt als openapi.json im Repo.
@@ -78,6 +81,7 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
   const sessions = new BookSessions(opts.registry);
   await app.register(booksRoutes, { registry: opts.registry, sessions });
   await app.register(ledgerRoutes, { registry: opts.registry, sessions });
+  await app.register(importRoutes, { registry: opts.registry, sessions });
 
   return app;
 }

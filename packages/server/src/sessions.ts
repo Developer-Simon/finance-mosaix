@@ -1,8 +1,11 @@
 import { LedgerHistory, type BookRegistry } from '@mosaix/core';
+import { ImportSessions } from './imports';
 
 /** Hält pro offenem Buch die Undo-/Redo-Historie. */
 export class BookSessions {
   private readonly histories = new Map<string, LedgerHistory>();
+  /** Excel-Importe; werden mit dem Buch verworfen. */
+  readonly imports = new ImportSessions();
 
   constructor(private readonly registry: BookRegistry) {}
 
@@ -17,5 +20,6 @@ export class BookSessions {
 
   drop(bookId: string): void {
     this.histories.delete(bookId);
+    this.imports.dropBook(bookId);
   }
 }

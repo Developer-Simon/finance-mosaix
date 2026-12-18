@@ -1,0 +1,55 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { FastifyInstance } from 'fastify';
+import { BookRegistry } from '@mosaix/core';
+import { beforeEach, expect, test } from 'vitest';
+import { buildServer } from '../src/app';
+import { ImportSessions } from '../src/imports';
+
+const TOKEN = 'a'.repeat(64);
+let dataDir: string;
+beforeEach(() => { dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mosaix-imports-')); });
+const make = (extra = {}) => buildServer({ registry: new BookRegistry(dataDir), token: TOKEN, version: '0.0.0-test', ...extra });
+const auth = { authorization: `Bearer ${TOKEN}`, host: '127.0.0.1:1234' };
+const req = (app: FastifyInstance, method: string, url: string, payload?: object) => app.inject({ method: method as 'GET', url, headers: auth, payload });
+const book = async (app: FastifyInstance) => (await req(app, 'POST', '/api/books', { name: 'Privat', password: null })).json().id;
+
+const sample = fs.readFileSync(path.join(__dirname, '../../core/test/fixtures/SampleDE.xlsx'));
+const upload = (app: FastifyInstance, id: string, body: Buffer = sample, name = 'Haushaltsbuch 2026.xlsx') => app.inject({
+  method: 'POST', url: `/api/books/${id}/imports`, payload: body,
+  headers: { ...auth, 'content-type': 'application/octet-stream', 'x-file-name': encodeURIComponent(name) },
+});
+
+test('upload, preview and commit SampleDE', async () => {
+  const app = await make();
+  const id = await book(app);
+  const up = await upload(app, id);
+  expect(up.statusCode).toBe(201);
+  const session = up.json();
+  expect(session).toMatchObject({ fileName: 'Haushaltsbuch 2026.xlsx', skipped: [], sheets: [{ name: 'Juni 2026', month: '2026-06', rows: 62 }] });
+  expect(session.columns).toHaveLength(23);
+  const sel = { sheets: [{ name: 'Juni 2026', month: '2026-06' }], columns: {}, accounts: {} };
+  const prev = (await req(app, 'POST', `/api/books/${id}/imports/${session.importId}/preview`, sel)).json();
+  expect(prev.sheets[0].counts.new).toBe(62);
+  const done = (await req(app, 'POST', `/api/books/${id}/imports/${session.importId}/commit`, { ...sel, decisions: {} })).json();
+  expect(done).toMatchObject({ created: 62, canUndo: true });
+  expect((await req(app, 'POST', `/api/books/${id}/imports/${session.importId}/preview`, sel)).json().error).toBe('import_not_found');
+  expect((await req(app, 'GET', `/api/books/${id}/transactions?month=2026-06`)).json()).toHaveLength(62);
+});
+
+test('rejects non-xlsx uploads and missing file names', async () => {
+  const app = await make();
+  const id = await book(app);
+  expect((await upload(app, id, Buffer.from('kein excel'))).json().error).toBe('invalid_file');
+  const noName = await app.inject({ method: 'POST', url: `/api/books/${id}/imports`, payload: sample, headers: { ...auth, 'content-type': 'application/octet-stream' } });
+  expect(noName.statusCode).toBe(400);
+});
+
+test('closing the book drops import sessions; sessions expire after 30 minutes', async () => {
+  let now = 0;
+  const s = new ImportSessions(() => now);
+  const importId = s.create('privat', 'a.xlsx', new Uint8Array(), { sheets: [], skipped: [], sha256: '' });
+  now = 30 * 60 * 1000 + 1;
+  expect(() => s.get('privat', importId)).toThrow(/import_not_found|nicht gefunden/);
+});

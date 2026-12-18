@@ -218,6 +218,244 @@ const batchResult = {
   },
 } as const;
 
+const categoryKeySchema = {
+  $id: 'CategoryKey',
+  oneOf: [{ type: 'integer' }, { type: 'string', pattern: '^new:' }, { type: 'null' }],
+} as const;
+
+const accountKeySchema = {
+  $id: 'AccountKey',
+  oneOf: [{ type: 'integer' }, { type: 'string', pattern: '^new:' }],
+} as const;
+
+const importWarningCodes = [
+  'text_number', 'formula_flattened', 'formula_cached', 'link_chain',
+  'missing_nr', 'duplicate_nr', 'no_end_marker', 'split_ambiguous',
+  'formula_no_value', 'not_a_number',
+] as const;
+
+const sheetIssue = {
+  $id: 'SheetIssue',
+  type: 'object',
+  required: ['code', 'sheetRow', 'col'],
+  additionalProperties: false,
+  properties: {
+    code: { type: 'string', enum: importWarningCodes },
+    sheetRow: nullableInt,
+    col: nullableInt,
+    detail: { type: 'string' },
+  },
+} as const;
+
+const categoryTarget = {
+  $id: 'CategoryTarget',
+  oneOf: [
+    {
+      type: 'object',
+      required: ['categoryId'],
+      additionalProperties: false,
+      properties: { categoryId: { type: 'integer' } },
+    },
+    {
+      type: 'object',
+      required: ['create'],
+      additionalProperties: false,
+      properties: {
+        create: {
+          type: 'object',
+          required: ['main', 'sub', 'kind'],
+          additionalProperties: false,
+          properties: { main: { type: 'string' }, sub: { type: 'string' }, kind: categoryKind },
+        },
+      },
+    },
+    {
+      type: 'object',
+      required: ['skip'],
+      additionalProperties: false,
+      properties: { skip: { const: true } },
+    },
+  ],
+} as const;
+
+const accountTarget = {
+  $id: 'AccountTarget',
+  oneOf: [
+    {
+      type: 'object',
+      required: ['accountId'],
+      additionalProperties: false,
+      properties: { accountId: { type: 'integer' } },
+    },
+    {
+      type: 'object',
+      required: ['create'],
+      additionalProperties: false,
+      properties: {
+        create: {
+          type: 'object',
+          required: ['name'],
+          additionalProperties: false,
+          properties: { name: { type: 'string' } },
+        },
+      },
+    },
+  ],
+} as const;
+
+const columnProposal = {
+  $id: 'ColumnProposal',
+  type: 'object',
+  required: ['label', 'main', 'sub', 'letters', 'target', 'source'],
+  additionalProperties: false,
+  properties: {
+    label: { type: 'string' },
+    main: { type: 'string' },
+    sub: { type: 'string' },
+    letters: { type: 'array', items: { type: 'string' } },
+    target: { $ref: 'CategoryTarget#' },
+    source: { type: 'string', enum: ['saved', 'name', 'new'] },
+  },
+} as const;
+
+const accountProposal = {
+  $id: 'AccountProposal',
+  type: 'object',
+  required: ['name', 'target', 'source'],
+  additionalProperties: false,
+  properties: {
+    name: nullableString,
+    target: { $ref: 'AccountTarget#' },
+    source: { type: 'string', enum: ['name', 'new', 'default'] },
+  },
+} as const;
+
+const importSheet = {
+  $id: 'ImportSheet',
+  type: 'object',
+  required: ['name', 'month', 'hidden', 'rows', 'issues'],
+  additionalProperties: false,
+  properties: {
+    name: { type: 'string' },
+    month: nullableString,
+    hidden: { type: 'boolean' },
+    rows: { type: 'integer' },
+    issues: { type: 'array', items: { $ref: 'SheetIssue#' } },
+  },
+} as const;
+
+const importSession = {
+  $id: 'ImportSession',
+  type: 'object',
+  required: ['importId', 'fileName', 'sheets', 'skipped', 'columns', 'accounts'],
+  additionalProperties: false,
+  properties: {
+    importId: { type: 'string' },
+    fileName: { type: 'string' },
+    sheets: { type: 'array', items: { $ref: 'ImportSheet#' } },
+    skipped: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['name', 'reason'],
+        additionalProperties: false,
+        properties: { name: { type: 'string' }, reason: { type: 'string', enum: ['no_ledger', 'empty'] } },
+      },
+    },
+    columns: { type: 'array', items: { $ref: 'ColumnProposal#' } },
+    accounts: { type: 'array', items: { $ref: 'AccountProposal#' } },
+  },
+} as const;
+
+const canonLine = {
+  $id: 'CanonLine',
+  type: 'object',
+  required: ['category', 'cents', 'expression', 'link'],
+  additionalProperties: false,
+  properties: {
+    category: { $ref: 'CategoryKey#' },
+    cents: { type: 'integer' },
+    expression: nullableString,
+    link: nullableString,
+  },
+} as const;
+
+const canonRow = {
+  $id: 'CanonRow',
+  type: 'object',
+  required: ['text', 'account', 'totalCents', 'lines'],
+  additionalProperties: false,
+  properties: {
+    text: { type: 'string' },
+    account: { $ref: 'AccountKey#' },
+    totalCents: nullableInt,
+    lines: { type: 'array', items: { $ref: 'CanonLine#' } },
+  },
+} as const;
+
+const diffActions = ['add', 'skip', 'ignore', 'take_excel', 'keep_app', 'keep', 'delete'] as const;
+const diffStatuses = ['new', 'unchanged', 'excel_changed', 'app_changed', 'conflict', 'missing_in_excel'] as const;
+
+const diffRow = {
+  $id: 'DiffRow',
+  type: 'object',
+  required: [
+    'key', 'sheet', 'month', 'excelNr', 'transactionId', 'status', 'renumbered', 'previouslyDeleted',
+    'excel', 'app', 'base', 'defaultAction', 'allowed',
+  ],
+  additionalProperties: false,
+  properties: {
+    key: { type: 'string' },
+    sheet: { type: 'string' },
+    month: { type: 'string' },
+    excelNr: nullableInt,
+    transactionId: nullableInt,
+    status: { type: 'string', enum: diffStatuses },
+    renumbered: { type: 'boolean' },
+    previouslyDeleted: { type: 'boolean' },
+    excel: { anyOf: [{ $ref: 'CanonRow#' }, { type: 'null' }] },
+    app: { anyOf: [{ $ref: 'CanonRow#' }, { type: 'null' }] },
+    base: { anyOf: [{ $ref: 'CanonRow#' }, { type: 'null' }] },
+    defaultAction: { type: ['string', 'null'], enum: [...diffActions, null] },
+    allowed: { type: 'array', items: { type: 'string', enum: diffActions } },
+  },
+} as const;
+
+const sheetDiff = {
+  $id: 'SheetDiff',
+  type: 'object',
+  required: ['sheet', 'month', 'rows', 'counts'],
+  additionalProperties: false,
+  properties: {
+    sheet: { type: 'string' },
+    month: { type: 'string' },
+    rows: { type: 'array', items: { $ref: 'DiffRow#' } },
+    counts: {
+      type: 'object',
+      required: [...diffStatuses, 'ignored'],
+      additionalProperties: false,
+      properties: Object.fromEntries([...diffStatuses, 'ignored'].map((key) => [key, { type: 'integer' }])),
+    },
+  },
+} as const;
+
+const commitResult = {
+  $id: 'CommitResult',
+  type: 'object',
+  required: ['created', 'updated', 'deleted', 'ignored', 'skipped', 'backupFile', 'canUndo', 'canRedo'],
+  additionalProperties: false,
+  properties: {
+    created: { type: 'integer' },
+    updated: { type: 'integer' },
+    deleted: { type: 'integer' },
+    ignored: { type: 'integer' },
+    skipped: { type: 'integer' },
+    backupFile: { type: 'string' },
+    canUndo: { type: 'boolean' },
+    canRedo: { type: 'boolean' },
+  },
+} as const;
+
 const ERROR_DESCRIPTIONS: Record<number, string> = {
   400: 'Ungültige Anfrage',
   401: 'Token fehlt oder ist ungültig',
@@ -233,6 +471,8 @@ export const errorResponses = (...codes: number[]) =>
 
 export const SCHEMAS = [
   error, bookInfo, account, category, categoryNode, line, transaction, ledgerOp, batchResult, historyState,
+  categoryKeySchema, accountKeySchema, sheetIssue, categoryTarget, accountTarget, columnProposal, accountProposal,
+  importSheet, importSession, canonLine, canonRow, diffRow, sheetDiff, commitResult,
 ] as const;
 
 export function registerSchemas(app: FastifyInstance): void {
