@@ -132,7 +132,7 @@ export function ImportScreen({ api, ledger, bookId, onNavigate }: {
       <ol className="steps">
         {STEPS.map((key, index) => (
           <li key={key}>
-            <span className={index === STEP_INDEX[step] ? 'on' : undefined}>{index + 1} {t(key)}</span>
+            <span className={index === STEP_INDEX[step] ? 'on' : undefined} aria-current={index === STEP_INDEX[step] ? 'step' : undefined}>{index + 1} {t(key)}</span>
           </li>
         ))}
       </ol>

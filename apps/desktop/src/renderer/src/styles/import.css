@@ -2,12 +2,14 @@
 .import { display: flex; flex-direction: column; gap: 16px; max-width: 880px; }
 .import-step { display: flex; flex-direction: column; gap: 16px; }
 .steps { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; font-size: 13px; color: var(--text-2); }
-.steps span { display: inline-block; padding: 3px 10px; border-radius: 999px; }
+.steps span { display: inline-block; padding: 3px 10px; border-radius: 999px; letter-spacing: .005em; }
 .steps span.on { background: var(--accent); color: #fff; }
 
 .import-drop { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 32px; border-radius: 12px;
   border: 1.5px dashed var(--line-strong); background: var(--surface); }
+.import-drop { transition: border-color 150ms ease, background-color 150ms ease; }
 .import-drop.dragging { border-color: var(--accent); background: var(--accent-soft); }
+.import-file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .import-file { position: relative; overflow: hidden; }
 .import-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: default; }
 .import-hint, .import-last, .import-placeholder { font-size: 12px; color: var(--text-2); }
@@ -29,6 +31,7 @@
 .import-skipped td { color: var(--text-2); }
 
 .import-target { position: relative; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.import-target .cat-input { flex: 1 1 140px; min-width: 120px; }
 .import-target .choice-editor { position: absolute; z-index: 20; top: 100%; left: 0; min-width: 260px; margin-top: 4px; }
 
 .import-source { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--line); color: var(--text-2); }
@@ -66,3 +69,24 @@
 .review-group td { padding-top: 10px; }
 .review-group button { border: 0; background: transparent; color: var(--text-2); font: inherit; font-size: 12px; padding: 0; cursor: default; }
 .review-foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 14px; font-size: 12px; color: var(--text-2); }
+
+/* Feinschliff: Fokus, Hover, Entscheidungsbedarf */
+.import-table input[type="text"]:focus-visible, .import-table select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.review-sheets button:focus-visible, .review-group button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.review-group button { border-radius: 6px; padding: 2px 4px; margin-left: -4px; }
+.review-mark { letter-spacing: .02em; }
+.import-table { font-variant-numeric: tabular-nums; }
+.import-table tbody tr + tr td { border-top: 1px solid var(--line); }
+.import-table tbody tr.review-sub td, .import-table tbody tr.review-group td { border-top: 0; }
+/* Konflikte haben keine Standardaktion und fallen deshalb zuerst ins Auge */
+.import-table tbody tr:has(.review-mark.conflict) { background: color-mix(in srgb, var(--danger-soft) 55%, transparent); }
+.import-table tbody tr:has(.review-mark.conflict) select { border-color: var(--danger); }
+.review-sheets button, .review-group button { transition: background-color 100ms ease; }
+@media (hover: hover) and (pointer: fine) {
+  .review-sheets button:not(.on):hover { background: var(--line); }
+  .review-group button:hover { color: var(--text); background: var(--line); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .import-drop, .review-sheets button, .review-group button { transition: none; }
+  .import-progress-bar { transition: none; }
+}
