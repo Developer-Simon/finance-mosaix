@@ -1,7 +1,12 @@
 import type { LedgerOp, Transaction, TransactionInput } from '@mosaix/core';
-import { applyListEdit, LIST_COLUMNS, toInput, type ListColumn, type Lookups } from './listModel';
+import { applyListEdit, defaultDate, LIST_COLUMNS, toInput, type ListColumn, type EditResult, type Lookups } from './listModel';
+import { applyMatrixEdit } from './matrixModel';
 
-export interface CellEdit { row: number; col: ListColumn; raw: string }
+/** Spalte der Matrix: eine Kategorie, Zellen werden über applyMatrixEdit angewendet. */
+export interface MatrixTarget { categoryId: number }
+/** Zielspalte einer Bearbeitung: Listenspalte (Text, Konto, …) oder Matrix-Kategorie. */
+export type EditColumn = ListColumn | MatrixTarget;
+export interface CellEdit { row: number; col: EditColumn; raw: string }
 
 /** Zwischenstand einer Buchung während mehrere Zellen einer Zeile nacheinander angewendet werden. */
 function draftOf(input: TransactionInput, id: number): Transaction {
@@ -26,7 +31,7 @@ function draftOf(input: TransactionInput, id: number): Transaction {
 }
 
 /** Negative Zeilen-Ids sind nur Platzhalter des Entwurfs und gehen nicht an den Server. */
-function withoutDraftIds(input: TransactionInput): TransactionInput {
+export function withoutDraftIds(input: TransactionInput): TransactionInput {
   return {
     ...input,
     lines: input.lines.map((line) => {
@@ -41,17 +46,36 @@ function withoutDraftIds(input: TransactionInput): TransactionInput {
  * Zeilen ohne nichtleeren Wert werden ignoriert, Spalten über das Ende hinaus abgeschnitten.
  * Zeilen jenseits der vorhandenen Buchungen bleiben erhalten; editsToOps macht sie zu neuen Buchungen.
  */
-export function pasteToEdits(target: readonly [number, number], values: readonly (readonly string[])[]): CellEdit[] {
+export function pasteToEdits(
+  target: readonly [number, number],
+  values: readonly (readonly string[])[],
+  columns: readonly EditColumn[] = LIST_COLUMNS.map((c) => c.id),
+): CellEdit[] {
   const edits: CellEdit[] = [];
   values.forEach((cells, offset) => {
     if (cells.every((raw) => raw.trim() === '')) return;
     cells.forEach((raw, index) => {
-      const column = LIST_COLUMNS[target[0] + index];
+      const column = columns[target[0] + index];
       if (column === undefined) return;
-      edits.push({ row: target[1] + offset, col: column.id, raw });
+      edits.push({ row: target[1] + offset, col: column, raw });
     });
   });
   return edits;
+}
+
+/** Eine Zelle anwenden: Listenspalten über applyListEdit, Matrixspalten über applyMatrixEdit. */
+export function applyCell(current: Transaction | null, edit: CellEdit, lk: Lookups, defaults: { accountId: number }): EditResult {
+  return typeof edit.col === 'string'
+    ? applyListEdit(current, edit.col, edit.raw, lk, defaults)
+    : applyMatrixEdit(current, edit.col.categoryId, edit.raw, lk, defaults);
+}
+
+/** Leere Buchung für „Anhängen“ oder die Zeile unter dem letzten Eintrag. */
+export function blankBookingOp(month: string, accountId: number): LedgerOp {
+  return {
+    type: 'create',
+    input: { date: defaultDate(month), accountId, text: '', lines: [{ categoryId: null, amountCents: 0 }] },
+  };
 }
 
 /**
@@ -83,18 +107,23 @@ export function editsToOps(
       // Leere Zelle auf einer neuen Zeile bedeutet „nichts eintragen“.
       if (base === null && edit.raw.trim() === '') continue;
 
-      const result = applyListEdit(current, edit.col, edit.raw, lk, defaults);
+      const result = applyCell(current, edit, lk, defaults);
       if ('error' in result) {
         skipped++;
         continue;
       }
-      if ('noop' in result || result.op.type === 'delete') continue;
+      if ('noop' in result) continue;
+      if (result.op.type === 'delete') {
+        // Letzte Teilzeile geleert: die ganze Buchung entfällt, weitere Zellen dieser Zeile entfallen mit.
+        op = result.op;
+        break;
+      }
 
       const input = result.op.input;
       current = draftOf(input, base?.id ?? 0);
       op = base === null
         ? { type: 'create', input: withoutDraftIds(input) }
-        : { type: 'update', id: base.id, input };
+        : { type: 'update', id: base.id, input: withoutDraftIds(input) };
     }
 
     if (op !== null) ops.push(op);

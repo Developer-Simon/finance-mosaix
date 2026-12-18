@@ -15,8 +15,8 @@ import type { LedgerOp, Transaction } from '@mosaix/core';
 import { t } from '../i18n';
 import { ChoiceEditor, type Choice } from './ChoiceEditor';
 import { gridThemeFromCss } from './gridTheme';
-import { applyListEdit, defaultDate, LIST_COLUMNS, listCell, netCents, type ListColumn, type Lookups } from './listModel';
-import { editsToOps, pasteToEdits, type CellEdit } from './pasteBatch';
+import { defaultDate, LIST_COLUMNS, listCell, netCents, type ListColumn, type Lookups } from './listModel';
+import { applyCell, editsToOps, pasteToEdits, type CellEdit } from './pasteBatch';
 import { shortcutFor } from './shortcuts';
 
 type Tone = 'muted' | 'warning' | 'positive';
@@ -168,7 +168,7 @@ export function ListGrid(props: {
     if (edits.length === 1 && only) {
       const tx = transactions[only.row] ?? null;
       if (tx === null && only.raw.trim() === '') return true;
-      const result = applyListEdit(tx, only.col, only.raw, lookups, { accountId: defaultAccountId });
+      const result = applyCell(tx, only, lookups, { accountId: defaultAccountId });
       if ('error' in result) {
         onError(t(result.error, result.vars));
         return true;

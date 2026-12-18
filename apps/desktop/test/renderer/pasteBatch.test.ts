@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
-import { editsToOps, pasteToEdits } from '../../src/renderer/src/ledger/pasteBatch';
-import { KFZ_BETRIEB, lk, mkTx } from './fixtures';
+import { editsToOps, pasteToEdits, type EditColumn } from '../../src/renderer/src/ledger/pasteBatch';
+import { GEHALT, KFZ_BETRIEB, LEBENSMITTEL, lk, mkTx } from './fixtures';
 
 test('a pasted block becomes one batch, new rows become creates, bad cells are skipped', () => {
   const txs = [mkTx({ id: 1, lines: [{ id: 10, categoryId: null, amountCents: -100 }] })];
@@ -39,5 +39,20 @@ test('rows without any non-empty value are ignored', () => {
     { row: 6, col: 'text', raw: 'Miete' },
     { row: 6, col: 'category', raw: '' },
     { row: 6, col: 'amount', raw: '' },
+  ]);
+});
+
+test('matrix targets batch per row and clearing the only line deletes the booking', () => {
+  const txs = [
+    mkTx({ id: 1, lines: [{ id: 10, categoryId: LEBENSMITTEL, amountCents: -100 }] }),
+    mkTx({ id: 2, lines: [{ id: 20, categoryId: GEHALT, amountCents: 900 }] }),
+  ];
+  const columns: EditColumn[] = ['text', { categoryId: LEBENSMITTEL }, { categoryId: GEHALT }];
+  const edits = pasteToEdits([0, 0], [['REWE', '', ''], ['', '', '-5']], columns);
+  const { ops, skipped } = editsToOps(edits, txs, lk, { accountId: 1 });
+  expect(skipped).toBe(0);
+  expect(ops).toEqual([
+    { type: 'delete', id: 1 },
+    { type: 'update', id: 2, input: expect.objectContaining({ lines: [expect.objectContaining({ id: 20, categoryId: GEHALT, amountCents: -500 })] }) },
   ]);
 });
