@@ -1,0 +1,26 @@
+:root {
+  --bg: #f5f5f7; --surface: #ffffff; --sidebar: rgba(236,236,240,.72);
+  --text: #1d1d1f; --text-2: #6e6e73; --text-3: #a1a1a6;
+  --line: rgba(0,0,0,.08); --line-strong: rgba(0,0,0,.14);
+  --accent: #4F46E5; --accent-soft: rgba(79,70,229,.12); --brand-pink:#EC4899;
+  --income: #248a3d; --income-soft: rgba(36,138,61,.12);
+  --expense: #6e6e73; --warn: #b25000; --warn-soft: rgba(178,80,0,.12);
+  --danger: #d70015; --danger-soft: rgba(215,0,21,.10);
+  --c1:#0071e3; --c2:#5e5ce6; --c3:#bf5af2; --c4:#ff9f0a; --c5:#30b0c7; --c6:#248a3d;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --radius: 10px;
+  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg:#1c1c1e; --surface:#232325; --sidebar: rgba(40,40,44,.72);
+    --text:#f5f5f7; --text-2:#a1a1a6; --text-3:#6e6e73;
+    --line: rgba(255,255,255,.08); --line-strong: rgba(255,255,255,.16);
+    --accent:#818CF8; --accent-soft: rgba(129,140,248,.20);
+    --income:#30d158; --income-soft: rgba(48,209,88,.16);
+    --expense:#98989d; --warn:#ff9f0a; --warn-soft: rgba(255,159,10,.16);
+    --danger:#ff453a; --danger-soft: rgba(255,69,58,.16);
+    --c1:#0a84ff; --c2:#5e5ce6; --c3:#bf5af2; --c4:#ff9f0a; --c5:#64d2ff; --c6:#30d158;
+  }
+}

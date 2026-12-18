@@ -11,21 +11,25 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "better-sqlite3-multiple-ciphers": "13.2.0",
-    "fastify": "5.12.10",
+    "@fastify/cors": "11.4.3",
     "@fastify/static": "11.0.0",
-    "@fastify/cors": "11.4.3"
+    "better-sqlite3-multiple-ciphers": "13.2.0",
+    "fastify": "5.12.10"
   },
   "devDependencies": {
-    "electron": "45.8.2",
-    "electron-vite": "6.0.0",
-    "vite": "8.4.4",
-    "@vitejs/plugin-react": "6.3.1",
-    "react": "18.3.1",
-    "react-dom": "18.3.1",
+    "@mosaix/core": "*",
+    "@mosaix/server": "*",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.15",
     "@types/react": "18.3.33",
     "@types/react-dom": "18.3.7",
-    "@mosaix/core": "*",
-    "@mosaix/server": "*"
+    "@vitejs/plugin-react": "6.3.1",
+    "electron": "45.8.2",
+    "electron-vite": "6.0.0",
+    "jsdom": "31.3.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "vite": "8.4.4"
   }
 }
