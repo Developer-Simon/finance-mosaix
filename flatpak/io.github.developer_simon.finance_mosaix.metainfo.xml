@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.developer_simon.finance_mosaix</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Finance mosaix</name>
+  <summary>Household budget with Excel import and reports</summary>
+  <summary xml:lang="de">Haushaltsbuch mit Excel-Import und Auswertungen</summary>
+  <developer id="io.github.developer_simon">
+    <name>Developer-Simon</name>
+  </developer>
+  <description>
+    <p>
+      Finance mosaix keeps your household budget in one local ledger: bookings with splits and
+      counter-bookings, an Excel-like grid, and reports on top of it.
+    </p>
+    <p xml:lang="de">
+      Finance mosaix hält dein Haushaltsbuch in einem lokalen Hauptbuch: Buchungen mit Splits und
+      Gegenbuchungen, ein Excel-ähnliches Raster und Auswertungen darauf.
+    </p>
+    <ul>
+      <li>Bookings with splits, counter-bookings and undo</li>
+      <li xml:lang="de">Buchungen mit Splits, Gegenbuchungen und Rückgängig</li>
+      <li>Import of Excel ledgers with a three-way reconcile</li>
+      <li xml:lang="de">Import von Excel-Haushaltsbüchern mit einem Drei-Wege-Abgleich</li>
+      <li>Export to Excel through the system dialog</li>
+      <li xml:lang="de">Export nach Excel über den Systemdialog</li>
+    </ul>
+    <p>
+      Everything stays on your machine.
+    </p>
+    <p xml:lang="de">
+      Alles bleibt auf deinem Rechner.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.developer_simon.finance_mosaix.desktop</launchable>
+  <url type="homepage">https://github.com/Developer-Simon/finance-mosaix</url>
+  <url type="bugtracker">https://github.com/Developer-Simon/finance-mosaix/issues</url>
+  <url type="vcs-browser">https://github.com/Developer-Simon/finance-mosaix</url>
+  <content_rating type="oars-1.1"/>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <categories>
+    <category>Office</category>
+    <category>Finance</category>
+  </categories>
+  <releases>
+    <release version="0.2.0" date="2026-12-19"> <!-- x-release-please-version -->
+      <description>
+        <p>First Flatpak build.</p>
+        <p xml:lang="de">Erster Flatpak-Build.</p>
+      </description>
+    </release>
+  </releases>
+</component>

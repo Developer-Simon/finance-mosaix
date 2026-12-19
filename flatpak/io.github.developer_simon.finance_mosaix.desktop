@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Finance mosaix
+Comment=Household budget with Excel import and reports
+Comment[de]=Haushaltsbuch mit Excel-Import und Auswertungen
+Exec=finance-mosaix
+Icon=io.github.developer_simon.finance_mosaix
+Terminal=false
+Categories=Office;Finance;
+StartupWMClass=finance-mosaix

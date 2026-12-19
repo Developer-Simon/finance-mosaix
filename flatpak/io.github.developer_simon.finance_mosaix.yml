@@ -1,0 +1,61 @@
+# Flatpak manifest for Flathub. Builds without network access: npm packages and Electron come from
+# generated-sources.json (flatpak-node-generator npm package-lock.json), see flatpak/README.md.
+id: io.github.developer_simon.finance_mosaix
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+base: org.electronjs.Electron2.BaseApp
+base-version: '26.08'
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.node24
+command: finance-mosaix
+separate-locales: false
+finish-args:
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --device=dri
+
+modules:
+  - name: finance-mosaix
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/node24/bin
+      env:
+        XDG_CACHE_HOME: /run/build/finance-mosaix/flatpak-node/cache
+        npm_config_cache: /run/build/finance-mosaix/flatpak-node/npm-cache
+        npm_config_offline: 'true'
+    build-commands:
+      - npm ci --offline
+      # Electron from the sources instead of the network: unpack the zip for the build architecture.
+      - unzip -q flatpak-node/cache/electron/electron-v*-linux-*.zip -d apps/desktop/electron-dist
+      - . flatpak-node/electron-builder-arch-args.sh &&
+        cd apps/desktop && npx electron-vite build &&
+        npx electron-builder --config electron-builder.yml --linux dir $ELECTRON_BUILDER_ARCH_ARGS
+        -c.electronDist=electron-dist
+      - cp -a apps/desktop/dist/linux*-unpacked ${FLATPAK_DEST}/finance-mosaix
+      - install -Dm755 flatpak/finance-mosaix.sh ${FLATPAK_DEST}/bin/finance-mosaix
+      - install -Dm644 flatpak/${FLATPAK_ID}.desktop -t ${FLATPAK_DEST}/share/applications
+      - install -Dm644 flatpak/${FLATPAK_ID}.metainfo.xml -t ${FLATPAK_DEST}/share/metainfo
+      - for s in 16 24 32 48 64 128 256 512; do
+          install -Dm644 apps/desktop/build/icons/${s}x${s}.png ${FLATPAK_DEST}/share/icons/hicolor/${s}x${s}/apps/${FLATPAK_ID}.png;
+        done
+      - install -Dm644 apps/desktop/build/icon.svg ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/${FLATPAK_ID}.svg
+    sources:
+      # For Flathub, replace with: type: git, url: https://github.com/Developer-Simon/finance-mosaix.git, tag, commit
+      - type: dir
+        path: ..
+        skip:
+          - .git
+          - node_modules
+          - apps/desktop/node_modules
+          - apps/desktop/dist
+          - apps/desktop/out
+          - flatpak/build-dir
+          - flatpak/.flatpak-builder
+          - flatpak/repo
+          - site
+          - legacy
+          - .superpowers
+          - .dev-data
+      - generated-sources.json
