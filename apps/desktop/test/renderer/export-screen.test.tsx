@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { ExportSummary, ExportWarning } from '@mosaix/core/export';
+import type { ExportPreview, ExportSummary, ExportWarning } from '@mosaix/core/export';
 import { ExportScreen } from '../../src/renderer/src/export/ExportScreen';
 
 const MONTHS = [
@@ -31,7 +31,18 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function fakeApi(opts: { years: number[]; summary: ExportSummary }) {
+const previewFor = (summary: ExportSummary): ExportPreview => ({
+  fileName: summary.fileName,
+  sheets: summary.sheets.map((sheet) => ({
+    name: sheet.name,
+    month: sheet.month,
+    bookings: sheet.bookings,
+    columns: ['A', 'B', '…'],
+    rows: [{ label: '1', cells: [{ text: 'Gehalt' }, { text: '…' }] }],
+  })),
+});
+
+function fakeApi(opts: { years: number[]; summary: ExportSummary; preview?: ExportPreview }) {
   return {
     years: vi.fn(async () => opts.years),
     summary: vi.fn(async (year: number, withBookings: boolean) => ({
@@ -40,9 +51,68 @@ function fakeApi(opts: { years: number[]; summary: ExportSummary }) {
       withBookings,
       fileName: `Haushaltsbuch ${year}${withBookings ? '' : ' (Vorlage)'}.xlsx`,
     })),
+    preview: vi.fn(async () => opts.preview ?? previewFor(opts.summary)),
     file: vi.fn(async () => new Uint8Array([1, 2, 3])),
   };
 }
+
+const twoSheets: ExportPreview = {
+  fileName: 'Haushaltsbuch 2026.xlsx',
+  sheets: [
+    {
+      name: 'Januar',
+      month: '2026-01',
+      bookings: 0,
+      columns: ['A', 'B', 'C', '…'],
+      rows: [{ label: '1', cells: [{ text: 'Januar-Zeile' }, { text: '' }, { text: '' }] }],
+    },
+    {
+      name: 'Februar',
+      month: '2026-02',
+      bookings: 3,
+      columns: ['A', 'B', 'C'],
+      rows: [
+        {
+          label: '1',
+          cells: [
+            { text: 'Februar-Zeile', bold: true },
+            { text: '=SUM(B1:B3)', formula: true },
+            { text: '' },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+test('the first month with bookings is selected and formulas are marked', async () => {
+  const summary = { ...summary2026, sheets: summary2026.sheets.slice(0, 2) };
+  const { container } = render(
+    <ExportScreen api={fakeApi({ years: [2026], summary, preview: twoSheets })} save={vi.fn()} />,
+  );
+  const february = await screen.findByRole('tab', { name: 'Februar' });
+  expect(february.getAttribute('aria-selected')).toBe('true');
+  expect(screen.getByRole('tab', { name: 'Januar' }).getAttribute('aria-selected')).toBe('false');
+  expect(container.querySelector('.xc.f')?.textContent).toBe('=SUM(B1:B3)');
+});
+
+test('clicking a sheet tab shows its rows', async () => {
+  const summary = { ...summary2026, sheets: summary2026.sheets.slice(0, 2) };
+  render(<ExportScreen api={fakeApi({ years: [2026], summary, preview: twoSheets })} save={vi.fn()} />);
+  await userEvent.click(await screen.findByRole('tab', { name: 'Januar' }));
+  expect(screen.getByText('Januar-Zeile')).toBeTruthy();
+  expect(screen.queryByText('Februar-Zeile')).toBeNull();
+});
+
+test('arrow keys move between sheet tabs', async () => {
+  const summary = { ...summary2026, sheets: summary2026.sheets.slice(0, 2) };
+  render(<ExportScreen api={fakeApi({ years: [2026], summary, preview: twoSheets })} save={vi.fn()} />);
+  const february = await screen.findByRole('tab', { name: 'Februar' });
+  february.focus();
+  await userEvent.keyboard('{ArrowLeft}');
+  expect(screen.getByRole('tab', { name: 'Januar' }).getAttribute('aria-selected')).toBe('true');
+  expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Januar' }));
+});
 
 test('shows the preview and saves the file', async () => {
   const save = vi.fn(async () => 'saved' as const);

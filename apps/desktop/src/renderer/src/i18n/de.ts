@@ -260,6 +260,7 @@ export const de = {
   'export.preview.loading': 'Vorschau wird geladen …',
   'export.sheet.overview': 'Monatsübersicht',
   'export.sheet.count': '{count} Buchungen',
+  'export.sheets.label': 'Blätter',
   'export.note': 'Datum und Notiz der Buchungen werden nicht exportiert. Depot, Sachwerte und Festgeld sind nicht enthalten.',
   'export.saved': 'Gespeichert: {name}',
   'export.warning.uncategorized': '{month}: {count} Teilzeilen ohne Kategorie.',

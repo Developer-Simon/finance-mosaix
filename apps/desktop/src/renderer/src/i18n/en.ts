@@ -262,6 +262,7 @@ export const en: Messages = {
   'export.preview.loading': 'Loading preview …',
   'export.sheet.overview': 'Monthly overview',
   'export.sheet.count': '{count} bookings',
+  'export.sheets.label': 'Sheets',
   'export.note': 'Dates and notes of bookings are not exported. Portfolio, physical assets and fixed-term deposits are not included.',
   'export.saved': 'Saved: {name}',
   'export.warning.uncategorized': '{month}: {count} booking lines without a category.',
