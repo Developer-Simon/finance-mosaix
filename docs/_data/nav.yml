@@ -13,6 +13,14 @@
     - { label: "Your first book", url: "using/first-book.md" }
     - { label: "Categories and accounts", url: "using/categories.md" }
     - { label: "Transactions", url: "using/transactions.md" }
+    - { label: "Importing Excel", url: "using/import.md" }
+    - { label: "Creating Excel", url: "using/export.md" }
+    - label: "Reports"
+      url: "using/reports.md"
+      children:
+        - { label: "Overview", url: "using/reports-overview.md" }
+        - { label: "Trend", url: "using/reports-trend.md" }
+        - { label: "Cash flow", url: "using/reports-cash-flow.md" }
 
 - title: Operating
   items: []
