@@ -30,3 +30,5 @@
 - title: Developing
   items:
     - { label: "Architecture", url: "developing/architecture.md" }
+    - { label: "Data model", url: "developing/data-model.md" }
+    - { label: "HTTP API", url: "developing/api.md" }
