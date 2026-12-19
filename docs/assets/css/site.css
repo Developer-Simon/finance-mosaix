@@ -317,6 +317,21 @@ dialog.lightbox::backdrop { background: rgba(0, 0, 0, .82); }
 .btn--ghost { border: 1px solid var(--line-strong); color: var(--text); }
 .hero a.btn:hover { text-decoration: none; filter: brightness(1.08); }
 .doc-body .hero h1, .doc-body .hero h2 { border: 0; padding: 0; }
+.hero__shot { margin-top: 1.25rem; }
+.hero__shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius-md); }
+
+/* ---- Entry cards --------------------------------------------------------- */
+
+.entry-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .75rem; margin: 0 0 1.5rem; }
+.entry-card {
+  display: flex; flex-direction: column; gap: .3rem; padding: 1rem;
+  background: var(--surface); color: var(--text); text-decoration: none;
+  border: 1px solid var(--line); border-radius: var(--radius-md);
+}
+.entry-card:hover { border-color: var(--line-strong); background: var(--accent-soft); }
+.entry-card__icon { display: inline-flex; width: 36px; height: 36px; align-items: center; justify-content: center; border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--accent); }
+.entry-card strong { color: var(--text-strong); }
+.entry-card span:not(.entry-card__icon) { color: var(--text-2); font-size: .9rem; }
 
 @media (max-width: 899.98px) {
   .hero { padding: 1.25rem; }

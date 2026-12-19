@@ -10,6 +10,7 @@
 - title: Using
   items:
     - { label: "Installing and updating", url: "using/installation.md" }
+    - { label: "Transactions", url: "using/transactions.md" }
 
 - title: Operating
   items: []
