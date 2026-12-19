@@ -469,10 +469,104 @@ const ERROR_DESCRIPTIONS: Record<number, string> = {
 export const errorResponses = (...codes: number[]) =>
   Object.fromEntries(codes.map((code) => [code, { description: ERROR_DESCRIPTIONS[code], $ref: 'Error#' }]));
 
+const cents = { type: 'integer' } as const;
+const monthPattern = { type: 'string', pattern: '^\\d{4}-(0[1-9]|1[0-2])$' } as const;
+
+const totals = {
+  $id: 'Totals',
+  type: 'object',
+  required: ['incomeCents', 'expenseCents', 'investedCents'],
+  additionalProperties: false,
+  properties: { incomeCents: cents, expenseCents: cents, investedCents: cents },
+} as const;
+
+const monthTotals = {
+  $id: 'MonthTotals',
+  type: 'object',
+  required: ['month', 'incomeCents', 'expenseCents', 'investedCents'],
+  additionalProperties: false,
+  properties: { month: monthPattern, incomeCents: cents, expenseCents: cents, investedCents: cents },
+} as const;
+
+const breakdownGroup = {
+  $id: 'BreakdownGroup',
+  type: 'object',
+  required: ['categoryId', 'name', 'cents', 'children'],
+  additionalProperties: false,
+  properties: {
+    categoryId: nullableInt,
+    name: { type: 'string' },
+    cents,
+    children: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['categoryId', 'name', 'cents'],
+        additionalProperties: false,
+        properties: { categoryId: nullableInt, name: { type: 'string' }, cents },
+      },
+    },
+  },
+} as const;
+
+// Flach statt allOf, wie bei CategoryNode.
+const overviewReport = {
+  $id: 'OverviewReport',
+  type: 'object',
+  required: ['month', 'current', 'previous', 'months', 'breakdown'],
+  additionalProperties: false,
+  properties: {
+    month: monthPattern,
+    current: { $ref: 'Totals#' },
+    previous: { $ref: 'Totals#' },
+    months: { type: 'array', items: { $ref: 'MonthTotals#' } },
+    breakdown: { type: 'array', items: { $ref: 'BreakdownGroup#' } },
+  },
+} as const;
+
+const trendPoint = {
+  $id: 'TrendPoint',
+  type: 'object',
+  required: ['month', 'incomeCents', 'expenseCents', 'investedCents', 'savedCents', 'savingsRate', 'cumulativeSavedCents'],
+  additionalProperties: false,
+  properties: {
+    month: monthPattern,
+    incomeCents: cents,
+    expenseCents: cents,
+    investedCents: cents,
+    savedCents: cents,
+    savingsRate: { type: ['number', 'null'] },
+    cumulativeSavedCents: cents,
+  },
+} as const;
+
+const trendReport = {
+  $id: 'TrendReport',
+  type: 'object',
+  required: ['points'],
+  additionalProperties: false,
+  properties: { points: { type: 'array', items: { $ref: 'TrendPoint#' } } },
+} as const;
+
+const cashFlow = {
+  $id: 'CashFlow',
+  type: 'object',
+  required: ['incomeCents', 'reservesCents', 'groups', 'investedCents', 'keptCents'],
+  additionalProperties: false,
+  properties: {
+    incomeCents: cents,
+    reservesCents: cents,
+    groups: { type: 'array', items: { $ref: 'BreakdownGroup#' } },
+    investedCents: cents,
+    keptCents: cents,
+  },
+} as const;
+
 export const SCHEMAS = [
   error, bookInfo, account, category, categoryNode, line, transaction, ledgerOp, batchResult, historyState,
   categoryKeySchema, accountKeySchema, sheetIssue, categoryTarget, accountTarget, columnProposal, accountProposal,
   importSheet, importSession, canonLine, canonRow, diffRow, sheetDiff, commitResult,
+  totals, monthTotals, breakdownGroup, overviewReport, trendPoint, trendReport, cashFlow,
 ] as const;
 
 export function registerSchemas(app: FastifyInstance): void {

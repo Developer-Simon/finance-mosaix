@@ -10,6 +10,7 @@ import { registerSchemas, API_VERSION } from './schemas';
 import { booksRoutes } from './routes/books';
 import { ledgerRoutes } from './routes/ledger';
 import { importRoutes } from './routes/imports';
+import { reportRoutes } from './routes/reports';
 import { BookSessions } from './sessions';
 
 export interface ServerOptions {
@@ -82,6 +83,7 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
   await app.register(booksRoutes, { registry: opts.registry, sessions });
   await app.register(ledgerRoutes, { registry: opts.registry, sessions });
   await app.register(importRoutes, { registry: opts.registry, sessions });
+  await app.register(reportRoutes, { registry: opts.registry });
 
   return app;
 }
