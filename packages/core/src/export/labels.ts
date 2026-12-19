@@ -3,20 +3,20 @@ import type { ExportLanguage, ExportOptions } from './types';
 export interface ExportLabels {
   title: string; nr: string; text: string; cash: string; opening: string; end: string;
   uncategorized: string; overview: string; month: string; start: string; change: string;
-  endValue: string; perExcel: string; total: string; months: readonly string[];
+  endValue: string; perExcel: string; total: string; overall: string; balance: string; months: readonly string[];
 }
 
 export const LABELS: Record<ExportLanguage, ExportLabels> = {
   de: {
     title: 'Kostenüberschlag', nr: 'Nr.', text: 'Bezeichnung', cash: 'Cash', opening: 'Anfangskapital',
     end: 'Bilanz:', uncategorized: 'Ohne Kategorie', overview: 'Monatsübersicht', month: 'Monat',
-    start: 'Start', change: 'Änderung', endValue: 'Ende', perExcel: 'Laut Excel', total: 'Summe',
+    start: 'Start', change: 'Änderung', endValue: 'Ende', perExcel: 'Laut Excel', total: 'Summe', overall: 'Gesamt', balance: 'Stand',
     months: ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'],
   },
   en: {
     title: 'Cost estimate', nr: 'No.', text: 'Description', cash: 'Cash', opening: 'Opening balance',
     end: 'Balance:', uncategorized: 'Uncategorized', overview: 'Monthly overview', month: 'Month',
-    start: 'Start', change: 'Change', endValue: 'End', perExcel: 'Per Excel', total: 'Total',
+    start: 'Start', change: 'Change', endValue: 'End', perExcel: 'Per Excel', total: 'Total', overall: 'Overall', balance: 'Balance',
     months: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
   },
 };

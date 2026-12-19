@@ -51,14 +51,18 @@ export function buildYearModel(db: Db, opts: ExportOptions): YearModel {
   const { columns, extra } = exportColumns(db, usedCategoryIds, language);
   if (extra > 0) warnings.push({ code: 'extra_column', month: null, count: extra });
 
-  // Konten
-  const accountRows = withBookings
-    ? db.prepare(
-      'SELECT DISTINCT a.id AS id, a.name AS name FROM accounts a JOIN transactions t ON t.account_id = a.id WHERE t.date LIKE ? ORDER BY a.id',
-    ).all(yearLike)
-    : db.prepare('SELECT id, name FROM accounts WHERE archived = 0 ORDER BY id').all();
-  const accounts = (accountRows as { id: number; name: string }[]).map((r) => r.name);
-  const accountIndex = new Map((accountRows as { id: number }[]).map((r, i) => [r.id, i]));
+  // Konten: im Jahr benutzte (Vorlage: nicht archivierte) und alle mit einem Stand zu Jahresbeginn
+  const wanted = new Set((db.prepare(
+    withBookings
+      ? 'SELECT DISTINCT account_id AS id FROM transactions WHERE date LIKE ?'
+      : 'SELECT id FROM accounts WHERE archived = 0',
+  ).all(...(withBookings ? [yearLike] : [])) as { id: number }[]).map((r) => r.id));
+  const accountRows = (db.prepare('SELECT id, name FROM accounts ORDER BY id').all() as { id: number; name: string }[])
+    .map((r) => ({ ...r, start: openingCents(db, `${year}-01`, r.id) }))
+    .filter((r) => wanted.has(r.id) || r.start !== 0);
+  const accounts = accountRows.map((r) => r.name);
+  const accountStarts = accountRows.map((r) => r.start);
+  const accountIndex = new Map(accountRows.map((r, i) => [r.id, i]));
   const accountNames = new Map(
     (db.prepare('SELECT id, name FROM accounts').all() as { id: number; name: string }[]).map((r) => [r.id, r.name]),
   );
@@ -133,7 +137,7 @@ export function buildYearModel(db: Db, opts: ExportOptions): YearModel {
   const hasOpening = db.prepare('SELECT 1 FROM opening_balances WHERE month <= ? LIMIT 1').get(`${year}-12`);
   if (!hasOpening) warnings.push({ code: 'no_opening_balance', month: null, count: 1 });
 
-  return { year, language, columns, accounts, months, warnings };
+  return { year, language, columns, accounts, accountStarts, months, warnings };
 }
 
 export function exportSummary(db: Db, opts: ExportOptions): ExportSummary {

@@ -1,17 +1,22 @@
 import JSZip from 'jszip';
 
-/** Ein Säulen- oder Liniendiagramm über eine Datenreihe des Blatts. */
+export interface ChartSeries {
+  name: string;
+  valueRef: string;
+  values: number[];             // gespeicherte Werte, damit das Diagramm auch ohne Neuberechnung stimmt
+  color: string;                // RRGGBB
+}
+
+/** Ein Säulen- oder Liniendiagramm über Datenreihen des Blatts; ab zwei Reihen mit Legende. */
 export interface ChartSpec {
   type: 'bar' | 'line';
   title: string;
   categoryRef: string;          // z. B. 'Monatsübersicht'!$A$4:$A$15
-  valueRef: string;
-  categories: string[];         // gespeicherte Werte, damit das Diagramm auch ohne Neuberechnung stimmt
-  values: number[];
+  categories: string[];
+  series: ChartSeries[];
   fromRow: number;              // 0-basiert
   toRow: number;
   toCol: number;
-  color: string;                // RRGGBB
 }
 
 const NS_C = 'http://schemas.openxmlformats.org/drawingml/2006/chart';
@@ -30,16 +35,23 @@ const points = (values: (string | number)[]): string =>
 
 const fill = (color: string): string => `<a:solidFill><a:srgbClr val="${color}"/></a:solidFill>`;
 
-function chartXml(spec: ChartSpec): string {
+function seriesXml(spec: ChartSpec, series: ChartSeries, index: number): string {
   const shape = spec.type === 'bar'
-    ? `<c:spPr>${fill(spec.color)}</c:spPr><c:invertIfNegative val="0"/>`
-    : `<c:spPr><a:ln w="28575">${fill(spec.color)}</a:ln></c:spPr><c:marker><c:symbol val="circle"/><c:size val="6"/></c:marker>`;
-  const series =
-    `<c:ser><c:idx val="0"/><c:order val="0"/><c:tx><c:v>${escapeXml(spec.title)}</c:v></c:tx>${shape}` +
+    ? `<c:spPr>${fill(series.color)}</c:spPr><c:invertIfNegative val="0"/>`
+    : `<c:spPr><a:ln w="28575">${fill(series.color)}</a:ln></c:spPr>` +
+      `<c:marker><c:symbol val="circle"/><c:size val="6"/><c:spPr>${fill(series.color)}<a:ln>${fill(series.color)}</a:ln></c:spPr></c:marker>`;
+  return (
+    `<c:ser><c:idx val="${index}"/><c:order val="${index}"/><c:tx><c:v>${escapeXml(series.name)}</c:v></c:tx>${shape}` +
     `<c:cat><c:strRef><c:f>${escapeXml(spec.categoryRef)}</c:f><c:strCache>${points(spec.categories)}</c:strCache></c:strRef></c:cat>` +
-    `<c:val><c:numRef><c:f>${escapeXml(spec.valueRef)}</c:f><c:numCache><c:formatCode>General</c:formatCode>${points(spec.values)}</c:numCache></c:numRef></c:val>` +
+    `<c:val><c:numRef><c:f>${escapeXml(series.valueRef)}</c:f><c:numCache><c:formatCode>General</c:formatCode>${points(series.values)}</c:numCache></c:numRef></c:val>` +
     (spec.type === 'line' ? '<c:smooth val="0"/>' : '') +
-    '</c:ser>';
+    '</c:ser>'
+  );
+}
+
+function chartXml(spec: ChartSpec): string {
+  const series = spec.series.map((s, i) => seriesXml(spec, s, i)).join('');
+  const legend = spec.series.length > 1 ? '<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>' : '';
   const axisIds = '<c:axId val="1"/><c:axId val="2"/>';
   const plot = spec.type === 'bar'
     ? `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${series}<c:gapWidth val="60"/>${axisIds}</c:barChart>`
@@ -54,7 +66,7 @@ function chartXml(spec: ChartSpec): string {
     '<c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/><c:crossAx val="2"/></c:catAx>' +
     '<c:valAx><c:axId val="2"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="l"/>' +
     '<c:majorGridlines/><c:numFmt formatCode="#,##0 &quot;€&quot;" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="1"/></c:valAx>' +
-    '</c:plotArea><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>'
+    `</c:plotArea>${legend}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`
   );
 }
 

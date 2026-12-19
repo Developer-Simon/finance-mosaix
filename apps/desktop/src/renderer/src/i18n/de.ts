@@ -244,6 +244,8 @@ export const de = {
   'import.another': 'Weitere Datei importieren',
   'export.card.title': 'Neue Excel-Datei aus dem Haushaltsbuch',
   'export.year': 'Jahr',
+  'export.year.prev': 'Vorheriges Jahr',
+  'export.year.next': 'Nächstes Jahr',
   'export.mode': 'Inhalt',
   'export.mode.bookings': 'Mit Buchungen',
   'export.mode.empty': 'Leere Vorlage',

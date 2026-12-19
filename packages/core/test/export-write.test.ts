@@ -126,3 +126,33 @@ test('the overview carries native charts for end value and change', async () => 
   // Die Datei bleibt mit Diagrammen lesbar, auch für den Import.
   expect((await parseWorkbook(data)).sheets).toHaveLength(12);
 });
+
+test('the end chart spans the table and shows one balance line per account', async () => {
+  const db = freshDb(); storeOpening(db, 'Bank', '2026-01', 100000); book(db, '2026-01-10', -20000);
+  const depot = createAccount(db, 'Depot'); book(db, '2026-02-10', 5000, depot.id);
+  const { data } = await exportYear(db, { year: 2026, withBookings: true, language: 'de' });
+  const ov = (await load(data)).getWorksheet('Monatsübersicht')!;
+  const header = ov.getRow(3).values as string[];
+  const bank = header.indexOf('Stand Bank');
+  const other = header.indexOf('Stand Depot');
+  const result = (row: number, col: number) => (ov.getCell(row, col).value as { result?: number }).result ?? 0;   // ExcelJS liest eine 0 nicht zurück
+  expect([result(4, bank), result(5, bank), result(4, other), result(5, other)]).toEqual([800, 800, 0, 50]);
+  // Die Kontostände ergeben zusammen den Endbetrag.
+  for (let r = 4; r <= 15; r++) expect(result(r, bank) + result(r, other)).toBe(result(r, 4));
+
+  const zip = await JSZip.loadAsync(data);
+  const chart = await zip.file('xl/charts/chart1.xml')!.async('string');
+  expect(chart.match(/<c:ser>/g)).toHaveLength(3);
+  expect(chart).toContain('<c:v>Gesamt</c:v>');
+  expect(chart).toContain('<c:legend>');
+  const drawing = await zip.file('xl/drawings/drawing1.xml')!.async('string');
+  expect(drawing).toContain(`<xdr:to><xdr:col>${header.length - 1}</xdr:col>`);
+});
+
+test('an account without bookings that year still shows its balance', async () => {
+  const db = freshDb(); storeOpening(db, 'Bank', '2025-01', 100000); book(db, '2025-03-01', 7000, createAccount(db, 'Depot').id);
+  book(db, '2026-01-10', -20000);
+  const model = buildYearModel(db, { year: 2026, withBookings: true, language: 'de' });
+  expect(model.accounts).toEqual(['Bank', 'Depot']);
+  expect(model.accountStarts).toEqual([100000, 7000]);
+});

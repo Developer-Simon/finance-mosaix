@@ -58,7 +58,10 @@ test('a future year defaults to the empty template; cancel shows nothing', async
   const api = fakeApi({ years: [2026, 2027], summary: summary2026 });
   const save = vi.fn(async () => 'canceled' as const);
   render(<ExportScreen api={api} save={save} />);
-  await userEvent.selectOptions(await screen.findByLabelText('Jahr'), '2027');
+  const next = await screen.findByRole('button', { name: 'Nächstes Jahr' });
+  await waitFor(() => expect((next as HTMLButtonElement).disabled).toBe(false));
+  await userEvent.click(next);
+  expect((next as HTMLButtonElement).disabled).toBe(true);
   await waitFor(() => expect(api.summary).toHaveBeenLastCalledWith(2027, false, 'de'));
   await userEvent.click(screen.getByRole('button', { name: 'Excel-Datei erzeugen …' }));
   expect(screen.queryByText(/Gespeichert/)).toBeNull();

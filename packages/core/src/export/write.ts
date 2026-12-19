@@ -8,6 +8,7 @@ import type { ExportCell, ExportMonth, ExportRow, YearModel } from './types';
 const MONEY = '#,##0.00 "€";[Red]-#,##0.00 "€"';
 const FIRST_CAT_COL = 3;   // Spalte C
 const FIRST_ROW = 5;       // erste Buchungszeile
+const SERIES_COLORS = ['4F46E5', '0D9488', 'EC4899', 'D97706', '0EA5E9', '65A30D', '8B5CF6', 'DC2626'];
 
 /** Spaltennummern und Zeilen eines Monatsblatts; k = Anzahl Kategorie-Spalten. */
 interface MonthLayout { k: number; cash: number; acct: number; lastCat: number; last: number; marker: number; sums: number }
@@ -215,12 +216,17 @@ function writeOverview(wb: ExcelJS.Workbook, model: YearModel): ChartSpec[] {
   const labels = LABELS[model.language];
   const ws = wb.addWorksheet(labels.overview);
   const accountCol = (j: number): number => 6 + j;
-  const lastCol = 5 + model.accounts.length;
+  const balanceCol = (j: number): number => 6 + model.accounts.length + j;
+  const lastCol = 5 + 2 * model.accounts.length;
 
   ws.getCell(1, 1).value = `${labels.overview} ${model.year}`;
   ws.getCell(1, 1).font = { name: 'Calibri', size: 11, bold: true };
 
-  const headers = [labels.month, labels.start, labels.change, labels.endValue, labels.perExcel, ...model.accounts.map((n) => `Δ ${n}`)];
+  const headers = [
+    labels.month, labels.start, labels.change, labels.endValue, labels.perExcel,
+    ...model.accounts.map((n) => `Δ ${n}`),
+    ...model.accounts.map((n) => `${labels.balance} ${n}`),
+  ];
   headers.forEach((text, idx) => { ws.getCell(3, idx + 1).value = text; });
   for (let c = 1; c <= lastCol; c++) {
     const cell = ws.getCell(3, c);
@@ -232,6 +238,9 @@ function writeOverview(wb: ExcelJS.Workbook, model: YearModel): ChartSpec[] {
   const totalRow = 4 + monthCount;
   const totals = new Array<number>(model.accounts.length).fill(0);
   let totalChange = 0;
+  // Stand je Konto am Monatsende, fortlaufend ab Jahresbeginn
+  const balances = model.accounts.map((_, j) => [] as number[]);
+  const running = [...model.accountStarts];
 
   model.months.forEach((m, i) => {
     const r = 4 + i;
@@ -253,6 +262,13 @@ function writeOverview(wb: ExcelJS.Workbook, model: YearModel): ChartSpec[] {
         result: change / 100,
       };
       totals[j] = (totals[j] ?? 0) + change;
+      running[j] = running[j]! + change;
+      balances[j]!.push(running[j]!);
+      const before = i === 0 ? euroLiteral(model.accountStarts[j]!) : `${colToLetter(balanceCol(j))}${r - 1}`;
+      ws.getCell(r, balanceCol(j)).value = {
+        formula: `${before}+${colToLetter(accountCol(j))}${r}`,
+        result: running[j]! / 100,
+      };
     });
     totalChange += m.changeCents;
   });
@@ -272,7 +288,7 @@ function writeOverview(wb: ExcelJS.Workbook, model: YearModel): ChartSpec[] {
   const amounts = model.months.flatMap((m) => [
     m.startCents, m.changeCents, m.startCents + m.changeCents, m.storedStartCents ?? 0, ...m.accountChanges,
   ]);
-  const amountWidth = widthFor([...amounts, totalChange, ...totals].map(moneyLength), 14);
+  const amountWidth = widthFor([...amounts, totalChange, ...totals, ...balances.flat()].map(moneyLength), 14);
   ws.getColumn(1).width = widthFor(model.months.map((m) => m.sheetName.length), 18);
   headers.slice(1).forEach((text, i) => {
     ws.getColumn(i + 2).width = Math.max(amountWidth, widthFor([text.length], 14));
@@ -281,15 +297,20 @@ function writeOverview(wb: ExcelJS.Workbook, model: YearModel): ChartSpec[] {
   const sheet = quoteSheet(labels.overview);
   const categories = model.months.map((m) => m.sheetName);
   const range = (letter: string) => `${sheet}!$${letter}$4:$${letter}$${totalRow - 1}`;
-  const chart = { categoryRef: range('A'), categories, toCol: 5 };
+  const chart = { categoryRef: range('A'), categories };
+  const euros = (values: number[]) => values.map((v) => v / 100);
+  const endLines = [
+    { name: labels.overall, valueRef: range('D'), values: euros(model.months.map((m) => m.startCents + m.changeCents)) },
+    ...model.accounts.map((name, j) => ({ name, valueRef: range(colToLetter(balanceCol(j))), values: euros(balances[j]!) })),
+  ];
   return [
     {
-      ...chart, type: 'line', title: labels.endValue, color: '4F46E5', valueRef: range('D'),
-      values: model.months.map((m) => (m.startCents + m.changeCents) / 100), fromRow: totalRow + 1, toRow: totalRow + 17,
+      ...chart, type: 'line', title: labels.endValue, fromRow: totalRow + 1, toRow: totalRow + 21, toCol: lastCol,
+      series: endLines.map((line, i) => ({ ...line, color: SERIES_COLORS[i % SERIES_COLORS.length]! })),
     },
     {
-      ...chart, type: 'bar', title: labels.change, color: '0D9488', valueRef: range('C'),
-      values: model.months.map((m) => m.changeCents / 100), fromRow: totalRow + 18, toRow: totalRow + 34,
+      ...chart, type: 'bar', title: labels.change, fromRow: totalRow + 22, toRow: totalRow + 38, toCol: 5,
+      series: [{ name: labels.change, valueRef: range('C'), values: euros(model.months.map((m) => m.changeCents)), color: '0D9488' }],
     },
   ];
 }

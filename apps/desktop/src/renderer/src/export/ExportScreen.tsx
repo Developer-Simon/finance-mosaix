@@ -3,6 +3,7 @@ import type { ExportSummary, ExportWarning } from '@mosaix/core/export';
 import type { ExportsApi } from '../api/exports';
 import { errorText, t, useLocale, type MessageKey } from '../i18n';
 import { Segmented } from '../ui/Segmented';
+import { YearStepper } from './YearStepper';
 
 export type SaveFile = (name: string, data: Uint8Array) => Promise<'saved' | 'canceled'>;
 
@@ -90,12 +91,8 @@ export function ExportScreen({ api, save }: { api: ExportsApi; save: SaveFile })
       <section className="card export-form">
         <h2>{t('export.card.title')}</h2>
         <div className="export-field">
-          <label htmlFor="export-year">{t('export.year')}</label>
-          <select id="export-year" value={year} onChange={(e) => changeYear(Number(e.target.value))}>
-            {yearOptions.map((y) => (
-              <option key={y} value={y}>{y}</option>
-            ))}
-          </select>
+          <span className="export-label" aria-hidden="true">{t('export.year')}</span>
+          <YearStepper years={yearOptions} value={year} onChange={changeYear} />
         </div>
         <div className="export-field">
           <Segmented

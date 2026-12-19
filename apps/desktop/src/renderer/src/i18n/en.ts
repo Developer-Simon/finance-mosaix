@@ -246,6 +246,8 @@ export const en: Messages = {
   'import.another': 'Import another file',
   'export.card.title': 'New Excel file from the household ledger',
   'export.year': 'Year',
+  'export.year.prev': 'Previous year',
+  'export.year.next': 'Next year',
   'export.mode': 'Content',
   'export.mode.bookings': 'With bookings',
   'export.mode.empty': 'Empty template',

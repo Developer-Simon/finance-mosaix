@@ -15,5 +15,5 @@ export interface ExportMonth {
 }
 export type ExportWarningCode = 'uncategorized' | 'extra_column' | 'lines_merged' | 'link_flattened' | 'no_opening_balance';
 export interface ExportWarning { code: ExportWarningCode; month: string | null; count: number }
-export interface YearModel { year: number; language: ExportLanguage; columns: ExportColumn[]; accounts: string[]; months: ExportMonth[]; warnings: ExportWarning[] }
+export interface YearModel { year: number; language: ExportLanguage; columns: ExportColumn[]; accounts: string[]; accountStarts: number[]; months: ExportMonth[]; warnings: ExportWarning[] }
 export interface ExportSummary { fileName: string; year: number; withBookings: boolean; sheets: { name: string; month: string; bookings: number }[]; bookings: number; warnings: ExportWarning[] }
