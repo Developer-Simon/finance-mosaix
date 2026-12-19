@@ -48,7 +48,7 @@ function writeMonthSheet(wb: ExcelJS.Workbook, model: YearModel, month: ExportMo
 
   // Zeile 1: Titel
   ws.getCell(1, 2).value = labels.title;
-  ws.getCell(1, 2).font = { bold: true, size: 14 };
+  ws.getCell(1, 2).font = { name: 'Calibri', size: 11, bold: true };
 
   // Zeile 2: Hauptkategorien, aufeinanderfolgende gleiche Namen verbunden
   const cols = model.columns;
@@ -166,13 +166,13 @@ function writeOverview(wb: ExcelJS.Workbook, model: YearModel): void {
   const lastCol = 5 + model.accounts.length;
 
   ws.getCell(1, 1).value = `${labels.overview} ${model.year}`;
-  ws.getCell(1, 1).font = { bold: true, size: 14 };
+  ws.getCell(1, 1).font = { name: 'Calibri', size: 11, bold: true };
 
   const headers = [labels.month, labels.start, labels.change, labels.endValue, labels.perExcel, ...model.accounts.map((n) => `Δ ${n}`)];
   headers.forEach((text, idx) => { ws.getCell(3, idx + 1).value = text; });
   for (let c = 1; c <= lastCol; c++) {
     const cell = ws.getCell(3, c);
-    cell.font = { bold: true };
+    cell.font = { name: 'Calibri', size: 11, bold: true };
     cell.border = { bottom: { style: 'thin' } };
   }
 
@@ -215,5 +215,5 @@ function writeOverview(wb: ExcelJS.Workbook, model: YearModel): void {
   for (let r = 4; r <= totalRow; r++) {
     for (let c = 2; c <= lastCol; c++) ws.getCell(r, c).numFmt = MONEY;
   }
-  ws.getCell(totalRow, 1).font = { bold: true };
+  ws.getCell(totalRow, 1).font = { name: 'Calibri', size: 11, bold: true };
 }
