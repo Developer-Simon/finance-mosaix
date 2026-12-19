@@ -6,6 +6,7 @@
     ".": "./src/index.ts",
     "./money": "./src/money/index.ts",
     "./import": "./src/import/index.ts",
+    "./export": "./src/export/index.ts",
     "./metrics": "./src/analytics/metrics.ts",
     "./months": "./src/analytics/months.ts"
   },
@@ -14,7 +15,8 @@
   },
   "dependencies": {
     "better-sqlite3-multiple-ciphers": "13.2.0",
-    "exceljs": "4.4.0"
+    "exceljs": "4.4.0",
+    "jszip": "3.10.2"
   },
   "devDependencies": {
     "@types/better-sqlite3": "9.6.0"

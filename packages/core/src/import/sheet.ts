@@ -1,6 +1,7 @@
 import type { Worksheet } from 'exceljs';
 import { parseAmountInput } from '../money';
 import { Fraction } from '../money/fraction';
+import { LABELS } from '../export/labels';
 import {
   colToLetter,
   evaluateFormula,
@@ -71,6 +72,11 @@ const NR_HEADERS = ['nr.', 'nr', 'no.', 'no'];
 const END_MARKERS = ['bilanz:', 'balance:'];
 const DEPOT_MARKERS = ['depot / wallet', 'portfolio / wallet', 'sachwerte / abschreibung', 'goods / depreciation'];
 const OPENING_LABELS = ['anfangskapital', 'opening balance', 'starting capital'];
+// Anfangskapital, das der Export als Verweis auf die Monatsübersicht der App schreibt (abgeleitet, nicht Nutzerwert).
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const DERIVED_OPENING = new RegExp(
+  `^'?(${[LABELS.de.overview, LABELS.en.overview].map(escapeRegExp).join('|')})'?!`,
+);
 
 type Raw =
   | { kind: 'empty' }
@@ -369,12 +375,15 @@ export function parseSheet(ws: Worksheet): ParsedSheet | { skipped: 'no_ledger' 
     if (OPENING_LABELS.includes(lowerText(ws, r, 2))) ctx.openingRows.add(r);
   }
   const openingRow = ctx.openingRows.size > 0 ? Math.min(...ctx.openingRows) : null;
+  const openingRaw = openingRow === null ? null : readCell(ws, openingRow, saldo);
+  const derived = openingRaw?.kind === 'formula' && DERIVED_OPENING.test(openingRaw.formula);
   const opening =
     openingRow === null
       ? null
       : {
         account: accountOf(ws, openingRow, saldo),
         cents: centsOf(evalCell(ctx, openingRow, saldo, [])?.frac ?? new Fraction(0n, 1n)),
+        ...(derived ? { derived: true } : {}),
       };
 
   const rows: ParsedRow[] = [];

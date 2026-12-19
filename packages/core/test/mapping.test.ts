@@ -6,6 +6,7 @@ import { openDatabase } from '../src/db/database';
 import { migrate } from '../src/db/migrations';
 import { seedDefaults } from '../src/ledger/defaults';
 import { createAccount, listAccounts } from '../src/ledger/accounts';
+import { createCategory } from '../src/ledger/categories';
 import { guessKind, proposeAccounts, proposeColumns, saveColumnMappings } from '../src/import/mapping';
 import { parseWorkbook } from '../src/import';
 import type { ParsedSheet } from '../src/import';
@@ -89,6 +90,15 @@ test('rows without account use the first non-archived account', async () => {
   const sheet: ParsedSheet = { ...s, opening: null, rows: [{ ...s.rows[0]!, account: null }] };
   const haushalt = listAccounts(db)[0]!;
   expect(proposeAccounts(db, [sheet])).toEqual([{ name: null, target: { accountId: haushalt.id }, source: 'default' }]);
+});
+
+test('an ungrouped column maps to a childless top category of the same name', async () => {
+  const db = freshDb();
+  const s = (await load('SampleDE.xlsx')).sheets[0]!;
+  const reisen = createCategory(db, { name: 'Reisen', parentId: null });
+  const column = { col: 99, letter: 'ZZ', main: '', sub: 'Reisen', label: '/Reisen' };
+  const proposals = proposeColumns(db, [{ ...s, columns: [...s.columns, column] }]);
+  expect(proposals.find((p) => p.label === '/Reisen')).toMatchObject({ source: 'name', target: { categoryId: reisen.id } });
 });
 
 test('guessKind', () => {

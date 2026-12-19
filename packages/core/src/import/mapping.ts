@@ -77,6 +77,11 @@ function columnTarget(
   const anywhere = subMatches(tops);
   if (anywhere.length === 1) return { target: { categoryId: anywhere[0]!.id }, source: 'name' };
 
+  if (main === '') {
+    const childless = tops.filter((top) => top.children.length === 0 && sameName(top.name, sub));
+    if (childless.length === 1) return { target: { categoryId: childless[0]!.id }, source: 'name' };
+  }
+
   return {
     target: { create: { main: main || 'Sonstiges', sub, kind: guessKind(main, sub) } },
     source: 'new',
@@ -87,7 +92,7 @@ export function proposeAccounts(db: Db, sheets: ParsedSheet[]): AccountProposal[
   const accounts = listAccounts(db);
   const names: (string | null)[] = [];
   for (const sheet of sheets) {
-    if (sheet.opening?.account) names.push(sheet.opening.account);
+    if (sheet.opening) names.push(sheet.opening.account);
     for (const row of sheet.rows) names.push(row.account);
   }
 

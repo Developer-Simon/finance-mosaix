@@ -1,0 +1,192 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { expect, test } from 'vitest';
+import { openDatabase, type Db } from '../src/db/database';
+import { migrate } from '../src/db/migrations';
+import { exportYear } from '../src/export';
+import { commitImport, parseWorkbook, previewImport, proposeColumns } from '../src/import';
+import type { CommitRequest, SheetDiff } from '../src/import';
+import { LedgerHistory } from '../src/ledger/history';
+import { createAccount, listAccounts } from '../src/ledger/accounts';
+import { createCategory } from '../src/ledger/categories';
+import { seedDefaults } from '../src/ledger/defaults';
+import { createTransaction, getTransaction, listTransactions } from '../src/ledger/transactions';
+
+const freshBook = () => {
+  const db: Db = openDatabase(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mosaix-roundtrip-')), 'b.db'), null);
+  migrate(db);
+  seedDefaults(db);
+  const history = new LedgerHistory(db);
+  const calls = { count: 0 };
+  const backups = { calls, fn: () => { calls.count++; return '/tmp/x'; } };
+  return { db, history, backups };
+};
+
+const load = async (name: string) => {
+  const data = new Uint8Array(fs.readFileSync(path.join(__dirname, 'fixtures', name)));
+  return { fileName: name, data, workbook: await parseWorkbook(data) };
+};
+
+const req = (src: { fileName: string; data: Uint8Array; workbook: CommitRequest['workbook'] }): CommitRequest => ({
+  ...src,
+  sheets: [{ name: src.workbook.sheets[0]!.name, month: '2026-06' }],
+  columns: {},
+  accounts: {},
+  decisions: {},
+});
+
+const accountId = (db: Db, name: string): number => {
+  const found = listAccounts(db).find((a) => a.name === name);
+  return found ? found.id : createAccount(db, name).id;
+};
+
+const catId = (db: Db, name: string): number =>
+  (db.prepare('SELECT id FROM categories WHERE name = ? AND parent_id IS NOT NULL').get(name) as { id: number }).id;
+
+const sumCounts = (diffs: SheetDiff[]) => {
+  const total = { new: 0, unchanged: 0, excel_changed: 0, app_changed: 0, conflict: 0, missing_in_excel: 0, ignored: 0 };
+  for (const diff of diffs) for (const key of Object.keys(total) as (keyof typeof total)[]) total[key] += diff.counts[key];
+  return total;
+};
+
+/** Vergleichbarer Abzug eines Monats: je Nr. Text, Konto, Summe und Teilzeilen mit Kategoriepfad, Cent, Ausdruck und Ziel der Gegenbuchung. */
+const comparable = (db: Db, month: string) => {
+  const accountNames = new Map(listAccounts(db).map((a) => [a.id, a.name]));
+  const categoryPath = (id: number | null): string | null => {
+    if (id === null) return null;
+    const row = db.prepare(
+      'SELECT c.name AS name, p.name AS parent FROM categories c LEFT JOIN categories p ON p.id = c.parent_id WHERE c.id = ?',
+    ).get(id) as { name: string; parent: string | null };
+    return row.parent === null ? row.name : `${row.parent}/${row.name}`;
+  };
+  const linkedNr = (lineId: number | null): string | null => {
+    if (lineId === null) return null;
+    const row = db.prepare(
+      'SELECT l.transaction_id AS tx, s.excel_nr AS nr FROM transaction_lines l LEFT JOIN import_sources s ON s.transaction_id = l.transaction_id WHERE l.id = ?',
+    ).get(lineId) as { tx: number; nr: number | null };
+    return row.nr !== null ? String(row.nr) : `tx:${row.tx}`;
+  };
+  return listTransactions(db, { month })
+    .map((t) => ({
+      nr: t.excelNr,
+      text: t.text,
+      account: accountNames.get(t.accountId),
+      totalCents: t.totalCents,
+      lines: t.lines.map((l) => ({
+        path: categoryPath(l.categoryId),
+        cents: l.amountCents,
+        expression: l.expression,
+        link: linkedNr(l.linkedLineId),
+      })),
+    }))
+    .sort((a, b) => (a.nr ?? 0) - (b.nr ?? 0));
+};
+
+test('SampleDE → export → re-import into the same book changes nothing', async () => {
+  const { db, history, backups } = freshBook();
+  commitImport(db, history, backups.fn, req(await load('SampleDE.xlsx')));
+  const { data, fileName } = await exportYear(db, { year: 2026, withBookings: true, language: 'de' });
+  const workbook = await parseWorkbook(data);
+  const june = workbook.sheets.find((s) => s.month === '2026-06')!;
+  expect(june.rows).toHaveLength(62);
+  expect(june.rows.flatMap((r) => r.cells).reduce((a, c) => a + c.cents, 0)).toBe(62098);
+  const t20 = june.rows.find((r) => r.excelNr === 20)!;
+  expect(t20.totalCents).toBe(-89347);
+  expect(t20.cells.some((c) => c.kind === 'link')).toBe(true);
+  const diff = previewImport(db, { workbook, sheets: workbook.sheets.map((s) => ({ name: s.name, month: s.month! })), columns: {}, accounts: {} });
+  const counts = sumCounts(diff);
+  expect(counts).toMatchObject({ new: 0, excel_changed: 0, app_changed: 0, conflict: 0, missing_in_excel: 0, unchanged: 62 });
+  expect(fileName).toBe('Haushaltsbuch 2026.xlsx');
+});
+
+test('the export imports into a fresh book with the same bookings (without dates and notes)', async () => {
+  const a = freshBook();
+  commitImport(a.db, a.history, a.backups.fn, req(await load('SampleDE.xlsx')));
+  const { data } = await exportYear(a.db, { year: 2026, withBookings: true, language: 'de' });
+  const b = freshBook();
+  const wb = await parseWorkbook(data);
+  commitImport(b.db, b.history, b.backups.fn, {
+    fileName: 'x.xlsx', data, workbook: wb,
+    sheets: wb.sheets.map((s) => ({ name: s.name, month: s.month! })), columns: {}, accounts: {}, decisions: {},
+  });
+  expect(comparable(b.db, '2026-06')).toEqual(comparable(a.db, '2026-06'));
+});
+
+test('an app booking is adopted on re-import instead of duplicated', async () => {
+  const { db, history, backups } = freshBook();
+  commitImport(db, history, backups.fn, req(await load('SampleDE.xlsx')));
+  const rewe = createTransaction(db, {
+    date: '2026-06-12', accountId: accountId(db, 'Sample Bank'), text: 'REWE',
+    lines: [{ categoryId: catId(db, 'Lebensmittel'), amountCents: -1234 }],
+  });
+  const { data } = await exportYear(db, { year: 2026, withBookings: true, language: 'de' });
+  const workbook = await parseWorkbook(data);
+  const sel = { workbook, sheets: [{ name: 'Juni 2026', month: '2026-06' }], columns: {}, accounts: {} };
+  const row = previewImport(db, sel)[0]!.rows.find((r) => r.transactionId === rewe.id)!;
+  expect(row).toMatchObject({ status: 'unchanged', adopted: true, defaultAction: 'take_excel' });
+  commitImport(db, history, backups.fn, { ...sel, fileName: 'x.xlsx', data, decisions: {} });
+  expect(listTransactions(db, { month: '2026-06' })).toHaveLength(63);
+  expect(getTransaction(db, rewe.id)).toMatchObject({ date: '2026-06-12', excelNr: row.excelNr });
+});
+
+test('an empty template imports without bookings or issues', async () => {
+  const { db } = freshBook();
+  const { data } = await exportYear(db, { year: 2027, withBookings: false, language: 'de' });
+  const wb = await parseWorkbook(data);
+  expect(wb.sheets).toHaveLength(12);
+  expect(wb.sheets.every((s) => s.rows.length === 0 && s.issues.length === 0)).toBe(true);
+});
+
+test('a childless top category maps back by name', async () => {
+  const { db } = freshBook();
+  const reisen = createCategory(db, { name: 'Reisen', parentId: null });
+  createTransaction(db, {
+    date: '2026-03-01', accountId: accountId(db, 'Bank'), text: 'Zug',
+    lines: [{ categoryId: reisen.id, amountCents: -4500 }],
+  });
+  const wb = await parseWorkbook((await exportYear(db, { year: 2026, withBookings: true, language: 'de' })).data);
+  expect(proposeColumns(db, wb.sheets).find((p) => p.sub === 'Reisen')).toMatchObject({ target: { categoryId: reisen.id }, source: 'name' });
+});
+
+const openingRows = (db: Db) =>
+  db.prepare('SELECT account_id, month, amount_cents FROM opening_balances ORDER BY month, account_id').all();
+
+const setOpening = (db: Db, account: string, month: string, cents: number) =>
+  db.prepare('INSERT OR REPLACE INTO opening_balances (account_id, month, amount_cents) VALUES (?, ?, ?)')
+    .run(accountId(db, account), month, cents);
+
+const allSheets = (wb: Awaited<ReturnType<typeof parseWorkbook>>, data: Uint8Array) => ({
+  fileName: 'x.xlsx', data, workbook: wb,
+  sheets: wb.sheets.filter((s) => s.month !== null).map((s) => ({ name: s.name, month: s.month! })),
+  columns: {}, accounts: {}, decisions: {},
+});
+
+test('a book with its only opening balance in 2026-06 keeps it after a full re-import', async () => {
+  const { db, history, backups } = freshBook();
+  setOpening(db, 'Bank', '2026-06', 62098);
+  const before = openingRows(db);
+  const { data } = await exportYear(db, { year: 2026, withBookings: true, language: 'de' });
+  commitImport(db, history, backups.fn, allSheets(await parseWorkbook(data), data));
+  expect(openingRows(db)).toEqual(before);
+});
+
+test('two accounts with openings in 2026-01 and a deviating one in 2026-04 stay unchanged after a full re-import', async () => {
+  const { db, history, backups } = freshBook();
+  setOpening(db, 'Bank', '2026-01', 100000);
+  setOpening(db, 'Broker', '2026-01', 50000);
+  setOpening(db, 'Bank', '2026-04', 123456);
+  const before = openingRows(db);
+  const { data } = await exportYear(db, { year: 2026, withBookings: true, language: 'de' });
+  commitImport(db, history, backups.fn, allSheets(await parseWorkbook(data), data));
+  expect(openingRows(db)).toEqual(before);
+});
+
+test('a fresh book takes only the earliest derived opening from an export', async () => {
+  const source = freshBook();
+  setOpening(source.db, 'Bank', '2026-01', 100000);
+  const { data } = await exportYear(source.db, { year: 2026, withBookings: false, language: 'de' });
+  const fresh = freshBook();
+  commitImport(fresh.db, fresh.history, fresh.backups.fn, allSheets(await parseWorkbook(data), data));
+  expect(openingRows(fresh.db)).toEqual([{ account_id: accountId(fresh.db, 'Bank'), month: '2026-01', amount_cents: 100000 }]);
+});

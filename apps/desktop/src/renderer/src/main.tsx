@@ -9,6 +9,7 @@ import './styles/categories.css';
 import './styles/controls.css';
 import './styles/import.css';
 import './styles/reports.css';
+import './styles/export.css';
 import '@glideapps/glide-data-grid/dist/index.css';
 
 async function start() {

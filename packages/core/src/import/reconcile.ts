@@ -10,7 +10,7 @@ export type DiffAction = 'add' | 'skip' | 'ignore' | 'take_excel' | 'keep_app' |
 export interface DiffRow {
   key: string;                      // `${month}#${excelNr}` bzw. `tx:${id}` bei missing_in_excel
   sheet: string; month: string; excelNr: number | null; transactionId: number | null;
-  status: DiffStatus; renumbered: boolean; previouslyDeleted: boolean;
+  status: DiffStatus; renumbered: boolean; previouslyDeleted: boolean; adopted: boolean;
   excel: CanonRow | null; app: CanonRow | null; base: CanonRow | null;
   defaultAction: DiffAction | null; allowed: DiffAction[];
 }
@@ -61,6 +61,39 @@ export function reconcileSheet(db: Db, sheet: ParsedSheet, month: string, ctx: M
     }
   });
 
+  // Übernahme identischer App-Buchungen ohne Herkunft desselben Monats; läuft nach den Zuordnungen.
+  // Verweise auf übernommene Zeilen werden vorher in tx:<id> umgeschrieben; zwei Durchgänge für Vorwärtsverweise.
+  const candidates = db.prepare(
+    `SELECT id FROM transactions WHERE date LIKE ? AND id NOT IN (SELECT transaction_id FROM import_sources) ORDER BY date, id`,
+  ).all(`${month}-%`) as { id: number }[];
+  const byKey = new Map<string, number[]>();
+  for (const candidate of candidates) {
+    const key = canonKey(canonFromTransaction(db, getTransaction(db, candidate.id)));
+    byKey.set(key, [...(byKey.get(key) ?? []), candidate.id]);
+  }
+  const adopted = new Map<number, number>();        // Index eingehend → App-Buchung
+  const adoptedByNr = new Map<number, number>();    // Excel-Nr. → App-Buchung (für Verweise)
+  const adoptedTx = new Set<number>();
+  const relinkAdopted = (canon: CanonRow): CanonRow => ({
+    ...canon,
+    lines: canon.lines.map((line) => {
+      if (line.link === null) return line;
+      const [linkMonth, nr] = line.link.split('#');
+      const target = adoptedByNr.get(Number(nr));
+      return linkMonth === month && target !== undefined ? { ...line, link: `tx:${target}` } : line;
+    }),
+  });
+  for (let pass = 0; pass < 2; pass++) {
+    incoming.forEach((inc, i) => {
+      if (pairs.has(i) || adopted.has(i)) return;
+      const hit = (byKey.get(canonKey(relinkAdopted(inc.canon))) ?? []).find((id) => !adoptedTx.has(id));
+      if (hit === undefined) return;
+      adopted.set(i, hit);
+      adoptedTx.add(hit);
+      adoptedByNr.set(inc.excelNr, hit);
+    });
+  }
+
   const rows: SheetDiff['rows'] = [];
   const counts: SheetDiff['counts'] = {
     new: 0, unchanged: 0, excel_changed: 0, app_changed: 0, conflict: 0, missing_in_excel: 0, ignored: 0,
@@ -69,6 +102,17 @@ export function reconcileSheet(db: Db, sheet: ParsedSheet, month: string, ctx: M
   incoming.forEach((inc, i) => {
     const E = canonKey(inc.canon);
     const j = pairs.get(i);
+    const adoptedId = adopted.get(i);
+    if (j === undefined && adoptedId !== undefined) {
+      rows.push({
+        key: `${month}#${inc.excelNr}`, sheet: sheet.name, month, excelNr: inc.excelNr, transactionId: adoptedId,
+        status: 'unchanged', renumbered: false, previouslyDeleted: false, adopted: true,
+        excel: inc.canon, app: canonFromTransaction(db, getTransaction(db, adoptedId)), base: null,
+        defaultAction: 'take_excel', allowed: ['take_excel'],
+      });
+      counts.unchanged++;
+      return;
+    }
     if (j === undefined) {
       const tombstone = db.prepare(
         'SELECT last_imported FROM import_tombstones WHERE month = ? AND excel_nr = ?',
@@ -80,7 +124,7 @@ export function reconcileSheet(db: Db, sheet: ParsedSheet, month: string, ctx: M
       const previouslyDeleted = tombstone !== undefined;
       rows.push({
         key: `${month}#${inc.excelNr}`, sheet: sheet.name, month, excelNr: inc.excelNr, transactionId: null,
-        status: 'new', renumbered: false, previouslyDeleted,
+        status: 'new', renumbered: false, previouslyDeleted, adopted: false,
         excel: inc.canon, app: null, base: null,
         defaultAction: previouslyDeleted ? 'skip' : 'add', allowed: ['add', 'skip', 'ignore'],
       });
@@ -105,7 +149,7 @@ export function reconcileSheet(db: Db, sheet: ParsedSheet, month: string, ctx: M
     }
     rows.push({
       key: `${month}#${inc.excelNr}`, sheet: sheet.name, month, excelNr: inc.excelNr, transactionId: ex.tx.id,
-      status, renumbered: renumbered.has(i), previouslyDeleted: false,
+      status, renumbered: renumbered.has(i), previouslyDeleted: false, adopted: false,
       excel: inc.canon, app: ex.app, base: ex.base, defaultAction, allowed,
     });
     counts[status]++;
@@ -115,7 +159,7 @@ export function reconcileSheet(db: Db, sheet: ParsedSheet, month: string, ctx: M
     if (used.has(k)) return;
     rows.push({
       key: `tx:${ex.tx.id}`, sheet: sheet.name, month, excelNr: ex.excelNr, transactionId: ex.tx.id,
-      status: 'missing_in_excel', renumbered: false, previouslyDeleted: false,
+      status: 'missing_in_excel', renumbered: false, previouslyDeleted: false, adopted: false,
       excel: null, app: ex.app, base: ex.base, defaultAction: 'keep', allowed: ['keep', 'delete'],
     });
     counts.missing_in_excel++;

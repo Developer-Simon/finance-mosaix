@@ -400,7 +400,7 @@ const diffRow = {
   $id: 'DiffRow',
   type: 'object',
   required: [
-    'key', 'sheet', 'month', 'excelNr', 'transactionId', 'status', 'renumbered', 'previouslyDeleted',
+    'key', 'sheet', 'month', 'excelNr', 'transactionId', 'status', 'renumbered', 'previouslyDeleted', 'adopted',
     'excel', 'app', 'base', 'defaultAction', 'allowed',
   ],
   additionalProperties: false,
@@ -413,6 +413,7 @@ const diffRow = {
     status: { type: 'string', enum: diffStatuses },
     renumbered: { type: 'boolean' },
     previouslyDeleted: { type: 'boolean' },
+    adopted: { type: 'boolean' },
     excel: { anyOf: [{ $ref: 'CanonRow#' }, { type: 'null' }] },
     app: { anyOf: [{ $ref: 'CanonRow#' }, { type: 'null' }] },
     base: { anyOf: [{ $ref: 'CanonRow#' }, { type: 'null' }] },
@@ -570,11 +571,50 @@ const cashFlow = {
   },
 } as const;
 
+const exportWarning = {
+  $id: 'ExportWarning',
+  type: 'object',
+  required: ['code', 'month', 'count'],
+  additionalProperties: false,
+  properties: {
+    code: {
+      type: 'string',
+      enum: ['uncategorized', 'extra_column', 'lines_merged', 'link_flattened', 'no_opening_balance'],
+    },
+    month: nullableString,
+    count: { type: 'integer' },
+  },
+} as const;
+
+const exportSummarySchema = {
+  $id: 'ExportSummary',
+  type: 'object',
+  required: ['fileName', 'year', 'withBookings', 'sheets', 'bookings', 'warnings'],
+  additionalProperties: false,
+  properties: {
+    fileName: { type: 'string' },
+    year: { type: 'integer' },
+    withBookings: { type: 'boolean' },
+    sheets: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['name', 'month', 'bookings'],
+        additionalProperties: false,
+        properties: { name: { type: 'string' }, month: monthPattern, bookings: cents },
+      },
+    },
+    bookings: cents,
+    warnings: { type: 'array', items: { $ref: 'ExportWarning#' } },
+  },
+} as const;
+
 export const SCHEMAS = [
   error, bookInfo, account, category, categoryNode, line, transaction, ledgerOp, batchResult, historyState,
   categoryKeySchema, accountKeySchema, sheetIssue, categoryTarget, accountTarget, columnProposal, accountProposal,
   importSheet, importSession, canonLine, canonRow, diffRow, sheetDiff, commitResult,
   totals, monthTotals, breakdownGroup, overviewReport, trendPoint, trendReport, cashFlow, dataMonths,
+  exportWarning, exportSummarySchema,
 ] as const;
 
 export function registerSchemas(app: FastifyInstance): void {

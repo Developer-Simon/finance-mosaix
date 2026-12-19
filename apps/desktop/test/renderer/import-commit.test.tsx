@@ -25,6 +25,7 @@ function row(over: Partial<DiffRow> & Pick<DiffRow, 'key' | 'status'>): DiffRow 
     transactionId: 1,
     renumbered: false,
     previouslyDeleted: false,
+    adopted: false,
     excel: canon('Miete', -5810),
     app: canon('Miete', -5810),
     base: canon('Miete', -5810),

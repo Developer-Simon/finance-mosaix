@@ -1,0 +1,27 @@
+.export { display:grid; grid-template-columns:minmax(0, 2fr) minmax(0, 3fr); gap:16px; align-items:start; }
+.export-field { display:flex; flex-direction:column; gap:4px; margin-bottom:14px; }
+.export-label { color:var(--text-2); font-size:12px; }
+
+/* Jahres-Stepper: die Zahl gleitet in Blätterrichtung; das neue Jahr kommt von der Seite, zu der man blättert. */
+.year-stepper { display:inline-flex; align-self:flex-start; align-items:center; gap:2px; padding:3px; border-radius:11px; background:var(--line); }
+.year-stepper button { all:unset; display:grid; place-items:center; width:32px; height:32px; border-radius:8px; background:var(--surface);
+  box-shadow:0 1px 3px rgba(0,0,0,.12), 0 0 0 .5px var(--line-strong); cursor:default; transition: transform 100ms var(--ease-out), opacity 150ms ease; }
+.year-stepper button:active:not(:disabled) { transform:scale(.97); }
+.year-stepper button:disabled { opacity:.35; box-shadow:none; background:transparent; }
+.year-stepper button:focus-visible { outline:2px solid var(--accent); }
+.year-stepper svg { width:8px; height:12px; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; }
+.year-window { display:grid; width:84px; overflow:hidden; font-size:22px; font-weight:600; letter-spacing:-.02em;
+  font-variant-numeric:tabular-nums; text-align:center; }
+.year-window > span { grid-area:1 / 1; transition: transform 220ms var(--ease-out), opacity 220ms var(--ease-out); }
+.year-window > [data-pos="-1"] { transform:translateX(-60%); opacity:0; }
+.year-window > [data-pos="1"] { transform:translateX(60%); opacity:0; }
+.year-stepper[data-instant] .year-window > span { transition:none; }
+@media (prefers-reduced-motion: reduce) {
+  .year-stepper button:active:not(:disabled) { transform:none; }
+  .year-window > span { transform:none !important; transition: opacity 150ms ease; }
+}
+.export-actions { display:flex; justify-content:flex-end; margin-top:14px; }
+.export-sheets { list-style:none; margin:0 0 10px; padding:0; }
+.export-sheets li { display:flex; justify-content:space-between; gap:12px; padding:4px 0; border-bottom:1px solid var(--line); }
+.export-count { color:var(--text-2); font-variant-numeric:tabular-nums; }
+.export-warnings { margin:0 0 10px; padding-left:18px; color:var(--text-2); }
