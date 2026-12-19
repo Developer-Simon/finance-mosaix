@@ -1,0 +1,160 @@
+// Takes the documentation screenshots from the built desktop app.
+//
+// Usage: npm run build -w @mosaix/desktop && node scripts/docs/screenshots.mjs
+//
+// Needs the browser tooling from scripts/docs/tools.sh (Playwright in
+// .cache/docs-tools). Builds nothing itself. Writes docs/images/*.png.
+// Needs a display: the window is captured from the main process.
+import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const appDir = path.join(root, 'apps/desktop');
+const rendererDir = path.join(appDir, 'out/renderer');
+const imagesDir = path.join(root, 'docs/images');
+const requireFromTools = createRequire(path.join(root, '.cache/docs-tools/package.json'));
+const { _electron: electron } = requireFromTools('playwright');
+
+const WIDTH = 1280;
+const HEIGHT = 800;
+const DEMO_PASSWORD = 'demo-password-1';
+const SAMPLE_XLSX = path.join(root, 'packages/core/test/fixtures/SampleEN.xlsx');
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Captures the window from the main process once it has painted the current state. */
+async function shot(app, name) {
+  await wait(1200); // charts finish their entrance animation
+  await app.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows()[0];
+    win.show();
+    win.focus();
+    win.webContents.invalidate();
+  });
+  await wait(300);
+  const png = await app.evaluate(async ({ BrowserWindow }) => {
+    const image = await BrowserWindow.getAllWindows()[0].webContents.capturePage();
+    return image.toPNG().toString('base64');
+  });
+  fs.writeFileSync(path.join(imagesDir, `${name}.png`), Buffer.from(png, 'base64'));
+  console.log(`shot ${name}`);
+}
+
+/** Starts the built app on a data directory and returns the app and its first page. */
+async function launch(dataDir) {
+  const app = await electron.launch({
+    args: [path.join(appDir, 'out/main/index.js')],
+    cwd: appDir,
+    env: { ...process.env, MOSAIX_DATA_DIR: dataDir, MOSAIX_STATIC_DIR: rendererDir },
+    timeout: 60000,
+  });
+  const page = await app.firstWindow();
+  await app.evaluate(({ BrowserWindow, nativeTheme }, size) => {
+    nativeTheme.themeSource = 'light';
+    BrowserWindow.getAllWindows()[0].setContentSize(size.width, size.height);
+  }, { width: WIDTH, height: HEIGHT });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.waitForLoadState('domcontentloaded');
+  // The language is read at startup from localStorage: set it, then reload once.
+  await page.evaluate(() => localStorage.setItem('mosaix.locale', 'en'));
+  await page.reload();
+  return { app, page };
+}
+
+async function pickBook(page, name) {
+  await page.locator('.book-switcher > button.book').click({ force: true });
+  await page.locator('.popover [role=menuitem]', { hasText: name }).click({ force: true });
+}
+
+async function goTo(page, label) {
+  await page.locator('button.nav', { hasText: label }).click({ force: true });
+}
+
+async function welcomeShot(demoRoot) {
+  const dir = path.join(demoRoot, 'welcome');
+  fs.mkdirSync(dir);
+  const { app, page } = await launch(dir);
+  await page.waitForSelector('.welcome h2');
+  await shot(app, 'welcome');
+  await app.close();
+}
+
+async function main() {
+  const demoRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'mosaix-shots-'));
+  const bookDir = path.join(demoRoot, 'books');
+  fs.mkdirSync(imagesDir, { recursive: true });
+  execFileSync('npx', ['tsx', path.join(root, 'scripts/docs/demo-book.ts'), bookDir], { cwd: root, stdio: 'inherit' });
+
+  await welcomeShot(demoRoot);
+
+  const { app, page } = await launch(bookDir);
+  await page.waitForSelector('.book-switcher > button.book');
+  await pickBook(page, 'Household');
+  await page.waitForSelector('.reports, .ledger-body');
+  await shot(app, 'overview');
+
+  await goTo(page, 'Transactions');
+  await page.waitForSelector('.ledger-body');
+  await shot(app, 'transactions');
+  await page.locator('.ledger-seg button', { hasText: 'Monthly matrix' }).click({ force: true });
+  await shot(app, 'transactions-matrix');
+  await page.locator('.ledger-seg button', { hasText: 'List' }).click({ force: true });
+
+  // Split booking: filter the list to the department store booking, select its row, open the split panel.
+  await page.locator('input[placeholder="Search"]').fill('Department store');
+  await wait(800);
+  await page.locator('.ledger-body').click({ position: { x: 400, y: 60 }, force: true });
+  await page.keyboard.press('Control+Shift+A');
+  await page.waitForSelector('.split-panel, [class*=split]', { timeout: 5000 }).catch(() => {});
+  await shot(app, 'transactions-split');
+  await page.keyboard.press('Escape');
+  await page.locator('input[placeholder="Search"]').fill('');
+  await wait(500);
+
+  await goTo(page, 'Trend');
+  await page.waitForSelector('.reports');
+  await page.locator('.segmented[aria-label="Period"] button', { hasText: 'Calendar year' }).click({ force: true });
+  await shot(app, 'trend');
+
+  await goTo(page, 'Cash flow');
+  await page.waitForSelector('.reports');
+  await shot(app, 'cash-flow');
+
+  await goTo(page, 'Categories');
+  await page.waitForSelector('.content');
+  await shot(app, 'categories');
+
+  await goTo(page, 'Create Excel');
+  await page.waitForSelector('.export-card, .content');
+  await shot(app, 'export');
+
+  // Lock screen of the encrypted book, then unlock it again.
+  await pickBook(page, 'Savings plan');
+  await page.waitForSelector('.lockscreen input[type=password]');
+  await shot(app, 'unlock');
+  await page.locator('.lockscreen input[type=password]').fill(DEMO_PASSWORD);
+  await page.locator('.lockscreen button[type=submit]').click();
+  await page.waitForSelector('.book-switcher');
+
+  // Excel import into a freshly created book.
+  await page.locator('.book-switcher > button.book').click({ force: true });
+  await page.locator('.popover [role=menuitem]', { hasText: 'New budget book' }).click({ force: true });
+  await page.getByLabel('Name', { exact: true }).fill('Imported');
+  await page.locator('button.btn.primary', { hasText: 'Create budget book' }).click({ force: true });
+  await page.waitForSelector('.book-switcher');
+  await goTo(page, 'Excel import');
+  await page.locator('.import-step input[type=file]').setInputFiles(SAMPLE_XLSX);
+  await page.locator('button.btn.primary', { hasText: 'Next' }).waitFor();
+  await page.locator('button.btn.primary', { hasText: 'Next' }).click({ force: true });
+  await page.evaluate(() => document.querySelectorAll('*').forEach((el) => { el.scrollTop = 0; }));
+  await shot(app, 'import-review');
+
+  await app.close();
+  fs.rmSync(demoRoot, { recursive: true, force: true });
+  console.log('screenshots written to', imagesDir);
+}
+
+await main();
