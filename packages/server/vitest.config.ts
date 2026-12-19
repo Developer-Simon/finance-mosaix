@@ -1,3 +1,4 @@
 import { defineConfig } from 'vitest/config';
 
-export default defineConfig({ test: { name: 'server', environment: 'node' } });
+// Die Tests schreiben in echte SQLite-Dateien; Windows-Runner brauchen dafür gelegentlich das Zehnfache.
+export default defineConfig({ test: { name: 'server', environment: 'node', testTimeout: 30_000 } });

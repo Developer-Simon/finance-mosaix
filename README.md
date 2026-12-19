@@ -1,28 +1,57 @@
+<div align="center">
+
+<img src="apps/desktop/build/icon.svg" alt="" width="96">
+
 # Finance mosaix
 
-<img src="legacy/electron/assets/icon.png" alt="Finance mosaix icon" width="100" align="right">
+**Your budget spreadsheet, now an app.**
 
-Finance mosaix is being rebuilt as a household budget book for the desktop (Electron, Node.js, SQLite), with a spreadsheet-style transaction table, Excel import and export, and reports.
+A household budget book for the desktop, on Linux and Windows.<br>
+Your data stays on your computer, encrypted if you want.
 
-The previous version (Python, Streamlit, DuckDB) lives unchanged in [`legacy/`](legacy/README.md).
+[Documentation](https://developer-simon.github.io/finance-mosaix/) ·
+[Installation](#installation) ·
+[Development](#development)
+
+<img src="docs/images/overview.png" alt="The overview page with income, expenses, savings, a chart per month and expenses by category (demo data)" width="900">
+
+</div>
+
+## Why Finance mosaix?
+
+A budget in Excel is quick to type into and yours to keep. Comparing months, splitting a receipt or protecting the file takes more work there. Finance mosaix keeps the spreadsheet way of working and adds those.
+
+- **Type like in a spreadsheet.** A grid for bookings, a monthly matrix by category, formulas such as `=-145-500`, pasting from Excel, undo and redo.
+- **Bring your ledger with you.** Import your Excel workbooks and review the changes before they are applied.
+- **Take it back out.** Create a yearly Excel ledger with formulas and a monthly overview.
+- **See where the money goes.** Overview, trend and cash flow, including what you took from reserves.
+- **Keep it private.** No bank connection and no cloud. Each budget book is one file, which you can protect with a password.
+
+The app is available in English and German.
 
 ## Installation
 
-- **Linux (Flatpak):** from <https://developer-simon.github.io/finance-mosaix/install/>, with updates through `flatpak update`.
-- **Windows:** the installer from the [latest release](https://github.com/Developer-Simon/finance-mosaix/releases/latest).
+- **Linux (Flatpak):** from the [install page](https://developer-simon.github.io/finance-mosaix/install/), with updates through `flatpak update`.
+- **Windows:** the installer from the [latest release](https://github.com/Developer-Simon/finance-mosaix/releases/latest). It is not signed yet, so SmartScreen shows a warning.
 
-Both appear with the first release after this packaging was merged and the signing key was set up ([flatpak/README.md](flatpak/README.md)).
+Both downloads appear with the first release, which is not published yet. Until then you can [run the app from source](#development).
+
+## Documentation
+
+The [documentation](https://developer-simon.github.io/finance-mosaix/) covers [using the app](https://developer-simon.github.io/finance-mosaix/using/first-book.html), [passwords and backups](https://developer-simon.github.io/finance-mosaix/operating/passwords-backups.html) and the [architecture](https://developer-simon.github.io/finance-mosaix/developing/architecture.html).
 
 ## Development
+
+Built with Electron, Node.js, React and SQLite. With Node.js 24:
 
     npm install
     npm test
     npm run dev
 
-`npm run dev` starts the app in development mode. Its data is stored in `.dev-data/` (not versioned).
+`npm run dev` starts the app in development mode. Its data is stored in `.dev-data/` (not versioned). The smoke test and the other build steps are described in [developing/setup](https://developer-simon.github.io/finance-mosaix/developing/setup.html).
 
-The smoke test builds the app, starts the embedded server, checks `/api/health`, then creates an encrypted book and exports it:
+The previous version (Python, Streamlit, DuckDB) lives unchanged in [`legacy/`](legacy/README.md).
 
-    npm run smoke -w @mosaix/desktop
+## License
 
-On Linux without a display: `xvfb-run -a npm run smoke -w @mosaix/desktop -- --no-sandbox`.
+[MIT](LICENSE)

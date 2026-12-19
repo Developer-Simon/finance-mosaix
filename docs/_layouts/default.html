@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="{{ site.lang | default: 'en-US' }}" data-base="{{ '/' | relative_url }}">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    {% seo %}
+    <meta name="theme-color" content="#f5f5f7">
+    <link rel="icon" type="image/svg+xml" href="{{ '/assets/logo.svg' | relative_url }}">
+    <link rel="icon" type="image/png" href="{{ '/assets/favicon.png' | relative_url }}">
+    <link rel="apple-touch-icon" href="{{ '/assets/apple-touch-icon.png' | relative_url }}">
+    <link rel="stylesheet" href="{{ '/assets/css/site.css' | relative_url }}">
+    {% include head-custom.html %}
+    <script defer src="{{ '/assets/js/site.js' | relative_url }}"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#content">Skip to the content.</a>
+    {% include header.html %}
+    <div class="nav-backdrop" id="nav-backdrop" hidden></div>
+    <div class="layout">
+      <aside class="sidebar" id="sidebar" aria-label="Documentation">
+        {% include nav.html current=page.path %}
+      </aside>
+
+      <main class="content" id="content">
+        <article class="doc-body" data-pagefind-body>
+          {{ content }}
+        </article>
+
+        <div class="doc-meta">
+          {%- assign repo_url = "https://github.com/" | append: site.repository -%}
+          <a class="doc-edit" href="{{ repo_url }}/edit/master/docs/{{ page.path }}">Edit on GitHub</a>
+        </div>
+
+        <footer class="site-footer">
+          <img src="{{ '/assets/logo.svg' | relative_url }}" alt="">
+          <span>Finance mosaix · <a href="{{ repo_url }}">{{ site.repository }}</a> · <a href="{{ repo_url }}/blob/master/LICENSE">License</a></span>
+        </footer>
+      </main>
+
+      <nav class="toc" id="toc" aria-label="On this page" hidden></nav>
+    </div>
+  </body>
+</html>

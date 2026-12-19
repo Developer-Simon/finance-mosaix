@@ -20,6 +20,8 @@ case $app in
 esac
 
 root=$(cd "$(dirname "$0")/.." && pwd)
+python3 "$root/scripts/docs/check_tokens.py" "$root/apps/desktop/src/renderer/src/styles/tokens.css" "$root/docs/assets/css/site.css" "$root/pages/install/index.html"
+
 site=$root/site
 repo=$site/repo
 pages_url=${PAGES_URL:-https://developer-simon.github.io/finance-mosaix}
@@ -28,6 +30,8 @@ key_file=$root/flatpak/repo-signing-key.asc
 
 rm -rf "$site"
 (cd "$root/docs" && bundle exec jekyll build -d "$site")
+npx --yes pagefind@1.6.0 --site "$site"
+python3 "$root/scripts/docs/check_site.py" "$site" "$root/docs"
 
 "$root/flatpak/publish-repo.sh" "$app" "$repo"
 

@@ -1,0 +1,36 @@
+# Sidebar navigation for the documentation site (see _includes/nav.html).
+# `url` is the source path relative to /docs, always in double quotes.
+# An entry may carry `children`, up to grandchildren. A group without items
+# is not shown.
+
+- title: Getting started
+  items:
+    - { label: "What is Finance mosaix?", url: "index.md" }
+
+- title: Using
+  items:
+    - { label: "Installing and updating", url: "using/installation.md" }
+    - { label: "Your first book", url: "using/first-book.md" }
+    - { label: "Categories and accounts", url: "using/categories.md" }
+    - { label: "Transactions", url: "using/transactions.md" }
+    - { label: "Importing Excel", url: "using/import.md" }
+    - { label: "Creating Excel", url: "using/export.md" }
+    - label: "Reports"
+      url: "using/reports.md"
+      children:
+        - { label: "Overview", url: "using/reports-overview.md" }
+        - { label: "Trend", url: "using/reports-trend.md" }
+        - { label: "Cash flow", url: "using/reports-cash-flow.md" }
+
+- title: Operating
+  items:
+    - { label: "Passwords, backups and data", url: "operating/passwords-backups.md" }
+    - { label: "Troubleshooting", url: "operating/troubleshooting.md" }
+
+- title: Developing
+  items:
+    - { label: "Architecture", url: "developing/architecture.md" }
+    - { label: "Data model", url: "developing/data-model.md" }
+    - { label: "HTTP API", url: "developing/api.md" }
+    - { label: "Development setup", url: "developing/setup.md" }
+    - { label: "Packaging and releases", url: "developing/releasing.md" }
