@@ -204,4 +204,23 @@ describe('row menu', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
   });
+
+  test('opening focuses the first entry and arrow down moves to the next', async () => {
+    await openRowMenu(fakeApi());
+    const split = screen.getByRole('menuitem', { name: 'Aufteilen …' });
+    expect(document.activeElement).toBe(split);
+    fireEvent.keyDown(split, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Duplizieren' }));
+  });
+
+  test('escape returns focus to the element that had it before the menu opened', async () => {
+    renderScreen(fakeApi());
+    await screen.findByText(/2 Buchungen/);
+    const trigger = screen.getByRole('button', { name: 'stub-context' });
+    trigger.focus();
+    fireEvent.click(trigger);
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Aufteilen …' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(document.activeElement).toBe(trigger);
+  });
 });

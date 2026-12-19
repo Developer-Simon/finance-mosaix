@@ -84,7 +84,6 @@ export function ListGrid(props: {
 }) {
   const { transactions, lookups, defaultAccountId, onOps, onError, onSelectionChange, onOpenSplit, onRowMenu, focusNewRow } = props;
   const gridRef = useRef<DataEditorRef>(null);
-  const wrapRef = useRef<HTMLDivElement>(null);
   const columnOf = useRef(new WeakMap<object, ListColumn>());
   const rowOf = useRef(new WeakMap<object, number>());
   // Zeile des gerade geöffneten Kategorie-Editors; gesetzt in provideEditor, bevor der Editor rendert.
@@ -289,13 +288,9 @@ export function ListGrid(props: {
   }
 
   function onCellContextMenu([, row]: Item, event: CellClickedEventArgs): void {
-    // Kein natives Menü; die Glide-Koordinaten liegen im Grid, das Menü ist am Fenster fixiert.
+    // Kein natives Menü. Glide liefert `bounds` bereits in Fensterkoordinaten.
     event.preventDefault();
-    const host = wrapRef.current?.getBoundingClientRect();
-    onRowMenu(row, {
-      x: (host?.left ?? 0) + event.bounds.x + event.localEventX,
-      y: (host?.top ?? 0) + event.bounds.y + event.localEventY,
-    });
+    onRowMenu(row, { x: event.bounds.x + event.localEventX, y: event.bounds.y + event.localEventY });
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
@@ -311,7 +306,6 @@ export function ListGrid(props: {
 
   return (
     <div
-      ref={wrapRef}
       className="gridwrap"
       onKeyDown={onKeyDown}
       onKeyDownCapture={tabReturn.onKeyDownCapture}

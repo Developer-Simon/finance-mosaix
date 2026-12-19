@@ -97,3 +97,5 @@
 .row-menu .menu-item:disabled { opacity: .4; cursor: default; }
 .row-menu .menu-item:disabled:hover { background: none; }
 .row-menu .month-grid { width: 232px; padding: 4px; }
+.row-menu .menu-item.danger { color: var(--danger); }
+@media (hover: hover) and (pointer: fine) { .row-menu .menu-item.danger:hover { background: var(--danger-soft); } }

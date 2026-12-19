@@ -25,16 +25,34 @@ export function RowMenu({ at, targets, month, onSplit, onOps, onClose }: {
   const [view, setView] = useState<'items' | 'move'>('items');
   const [pos, setPos] = useState<Point | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  // Fokus vor dem Öffnen; kommt beim Schließen per Escape oder Aktion dorthin zurück.
+  const opener = useRef<HTMLElement | null>(null);
+  // Welcher Öffnen-Vorgang den ersten Eintrag bereits fokussiert hat.
+  const focusedFor = useRef<object | null>(null);
   const open = at !== null;
   const single = targets.length === 1 ? targets[0] : undefined;
 
-  const close = useCallback(() => onClose(), [onClose]);
+  const restoreFocus = useCallback(() => opener.current?.focus?.(), []);
+  // Escape (byKey) gibt den Fokus zurück, ein Klick außerhalb nicht: dort hat der Nutzer schon woanders hingeklickt.
+  const close = useCallback((byKey: boolean) => {
+    if (byKey) restoreFocus();
+    onClose();
+  }, [onClose, restoreFocus]);
   useDismiss(open, ref, close);
 
   // Jeder Öffnen-Vorgang beginnt mit den Einträgen, nicht mit dem Monatsraster.
   useEffect(() => {
-    if (at !== null) setView('items');
+    if (at === null) return;
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setView('items');
   }, [at]);
+
+  // Erst nach dem Platzieren (sichtbar) fokussieren, sonst nimmt ein verstecktes Element den Fokus nicht an.
+  useEffect(() => {
+    if (at === null || pos === null || view !== 'items' || focusedFor.current === at) return;
+    focusedFor.current = at;
+    ref.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus();
+  }, [at, pos, view]);
 
   // Am Klickpunkt platzieren; bei Platzmangel rechts bzw. unten nach links bzw. oben ausweichen.
   useLayoutEffect(() => {
@@ -91,6 +109,7 @@ export function RowMenu({ at, targets, month, onSplit, onOps, onClose }: {
               className="menu-item"
               onClick={() => {
                 onOps(duplicateOps(targets));
+                restoreFocus();
                 onClose();
               }}
             >
@@ -111,6 +130,7 @@ export function RowMenu({ at, targets, month, onSplit, onOps, onClose }: {
               className="menu-item danger"
               onClick={() => {
                 onOps(deleteOps(targets));
+                restoreFocus();
                 onClose();
               }}
             >
@@ -125,6 +145,7 @@ export function RowMenu({ at, targets, month, onSplit, onOps, onClose }: {
               autoFocus
               onPick={(picked) => {
                 if (picked !== month) onOps([moveToMonthOp(single, picked)]);
+                restoreFocus();
                 onClose();
               }}
             />
