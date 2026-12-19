@@ -5,7 +5,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./money": "./src/money/index.ts",
-    "./import": "./src/import/index.ts"
+    "./import": "./src/import/index.ts",
+    "./metrics": "./src/analytics/metrics.ts",
+    "./months": "./src/analytics/months.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"
