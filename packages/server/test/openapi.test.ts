@@ -30,6 +30,7 @@ test('every api route is described with an operationId and a 401 response', asyn
     'POST /api/books/{id}/imports', 'POST /api/books/{id}/imports/{importId}/preview',
     'POST /api/books/{id}/imports/{importId}/commit', 'DELETE /api/books/{id}/imports/{importId}',
     'GET /api/books/{id}/reports/months', 'GET /api/books/{id}/reports/overview', 'GET /api/books/{id}/reports/trend', 'GET /api/books/{id}/reports/flow',
+    'GET /api/books/{id}/exports/years', 'GET /api/books/{id}/exports/{year}/summary', 'GET /api/books/{id}/exports/{year}/file',
   ];
   expect(ops.map((o) => o.key).sort()).toEqual([...expected].sort());
   for (const { key, op } of ops) {
