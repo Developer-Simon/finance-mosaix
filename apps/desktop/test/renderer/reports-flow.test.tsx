@@ -297,12 +297,52 @@ test('a click on a group expands its subcategories and a second click collapses 
   expect(api.flow).toHaveBeenCalledTimes(1);
 });
 
+test('a target expands and collapses by keyboard and lists its children as text', async () => {
+  const user = userEvent.setup();
+  render(<FlowScreen api={flowApi()} month="2026-06" />);
+  await screen.findByRole('img', { name: t('flow.chart') });
+  const button = screen.getByRole('button', { name: 'Wohnen' });
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByText('Miete')).toBeNull();
+
+  button.focus();
+  await user.keyboard('{Enter}');
+  expect(button.getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByText('Miete')).toBeTruthy();
+  expect(screen.getByText(formatEuro(70000))).toBeTruthy();
+  expect(linkBetween(linksOf(), 'cat:7', 'cat:7:70')?.value).toBe(70000);
+
+  await user.keyboard('{Enter}');
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByText('Miete')).toBeNull();
+  expect(linkBetween(linksOf(), 'cat:7', 'cat:7:70')).toBeUndefined();
+});
+
+test('gespart expands by keyboard into invested and kept', async () => {
+  const user = userEvent.setup();
+  render(<FlowScreen api={flowApi()} month="2026-06" />);
+  await screen.findByRole('img', { name: t('flow.chart') });
+  const button = screen.getByRole('button', { name: t('flow.saved') });
+  button.focus();
+  await user.keyboard('{Enter}');
+  expect(button.getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByText(t('flow.invested'))).toBeTruthy();
+  expect(screen.getByText(formatEuro(213000))).toBeTruthy();
+});
+
+test('targets without children are plain text, not buttons', async () => {
+  render(<FlowScreen api={flowApi()} month="2026-06" />);
+  await screen.findByRole('img', { name: t('flow.chart') });
+  expect(screen.queryByRole('button', { name: 'Mobilität' })).toBeNull();
+  expect(screen.getByText('Mobilität')).toBeTruthy();
+});
+
 test('the page lists income, reserves, expenses and savings as numbers', async () => {
   render(<FlowScreen api={flowApi(deficit)} month="2026-06" />);
   await screen.findByRole('img', { name: t('flow.chart') });
   expect(screen.getByText(formatEuro(100000))).toBeTruthy();
   expect(screen.getByText(formatEuro(30000))).toBeTruthy();
-  expect(screen.getByText(formatEuro(130000))).toBeTruthy();
+  expect(screen.getAllByText(formatEuro(130000)).length).toBeGreaterThan(0);
   expect(screen.getByText(t('flow.saved'))).toBeTruthy();
 });
 

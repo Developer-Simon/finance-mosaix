@@ -156,6 +156,7 @@ export const de = {
   'flow.invested': 'Investiert',
   'flow.kept': 'Behalten',
   'flow.reserveHint': 'Die Ausgaben lagen über den Einnahmen. Die Differenz kam aus Rücklagen.',
+  'flow.targets': 'Ausgaben und Gespart im Detail',
   'import.step.file': 'Datei',
   'import.step.sheets': 'Blätter',
   'import.step.review': 'Abgleich',

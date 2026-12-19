@@ -158,6 +158,7 @@ export const en: Messages = {
   'flow.invested': 'Invested',
   'flow.kept': 'Kept',
   'flow.reserveHint': 'Expenses exceeded income. The difference came from reserves.',
+  'flow.targets': 'Expenses and savings in detail',
   'import.step.file': 'File',
   'import.step.sheets': 'Sheets',
   'import.step.review': 'Review',

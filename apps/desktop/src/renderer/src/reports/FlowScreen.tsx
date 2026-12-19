@@ -37,6 +37,86 @@ function Totals({ flow }: { flow: CashFlow }) {
   );
 }
 
+interface TextItem { id: string; label: string; cents: number }
+interface TextTarget extends TextItem { children: TextItem[] }
+
+/** Dieselben Ziele wie im Diagramm, als Text: Ausgaben-Gruppen und „Gespart“ mit Kindern. */
+function textTargets(flow: CashFlow): TextTarget[] {
+  const uncategorized = t('reports.uncategorized');
+  const targets: TextTarget[] = [];
+  for (const group of flow.groups) {
+    if (group.cents <= 0) continue;
+    const id = `cat:${group.categoryId ?? 'none'}`;
+    targets.push({
+      id,
+      label: group.categoryId === null ? uncategorized : group.name,
+      cents: group.cents,
+      children: group.children
+        .filter((child) => child.cents > 0)
+        .map((child) => ({
+          id: `${id}:${child.categoryId ?? 'none'}`,
+          label: child.categoryId === null ? uncategorized : child.name,
+          cents: child.cents,
+        })),
+    });
+  }
+  const saved = flow.investedCents + flow.keptCents;
+  if (saved > 0) {
+    targets.push({
+      id: 'saved',
+      label: t('flow.saved'),
+      cents: saved,
+      children: [
+        { id: 'invested', label: t('flow.invested'), cents: flow.investedCents },
+        { id: 'kept', label: t('flow.kept'), cents: flow.keptCents },
+      ].filter((child) => child.cents > 0),
+    });
+  }
+  return targets;
+}
+
+/** Ziele mit Kindern sind Schaltflächen (Tastatur), die Kinder stehen danach als Text mit Beträgen. */
+function TargetList({ flow, expanded, onToggle }: {
+  flow: CashFlow;
+  expanded: ReadonlySet<string>;
+  onToggle(id: string): void;
+}) {
+  return (
+    <ul className="breakdown" aria-label={t('flow.targets')}>
+      {textTargets(flow).map((target) => {
+        const expandable = target.children.length > 0;
+        const open = expandable && expanded.has(target.id);
+        return (
+          <li key={target.id}>
+            <div className="crumb-row">
+              {expandable ? (
+                <button type="button" className="crumb" aria-expanded={open} onClick={() => onToggle(target.id)}>
+                  {target.label}
+                </button>
+              ) : (
+                <span className="crumb-name">{target.label}</span>
+              )}
+              <span className="amount">{formatEuro(target.cents)}</span>
+            </div>
+            {open && (
+              <ul>
+                {target.children.map((child) => (
+                  <li key={child.id} className="crumb-child">
+                    <div className="crumb-row">
+                      <span className="crumb-name">{child.label}</span>
+                      <span className="amount">{formatEuro(child.cents)}</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /** Gruppen und „Gespart“ sind klickbar; Unterkategorien nicht. */
 const isExpandable = (name: string) => name === 'saved' || (name.startsWith('cat:') && name.split(':').length === 2);
 
@@ -67,14 +147,17 @@ export function FlowScreen({ api, month }: { api: ReportsApi; month: string }) {
     [flow, expanded, palette, locale],
   );
 
-  const onClick = (p: ChartClick) => {
-    if (!isExpandable(p.name)) return;
+  const toggle = (id: string) => {
     setExpanded((prev) => {
       const next = new Set(prev);
-      if (next.has(p.name)) next.delete(p.name);
-      else next.add(p.name);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
+  };
+
+  const onClick = (p: ChartClick) => {
+    if (isExpandable(p.name)) toggle(p.name);
   };
 
   const empty = flow !== null && flow.incomeCents === 0 && flow.reservesCents === 0
@@ -101,6 +184,7 @@ export function FlowScreen({ api, month }: { api: ReportsApi; month: string }) {
           <section className="card">
             <h2>{t('flow.chart')}</h2>
             <Chart option={option} ariaLabel={t('flow.chart')} height={CHART_HEIGHT} onClick={onClick} />
+            <TargetList flow={flow} expanded={expanded} onToggle={toggle} />
             {flow.reservesCents > 0 && <p className="hint">{t('flow.reserveHint')}</p>}
           </section>
         </>
