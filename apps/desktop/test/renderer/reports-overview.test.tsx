@@ -228,21 +228,24 @@ test('a group expands and collapses with a click and with Enter', async () => {
   const user = userEvent.setup();
   renderPage(reportsApi());
   const group = await screen.findByRole('button', { name: 'Wohnen & Leben' });
+  const panel = () => screen.getByText('Lebensmittel').closest('.collapse');
   expect(group.getAttribute('aria-expanded')).toBe('false');
-  expect(screen.queryByText('Lebensmittel')).toBeNull();
+  expect(panel()?.getAttribute('aria-hidden')).toBe('true');
 
   await user.click(group);
   expect(group.getAttribute('aria-expanded')).toBe('true');
-  expect(screen.getByText('Lebensmittel')).toBeTruthy();
+  expect(panel()?.getAttribute('aria-hidden')).toBe('false');
+  expect(panel()?.classList.contains('open')).toBe(true);
 
   await user.click(group);
-  expect(screen.queryByText('Lebensmittel')).toBeNull();
+  expect(group.getAttribute('aria-expanded')).toBe('false');
+  expect(panel()?.getAttribute('aria-hidden')).toBe('true');
 
   group.focus();
   await user.keyboard('{Enter}');
-  expect(screen.getByText('Lebensmittel')).toBeTruthy();
+  expect(panel()?.getAttribute('aria-hidden')).toBe('false');
   await user.keyboard('{Enter}');
-  expect(screen.queryByText('Lebensmittel')).toBeNull();
+  expect(panel()?.getAttribute('aria-hidden')).toBe('true');
 });
 
 test('uncategorized amounts are named by the translation', async () => {

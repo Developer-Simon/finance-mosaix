@@ -73,7 +73,9 @@ function Breakdown({ report, expanded, onToggle }: {
   expanded: ReadonlySet<number | null>;
   onToggle(categoryId: number | null): void;
 }) {
-  const blocks = toBlocks(breakdownRows(report.breakdown, expanded));
+  // Alle Gruppen aufgeklappt, damit die Kinder immer gemountet sind und das Zuklappen animiert werden kann.
+  const everyGroup: ReadonlySet<number | null> = new Set(report.breakdown.map((g) => g.categoryId));
+  const blocks = toBlocks(breakdownRows(report.breakdown, everyGroup));
   const amountRow = (row: BreakdownRow) => (
     <>
       <span className="amount">{formatEuro(row.cents)}</span>
@@ -83,14 +85,16 @@ function Breakdown({ report, expanded, onToggle }: {
 
   return (
     <ul className="breakdown" aria-label={t('overview.breakdown')}>
-      {blocks.map(({ group, children }) => (
+      {blocks.map(({ group, children }) => {
+        const open = group.expandable && expanded.has(group.categoryId);
+        return (
         <li key={group.key}>
           <div className="crumb-row">
             {group.expandable ? (
               <button
                 type="button"
                 className="crumb"
-                aria-expanded={group.expanded}
+                aria-expanded={open}
                 onClick={() => onToggle(group.categoryId)}
               >
                 {rowName(group, report.breakdown)}
@@ -100,8 +104,8 @@ function Breakdown({ report, expanded, onToggle }: {
             )}
             {amountRow(group)}
           </div>
-          {group.expanded && (
-            <div className="collapse">
+          {group.expandable && (
+            <div className={open ? 'collapse open' : 'collapse'} aria-hidden={!open}>
               <ul>
                 {children.map((child) => (
                   <li key={child.key} className="crumb-child">
@@ -115,7 +119,8 @@ function Breakdown({ report, expanded, onToggle }: {
             </div>
           )}
         </li>
-      ))}
+        );
+      })}
     </ul>
   );
 }
@@ -131,9 +136,10 @@ export function OverviewScreen({ api, month, setMonth }: {
   const { data: report, error } = useReport(() => api.overview(month), [api, month]);
 
   const option = useMemo(
-    () => (report ? monthBarsOption(report.months, month, palette) : null),
+    // Der Bericht trägt seinen Monat: solange der neue lädt, bleiben Balken und Label beim alten Monat.
+    () => (report ? monthBarsOption(report.months, report.month, palette) : null),
     // locale: the series names and tooltips are translated when the option is built.
-    [report, month, palette, locale],
+    [report, palette, locale],
   );
 
   if (error) return <p className="hint" role="alert">{error}</p>;
@@ -141,7 +147,7 @@ export function OverviewScreen({ api, month, setMonth }: {
 
   const hasBookings = report.current.incomeCents !== 0 || report.current.expenseCents !== 0 || report.current.investedCents !== 0;
   const kpis = overviewKpis(report);
-  const previousMonth = formatMonthShort(previousMonthKey(month));
+  const previousMonth = formatMonthShort(previousMonthKey(report.month));
 
   const onChartClick = (p: ChartClick) => {
     const target = report.months[p.dataIndex];
