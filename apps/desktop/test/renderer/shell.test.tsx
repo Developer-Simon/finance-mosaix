@@ -25,3 +25,9 @@ test('switches screens immediately', async () => {
   expect(screen.queryByText('„Geldfluss“ folgt in einer der nächsten Etappen.')).toBeNull();
   expect(screen.getByRole('group', { name: 'Zeitraum' })).toBeTruthy();
 });
+
+test('Übersicht-Icon ist gefüllt', () => {
+  render(<AppShell bookName="Privat" bookId="privat" api={api} bookSwitcher={null} />);
+  const svg = screen.getByRole('button', { name: 'Übersicht' }).querySelector('svg');
+  expect(svg?.getAttribute('fill')).toBe('currentColor');
+});
