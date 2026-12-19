@@ -149,6 +149,7 @@ async function main(): Promise<void> {
       }
     } catch (err) {
       console.error(err instanceof Error ? err.message : String(err));
+      exitCode = 1;
     }
     app.exit(exitCode);
     return;
