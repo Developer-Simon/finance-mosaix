@@ -6,6 +6,7 @@ import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell, utilityProcess
 import { launchServer, ServerStartError, type ChildLike, type ForkFn, type ServerHandle } from './server-launcher';
 import { checkHealth } from './smoke';
 import { isAllowedNavigation } from './security';
+import { createSaveFileHandler } from './save-file';
 import { TITLEBAR_HEIGHT, chromeColors } from './theme';
 
 const smokeMode = process.argv.includes('--smoke');
@@ -159,10 +160,20 @@ async function main(): Promise<void> {
     return;
   }
 
-  if (devUrl) {
-    createWindow(devUrl, new URL(devUrl).origin);
-  } else {
-    const origin = `http://127.0.0.1:${server.port}`;
-    createWindow(`${origin}/`, origin);
-  }
+  const appOrigin = devUrl ? new URL(devUrl).origin : `http://127.0.0.1:${server.port}`;
+  ipcMain.handle('mosaix:save-file', (event, name: unknown, data: unknown) => {
+    const senderUrl = event.senderFrame?.url;
+    if (!senderUrl || !isAllowedNavigation(senderUrl, appOrigin)) {
+      throw new Error('mosaix:save-file rejected: untrusted sender');
+    }
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const saveFile = createSaveFileHandler({
+      showSaveDialog: (opts) => (win ? dialog.showSaveDialog(win, opts) : dialog.showSaveDialog(opts)),
+      writeFile: (filePath, bytes) => fs.promises.writeFile(filePath, bytes),
+      documentsDir: app.getPath('documents'),
+    });
+    return saveFile(name, data);
+  });
+
+  createWindow(devUrl ?? `${appOrigin}/`, appOrigin);
 }
