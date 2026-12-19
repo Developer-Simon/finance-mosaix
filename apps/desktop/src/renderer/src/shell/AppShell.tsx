@@ -9,6 +9,7 @@ import { LedgerScreen } from '../ledger/LedgerScreen';
 import { CategoriesScreen } from '../categories/CategoriesScreen';
 import { ImportScreen } from '../import/ImportScreen';
 import { OverviewScreen } from '../reports/OverviewScreen';
+import { TrendScreen } from '../reports/TrendScreen';
 import { Sidebar } from './Sidebar';
 import { NAV, type ScreenId } from './nav';
 
@@ -117,6 +118,8 @@ export function AppShell({ bookId, api, bookSwitcher }: Props) {
             </div>
           ) : active === 'overview' ? (
             <OverviewScreen api={ctx.reports} month={month} setMonth={setMonth} />
+          ) : active === 'trend' ? (
+            <TrendScreen api={ctx.reports} ledger={ctx.api} month={month} />
           ) : (
             <div className="content">
               <Placeholder screen={title} />
