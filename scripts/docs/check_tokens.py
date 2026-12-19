@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Keeps the documentation colours in step with the desktop app.
 
-Usage: check_tokens.py <tokens.css> <site.css> <install/index.html>
+Usage: check_tokens.py <tokens.css> <site.css>
 
 The light values of the desktop tokens file are the reference for the
 light mode, and its dark values (inherited from the light ones) for the dark
-mode. Every compared variable must carry the same value in site.css and in the
-install page, in each dark block. Text tokens must reach a 4.5:1 contrast on
+mode. Every compared variable must carry the same value in site.css, in each
+dark block. Text tokens must reach a 4.5:1 contrast on
 --bg and --surface in site.css. Exit 1 on drift or low contrast, exit 2 on
 wrong usage.
 """
@@ -88,7 +88,7 @@ def _contrast(file: str, mode: str, tokens: dict[str, str], findings: list[str])
             findings.append(f"{file}: {mode}: contrast {fg} on {bg} is {ratio:.2f}:1, needs {MIN_CONTRAST}:1")
 
 
-def check(tokens_path: Path, site_path: Path, install_path: Path) -> list[str]:
+def check(tokens_path: Path, site_path: Path) -> list[str]:
     findings: list[str] = []
     tokens_css = tokens_path.read_text(encoding="utf-8")
     light = _block(tokens_css, LIGHT_BLOCK)
@@ -109,17 +109,11 @@ def check(tokens_path: Path, site_path: Path, install_path: Path) -> list[str]:
             _compare(site_name, mode, expected_dark, values, findings)
         _contrast(site_name, mode, values, findings)
 
-    html = install_path.read_text(encoding="utf-8")
-    style = "\n".join(re.findall(r"<style[^>]*>(.*?)</style>", html, re.S))
-    install_light = _block(style, LIGHT_BLOCK)
-    install_dark = {**install_light, **_block(style, DARK_BLOCK)}
-    _compare(install_path.name, "light", expected_light, install_light, findings)
-    _compare(install_path.name, "dark (prefers-color-scheme)", expected_dark, install_dark, findings)
     return findings
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 4:
+    if len(argv) != 3:
         print(__doc__, file=sys.stderr)
         return 2
     paths = [Path(a) for a in argv[1:]]

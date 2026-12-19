@@ -9,20 +9,7 @@ Finance mosaix runs on Linux as a Flatpak and on Windows from an installer.
 
 ## Linux (Flatpak)
 
-Open the [install page]({{ site.url }}{{ site.baseurl }}/install/) and click the install button. This downloads a small `finance-mosaix.flatpakref` file. Open it, and GNOME Software or KDE Discover installs the app. Flatpak must be available on your system. If it is not, see [flathub.org/setup](https://flathub.org/setup).
-
-You can also install from a terminal:
-
-```
-flatpak install --user {{ site.url }}{{ site.baseurl }}/finance-mosaix.flatpakref
-flatpak run io.github.developer_simon.finance_mosaix
-```
-
-Updates arrive through the same channel. Run `flatpak update` to get the newest version.
-
-The install page also offers a beta channel with pre-releases. Beta builds can have rough edges, so back up your books first. To return to the stable version, run `flatpak make-current --user io.github.developer_simon.finance_mosaix stable`.
-
-To remove the app, run `flatpak uninstall --user io.github.developer_simon.finance_mosaix`. The app data in `~/.var/app/io.github.developer_simon.finance_mosaix` stays on disk unless you add `--delete-data`. That option also deletes your books.
+See [Installing on Linux](installation-linux.md) for the install button, terminal commands, updates and removal.
 
 ## Windows
 

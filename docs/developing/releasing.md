@@ -49,9 +49,9 @@ The job `site` builds one GitHub Pages site with three parts:
 
 - the documentation, built with Jekyll;
 - the Flatpak repo under `/repo/`, mirrored from the published Pages site and updated when `app` is `stable` or `beta`;
-- the install page, built from `pages/install/index.html`.
+- the [Linux install page](../using/installation-linux.md), which is part of the documentation.
 
-`pages/build-site.sh` builds this site into `site/`. Without `--app`, it builds no app and only mirrors the published Flatpak repo. With `--app stable` or `--app beta`, it also builds the app into the repo through `flatpak/publish-repo.sh`, and writes the `.flatpakref` files and the `.flatpakrepo` file for each branch that exists. Once the Flatpak repo is published, the install page shows only the sections for branches that exist.
+`pages/build-site.sh` builds this site into `site/`. Without `--app`, it builds no app and only mirrors the published Flatpak repo. With `--app stable` or `--app beta`, it also builds the app into the repo through `flatpak/publish-repo.sh`, and writes the `.flatpakref` files and the `.flatpakrepo` file for each branch that exists. The Linux install page shows the download links only for branches that exist.
 
 The signing key is read from the repository secret `FLATPAK_REPO_GPG_KEY` and imported into a temporary GnuPG home. The key setup is described in `flatpak/README.md`.
 

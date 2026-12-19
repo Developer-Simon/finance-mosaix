@@ -19,8 +19,9 @@ import yaml
 
 BASEURL = "/finance-mosaix"
 MAX_DEPTH = 3
-UNPARSED_TOP = ("repo", "install", "pagefind")
+UNPARSED_TOP = ("repo", "pagefind")
 REDIRECTS = {
+    "install/index.html": "/finance-mosaix/using/installation-linux.html",
     "installation/index.html": "/finance-mosaix/using/installation.html",
     "architecture/index.html": "/finance-mosaix/developing/architecture.html",
     "data-flow/index.html": "/finance-mosaix/developing/architecture.html",
@@ -101,7 +102,7 @@ def check(site: Path, docs: Path) -> list[str]:
         rel = page.relative_to(site)
         for href in parsed.links:
             target, frag = _resolve(site, page, href)
-            if target is None or _is_under(target, site, ("repo", "install")):
+            if target is None or _is_under(target, site, ("repo",)):
                 continue
             if not target.exists():
                 findings.append(f"{rel}: broken link {href}")

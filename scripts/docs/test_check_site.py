@@ -9,6 +9,7 @@ from pathlib import Path
 from check_site import check
 
 REDIRECTS = {
+    "install/index.html": "/finance-mosaix/using/installation-linux.html",
     "installation/index.html": "/finance-mosaix/using/installation.html",
     "architecture/index.html": "/finance-mosaix/developing/architecture.html",
     "data-flow/index.html": "/finance-mosaix/developing/architecture.html",
@@ -79,10 +80,8 @@ class CheckSiteTest(unittest.TestCase):
         findings = self._findings()
         self.assertTrue(any("using/gone.md" in f and "no source file" in f for f in findings), findings)
 
-    def test_repo_and_install_are_skipped(self) -> None:
+    def test_repo_is_skipped(self) -> None:
         _write(self.site, "repo/index.html", '<html><body><a href="/finance-mosaix/nope.html">x</a></body></html>')
-        _write(self.site, "install/index.html",
-               '<html><body><a href="/finance-mosaix/install/nope.html">x</a></body></html>')
         self.assertEqual(self._findings(), [])
 
     def test_redirects_present(self) -> None:
