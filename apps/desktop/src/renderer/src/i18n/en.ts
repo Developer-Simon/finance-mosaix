@@ -260,7 +260,6 @@ export const en: Messages = {
   'export.create': 'Create Excel file …',
   'export.preview.title': 'Preview · {fileName}',
   'export.preview.loading': 'Loading preview …',
-  'export.sheet.overview': 'Monthly overview',
   'export.sheet.count': '{count} bookings',
   'export.sheets.label': 'Sheets',
   'export.note': 'Dates and notes of bookings are not exported. Portfolio, physical assets and fixed-term deposits are not included.',
