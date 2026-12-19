@@ -1,0 +1,114 @@
+---
+title: "HTTP API"
+---
+
+# HTTP API
+
+The server in `packages/server` exposes a JSON API under `/api`. The desktop app is its only client. The description of the API is generated from the code into `packages/server/openapi.json`, and the routes below are taken from that file.
+
+## Authentication
+
+Every path under `/api` needs the header `Authorization: Bearer <token>`. The token is set by the process that starts the server (`MOSAIX_TOKEN`, at least 32 characters). The desktop app creates a new random token each time it starts, so a token is valid for one run only. The check compares the header with `timingSafeEqual`.
+
+Requests are also checked by host name. Only `127.0.0.1` and `localhost` are accepted, and any other host gets `403` with `forbidden_host`. A request without a valid token gets `401` with `unauthorized`.
+
+In development the server also answers CORS preflight requests (`OPTIONS`) from the origin in `MOSAIX_DEV_ORIGIN`, and only from that origin. The allowed headers are `authorization`, `content-type` and `x-file-name`.
+
+## Errors
+
+An error returns a JSON body with `error` (a code) and `message`. Domain errors use the codes from `packages/core/src/errors.ts`, and their HTTP status is set in `packages/server/src/http-errors.ts`. A request that fails schema validation returns `400` with `invalid_request`.
+
+## Routes
+
+The table lists every route by group. The tables are generated from `packages/server/openapi.json`. Each row gives the method, the path, the operation ID and the purpose.
+
+### System
+
+| Method | Path | Operation | Purpose |
+|---|---|---|---|
+| `GET` | `/api/health` | `getHealth` | Check that the server runs and return its version |
+
+### Books
+
+| Method | Path | Operation | Purpose |
+|---|---|---|---|
+| `GET` | `/api/books` | `listBooks` | List all books in the data directory |
+| `POST` | `/api/books` | `createBook` | Create a book, optionally with a password |
+| `POST` | `/api/books/{id}/open` | `openBook` | Open a book; a password is needed for encrypted books |
+| `POST` | `/api/books/{id}/close` | `closeBook` | Close an open book and discard its undo history |
+| `PUT` | `/api/books/{id}/password` | `setBookPassword` | Set, change or remove (null) the password of an open book |
+
+### Accounts
+
+| Method | Path | Operation | Purpose |
+|---|---|---|---|
+| `GET` | `/api/books/{id}/accounts` | `listAccounts` | List all accounts of the book |
+| `POST` | `/api/books/{id}/accounts` | `createAccount` | Create an account |
+| `PATCH` | `/api/books/{id}/accounts/{accountId}` | `updateAccount` | Rename an account or archive it |
+| `DELETE` | `/api/books/{id}/accounts/{accountId}` | `deleteAccount` | Delete an account that has no bookings |
+| `POST` | `/api/books/{id}/accounts/{accountId}/merge` | `mergeAccount` | Merge an account into another account |
+
+### Categories
+
+| Method | Path | Operation | Purpose |
+|---|---|---|---|
+| `GET` | `/api/books/{id}/categories` | `listCategories` | List all categories as a tree with their subcategories |
+| `POST` | `/api/books/{id}/categories` | `createCategory` | Create a category or subcategory |
+| `PATCH` | `/api/books/{id}/categories/{categoryId}` | `updateCategory` | Change the name, kind or order of a category |
+| `DELETE` | `/api/books/{id}/categories/{categoryId}` | `deleteCategory` | Delete a category that is no longer in use |
+| `POST` | `/api/books/{id}/categories/{categoryId}/merge` | `mergeCategory` | Merge a category into another category |
+
+### Transactions
+
+| Method | Path | Operation | Purpose |
+|---|---|---|---|
+| `GET` | `/api/books/{id}/transactions` | `listTransactions` | List the bookings of a month, or the matches of a search |
+| `POST` | `/api/books/{id}/transactions/batch` | `applyLedgerBatch` | Apply several booking changes atomically as one undo step |
+
+### Undo and redo
+
+| Method | Path | Operation | Purpose |
+|---|---|---|---|
+| `POST` | `/api/books/{id}/undo` | `undo` | Undo the last booking change |
+| `POST` | `/api/books/{id}/redo` | `redo` | Redo the last undone change |
+| `GET` | `/api/books/{id}/history` | `getHistory` | Report whether undo and redo are currently possible |
+
+### Excel import
+
+| Method | Path | Operation | Purpose |
+|---|---|---|---|
+| `POST` | `/api/books/{id}/imports` | `uploadImport` | Upload an Excel file (.xlsx, up to 25 MB) and start an import session |
+| `POST` | `/api/books/{id}/imports/{importId}/preview` | `previewImport` | Compare the chosen sheets with the bookings, without writing anything |
+| `POST` | `/api/books/{id}/imports/{importId}/commit` | `commitImport` | Apply the Excel import as one undo step; the session is discarded |
+| `DELETE` | `/api/books/{id}/imports/{importId}` | `deleteImport` | Discard an import session without applying it |
+
+### Reports
+
+| Method | Path | Operation | Purpose |
+|---|---|---|---|
+| `GET` | `/api/books/{id}/reports/months` | `getDataMonths` | List all months that contain bookings |
+| `GET` | `/api/books/{id}/reports/overview` | `getOverviewReport` | Totals, comparison with the previous month, twelve-month trend and expense split of a month |
+| `GET` | `/api/books/{id}/reports/trend` | `getTrendReport` | Totals, savings rate and cumulative savings per month of a range, optionally filtered by account or category |
+| `GET` | `/api/books/{id}/reports/flow` | `getCashFlowReport` | Cash flow of a range: sources, expense groups, investments and remainder |
+
+### Excel export
+
+| Method | Path | Operation | Purpose |
+|---|---|---|---|
+| `GET` | `/api/books/{id}/exports/years` | `listExportYears` | List the years for which an Excel file can be offered |
+| `GET` | `/api/books/{id}/exports/{year}/summary` | `previewExport` | Preview the Excel file of a year: sheets, bookings and notes, without a file |
+| `GET` | `/api/books/{id}/exports/{year}/file` | `downloadExport` | Download the workbook of a year as .xlsx |
+
+## Uploads
+
+Excel files are sent as the raw request body with the content type `application/octet-stream`, and the file name goes into the `x-file-name` header. Only `.xlsx` files up to 25 MB are accepted.
+
+## Updating the route table
+
+After a change to a route or a schema, regenerate `packages/server/openapi.json` with:
+
+```sh
+npm run openapi -w @mosaix/server
+```
+
+Then regenerate the tables in this page from the new file. Do not edit the tables by hand.
