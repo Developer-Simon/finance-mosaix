@@ -49,3 +49,10 @@ out/
 dist/
 .dev-data/
 *.tsbuildinfo
+# electron-builder resources, not a build output
+!apps/desktop/build/
+apps/desktop/dist/
+flatpak/build-dir/
+flatpak/.flatpak-builder/
+flatpak/repo/
+/site/

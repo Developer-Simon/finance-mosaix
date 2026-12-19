@@ -12,9 +12,9 @@ It needs `fontTools` (installed with the dashboard dependencies) and ImageMagick
 
 | Output | Used by |
 |---|---|
-| `src/finance_mosaix/dashboard/assets/logo-{light,dark,mark}.svg` | Streamlit sidebar logo and page icon |
-| `electron/assets/logo.svg` | Electron title bar (wordmark in `currentColor`) |
-| `electron/assets/icon.svg`, `icon.png`, `icons/*.png` | App icons for electron-builder |
+| `legacy/src/finance_mosaix/dashboard/assets/logo-{light,dark,mark}.svg` | Streamlit sidebar logo and page icon |
+| `apps/desktop/build/icon.svg`, `build/icons/*.png` | App icons for electron-builder and Flatpak |
+| `apps/desktop/resources/icon.png` | Window icon |
 | `docs/assets/img/favicons/*` | Docs favicons and web app icons (Chirpy theme) |
 | `docs/img/logo.svg` | Docs sidebar avatar |
 

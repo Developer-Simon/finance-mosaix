@@ -15,8 +15,9 @@ from fontTools.varLib import instancer
 
 ROOT = Path(__file__).resolve().parent.parent
 FONT = ROOT / "branding" / "fonts" / "Sora[wght].ttf"
-DASHBOARD = ROOT / "src" / "finance_mosaix" / "dashboard" / "assets"
-ELECTRON = ROOT / "electron" / "assets"
+DASHBOARD = ROOT / "legacy" / "src" / "finance_mosaix" / "dashboard" / "assets"
+DESKTOP = ROOT / "apps" / "desktop" / "build"  # electron-builder buildResources
+WINDOW_ICON = ROOT / "apps" / "desktop" / "resources" / "icon.png"
 DOCS = ROOT / "docs" / "img"
 FAVICONS = ROOT / "docs" / "assets" / "img" / "favicons"  # where the Chirpy theme looks for them
 
@@ -76,8 +77,7 @@ def main():
         DASHBOARD / "logo-mark.svg": mark,
         DASHBOARD / "logo-light.svg": lockup(LIGHT_INK),
         DASHBOARD / "logo-dark.svg": lockup(DARK_INK),
-        ELECTRON / "icon.svg": mark,
-        ELECTRON / "logo.svg": lockup("currentColor"),  # title bar, inherits the bar colour
+        DESKTOP / "icon.svg": mark,
         FAVICONS / "favicon.svg": mark,
         # The docs avatar is cropped to a circle; the margin keeps the tile corners inside it.
         DOCS / "logo.svg": svg("-12 -12 88 88", MARK),
@@ -90,10 +90,10 @@ def main():
     if not shutil.which("magick"):
         print("magick not found: PNG and ICO files were not updated")
         return
-    icon = ELECTRON / "icon.svg"
-    rasterize(icon, ELECTRON / "icon.png", 512)
+    icon = DESKTOP / "icon.svg"
+    rasterize(icon, WINDOW_ICON, 512)
     for size in ICON_SIZES:
-        rasterize(icon, ELECTRON / "icons" / f"{size}x{size}.png", size)
+        rasterize(icon, DESKTOP / "icons" / f"{size}x{size}.png", size)
     rasterize(icon, FAVICONS / "favicon-96x96.png", 96)
     rasterize(icon, FAVICONS / "favicon.ico", 256, "-define", "icon:auto-resize=48,32,16")
     # Home screen icons need an opaque background; the margin keeps the mark inside
