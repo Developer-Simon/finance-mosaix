@@ -42,7 +42,7 @@ Column structure:
 
 - A main category with subcategories gets one column per subcategory. A category without subcategories gets one column.
 - A category that is used in the year but has no column of its own is appended at the end. The preview counts these columns.
-- Bookings without a category go to a last column named Uncategorized.
+- Bookings without a category go to a last column named Uncategorized (in a German export: Ohne Kategorie).
 
 Cells keep their form where Excel can show it:
 
@@ -64,4 +64,4 @@ The preview lists these warnings. They do not stop the export:
 
 ## Importing the file again
 
-The file can be imported back with [Importing Excel](import.md). Importing it into the book it came from changes no booking. Importing it into a new book creates the bookings with the amounts and categories of the file. Their dates are set to the first day of the month and marked as estimated, because the file does not contain dates.
+The file can be imported back with [Importing Excel](import.md). Importing it into the book it came from normally changes nothing. A booking entered in the app that Excel cannot hold exactly, such as one with several partial amounts in one category or a link written as a fixed value, can show up as **NEW** in the review. Choose **Skip** for it, so that it is not added twice. Importing it into a new book creates the bookings with the amounts and categories of the file. Their dates are set to the first day of the month and marked as estimated, because the file does not contain dates.

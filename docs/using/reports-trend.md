@@ -24,7 +24,7 @@ The default is **12 months**.
 
 ## Figures
 
-Three totals are shown for the period: **Total income**, **Total expenses** and **Balance**, which is income minus expenses.
+Four totals are shown for the period: **Total income**, **Total expenses**, **Balance**, which is income minus expenses, and **Cumulative savings**.
 
 ## Charts
 

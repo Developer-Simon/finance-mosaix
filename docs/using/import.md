@@ -53,7 +53,7 @@ For each row, the importer compares three versions:
 - the booking in the app,
 - the state of the row at the last import.
 
-Rows are paired by their number (`Nr.`). A row whose number is missing or duplicated is paired by its text and net amount, and the review marks it **renumbered**. An app booking of the same month that has no origin from an import and is identical to an Excel row is adopted, so it is not duplicated.
+Rows are paired by their number (`Nr.`). A row whose number matches no known row, for example because the number is missing or duplicated, is paired by its text and net amount, and the review marks it **renumbered**. An app booking of the same month that has no origin from an import and is identical to an Excel row is adopted, so it is not duplicated.
 
 The review shows the rows that changed. Identical rows are hidden, and the footer counts them. Each row has one of these statuses:
 
