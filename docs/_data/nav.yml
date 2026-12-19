@@ -1,0 +1,19 @@
+# Sidebar navigation for the documentation site (see _includes/nav.html).
+# `url` is the source path relative to /docs, always in double quotes.
+# An entry may carry `children`, up to grandchildren. A group without items
+# is not shown.
+
+- title: Getting started
+  items:
+    - { label: "What is Finance mosaix?", url: "index.md" }
+
+- title: Using
+  items:
+    - { label: "Installing and updating", url: "using/installation.md" }
+
+- title: Operating
+  items: []
+
+- title: Developing
+  items:
+    - { label: "Architecture", url: "developing/architecture.md" }
