@@ -87,7 +87,9 @@ test('names with quotes and apostrophes keep formulas valid', async () => {
 });
 
 test('5000 bookings export in under 5 s', async () => {
-  const db = freshDb(); for (let i = 0; i < 5000; i++) book(db, `2026-${String((i % 12) + 1).padStart(2, '0')}-01`, -100);
+  const db = freshDb();
+  // Ein Commit für alle Buchungen: einzeln dauert das Anlegen unter Windows Minuten.
+  db.transaction(() => { for (let i = 0; i < 5000; i++) book(db, `2026-${String((i % 12) + 1).padStart(2, '0')}-01`, -100); })();
   const t0 = performance.now();
   const { data } = await exportYear(db, { year: 2026, withBookings: true, language: 'de' });
   expect(performance.now() - t0).toBeLessThan(5000);

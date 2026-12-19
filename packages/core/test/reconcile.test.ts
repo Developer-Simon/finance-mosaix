@@ -186,9 +186,12 @@ test('two app bookings that are counter-bookings of each other (Nr. 70 and 71) a
   const db = freshDb();
   const accountId = createAccount(db, 'Bank').id;
   const lebensmittel = (db.prepare('SELECT id FROM categories WHERE name = ? AND parent_id IS NOT NULL').get('Lebensmittel') as { id: number }).id;
-  for (let i = 0; i < 69; i++) {
-    createTransaction(db, { date: '2026-06-01', accountId, text: `Vorab ${i}`, lines: [{ categoryId: lebensmittel, amountCents: -100 }] });
-  }
+  // Ein Commit für alle Buchungen: einzeln läuft das unter Windows ins Timeout.
+  db.transaction(() => {
+    for (let i = 0; i < 69; i++) {
+      createTransaction(db, { date: '2026-06-01', accountId, text: `Vorab ${i}`, lines: [{ categoryId: lebensmittel, amountCents: -100 }] });
+    }
+  })();
   const first = createTransaction(db, { date: '2026-06-30', accountId, text: 'Ausgleich Hin', lines: [{ categoryId: lebensmittel, amountCents: -5000 }] });
   createTransaction(db, {
     date: '2026-06-30', accountId, text: 'Ausgleich Her',
