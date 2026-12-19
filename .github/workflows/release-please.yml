@@ -11,9 +11,15 @@ on:
       - main
       - master
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and smoke-test the Windows installer without creating a release
+        type: boolean
+        default: false
 
 jobs:
   release:
+    if: github.event_name != 'workflow_dispatch' || inputs.dry_run != true
     runs-on: ubuntu-latest
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
@@ -28,3 +34,73 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
           token: ${{ secrets.GITHUB_TOKEN }}
+
+  windows:
+    needs: release
+    if: needs.release.outputs.release_created == 'true'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+        shell: bash
+      - run: npm run dist -w @mosaix/desktop -- --win nsis
+        shell: bash
+      - name: Smoke test the unpacked app
+        shell: bash
+        run: apps/desktop/dist/win-unpacked/finance-mosaix.exe --smoke
+      - name: Checksum the installer
+        shell: bash
+        run: |
+          shopt -s nullglob
+          exes=(apps/desktop/dist/*.exe)
+          if [ "${#exes[@]}" -ne 1 ]; then
+            echo "expected exactly one .exe, found ${#exes[@]}"
+            exit 1
+          fi
+          (cd apps/desktop/dist && sha256sum "$(basename "${exes[0]}")") > SHA256SUMS-windows.txt
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: apps/desktop/dist/*.exe
+      - name: Attach the installer to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          exes=(apps/desktop/dist/*.exe)
+          gh release upload "${{ needs.release.outputs.tag_name }}" --clobber "${exes[0]}" SHA256SUMS-windows.txt
+
+  windows-dry:
+    if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+        shell: bash
+      - run: npm run dist -w @mosaix/desktop -- --win nsis
+        shell: bash
+      - name: Smoke test the unpacked app
+        shell: bash
+        run: apps/desktop/dist/win-unpacked/finance-mosaix.exe --smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: apps/desktop/dist/*.exe

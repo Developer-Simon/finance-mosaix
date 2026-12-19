@@ -4,7 +4,11 @@
   "include-component-in-tag": false,
   "packages": {
     ".": {
-      "component": "finance-mosaix"
+      "component": "finance-mosaix",
+      "extra-files": [
+        { "type": "json", "path": "apps/desktop/package.json", "jsonpath": "$.version" },
+        { "type": "generic", "path": "flatpak/io.github.developer_simon.finance_mosaix.metainfo.xml" }
+      ]
     }
   }
 }

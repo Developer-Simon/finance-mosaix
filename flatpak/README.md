@@ -40,6 +40,11 @@ The manifest lint reports the error `appid-url-not-reachable`: the app ID maps t
 `github.com/developer-simon/finance_mosaix`, but the repository is `Developer-Simon/finance-mosaix`. It goes away
 once the repository URL matches the app ID or the metainfo `<url>` is set to a reachable page.
 
+## Release notes in the metainfo
+
+Release Please bumps the `<release version>` line in the metainfo (marked `x-release-please-version`). It does not
+update the `date` attribute, so set the date of the new release by hand when merging the release PR.
+
 ## One-time setup
 
 To be written: signing key and Pages repo for our own Flatpak repository, analogous to Mailophant.

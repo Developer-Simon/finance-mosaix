@@ -8,6 +8,8 @@ files:
   - out/**
   - resources/**
   - package.json
+# The SQLite module ships Node-API prebuilds for every platform, nothing to compile.
+npmRebuild: false
 asarUnpack:
   - '**/*.node'
 linux:
