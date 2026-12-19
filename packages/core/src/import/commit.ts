@@ -45,6 +45,13 @@ export function buildMappingContext(
     const key = proposal.name ?? '';
     accounts.set(proposal.name, req.accounts[key] ?? proposal.target);
   }
+  // There is one proposal per name regardless of case; the other spellings in the sheets share its target.
+  const byLowerName = new Map([...accounts].map(([name, target]) => [name?.toLowerCase(), target]));
+  for (const sheet of sheets) {
+    for (const name of [sheet.opening?.account, ...sheet.rows.map((row) => row.account)]) {
+      if (name && !accounts.has(name)) accounts.set(name, byLowerName.get(name.toLowerCase())!);
+    }
+  }
   return { columns, accounts };
 }
 
