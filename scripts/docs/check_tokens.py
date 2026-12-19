@@ -36,7 +36,7 @@ def _norm(value: str) -> str:
 
 
 def _decls(body: str) -> dict[str, str]:
-    return {k: _norm(v) for k, v in re.findall(r"(--[\w-]+)\s*:\s*([^;]+);", body)}
+    return {k: _norm(v) for k, v in re.findall(r"(--[\w-]+)\s*:\s*([^;]+?)\s*(?:;|$)", body)}
 
 
 def _block(css: str, pattern: str) -> dict[str, str]:

@@ -63,6 +63,11 @@ class CheckTokensTest(unittest.TestCase):
         findings = self._run(_tokens(LIGHT, DARK), _site(LIGHT, DARK, DARK), _install(LIGHT, DARK))
         self.assertEqual(findings, [])
 
+    def test_last_declaration_without_semicolon(self) -> None:
+        tokens = _tokens(LIGHT, DARK).replace(" --radius: 10px;", " --radius: 10px", 1)
+        findings = self._run(tokens, _site(LIGHT, DARK, DARK), _install(LIGHT, DARK))
+        self.assertEqual(findings, [])
+
     def test_light_drift_reported(self) -> None:
         drifted = {**LIGHT, "--accent": "#000001"}
         findings = self._run(_tokens(LIGHT, DARK), _site(drifted, DARK, DARK), _install(LIGHT, DARK))

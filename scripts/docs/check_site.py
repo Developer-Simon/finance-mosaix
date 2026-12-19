@@ -10,7 +10,6 @@ target. Exit 1 with one finding per line on stderr, exit 0 when clean.
 """
 from __future__ import annotations
 
-import re
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
@@ -88,12 +87,6 @@ def _nav_urls(items, depth: int, out: list[tuple[str, int]]) -> None:
         _nav_urls(item.get("children"), depth + 1, out)
 
 
-def _front_matter(path: Path) -> str:
-    text = path.read_text(encoding="utf-8", errors="replace")
-    m = re.match(r"---\n(.*?)\n---", text, re.S)
-    return m.group(1) if m else ""
-
-
 def check(site: Path, docs: Path) -> list[str]:
     site, docs = site.resolve(), docs.resolve()
     findings: list[str] = []
@@ -139,8 +132,6 @@ def check(site: Path, docs: Path) -> list[str]:
         rel = md.relative_to(docs).as_posix()
         parts = rel.split("/")
         if any(part.startswith("_") for part in parts[:-1]) or "vendor" in parts[:-1]:
-            continue
-        if re.search(r"^redirect_to:", _front_matter(md), re.M):
             continue
         if rel not in listed:
             findings.append(f"{rel}: published but not in nav.yml")
