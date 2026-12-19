@@ -4,4 +4,58 @@ title: "Transactions"
 
 # Transactions
 
-Bookings are entered and edited in the spreadsheet-style grid.
+Bookings are entered and edited in a spreadsheet-style grid. The page shows one month at a time.
+
+## Views
+
+The grid has two views, switched with the buttons **List** and **Monthly matrix**. The app remembers the view you used last.
+
+- **List** shows one row per booking with date, account, text, category and amount.
+- **Monthly matrix** shows one row per booking and one column per category. A booking split over several categories fills several columns. The **Total** row sums each column.
+
+## Months
+
+Use **Previous month** and **Next month** to move through the months. **Choose month** opens a picker with **Previous year** and **Next year**. Months that contain bookings are marked in the picker, see the legend **Month with bookings**.
+
+When you change the date of a booking to another month, the booking moves there, and the app says so.
+
+## Entering bookings
+
+Click **Booking** to add a row. Use **Search** to find bookings by text.
+
+- **Date**: enter `2026-06-03` or the German form `03.06.` or `03.06.2026`. Without a year, the year of the month you are viewing is used.
+- **Amount**: enter a number such as `-12.50`. Enter a formula that starts with `=` to calculate it, for example `=-145-500`. The formula is calculated exactly and rounded to cents at the end. It is stored with the booking, so you can see how the amount was reached. A formula may be up to 200 characters long.
+- **Category**: choose a category from the list. Categories are created in the Categories page first.
+
+The app shows an error next to the field when a value cannot be read, for example an unknown date or an unknown category.
+
+## Splitting a booking
+
+A split divides one booking into partial amounts, each with its own category. Open the split area of a booking, or press Ctrl/⌘+Shift+A on the current row.
+
+In the split area you set the **Total amount**. Click **Add partial amount** to add a part and choose its category. The remainder shows what is still not assigned. Click **Apply** to save, or **Cancel split** to remove the split.
+
+## Counter-bookings
+
+A partial amount can be linked to a partial of a booking imported from Excel, which is a counter-booking. Click **link …** on a partial and search with **Search counter-booking**. The linked partial takes the opposite amount of its counter-booking, so the two always match. Only partials with the same category can be linked, and links cannot be chained. **Remove link** breaks the link again.
+
+## Undo and redo
+
+Use **Undo** and **Redo** in the toolbar, or the keyboard:
+
+- Ctrl/⌘+Z undoes the last change.
+- Ctrl+Shift+Z or Ctrl+Y (Windows and Linux) redoes it. On macOS, use ⌘+Shift+Z.
+
+In a text field, undo and redo apply to the text in that field.
+
+## Paste and keyboard
+
+Copy cells from a spreadsheet and paste them into the grid. Cells that cannot be applied are skipped, and the app reports how many.
+
+Press Tab to move across the columns and Enter to finish the row. Enter then moves to the row below, in the column where you started the Tab sequence.
+
+Ctrl/⌘+PageUp and Ctrl/⌘+PageDown switch to the previous and next month.
+
+## Footer
+
+The footer shows the number of bookings and their balance. When you select rows, it also shows the sum of the selection.

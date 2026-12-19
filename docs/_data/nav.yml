@@ -10,6 +10,8 @@
 - title: Using
   items:
     - { label: "Installing and updating", url: "using/installation.md" }
+    - { label: "Your first book", url: "using/first-book.md" }
+    - { label: "Categories and accounts", url: "using/categories.md" }
     - { label: "Transactions", url: "using/transactions.md" }
 
 - title: Operating
