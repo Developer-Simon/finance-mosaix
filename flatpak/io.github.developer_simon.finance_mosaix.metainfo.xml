@@ -50,7 +50,7 @@
     <category>Finance</category>
   </categories>
   <releases>
-    <release version="0.2.0" date="2026-12-19"> <!-- x-release-please-version -->
+    <release version="0.3.0" date="2026-12-19"> <!-- x-release-please-version -->
       <description>
         <p>First Flatpak build.</p>
         <p xml:lang="de">Erster Flatpak-Build.</p>
