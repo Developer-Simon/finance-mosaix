@@ -122,15 +122,15 @@ export function ExportScreen({ api, save }: { api: ExportsApi; save: SaveFile })
         {summary && (
           <>
             <ul className="export-sheets">
+              <li>
+                <span>{t('export.sheet.overview')}</span>
+              </li>
               {summary.sheets.map((sheet) => (
                 <li key={sheet.month}>
                   <span>{sheet.name}</span>
                   <span className="export-count">{t('export.sheet.count', { count: sheet.bookings })}</span>
                 </li>
               ))}
-              <li>
-                <span>{t('export.sheet.overview')}</span>
-              </li>
             </ul>
             {summary.warnings.length > 0 && (
               <ul className="export-warnings">

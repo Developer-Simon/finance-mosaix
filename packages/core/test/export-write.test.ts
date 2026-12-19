@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import ExcelJS from 'exceljs';
+import JSZip from 'jszip';
 import { expect, test } from 'vitest';
 import { openDatabase, type Db } from '../src/db/database';
 import { migrate } from '../src/db/migrations';
@@ -54,7 +55,7 @@ test('month sheet layout, opening link and balance row', async () => {
   const db = freshDb(); storeOpening(db, 'Bank', '2026-01', 100000); book(db, '2026-01-10', -20000);
   const { data } = await exportYear(db, { year: 2026, withBookings: true, language: 'de' });
   const wb = await load(data);
-  expect(wb.worksheets.map((w) => w.name)).toEqual([...monthsDe2026, 'Monatsübersicht']);
+  expect(wb.worksheets.map((w) => w.name)).toEqual(['Monatsübersicht', ...monthsDe2026]);
   const ws = wb.getWorksheet('Januar 2026')!;
   const k = columnCount(db);
   expect(ws.getCell(3, 1).value).toBe('Nr.');
@@ -92,3 +93,36 @@ test('5000 bookings export in under 5 s', async () => {
   expect(performance.now() - t0).toBeLessThan(5000);
   expect((await parseWorkbook(data)).sheets.flatMap((s) => s.issues)).toEqual([]);
 }, 30_000);
+
+test('columns fit their content and every category cell carries the money format', async () => {
+  const db = freshDb(); storeOpening(db, 'Bank', '2026-01', 123456789); book(db, '2026-01-10', -20000);
+  const { data } = await exportYear(db, { year: 2026, withBookings: true, language: 'de' });
+  const wb = await load(data);
+  const ws = wb.getWorksheet('Januar 2026')!;
+  const k = columnCount(db);
+  const cash = 3 + k;
+  expect(ws.getColumn(cash).width).toBeGreaterThanOrEqual('1.234.567,89 €'.length + 2);
+  for (let c = 3; c <= k + 2; c++) {
+    expect(ws.getColumn(c).width).toBeGreaterThanOrEqual(Math.max(12, String(ws.getCell(3, c).value).length + 2));
+    expect(ws.getCell(5, c).numFmt).toContain('€');
+    expect(ws.getCell(64, c).numFmt).toContain('€');
+  }
+  for (let c = 1; c <= cash; c++) expect(ws.getCell(66, c).border?.top?.style).toBe('thin');
+  const ov = wb.getWorksheet('Monatsübersicht')!;
+  expect(ov.getColumn(1).width).toBeGreaterThanOrEqual('September 2026'.length + 2);
+  expect(ov.getColumn(2).width).toBeGreaterThanOrEqual('1.234.567,89 €'.length + 2);
+  for (let c = 1; c <= 4; c++) expect(ov.getCell(16, c).border?.top?.style).toBe('thin');
+});
+
+test('the overview carries native charts for end value and change', async () => {
+  const db = freshDb(); storeOpening(db, 'Bank', '2026-01', 100000); book(db, '2026-01-10', -20000);
+  const { data } = await exportYear(db, { year: 2026, withBookings: true, language: 'de' });
+  const zip = await JSZip.loadAsync(data);
+  const end = await zip.file('xl/charts/chart1.xml')!.async('string');
+  const change = await zip.file('xl/charts/chart2.xml')!.async('string');
+  expect(end).toContain("<c:f>'Monatsübersicht'!$D$4:$D$15</c:f>");
+  expect(change).toContain("<c:f>'Monatsübersicht'!$C$4:$C$15</c:f>");
+  expect(await zip.file('xl/worksheets/sheet1.xml')!.async('string')).toContain('<drawing r:id=');
+  // Die Datei bleibt mit Diagrammen lesbar, auch für den Import.
+  expect((await parseWorkbook(data)).sheets).toHaveLength(12);
+});

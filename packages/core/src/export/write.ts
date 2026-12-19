@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import { colToLetter } from '../import/formula';
+import { addCharts, type ChartSpec } from './charts';
 import { LABELS } from './labels';
 import { euroLiteral } from './rows';
 import type { ExportCell, ExportMonth, ExportRow, YearModel } from './types';
@@ -27,10 +28,51 @@ const catColumnOf = (col: number): number => FIRST_CAT_COL + col;
 export async function writeYearWorkbook(model: YearModel): Promise<Uint8Array> {
   const wb = new ExcelJS.Workbook();
   wb.calcProperties.fullCalcOnLoad = true;
+  // Die Monatsübersicht steht vorne; die Diagramme hängen deshalb am ersten Blatt.
+  const charts = writeOverview(wb, model);
   model.months.forEach((month, index) => writeMonthSheet(wb, model, month, index));
-  writeOverview(wb, model);
   const buffer = await wb.xlsx.writeBuffer();
-  return new Uint8Array(buffer);
+  return addCharts(new Uint8Array(buffer), charts);
+}
+
+/** Zeichenzahl eines Betrags im Zahlenformat, z. B. „-1.234,56 €“. */
+function moneyLength(cents: number): number {
+  const euros = String(Math.floor(Math.abs(cents) / 100)).length;
+  return (cents < 0 ? 1 : 0) + euros + Math.floor((euros - 1) / 3) + 5;
+}
+
+/** Spaltenbreite zum längsten Inhalt, mit etwas Luft. */
+const widthFor = (lengths: number[], min: number, max = 60): number =>
+  Math.min(max, Math.max(min, ...lengths.map((length) => length + 2)));
+
+/** Breiten eines Monatsblatts aus Kopfzeilen, Texten und Beträgen. */
+function sizeMonthSheet(ws: ExcelJS.Worksheet, model: YearModel, month: ExportMonth): void {
+  const labels = LABELS[model.language];
+  const { cash, acct } = layoutOf(model, month);
+  const totals = model.columns.map(() => 0);
+  const amounts = model.columns.map(() => [] as number[]);
+  let run = month.startCents;
+  const balances = [moneyLength(run)];
+  for (const row of month.rows) {
+    for (const cell of row.cells) {
+      amounts[cell.col]!.push(moneyLength(cell.cents));
+      totals[cell.col]! += cell.cents;
+      run += cell.cents;
+    }
+    balances.push(moneyLength(run));
+  }
+  balances.push(moneyLength(totals.reduce((sum, v) => sum + v, 0)));
+
+  ws.getColumn(1).width = widthFor([String(month.rowCount).length], 6);
+  ws.getColumn(2).width = widthFor([labels.opening.length, ...month.rows.map((r) => r.text.length)], 30);
+  model.columns.forEach((col, i) => {
+    const alone = col.main !== '' && model.columns.filter((c) => c.main === col.main).length === 1;
+    ws.getColumn(FIRST_CAT_COL + i).width = widthFor(
+      [col.sub.length, alone ? col.main.length : 0, moneyLength(totals[i]!), ...amounts[i]!], 12,
+    );
+  });
+  ws.getColumn(cash).width = widthFor([labels.end.length, ...balances], 14);
+  ws.getColumn(acct).width = widthFor([(month.openingAccount ?? '').length, ...month.rows.map((r) => r.account.length)], 16);
 }
 
 function writeMonthSheet(wb: ExcelJS.Workbook, model: YearModel, month: ExportMonth, index: number): void {
@@ -40,10 +82,7 @@ function writeMonthSheet(wb: ExcelJS.Workbook, model: YearModel, month: ExportMo
   const cashL = colToLetter(cash);
   const lastCatL = colToLetter(lastCat);
 
-  ws.getColumn(1).width = 4.71;
-  ws.getColumn(2).width = 36;
-  for (let c = FIRST_CAT_COL; c <= cash; c++) ws.getColumn(c).width = 11.71;
-  ws.getColumn(acct).width = 16;
+  sizeMonthSheet(ws, model, month);
   ws.views = [{ state: 'frozen', xSplit: 2, ySplit: 3 }];
 
   // Zeile 1: Titel
@@ -100,6 +139,9 @@ function writeMonthSheet(wb: ExcelJS.Workbook, model: YearModel, month: ExportMo
     prevNr = nr;
     ws.getCell(r, 1).value = nr;
 
+    // Auch leere Zellen bekommen das Format, damit Nachträge gleich als Betrag erscheinen.
+    for (let c = FIRST_CAT_COL; c <= lastCat; c++) ws.getCell(r, c).numFmt = MONEY;
+
     let rowCents = 0;
     if (row) {
       ws.getCell(r, 2).value = row.text;
@@ -129,6 +171,16 @@ function writeMonthSheet(wb: ExcelJS.Workbook, model: YearModel, month: ExportMo
   const total = colTotals.reduce((s, v) => s + v, 0);
   ws.getCell(sums, cash).value = { formula: `SUM(C${sums}:${lastCatL}${sums})`, result: total / 100 };
   ws.getCell(sums, cash).numFmt = MONEY;
+  underline(ws, sums, cash);
+}
+
+/** Trennstrich über einer Summenzeile. */
+function underline(ws: ExcelJS.Worksheet, row: number, lastCol: number): void {
+  for (let c = 1; c <= lastCol; c++) {
+    const cell = ws.getCell(row, c);
+    cell.border = { ...cell.border, top: { style: 'thin' } };
+    cell.font = { name: 'Calibri', size: 11, bold: true };
+  }
 }
 
 /** Schreibt eine Zelle einer Buchung; rowCells dient der Auflösung des Rests. */
@@ -159,7 +211,7 @@ function writeCell(ws: ExcelJS.Worksheet, r: number, cell: ExportCell, rowCells:
 }
 
 /** Monatsübersicht: je Monat Anfang, Änderung, Ende, Stand laut Excel und je Konto die Änderung. */
-function writeOverview(wb: ExcelJS.Workbook, model: YearModel): void {
+function writeOverview(wb: ExcelJS.Workbook, model: YearModel): ChartSpec[] {
   const labels = LABELS[model.language];
   const ws = wb.addWorksheet(labels.overview);
   const accountCol = (j: number): number => 6 + j;
@@ -215,5 +267,29 @@ function writeOverview(wb: ExcelJS.Workbook, model: YearModel): void {
   for (let r = 4; r <= totalRow; r++) {
     for (let c = 2; c <= lastCol; c++) ws.getCell(r, c).numFmt = MONEY;
   }
-  ws.getCell(totalRow, 1).font = { name: 'Calibri', size: 11, bold: true };
+  underline(ws, totalRow, lastCol);
+
+  const amounts = model.months.flatMap((m) => [
+    m.startCents, m.changeCents, m.startCents + m.changeCents, m.storedStartCents ?? 0, ...m.accountChanges,
+  ]);
+  const amountWidth = widthFor([...amounts, totalChange, ...totals].map(moneyLength), 14);
+  ws.getColumn(1).width = widthFor(model.months.map((m) => m.sheetName.length), 18);
+  headers.slice(1).forEach((text, i) => {
+    ws.getColumn(i + 2).width = Math.max(amountWidth, widthFor([text.length], 14));
+  });
+
+  const sheet = quoteSheet(labels.overview);
+  const categories = model.months.map((m) => m.sheetName);
+  const range = (letter: string) => `${sheet}!$${letter}$4:$${letter}$${totalRow - 1}`;
+  const chart = { categoryRef: range('A'), categories, toCol: 5 };
+  return [
+    {
+      ...chart, type: 'line', title: labels.endValue, color: '4F46E5', valueRef: range('D'),
+      values: model.months.map((m) => (m.startCents + m.changeCents) / 100), fromRow: totalRow + 1, toRow: totalRow + 17,
+    },
+    {
+      ...chart, type: 'bar', title: labels.change, color: '0D9488', valueRef: range('C'),
+      values: model.months.map((m) => m.changeCents / 100), fromRow: totalRow + 18, toRow: totalRow + 34,
+    },
+  ];
 }
