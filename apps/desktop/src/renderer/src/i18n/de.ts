@@ -117,6 +117,8 @@ export const de = {
   'error.invalid_period': 'Der Zeitraum ist ungültig.',
   'reports.empty': 'Noch keine Buchungen in diesem Zeitraum.',
   'reports.uncategorized': 'Ohne Kategorie',
+  'reports.series.income': 'Einnahmen',
+  'reports.series.expense': 'Ausgaben',
   'reports.noData': 'Keine Daten für diesen Zeitraum',
   'import.step.file': 'Datei',
   'import.step.sheets': 'Blätter',

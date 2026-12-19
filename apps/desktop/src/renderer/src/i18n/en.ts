@@ -119,6 +119,8 @@ export const en: Messages = {
   'error.invalid_period': 'The period is invalid.',
   'reports.empty': 'No bookings in this period yet.',
   'reports.uncategorized': 'Uncategorized',
+  'reports.series.income': 'Income',
+  'reports.series.expense': 'Expenses',
   'reports.noData': 'No data for this period',
   'import.step.file': 'File',
   'import.step.sheets': 'Sheets',
