@@ -25,13 +25,14 @@ modules:
         XDG_CACHE_HOME: /run/build/finance-mosaix/flatpak-node/cache
         npm_config_cache: /run/build/finance-mosaix/flatpak-node/npm-cache
         npm_config_offline: 'true'
-        # node-gyp takes the Electron headers from generated-sources.json instead of downloading them.
-        npm_config_nodedir: /run/build/finance-mosaix/flatpak-node/cache/node-gyp/45.8.2
     build-commands:
-      - npm ci --offline
+      # node-gyp takes the Electron headers from generated-sources.json instead of downloading them.
+      - export npm_config_nodedir=/run/build/finance-mosaix/flatpak-node/cache/node-gyp/$(node -p "require('./apps/desktop/package.json').devDependencies.electron") && npm ci --offline
       # Electron from the sources instead of the network: unpack the zip for the build architecture.
       - unzip -q flatpak-node/cache/electron/electron-v*-linux-*.zip -d apps/desktop/electron-dist
-      - . flatpak-node/electron-builder-arch-args.sh &&
+      # Each build command runs in its own shell, so the node-gyp setting is repeated here.
+      - export npm_config_nodedir=/run/build/finance-mosaix/flatpak-node/cache/node-gyp/$(node -p "require('./apps/desktop/package.json').devDependencies.electron") &&
+        . flatpak-node/electron-builder-arch-args.sh &&
         cd apps/desktop && npx electron-vite build &&
         npx electron-builder --config electron-builder.yml --linux dir $ELECTRON_BUILDER_ARCH_ARGS
         -c.electronDist=electron-dist

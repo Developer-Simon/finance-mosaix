@@ -4,17 +4,15 @@ set -eu
 
 cd "$(dirname "$0")/.."
 
-if command -v flatpak-node-generator >/dev/null 2>&1; then
-  generator="flatpak-node-generator"
-else
-  generator="flatpak run --filesystem=host --command=flatpak-node-generator org.flatpak.Builder"
+if ! command -v flatpak-node-generator >/dev/null 2>&1; then
+  echo "flatpak-node-generator nicht im PATH: installieren wie in flatpak/README.md beschrieben" >&2
+  exit 1
 fi
 
-tmp_dir="$PWD/flatpak/.flatpak-builder"
-mkdir -p "$tmp_dir"
+tmp_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir"' EXIT
 
-$generator npm package-lock.json --electron-node-headers -o "$tmp_dir/generated-sources.json" >/dev/null
+flatpak-node-generator npm package-lock.json --electron-node-headers -o "$tmp_dir/generated-sources.json" >/dev/null
 
 if ! cmp -s "$tmp_dir/generated-sources.json" flatpak/generated-sources.json; then
   echo "generated-sources.json ist veraltet: flatpak-node-generator neu ausführen (siehe flatpak/README.md)" >&2
