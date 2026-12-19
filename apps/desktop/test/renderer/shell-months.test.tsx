@@ -5,7 +5,10 @@ import type { Api } from '../../src/renderer/src/api/client';
 import { setLocale } from '../../src/renderer/src/i18n';
 import { AppShell } from '../../src/renderer/src/shell/AppShell';
 
-const api = { ledger: () => ({}) } as unknown as Api;
+const api = {
+  ledger: () => ({}),
+  reports: () => ({ overview: () => new Promise(() => {}), flow: () => new Promise(() => {}) }),
+} as unknown as Api;
 const monthOf = (locale: string) => new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(new Date());
 
 test('the month label follows the interface language', () => {

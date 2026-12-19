@@ -1,6 +1,7 @@
 import type { BookInfo } from '@mosaix/core';
 import { createImportsApi, type ImportsApi } from './imports';
 import { createLedgerApi, type LedgerApi, type Request } from './ledger';
+import { createReportsApi, type ReportsApi } from './reports';
 
 export interface Connection {
   apiBase: string;
@@ -26,6 +27,7 @@ export interface Api {
   setPassword(id: string, password: string | null): Promise<void>;
   ledger(bookId: string): LedgerApi;
   imports(bookId: string): ImportsApi;
+  reports(bookId: string): ReportsApi;
 }
 
 export function createApi(conn: Connection, fetchFn: typeof fetch = fetch): Api {
@@ -59,5 +61,6 @@ export function createApi(conn: Connection, fetchFn: typeof fetch = fetch): Api 
     },
     ledger: (bookId) => createLedgerApi(request, bookId),
     imports: (bookId) => createImportsApi(conn, request, bookId),
+    reports: (bookId) => createReportsApi(request, bookId),
   };
 }

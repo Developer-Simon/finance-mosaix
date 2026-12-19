@@ -4,7 +4,10 @@ import { expect, test } from 'vitest';
 import type { Api } from '../../src/renderer/src/api/client';
 import { AppShell } from '../../src/renderer/src/shell/AppShell';
 
-const api = { ledger: () => ({}) } as unknown as Api;
+const api = {
+  ledger: () => ({}),
+  reports: () => ({ overview: () => new Promise(() => {}), flow: () => new Promise(() => {}) }),
+} as unknown as Api;
 
 test('shows logo, book switcher and navigation in order', () => {
   render(<AppShell bookName="Privat" bookId="privat" api={api} bookSwitcher={<button>Privat</button>} />);
@@ -19,5 +22,6 @@ test('switches screens immediately', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Geldfluss' }));
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Geldfluss');
   expect(screen.getByRole('button', { name: 'Geldfluss' }).getAttribute('aria-current')).toBe('page');
-  expect(screen.getByText('„Geldfluss“ folgt in einer der nächsten Etappen.')).toBeTruthy();
+  expect(screen.queryByText('„Geldfluss“ folgt in einer der nächsten Etappen.')).toBeNull();
+  expect(screen.getByRole('group', { name: 'Zeitraum' })).toBeTruthy();
 });

@@ -5,7 +5,10 @@ import { errorText, getLocale } from '../../src/renderer/src/i18n';
 import { ApiError, type Api } from '../../src/renderer/src/api/client';
 import { AppShell } from '../../src/renderer/src/shell/AppShell';
 
-const api = { ledger: () => ({}) } as unknown as Api;
+const api = {
+  ledger: () => ({}),
+  reports: () => ({ overview: () => new Promise(() => {}) }),
+} as unknown as Api;
 
 test('switches the whole shell between German and English', async () => {
   render(<AppShell bookName="Privat" bookId="privat" api={api} bookSwitcher={null} />);

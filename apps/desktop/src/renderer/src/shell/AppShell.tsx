@@ -1,12 +1,17 @@
 import { createContext, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { LedgerApi } from '../api/ledger';
+import type { ReportsApi } from '../api/reports';
 import type { Api } from '../api/client';
 import { shortcutFor, shiftMonth, currentMonth, isTextInput } from '../ledger/shortcuts';
-import { getLocale, t, useLocale } from '../i18n';
+import { t, useLocale } from '../i18n';
 import { Placeholder } from '../screens/Placeholder';
 import { LedgerScreen } from '../ledger/LedgerScreen';
 import { CategoriesScreen } from '../categories/CategoriesScreen';
 import { ImportScreen } from '../import/ImportScreen';
+import { OverviewScreen } from '../reports/OverviewScreen';
+import { TrendScreen } from '../reports/TrendScreen';
+import { FlowScreen } from '../reports/FlowScreen';
+import { MonthPicker } from './MonthPicker';
 import { Sidebar } from './Sidebar';
 import { NAV, type ScreenId } from './nav';
 
@@ -15,7 +20,9 @@ export interface LedgerActions { undo(): void; redo(): void }
 export interface ShellContextValue {
   bookId: string;
   api: LedgerApi;
+  reports: ReportsApi;
   month: string;
+  setMonth(month: string): void;
   registerActions(actions: LedgerActions | null): void;
 }
 
@@ -32,12 +39,6 @@ const MONTH_SCREENS: ReadonlySet<ScreenId> = new Set(['overview', 'ledger', 'tre
 
 // Die Buchungsseite wechselt den Monat nicht selbst; ihre Meldung „Buchung nach … verschoben“ reicht.
 const keepMonth = (): void => {};
-
-function monthLabel(month: string): string {
-  const [year, mon] = month.split('-').map(Number) as [number, number];
-  const locale = getLocale() === 'de' ? 'de-DE' : 'en-US';
-  return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(new Date(year, mon - 1, 1));
-}
 
 export function AppShell({ bookId, api, bookSwitcher }: Props) {
   useLocale();
@@ -74,7 +75,7 @@ export function AppShell({ bookId, api, bookSwitcher }: Props) {
   const current = NAV.find((n) => n.id === active) ?? NAV[0]!;
   const title = t(current.labelKey);
   const ctx = useMemo(
-    () => ({ bookId, api: api.ledger(bookId), month, registerActions }),
+    () => ({ bookId, api: api.ledger(bookId), reports: api.reports(bookId), month, setMonth, registerActions }),
     [api, bookId, month, registerActions],
   );
 
@@ -88,7 +89,7 @@ export function AppShell({ bookId, api, bookSwitcher }: Props) {
             {MONTH_SCREENS.has(active) && (
               <nav className="month-nav">
                 <button type="button" className="btn" aria-label={t('month.prev')} onClick={() => setMonth((m) => shiftMonth(m, -1))}>‹</button>
-                <span>{monthLabel(month)}</span>
+                <MonthPicker month={month} onChange={setMonth} reports={ctx.reports} />
                 <button type="button" className="btn" aria-label={t('month.next')} onClick={() => setMonth((m) => shiftMonth(m, 1))}>›</button>
               </nav>
             )}
@@ -111,6 +112,12 @@ export function AppShell({ bookId, api, bookSwitcher }: Props) {
                 }}
               />
             </div>
+          ) : active === 'overview' ? (
+            <OverviewScreen key={bookId} api={ctx.reports} month={month} setMonth={setMonth} />
+          ) : active === 'trend' ? (
+            <TrendScreen key={bookId} api={ctx.reports} ledger={ctx.api} month={month} />
+          ) : active === 'flow' ? (
+            <FlowScreen key={bookId} api={ctx.reports} month={month} />
           ) : (
             <div className="content">
               <Placeholder screen={title} />

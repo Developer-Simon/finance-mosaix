@@ -4,6 +4,7 @@ import { expect, test, vi } from 'vitest';
 import { ApiError, type Api } from '../../src/renderer/src/api/client';
 import type { ImportsApi } from '../../src/renderer/src/api/imports';
 import type { LedgerApi } from '../../src/renderer/src/api/ledger';
+import type { ReportsApi } from '../../src/renderer/src/api/reports';
 import { BookGate } from '../../src/renderer/src/books/BookGate';
 
 const memory = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m }; };
@@ -15,6 +16,7 @@ const fakeApi = (over: Partial<Api> = {}): Api => ({
   setPassword: vi.fn().mockResolvedValue(undefined),
   ledger: vi.fn(() => ({}) as LedgerApi),
   imports: vi.fn(() => ({}) as ImportsApi),
+  reports: vi.fn(() => ({ overview: () => new Promise(() => {}) }) as unknown as ReportsApi),
   ...over,
 });
 
