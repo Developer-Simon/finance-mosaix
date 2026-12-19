@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Account, CategoryNode } from '@mosaix/core';
-import type { DiffAction, DiffStatus, ImportSession, ImportsApi, PreviewBody, SheetDiff } from '../api/imports';
+import type { DiffAction, ImportSession, ImportsApi, PreviewBody, SheetDiff } from '../api/imports';
 import type { LedgerApi } from '../api/ledger';
 import { errorText, t, useLocale, type MessageKey } from '../i18n';
 import { FileStep } from './FileStep';
@@ -114,17 +114,8 @@ export function ImportScreen({ api, ledger, bookId, onNavigate }: {
     setDecisions((prev) => ({ ...prev, [key]: action }));
   }
 
-  function onBulk(sheet: string, status: DiffStatus, action: DiffAction) {
-    setDecisions((prev) => {
-      const next = { ...prev };
-      for (const diff of diffs ?? []) {
-        if (diff.sheet !== sheet) continue;
-        for (const row of diff.rows) {
-          if (row.status === status && row.allowed.includes(action)) next[row.key] = action;
-        }
-      }
-      return next;
-    });
+  function onDecideMany(many: Record<string, DiffAction>) {
+    setDecisions((prev) => ({ ...prev, ...many }));
   }
 
   return (
@@ -158,7 +149,7 @@ export function ImportScreen({ api, ledger, bookId, onNavigate }: {
           lookups={{ categories, accounts }}
           decisions={decisions}
           onDecide={onDecide}
-          onBulk={onBulk}
+          onDecideMany={onDecideMany}
           onNext={() => setStep('commit')}
         />
       )}
