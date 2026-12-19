@@ -11,6 +11,7 @@ import { ImportScreen } from '../import/ImportScreen';
 import { OverviewScreen } from '../reports/OverviewScreen';
 import { TrendScreen } from '../reports/TrendScreen';
 import { FlowScreen } from '../reports/FlowScreen';
+import { ExportScreen } from '../export/ExportScreen';
 import { MonthPicker } from './MonthPicker';
 import { Sidebar } from './Sidebar';
 import { NAV, type ScreenId } from './nav';
@@ -111,6 +112,10 @@ export function AppShell({ bookId, api, bookSwitcher }: Props) {
                   setActive(screen);
                 }}
               />
+            </div>
+          ) : active === 'export' ? (
+            <div className="content">
+              <ExportScreen api={api.exports(bookId)} save={(name, data) => window.mosaix.saveFile(name, data)} />
             </div>
           ) : active === 'overview' ? (
             <OverviewScreen key={bookId} api={ctx.reports} month={month} setMonth={setMonth} />

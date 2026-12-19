@@ -1,4 +1,5 @@
 import type { BookInfo } from '@mosaix/core';
+import { createExportsApi, type ExportsApi } from './exports';
 import { createImportsApi, type ImportsApi } from './imports';
 import { createLedgerApi, type LedgerApi, type Request } from './ledger';
 import { createReportsApi, type ReportsApi } from './reports';
@@ -28,6 +29,14 @@ export interface Api {
   ledger(bookId: string): LedgerApi;
   imports(bookId: string): ImportsApi;
   reports(bookId: string): ReportsApi;
+  exports(bookId: string): ExportsApi;
+}
+
+export type BinaryRequest = (path: string) => Promise<Uint8Array>;
+
+function apiErrorFrom(status: number, data: unknown): ApiError {
+  const err = (data ?? {}) as { error?: string; message?: string };
+  return new ApiError(status, err.error ?? 'internal', err.message ?? '');
 }
 
 export function createApi(conn: Connection, fetchFn: typeof fetch = fetch): Api {
@@ -41,11 +50,18 @@ export function createApi(conn: Connection, fetchFn: typeof fetch = fetch): Api 
     const res = await fetchFn(`${conn.apiBase}${path}`, init);
     const text = await res.text();
     const data = text ? (JSON.parse(text) as unknown) : undefined;
-    if (!res.ok) {
-      const err = (data ?? {}) as { error?: string; message?: string };
-      throw new ApiError(res.status, err.error ?? 'internal', err.message ?? '');
-    }
+    if (!res.ok) throw apiErrorFrom(res.status, data);
     return data as T;
+  };
+
+  const requestBinary: BinaryRequest = async (path) => {
+    const headers = { authorization: `Bearer ${conn.token}` };
+    const res = await fetchFn(`${conn.apiBase}${path}`, { method: 'GET', headers });
+    if (!res.ok) {
+      const text = await res.text();
+      throw apiErrorFrom(res.status, text ? (JSON.parse(text) as unknown) : undefined);
+    }
+    return new Uint8Array(await res.arrayBuffer());
   };
 
   return {
@@ -62,5 +78,6 @@ export function createApi(conn: Connection, fetchFn: typeof fetch = fetch): Api 
     ledger: (bookId) => createLedgerApi(request, bookId),
     imports: (bookId) => createImportsApi(conn, request, bookId),
     reports: (bookId) => createReportsApi(request, bookId),
+    exports: (bookId) => createExportsApi(request, requestBinary, bookId),
   };
 }
