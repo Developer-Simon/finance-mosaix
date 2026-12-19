@@ -4,9 +4,12 @@ export function shortcutFor(
   e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>,
   platform: 'mac' | 'other',
 ): ShortcutAction | null {
-  if (e.altKey) return null;
   const mod = platform === 'mac' ? e.metaKey : e.ctrlKey;
   const key = e.key.toLowerCase();
+
+  if (e.altKey && !mod && !e.shiftKey && e.key === 'ArrowLeft') return 'prevMonth';
+  if (e.altKey && !mod && !e.shiftKey && e.key === 'ArrowRight') return 'nextMonth';
+  if (e.altKey) return null;
 
   if (mod && key === 'z') return e.shiftKey ? 'redo' : 'undo';
   if (platform === 'other' && e.ctrlKey && !e.shiftKey && key === 'y') return 'redo';

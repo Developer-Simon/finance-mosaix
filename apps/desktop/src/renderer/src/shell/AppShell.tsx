@@ -63,6 +63,8 @@ export function AppShell({ bookId, api, bookSwitcher }: Props) {
       if (!action) return;
       if (action === 'prevMonth' || action === 'nextMonth') {
         if (!MONTH_SCREENS.has(active)) return;
+        // Alt+Pfeil bleibt in Textfeldern beim Cursor; Strg/⌘+Bild wechselt den Monat immer.
+        if (e.altKey && isTextInput(e.target)) return;
         e.preventDefault();
         setMonth((m) => shiftMonth(m, action === 'prevMonth' ? -1 : 1));
         return;
@@ -95,9 +97,9 @@ export function AppShell({ bookId, api, bookSwitcher }: Props) {
             <h1>{title}</h1>
             {MONTH_SCREENS.has(active) && (
               <nav className="month-nav">
-                <button type="button" className="btn" aria-label={t('month.prev')} onClick={() => setMonth((m) => shiftMonth(m, -1))}>‹</button>
+                <button type="button" className="btn" aria-label={t('month.prev')} title={t('month.prevHint')} onClick={() => setMonth((m) => shiftMonth(m, -1))}>‹</button>
                 <MonthPicker month={month} onChange={setMonth} reports={ctx.reports} />
-                <button type="button" className="btn" aria-label={t('month.next')} onClick={() => setMonth((m) => shiftMonth(m, 1))}>›</button>
+                <button type="button" className="btn" aria-label={t('month.next')} title={t('month.nextHint')} onClick={() => setMonth((m) => shiftMonth(m, 1))}>›</button>
               </nav>
             )}
           </div>

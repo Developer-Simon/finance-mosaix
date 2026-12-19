@@ -270,6 +270,7 @@ export function ListGrid(props: {
         rowMarkers="number"
         trailingRowOptions={{ hint: t('ledger.newRow'), sticky: true, tint: true, targetColumn: 2 }}
         getCellsForSelection
+        keybindings={{ goLeftCellRetainSelection: false, goRightCellRetainSelection: false }}
         onPaste={onPaste}
         onRowAppended={appendBlank}
         smoothScrollX={false}

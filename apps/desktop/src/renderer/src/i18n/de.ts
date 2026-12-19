@@ -58,6 +58,8 @@ export const de = {
   'accounts.restore': 'Wiederherstellen',
   'month.prev': 'Vormonat',
   'month.next': 'Nächster Monat',
+  'month.prevHint': 'Vormonat (Alt+←)',
+  'month.nextHint': 'Nächster Monat (Alt+→)',
   'month.pick': 'Monat wählen',
   'month.prevYear': 'Vorjahr',
   'month.nextYear': 'Nächstes Jahr',

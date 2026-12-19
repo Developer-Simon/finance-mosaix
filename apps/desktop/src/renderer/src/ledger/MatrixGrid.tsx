@@ -301,6 +301,7 @@ export function MatrixGrid(props: Omit<Parameters<typeof ListGrid>[0], 'onOpenSp
         rowMarkers="number"
         trailingRowOptions={{ hint: t('ledger.newRow'), sticky: true, tint: true, targetColumn: TEXT_COLUMN }}
         getCellsForSelection
+        keybindings={{ goLeftCellRetainSelection: false, goRightCellRetainSelection: false }}
         onPaste={onPaste}
         onRowAppended={appendBlank}
         smoothScrollX={false}

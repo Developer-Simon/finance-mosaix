@@ -35,6 +35,8 @@ export const en: Messages = {
   'accounts.restore': 'Restore',
   'month.prev': 'Previous month',
   'month.next': 'Next month',
+  'month.prevHint': 'Previous month (Alt+←)',
+  'month.nextHint': 'Next month (Alt+→)',
   'month.pick': 'Choose month',
   'month.prevYear': 'Previous year',
   'month.nextYear': 'Next year',

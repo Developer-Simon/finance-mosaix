@@ -9,7 +9,8 @@ const api = {
   ledger: () => ({}),
   reports: () => ({ overview: () => new Promise(() => {}), flow: () => new Promise(() => {}) }),
 } as unknown as Api;
-const monthOf = (locale: string) => new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(new Date());
+const monthOf = (locale: string, delta = 0) =>
+  new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(new Date(new Date().getFullYear(), new Date().getMonth() + delta, 1));
 
 test('the month label follows the interface language', () => {
   setLocale('en');
@@ -23,5 +24,26 @@ test('the month shortcut does nothing on screens without a month bar', async () 
   await user.click(screen.getByRole('button', { name: 'Kategorien' }));
   fireEvent.keyDown(window, { key: 'PageDown', ctrlKey: true });
   await user.click(screen.getByRole('button', { name: 'Übersicht' }));
+  expect(screen.getByText(monthOf('de-DE'))).toBeTruthy();
+});
+
+test('Alt+ArrowRight wechselt auf der Übersicht in den nächsten Monat', () => {
+  setLocale('de');
+  render(<AppShell bookName="Privat" bookId="privat" api={api} bookSwitcher={<button>Privat</button>} />);
+  fireEvent.keyDown(window, { key: 'ArrowRight', altKey: true });
+  expect(screen.getByText(monthOf('de-DE', 1))).toBeTruthy();
+});
+
+test('Alt+ArrowLeft in einem Textfeld wechselt den Monat nicht', () => {
+  setLocale('de');
+  render(
+    <>
+      <AppShell bookName="Privat" bookId="privat" api={api} bookSwitcher={<button>Privat</button>} />
+      <input aria-label="Testfeld" />
+    </>,
+  );
+  const input = screen.getByLabelText('Testfeld');
+  input.focus();
+  fireEvent.keyDown(input, { key: 'ArrowLeft', altKey: true });
   expect(screen.getByText(monthOf('de-DE'))).toBeTruthy();
 });
