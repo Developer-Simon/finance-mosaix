@@ -1,0 +1,25 @@
+appId: io.github.developer-simon.finance-mosaix
+productName: Finance mosaix
+executableName: finance-mosaix
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - resources/**
+  - package.json
+# The SQLite module ships Node-API prebuilds for every platform, nothing to compile.
+npmRebuild: false
+asarUnpack:
+  - '**/*.node'
+linux:
+  target: dir
+  icon: build/icons
+  category: Office
+win:
+  target: nsis
+  icon: build/icons/256x256.png
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+artifactName: '${productName}-${version}-${arch}.${ext}'
