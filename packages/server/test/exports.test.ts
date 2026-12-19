@@ -57,6 +57,16 @@ test('years, summary and file', async () => {
   expect((await parseWorkbook(new Uint8Array(file.rawPayload))).sheets).toHaveLength(12);
 });
 
+test('GET preview liefert Blätter mit Spalten und Zeilen', async () => {
+  const { app, bookId } = await bookWithOneBooking('2026-06-01', -1234);
+  const res = await req(app, 'GET', `/api/books/${bookId}/exports/2026/preview?bookings=true&lang=de`);
+  expect(res.statusCode).toBe(200);
+  const body = res.json();
+  expect(body.sheets).toHaveLength(13);
+  expect(body.sheets[0].columns[0]).toBe('A');
+  expect(body.sheets[0].rows.length).toBeGreaterThan(0);
+});
+
 test('invalid year and unknown book', async () => {
   const { app, bookId } = await bookWithOneBooking('2026-06-01', -1);
   expect((await req(app, 'GET', `/api/books/${bookId}/exports/99999/summary`)).statusCode).toBe(400);
