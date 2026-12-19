@@ -16,7 +16,7 @@ const fakeApi = (over: Partial<Api> = {}): Api => ({
   setPassword: vi.fn().mockResolvedValue(undefined),
   ledger: vi.fn(() => ({}) as LedgerApi),
   imports: vi.fn(() => ({}) as ImportsApi),
-  reports: vi.fn(() => ({}) as ReportsApi),
+  reports: vi.fn(() => ({ overview: () => new Promise(() => {}) }) as unknown as ReportsApi),
   ...over,
 });
 

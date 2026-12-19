@@ -1,5 +1,8 @@
-import { expect, test } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, test, vi } from 'vitest';
 import type { BreakdownGroup, MonthTotals, OverviewReport, Totals } from '@mosaix/core';
+import type { ReportsApi } from '../../src/renderer/src/api/reports';
 import type { Palette } from '../../src/renderer/src/reports/chartTheme';
 import { formatEuro } from '../../src/renderer/src/reports/format';
 import {
@@ -7,7 +10,18 @@ import {
   monthBarsOption,
   overviewKpis,
 } from '../../src/renderer/src/reports/overviewModel';
-import { t } from '../../src/renderer/src/i18n';
+import { OverviewScreen } from '../../src/renderer/src/reports/OverviewScreen';
+import { setLocale, t } from '../../src/renderer/src/i18n';
+
+const chartProps = vi.hoisted(() => ({
+  last: null as null | { ariaLabel: string; onClick?: (p: { dataIndex: number }) => void },
+}));
+vi.mock('../../src/renderer/src/reports/Chart', () => ({
+  Chart: (props: { ariaLabel: string; onClick?: (p: { dataIndex: number }) => void }) => {
+    chartProps.last = props;
+    return <div role="img" aria-label={props.ariaLabel} />;
+  },
+}));
 
 const palette: Palette = {
   income: '#0a0',
@@ -165,4 +179,96 @@ test('breakdownRows keeps keys unique when a child shares its parent categoryId'
   const rows = breakdownRows(same, new Set([5]));
   expect(rows).toHaveLength(2);
   expect(new Set(rows.map((r) => r.key)).size).toBe(2);
+});
+
+// --- Seite -----------------------------------------------------------------
+
+const withBreakdown: OverviewReport = {
+  ...juni,
+  breakdown: [
+    {
+      categoryId: 1,
+      name: 'Wohnen & Leben',
+      cents: 60000,
+      children: [{ categoryId: 2, name: 'Lebensmittel', cents: 40000 }],
+    },
+    { categoryId: 3, name: 'Mobilität', cents: 30000, children: [] },
+    { categoryId: null, name: 'Ohne', cents: 10000, children: [] },
+  ],
+};
+
+function reportsApi(over: Partial<ReportsApi> = {}): ReportsApi {
+  return {
+    overview: vi.fn(async () => withBreakdown),
+    trend: vi.fn(),
+    flow: vi.fn(),
+    ...over,
+  } as unknown as ReportsApi;
+}
+
+function renderPage(api: ReportsApi, setMonth = vi.fn()) {
+  render(<OverviewScreen api={api} month="2026-06" setMonth={setMonth} />);
+  return { setMonth };
+}
+
+test('the page shows the three key figures, the savings rate and the changes', async () => {
+  setLocale('de');
+  renderPage(reportsApi());
+  expect(await screen.findByText('3.850,00 €')).toBeTruthy();
+  expect(screen.getByText('2.210,18 €')).toBeTruthy();
+  expect(screen.getByText('1.639,82 €')).toBeTruthy();
+  expect(screen.getByText('Sparquote 42,6 %')).toBeTruthy();
+  expect(screen.getByText('+2,1 %')).toBeTruthy();
+  expect(screen.getByText('+8,9 %')).toBeTruthy();
+  expect(screen.getAllByText('ggü. Mai').length).toBeGreaterThan(0);
+});
+
+test('a group expands and collapses with a click and with Enter', async () => {
+  setLocale('de');
+  const user = userEvent.setup();
+  renderPage(reportsApi());
+  const group = await screen.findByRole('button', { name: 'Wohnen & Leben' });
+  expect(group.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByText('Lebensmittel')).toBeNull();
+
+  await user.click(group);
+  expect(group.getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByText('Lebensmittel')).toBeTruthy();
+
+  await user.click(group);
+  expect(screen.queryByText('Lebensmittel')).toBeNull();
+
+  group.focus();
+  await user.keyboard('{Enter}');
+  expect(screen.getByText('Lebensmittel')).toBeTruthy();
+  await user.keyboard('{Enter}');
+  expect(screen.queryByText('Lebensmittel')).toBeNull();
+});
+
+test('uncategorized amounts are named by the translation', async () => {
+  setLocale('de');
+  renderPage(reportsApi());
+  expect(await screen.findByText(t('reports.uncategorized'))).toBeTruthy();
+});
+
+test('clicking a bar selects that month', async () => {
+  setLocale('de');
+  const { setMonth } = renderPage(reportsApi());
+  await screen.findByText('3.850,00 €');
+  act(() => chartProps.last?.onClick?.({ dataIndex: 2 }));
+  expect(setMonth).toHaveBeenCalledWith(juni.months[2]!.month);
+});
+
+test('a month without bookings shows the empty message instead of the cards', async () => {
+  setLocale('de');
+  renderPage(reportsApi({ overview: vi.fn(async () => ({ ...juni, current: EMPTY, previous: EMPTY, months: [], breakdown: [] })) }));
+  expect(await screen.findByText('Noch keine Buchungen in diesem Monat.')).toBeTruthy();
+  expect(screen.queryByText('3.850,00 €')).toBeNull();
+});
+
+test('a load error shows the error text and no chart', async () => {
+  setLocale('de');
+  renderPage(reportsApi({ overview: vi.fn(async () => { throw new Error('boom'); }) }));
+  expect((await screen.findByRole('alert')).textContent).toContain('boom');
+  expect(screen.queryByRole('img')).toBeNull();
 });

@@ -4,7 +4,10 @@ import { expect, test } from 'vitest';
 import type { Api } from '../../src/renderer/src/api/client';
 import { AppShell } from '../../src/renderer/src/shell/AppShell';
 
-const api = { ledger: () => ({}) } as unknown as Api;
+const api = {
+  ledger: () => ({}),
+  reports: () => ({ overview: () => new Promise(() => {}) }),
+} as unknown as Api;
 
 test('shows logo, book switcher and navigation in order', () => {
   render(<AppShell bookName="Privat" bookId="privat" api={api} bookSwitcher={<button>Privat</button>} />);

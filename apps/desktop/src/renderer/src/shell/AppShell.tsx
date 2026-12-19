@@ -1,5 +1,6 @@
 import { createContext, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { LedgerApi } from '../api/ledger';
+import type { ReportsApi } from '../api/reports';
 import type { Api } from '../api/client';
 import { shortcutFor, shiftMonth, currentMonth, isTextInput } from '../ledger/shortcuts';
 import { getLocale, t, useLocale } from '../i18n';
@@ -7,6 +8,7 @@ import { Placeholder } from '../screens/Placeholder';
 import { LedgerScreen } from '../ledger/LedgerScreen';
 import { CategoriesScreen } from '../categories/CategoriesScreen';
 import { ImportScreen } from '../import/ImportScreen';
+import { OverviewScreen } from '../reports/OverviewScreen';
 import { Sidebar } from './Sidebar';
 import { NAV, type ScreenId } from './nav';
 
@@ -15,7 +17,9 @@ export interface LedgerActions { undo(): void; redo(): void }
 export interface ShellContextValue {
   bookId: string;
   api: LedgerApi;
+  reports: ReportsApi;
   month: string;
+  setMonth(month: string): void;
   registerActions(actions: LedgerActions | null): void;
 }
 
@@ -74,7 +78,7 @@ export function AppShell({ bookId, api, bookSwitcher }: Props) {
   const current = NAV.find((n) => n.id === active) ?? NAV[0]!;
   const title = t(current.labelKey);
   const ctx = useMemo(
-    () => ({ bookId, api: api.ledger(bookId), month, registerActions }),
+    () => ({ bookId, api: api.ledger(bookId), reports: api.reports(bookId), month, setMonth, registerActions }),
     [api, bookId, month, registerActions],
   );
 
@@ -111,6 +115,8 @@ export function AppShell({ bookId, api, bookSwitcher }: Props) {
                 }}
               />
             </div>
+          ) : active === 'overview' ? (
+            <OverviewScreen api={ctx.reports} month={month} setMonth={setMonth} />
           ) : (
             <div className="content">
               <Placeholder screen={title} />

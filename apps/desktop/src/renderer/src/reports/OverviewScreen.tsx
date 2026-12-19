@@ -1,0 +1,190 @@
+import { useMemo, useState } from 'react';
+import type { BreakdownGroup, OverviewReport } from '@mosaix/core';
+import type { ReportsApi } from '../api/reports';
+import { t, useLocale } from '../i18n';
+import { Chart, type ChartClick } from './Chart';
+import { usePalette } from './chartTheme';
+import { formatChange, formatEuro, formatMonthShort, formatPercent } from './format';
+import { useReport } from './useReport';
+import { breakdownRows, monthBarsOption, overviewKpis, type BreakdownRow, type OverviewKpis } from './overviewModel';
+
+const CHART_HEIGHT = 260;
+
+function changeClass(kind: 'income' | 'expense', change: number | null): string {
+  if (change === null || change <= 0) return 'change';
+  return kind === 'income' ? 'change income' : 'change warn';
+}
+
+function KpiCards({ kpis, previousMonth }: { kpis: OverviewKpis; previousMonth: string }) {
+  const vs = t('overview.vsPrevious', { month: previousMonth });
+  return (
+    <div className="kpi-row">
+      <div className="kpi">
+        <div className="label">{t('overview.income')}</div>
+        <div className="value income">{formatEuro(kpis.income.cents)}</div>
+        <div className={changeClass('income', kpis.income.change)}>
+          <span>{formatChange(kpis.income.change)}</span> <span>{vs}</span>
+        </div>
+      </div>
+      <div className="kpi">
+        <div className="label">{t('overview.expense')}</div>
+        <div className="value expense">{formatEuro(kpis.expense.cents)}</div>
+        <div className={changeClass('expense', kpis.expense.change)}>
+          <span>{formatChange(kpis.expense.change)}</span> <span>{vs}</span>
+        </div>
+        {kpis.averageExpenseCents !== null && (
+          <div className="change">{t('overview.average', { amount: formatEuro(kpis.averageExpenseCents) })}</div>
+        )}
+      </div>
+      <div className="kpi">
+        <div className="label">{t('overview.saved')}</div>
+        <div className="value">{formatEuro(kpis.saved.cents)}</div>
+        <div className="change">
+          <span>{t('overview.rate', { rate: kpis.savingsRate === null ? '–' : formatPercent(kpis.savingsRate) })}</span>
+          {' · '}
+          <span>{formatChange(kpis.saved.change)}</span> <span>{vs}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Name einer Zeile aus dem Bericht; `categoryId === null` ist „Ohne Kategorie“. */
+function rowName(row: BreakdownRow, groups: BreakdownGroup[]): string {
+  if (row.categoryId === null) return t('reports.uncategorized');
+  if (row.childOf === undefined) return groups.find((g) => g.categoryId === row.categoryId)?.name ?? '';
+  const group = groups.find((g) => g.categoryId === row.childOf);
+  return group?.children.find((c) => c.categoryId === row.categoryId)?.name ?? '';
+}
+
+interface Block { group: BreakdownRow; children: BreakdownRow[] }
+
+function toBlocks(rows: BreakdownRow[]): Block[] {
+  const blocks: Block[] = [];
+  for (const row of rows) {
+    if (row.childOf === undefined) blocks.push({ group: row, children: [] });
+    else blocks[blocks.length - 1]?.children.push(row);
+  }
+  return blocks;
+}
+
+function Breakdown({ report, expanded, onToggle }: {
+  report: OverviewReport;
+  expanded: ReadonlySet<number | null>;
+  onToggle(categoryId: number | null): void;
+}) {
+  const blocks = toBlocks(breakdownRows(report.breakdown, expanded));
+  const amountRow = (row: BreakdownRow) => (
+    <>
+      <span className="amount">{formatEuro(row.cents)}</span>
+      <span className="share">{formatPercent(row.share)}</span>
+    </>
+  );
+
+  return (
+    <ul className="breakdown" aria-label={t('overview.breakdown')}>
+      {blocks.map(({ group, children }) => (
+        <li key={group.key}>
+          <div className="crumb-row">
+            {group.expandable ? (
+              <button
+                type="button"
+                className="crumb"
+                aria-expanded={group.expanded}
+                onClick={() => onToggle(group.categoryId)}
+              >
+                {rowName(group, report.breakdown)}
+              </button>
+            ) : (
+              <span className="crumb-name">{rowName(group, report.breakdown)}</span>
+            )}
+            {amountRow(group)}
+          </div>
+          {group.expanded && (
+            <div className="collapse">
+              <ul>
+                {children.map((child) => (
+                  <li key={child.key} className="crumb-child">
+                    <div className="crumb-row">
+                      <span className="crumb-name">{rowName(child, report.breakdown)}</span>
+                      {amountRow(child)}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function OverviewScreen({ api, month, setMonth }: {
+  api: ReportsApi;
+  month: string;
+  setMonth(month: string): void;
+}) {
+  const locale = useLocale();
+  const palette = usePalette();
+  const [expanded, setExpanded] = useState<ReadonlySet<number | null>>(() => new Set());
+  const { data: report, error } = useReport(() => api.overview(month), [api, month]);
+
+  const option = useMemo(
+    () => (report ? monthBarsOption(report.months, month, palette) : null),
+    // locale: the series names and tooltips are translated when the option is built.
+    [report, month, palette, locale],
+  );
+
+  if (error) return <p className="hint" role="alert">{error}</p>;
+  if (!report || !option) return null;
+
+  const hasBookings = report.current.incomeCents !== 0 || report.current.expenseCents !== 0 || report.current.investedCents !== 0;
+  const kpis = overviewKpis(report);
+  const previousMonth = formatMonthShort(previousMonthKey(month));
+
+  const onChartClick = (p: ChartClick) => {
+    const target = report.months[p.dataIndex];
+    if (target) setMonth(target.month);
+  };
+
+  const toggle = (categoryId: number | null) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(categoryId)) next.delete(categoryId);
+      else next.add(categoryId);
+      return next;
+    });
+  };
+
+  return (
+    <div className="reports">
+      {hasBookings ? (
+        <KpiCards kpis={kpis} previousMonth={previousMonth} />
+      ) : (
+        <p className="empty">{t('overview.empty')}</p>
+      )}
+      <div className="reports-grid">
+        <section className="card">
+          <h2>{t('overview.chart')}</h2>
+          <Chart option={option} ariaLabel={t('overview.chart')} height={CHART_HEIGHT} onClick={onChartClick} />
+          <div className="legend">
+            <span><span className="swatch" style={{ background: palette.income }} />{t('overview.income')}</span>
+            <span><span className="swatch" style={{ background: palette.expense }} />{t('overview.expense')}</span>
+          </div>
+        </section>
+        <section className="card">
+          <h2>{t('overview.breakdown')}</h2>
+          <Breakdown report={report} expanded={expanded} onToggle={toggle} />
+        </section>
+      </div>
+    </div>
+  );
+}
+
+/** "2026-06" → "2026-05", über UTC gerechnet, damit keine Zeitzone hineinspielt. */
+function previousMonthKey(month: string): string {
+  const [year, mon] = month.split('-').map(Number) as [number, number];
+  const date = new Date(Date.UTC(year, mon - 2, 1));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+}
