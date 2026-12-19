@@ -91,4 +91,4 @@ test('5000 bookings export in under 5 s', async () => {
   const { data } = await exportYear(db, { year: 2026, withBookings: true, language: 'de' });
   expect(performance.now() - t0).toBeLessThan(5000);
   expect((await parseWorkbook(data)).sheets.flatMap((s) => s.issues)).toEqual([]);
-}}, 30_000);
+}, 30_000);
