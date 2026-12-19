@@ -256,9 +256,9 @@ export const en: Messages = {
   'export.sheet.count': '{count} bookings',
   'export.note': 'Dates and notes of bookings are not exported. Portfolio, physical assets and fixed-term deposits are not included.',
   'export.saved': 'Saved: {name}',
-  'export.warning.uncategorized': '{month}: {count} bookings without category.',
+  'export.warning.uncategorized': '{month}: {count} booking lines without a category.',
   'export.warning.lines_merged': '{month}: {count} bookings have several partial lines in the same category; they are combined into one cell.',
   'export.warning.link_flattened': '{month}: {count} linked amounts are written as fixed values in the file; the link is missing.',
-  'export.warning.extra_column': '{count} categories have no column of their own in the file.',
+  'export.warning.extra_column': 'Additional columns at the end for categories without their own column: {count}',
   'export.warning.no_opening_balance': 'No starting capital is recorded for this year.',
 };

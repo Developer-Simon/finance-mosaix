@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { ExportSummary, ExportWarning } from '@mosaix/core/export';
 import { ExportScreen } from '../../src/renderer/src/export/ExportScreen';
 
@@ -21,6 +21,15 @@ const summary2026: ExportSummary = {
   bookings: 12 + 11 * 3,
   warnings: [],
 };
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-19T12:00:00Z'));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 function fakeApi(opts: { years: number[]; summary: ExportSummary }) {
   return {

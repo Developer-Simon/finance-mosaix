@@ -254,10 +254,10 @@ export const de = {
   'export.sheet.count': '{count} Buchungen',
   'export.note': 'Datum und Notiz der Buchungen werden nicht exportiert. Depot, Sachwerte und Festgeld sind nicht enthalten.',
   'export.saved': 'Gespeichert: {name}',
-  'export.warning.uncategorized': '{month}: {count} Buchungen ohne Kategorie.',
+  'export.warning.uncategorized': '{month}: {count} Teilzeilen ohne Kategorie.',
   'export.warning.lines_merged': '{month}: {count} Buchungen haben mehrere Teilzeilen derselben Kategorie, sie stehen zusammengefasst in einer Zelle.',
   'export.warning.link_flattened': '{month}: {count} verknüpfte Beträge stehen als feste Werte in der Datei, die Verknüpfung fehlt.',
-  'export.warning.extra_column': '{count} Kategorien haben in der Datei keine eigene Spalte.',
+  'export.warning.extra_column': 'Zusätzliche Spalten am Ende für Kategorien ohne eigene Spalte: {count}',
   'export.warning.no_opening_balance': 'Für dieses Jahr ist kein Anfangskapital hinterlegt.',
 } as const;
 

@@ -16,6 +16,12 @@ import { MonthPicker } from './MonthPicker';
 import { Sidebar } from './Sidebar';
 import { NAV, type ScreenId } from './nav';
 
+/** Erst auf der Exportseite wird die Export-API erzeugt; so bleiben Shells ohne Export-API lauffähig. */
+function ExportPage({ api, bookId }: { api: Api; bookId: string }) {
+  const exportsApi = useMemo(() => api.exports(bookId), [api, bookId]);
+  return <ExportScreen api={exportsApi} save={(name, data) => window.mosaix.saveFile(name, data)} />;
+}
+
 export interface LedgerActions { undo(): void; redo(): void }
 
 export interface ShellContextValue {
@@ -115,7 +121,7 @@ export function AppShell({ bookId, api, bookSwitcher }: Props) {
             </div>
           ) : active === 'export' ? (
             <div className="content">
-              <ExportScreen api={api.exports(bookId)} save={(name, data) => window.mosaix.saveFile(name, data)} />
+              <ExportPage api={api} bookId={bookId} />
             </div>
           ) : active === 'overview' ? (
             <OverviewScreen key={bookId} api={ctx.reports} month={month} setMonth={setMonth} />

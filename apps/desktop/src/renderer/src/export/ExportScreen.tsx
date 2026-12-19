@@ -62,6 +62,12 @@ export function ExportScreen({ api, save }: { api: ExportsApi; save: SaveFile })
   function changeYear(next: number) {
     setYear(next);
     setWithBookings(next <= currentYear());
+    setStatus(null);
+  }
+
+  function changeMode(next: boolean) {
+    setWithBookings(next);
+    setStatus(null);
   }
 
   async function onCreate() {
@@ -99,7 +105,7 @@ export function ExportScreen({ api, save }: { api: ExportsApi; save: SaveFile })
               { value: 'bookings', label: t('export.mode.bookings') },
               { value: 'empty', label: t('export.mode.empty') },
             ]}
-            onChange={(mode) => setWithBookings(mode === 'bookings')}
+            onChange={(mode) => changeMode(mode === 'bookings')}
           />
         </div>
         <div className="export-actions">
