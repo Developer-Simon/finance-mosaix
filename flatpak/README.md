@@ -36,6 +36,10 @@ Locally, the linters also report `appstream-external-screenshot-url` and
 `appstream-screenshots-not-mirrored-in-ostree`; on Flathub the build mirrors the screenshots itself.
 (The metainfo has no `<screenshots>` block yet.)
 
+The manifest lint reports the error `appid-url-not-reachable`: the app ID maps to
+`github.com/developer-simon/finance_mosaix`, but the repository is `Developer-Simon/finance-mosaix`. It goes away
+once the repository URL matches the app ID or the metainfo `<url>` is set to a reachable page.
+
 ## One-time setup
 
 To be written: signing key and Pages repo for our own Flatpak repository, analogous to Mailophant.
@@ -44,8 +48,15 @@ To be written: signing key and Pages repo for our own Flatpak repository, analog
 
 Regenerate `generated-sources.json` from the repository root:
 
-    flatpak run --command=flatpak-node-generator org.flatpak.Builder npm package-lock.json \
-      --electron-node-headers -o flatpak/generated-sources.json
+    pip install "git+https://github.com/flatpak/flatpak-builder-tools@9d86d336a39b9af38b86f114b6ce5820fe260f91#subdirectory=node"
+    flatpak-node-generator npm package-lock.json --electron-node-headers -o flatpak/generated-sources.json
+
+The generator bundled in `org.flatpak.Builder` is too old for Electron 45 (`KeyError` on `electron-v45.8.2-linux-armv7l.zip`),
+so use the pinned version from the pip command above.
+
+`flatpak/check-sources.sh` regenerates the file into a temporary directory and fails when the checked-in copy
+differs. CI runs it in the job `flatpak-sources`. CI installs the generator from a pinned flatpak-builder-tools
+commit, so the local run uses the same generator version (`flatpak-node-generator` on `PATH`).
 
 ## Flathub
 

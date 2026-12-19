@@ -25,6 +25,8 @@ modules:
         XDG_CACHE_HOME: /run/build/finance-mosaix/flatpak-node/cache
         npm_config_cache: /run/build/finance-mosaix/flatpak-node/npm-cache
         npm_config_offline: 'true'
+        # node-gyp takes the Electron headers from generated-sources.json instead of downloading them.
+        npm_config_nodedir: /run/build/finance-mosaix/flatpak-node/cache/node-gyp/45.8.2
     build-commands:
       - npm ci --offline
       # Electron from the sources instead of the network: unpack the zip for the build architecture.

@@ -41,3 +41,13 @@ jobs:
       - name: Desktop smoke
         if: runner.os != 'Linux'
         run: npm run smoke -w @mosaix/desktop
+
+  flatpak-sources:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install "git+https://github.com/flatpak/flatpak-builder-tools@9d86d336a39b9af38b86f114b6ce5820fe260f91#subdirectory=node"
+      - run: flatpak/check-sources.sh
