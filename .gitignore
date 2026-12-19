@@ -33,6 +33,8 @@ electron/python-runtime/
 # Documentation site build output
 docs/_site/
 docs/.jekyll-cache/
+.cache/
+/site-docs/
 
 # OS generated files
 .DS_Store

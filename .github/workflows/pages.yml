@@ -11,6 +11,8 @@ on:
     paths:
       - docs/**
       - pages/**
+      - scripts/docs/**
+      - apps/desktop/src/renderer/src/styles/tokens.css
       - flatpak/**
       - .github/workflows/pages.yml
   workflow_dispatch:
@@ -72,6 +74,10 @@ jobs:
           mkdir -m700 "$GNUPGHOME"
           printf '%s\n' "$KEY" | gpg --batch --import
           echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
 
       - name: Build the site
         run: |
