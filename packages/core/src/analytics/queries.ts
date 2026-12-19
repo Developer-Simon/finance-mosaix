@@ -69,6 +69,12 @@ export function monthlyTotals(db: Db, range: MonthRange, filter: ReportFilter = 
   });
 }
 
+/** Alle Monate `YYYY-MM` mit mindestens einer Buchung, aufsteigend. */
+export function monthsWithData(db: Db): string[] {
+  const rows = db.prepare('SELECT DISTINCT substr(date, 1, 7) AS month FROM transactions ORDER BY month').all() as { month: string }[];
+  return rows.map((row) => row.month);
+}
+
 /** Summen aller Buchungen vor dem Ersten von `month`. */
 export function totalsBefore(db: Db, month: string, filter: ReportFilter = {}): Totals {
   const { where, params } = scope('t.date < ?', [`${month}-01`], filter);

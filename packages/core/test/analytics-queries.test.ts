@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { expenseBreakdown, monthlyTotals, totalsBefore } from '../src/analytics/queries';
+import { expenseBreakdown, monthlyTotals, monthsWithData, totalsBefore } from '../src/analytics/queries';
 import { openDatabase } from '../src/db/database';
 import { migrate } from '../src/db/migrations';
 import { seedDefaults } from '../src/ledger/defaults';
@@ -190,4 +190,13 @@ test('answers 180 months of 50,000 lines in under a second', () => {
   const groups = expenseBreakdown(db, range);
   expect(performance.now() - start).toBeLessThan(1000);
   expect(groups.length).toBeGreaterThan(0);
+});
+
+test('monthsWithData lists every month with a booking once', () => {
+  const db = freshDb();
+  expect(monthsWithData(db)).toEqual([]);
+  for (const date of ['2026-06-03', '2025-02-01', '2026-06-30']) {
+    createTransaction(db, { date, accountId: 1, text: 'x', lines: [{ categoryId: null, amountCents: -1 }] });
+  }
+  expect(monthsWithData(db)).toEqual(['2025-02', '2026-06']);
 });

@@ -113,3 +113,14 @@ test('needs a token and an open book', async () => {
   await req(app, 'POST', `/api/books/${id}/close`);
   expect((await req(app, 'GET', `/api/books/${id}/reports/overview?month=2026-06`)).statusCode).toBe(409);
 });
+
+test('months lists where bookings are', async () => {
+  const app = await make();
+  const id = await book(app);
+  await req(app, 'POST', `/api/books/${id}/transactions/batch`, {
+    ops: [{ type: 'create', input: { date: '2026-06-03', accountId: 1, text: 'x', lines: [{ categoryId: null, amountCents: -1 }] } }],
+  });
+  const res = await req(app, 'GET', `/api/books/${id}/reports/months`);
+  expect(res.statusCode).toBe(200);
+  expect(res.json()).toEqual({ months: ['2026-06'] });
+});

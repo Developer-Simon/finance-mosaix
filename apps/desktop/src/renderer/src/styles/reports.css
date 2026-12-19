@@ -1,9 +1,6 @@
 /* Berichte: Kennzahlen, Karten, Legenden und Auswahlleisten im Stil von ledger.css und tokens.css. */
-.reports { display:flex; flex-direction:column; gap:16px; padding:0 24px 24px; overflow:auto; min-height:0; }
-.reports .selectors { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-.reports .selectors select { font:inherit; color:var(--text); background:var(--surface);
-  border:1px solid var(--line-strong); border-radius:7px; padding:5px 8px; }
-.reports .selectors select:focus-visible { outline:2px solid var(--accent); }
+.reports { display:flex; flex-direction:column; gap:16px; padding:14px 24px 24px; overflow:auto; min-height:0; }
+.reports .selectors { display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
 
 .kpi-row { display:grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap:12px; }
 .kpi { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:14px 16px; }

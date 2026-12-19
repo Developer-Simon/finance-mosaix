@@ -1,3 +1,4 @@
+export interface DataMonths { months: string[] }
 export interface Totals { incomeCents: number; expenseCents: number; investedCents: number }
 export interface MonthTotals extends Totals { month: string }
 export interface BreakdownChild { categoryId: number | null; name: string; cents: number }

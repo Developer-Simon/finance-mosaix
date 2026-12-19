@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { ECharts, EChartsCoreOption } from 'echarts/core';
 import { echarts } from './chartSetup';
+import { captureSankey, morphSankey } from './sankeyMorph';
 
 export interface ChartClick {
   name: string;
@@ -13,6 +14,8 @@ export interface ChartProps {
   ariaLabel: string;
   height: number;
   onClick?: (p: ChartClick) => void;
+  /** Ändert sich dieser Wert, gleiten die Formen vom alten zum neuen Stand. */
+  morphKey?: string;
 }
 
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
@@ -34,11 +37,12 @@ function prefersReducedMotion(): boolean {
 }
 
 /** Themed ECharts-Diagramm als SVG. Die Zahlen stehen als Text daneben, das Diagramm ist per aria-label benannt. */
-export function Chart({ option, ariaLabel, height, onClick }: ChartProps) {
+export function Chart({ option, ariaLabel, height, onClick, morphKey }: ChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<ECharts | null>(null);
   const onClickRef = useRef(onClick);
   onClickRef.current = onClick;
+  const drawnKey = useRef(morphKey);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -64,8 +68,11 @@ export function Chart({ option, ariaLabel, height, onClick }: ChartProps) {
     if (!chart) return;
     const base = themed(option);
     const next = prefersReducedMotion() ? { ...base, animation: false } : base;
+    const before = morphKey !== drawnKey.current && !prefersReducedMotion() ? captureSankey(chart) : null;
+    drawnKey.current = morphKey;
     chart.setOption(next, { notMerge: true });
-  }, [option]);
+    if (before) morphSankey(chart, before);
+  }, [option, morphKey]);
 
   return (
     <div

@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { flowReport, overviewReport, trendReport, type BookRegistry } from '@mosaix/core';
+import { flowReport, monthsWithData, overviewReport, trendReport, type BookRegistry } from '@mosaix/core';
 import { errorResponses as errors } from '../schemas';
 
 export interface ReportRoutesOptions {
@@ -48,6 +48,23 @@ export const reportRoutes: FastifyPluginAsync<ReportRoutesOptions> = async (app,
 
   // Buch-Zugriff: wirft BookNotOpenError (409), wenn das Buch nicht offen ist.
   const db = (id: string) => registry.get(id).db;
+
+  app.get<BookParams>(
+    '/api/books/:id/reports/months',
+    {
+      schema: {
+        params: bookParams,
+        operationId: 'getDataMonths',
+        summary: 'Liefert alle Monate, in denen Buchungen liegen.',
+        tags: ['reports'],
+        response: {
+          200: { description: 'Die Monate mit Buchungen', $ref: 'DataMonths#' },
+          ...errors(400, 401, 403, 409),
+        },
+      },
+    },
+    async (request) => ({ months: monthsWithData(db(request.params.id)) }),
+  );
 
   app.get<BookParams & { Querystring: { month: string } }>(
     '/api/books/:id/reports/overview',

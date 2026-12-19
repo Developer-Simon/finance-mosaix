@@ -23,5 +23,5 @@ test('switches screens immediately', async () => {
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Geldfluss');
   expect(screen.getByRole('button', { name: 'Geldfluss' }).getAttribute('aria-current')).toBe('page');
   expect(screen.queryByText('„Geldfluss“ folgt in einer der nächsten Etappen.')).toBeNull();
-  expect(screen.getByRole('combobox', { name: 'Zeitraum' })).toBeTruthy();
+  expect(screen.getByRole('group', { name: 'Zeitraum' })).toBeTruthy();
 });

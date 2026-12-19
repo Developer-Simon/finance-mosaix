@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { BreakdownGroup, OverviewReport } from '@mosaix/core';
 import type { ReportsApi } from '../api/reports';
 import { t, useLocale } from '../i18n';
+import { AnimatedNumber } from '../ui/AnimatedNumber';
 import { Chart, type ChartClick } from './Chart';
 import { usePalette } from './chartTheme';
 import { formatChange, formatEuro, formatMonthShort, formatPercent } from './format';
@@ -15,34 +16,44 @@ function changeClass(kind: 'income' | 'expense', change: number | null): string 
   return kind === 'income' ? 'change income' : 'change warn';
 }
 
+function Change({ value }: { value: number | null }) {
+  return value === null ? <>{formatChange(null)}</> : <AnimatedNumber value={value} round={false} format={formatChange} />;
+}
+
 function KpiCards({ kpis, previousMonth }: { kpis: OverviewKpis; previousMonth: string }) {
   const vs = t('overview.vsPrevious', { month: previousMonth });
   return (
     <div className="kpi-row">
       <div className="kpi">
         <div className="label">{t('overview.income')}</div>
-        <div className="value income">{formatEuro(kpis.income.cents)}</div>
+        <div className="value income"><AnimatedNumber value={kpis.income.cents} format={formatEuro} /></div>
         <div className={changeClass('income', kpis.income.change)}>
-          <span>{formatChange(kpis.income.change)}</span> <span>{vs}</span>
+          <span><Change value={kpis.income.change} /></span> <span>{vs}</span>
         </div>
       </div>
       <div className="kpi">
         <div className="label">{t('overview.expense')}</div>
-        <div className="value expense">{formatEuro(kpis.expense.cents)}</div>
+        <div className="value expense"><AnimatedNumber value={kpis.expense.cents} format={formatEuro} /></div>
         <div className={changeClass('expense', kpis.expense.change)}>
-          <span>{formatChange(kpis.expense.change)}</span> <span>{vs}</span>
+          <span><Change value={kpis.expense.change} /></span> <span>{vs}</span>
         </div>
         {kpis.averageExpenseCents !== null && (
-          <div className="change">{t('overview.average', { amount: formatEuro(kpis.averageExpenseCents) })}</div>
+          <div className="change">
+            <AnimatedNumber value={kpis.averageExpenseCents} format={(cents) => t('overview.average', { amount: formatEuro(cents) })} />
+          </div>
         )}
       </div>
       <div className="kpi">
         <div className="label">{t('overview.saved')}</div>
-        <div className="value">{formatEuro(kpis.saved.cents)}</div>
+        <div className="value"><AnimatedNumber value={kpis.saved.cents} format={formatEuro} /></div>
         <div className="change">
-          <span>{t('overview.rate', { rate: kpis.savingsRate === null ? '–' : formatPercent(kpis.savingsRate) })}</span>
+          <span>
+            {kpis.savingsRate === null
+              ? t('overview.rate', { rate: '–' })
+              : <AnimatedNumber value={kpis.savingsRate} round={false} format={(rate) => t('overview.rate', { rate: formatPercent(rate) })} />}
+          </span>
           {' · '}
-          <span>{formatChange(kpis.saved.change)}</span> <span>{vs}</span>
+          <span><Change value={kpis.saved.change} /></span> <span>{vs}</span>
         </div>
       </div>
     </div>
@@ -78,8 +89,8 @@ function Breakdown({ report, expanded, onToggle }: {
   const blocks = toBlocks(breakdownRows(report.breakdown, everyGroup));
   const amountRow = (row: BreakdownRow) => (
     <>
-      <span className="amount">{formatEuro(row.cents)}</span>
-      <span className="share">{formatPercent(row.share)}</span>
+      <span className="amount"><AnimatedNumber value={row.cents} format={formatEuro} /></span>
+      <span className="share"><AnimatedNumber value={row.share} round={false} format={formatPercent} /></span>
     </>
   );
 

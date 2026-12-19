@@ -1,8 +1,11 @@
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import type { Account, TrendReport } from '@mosaix/core';
 import type { LedgerApi } from '../api/ledger';
 import type { ReportsApi } from '../api/reports';
 import { t, useLocale } from '../i18n';
+import { AnimatedNumber } from '../ui/AnimatedNumber';
+import { Segmented } from '../ui/Segmented';
+import { SelectMenu } from '../ui/SelectMenu';
 import { Chart } from './Chart';
 import { usePalette } from './chartTheme';
 import { formatEuro } from './format';
@@ -11,16 +14,6 @@ import { categoryOptions, flowAndRateOptions, trendRange, type TrendPreset } fro
 
 const CHART_HEIGHT = 260;
 const PRESETS: TrendPreset[] = ['12', '24', 'year'];
-
-function Field({ label, children }: { label: string; children: (id: string) => ReactNode }) {
-  const id = useId();
-  return (
-    <>
-      <label htmlFor={id}>{label}</label>
-      {children(id)}
-    </>
-  );
-}
 
 function Legend({ items }: { items: { color: string; label: string }[] }) {
   return (
@@ -41,19 +34,19 @@ function Totals({ report }: { report: TrendReport }) {
     <div className="kpi-row">
       <div className="kpi">
         <div className="label">{t('trend.total.income')}</div>
-        <div className="value income">{formatEuro(income)}</div>
+        <div className="value income"><AnimatedNumber value={income} format={formatEuro} /></div>
       </div>
       <div className="kpi">
         <div className="label">{t('trend.total.expense')}</div>
-        <div className="value expense">{formatEuro(expense)}</div>
+        <div className="value expense"><AnimatedNumber value={expense} format={formatEuro} /></div>
       </div>
       <div className="kpi">
         <div className="label">{t('trend.series.balance')}</div>
-        <div className="value">{formatEuro(income - expense)}</div>
+        <div className="value"><AnimatedNumber value={income - expense} format={formatEuro} /></div>
       </div>
       <div className="kpi">
         <div className="label">{t('trend.series.cumulative')}</div>
-        <div className="value">{formatEuro(cumulative)}</div>
+        <div className="value"><AnimatedNumber value={cumulative} format={formatEuro} /></div>
       </div>
     </div>
   );
@@ -99,36 +92,27 @@ export function TrendScreen({ api, ledger, month }: {
   return (
     <div className="reports">
       <div className="selectors">
-        <Field label={t('trend.range')}>
-          {(id) => (
-            <select id={id} value={preset} onChange={(e) => setPreset(e.target.value as TrendPreset)}>
-              {PRESETS.map((p) => (
-                <option key={p} value={p}>{t(`trend.preset.${p}`)}</option>
-              ))}
-            </select>
-          )}
-        </Field>
-        <Field label={t('trend.account')}>
-          {(id) => (
-            <select id={id} value={accountId ?? 'all'} onChange={(e) => setAccountId(e.target.value === 'all' ? null : Number(e.target.value))}>
-              <option value="all">{t('trend.allAccounts')}</option>
-              {accountChoices.map((a) => (
-                <option key={a.id} value={a.id}>{a.name}</option>
-              ))}
-            </select>
-          )}
-        </Field>
-        <Field label={t('trend.category')}>
-          {(id) => (
-            <select id={id} value={categoryId ?? 'all'} onChange={(e) => setCategoryId(e.target.value === 'all' ? null : Number(e.target.value))}>
-              {categoryChoices.map((c) => (
-                <option key={c.value ?? 'all'} value={c.value ?? 'all'}>
-                  {`${c.depth === 1 ? '\u00A0\u00A0' : ''}${c.label}`}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
+        <Segmented<TrendPreset>
+          label={t('trend.range')}
+          value={preset}
+          choices={PRESETS.map((p) => ({ value: p, label: t(`trend.preset.${p}`) }))}
+          onChange={setPreset}
+        />
+        <SelectMenu<number | 'all'>
+          label={t('trend.account')}
+          value={accountId ?? 'all'}
+          choices={[
+            { value: 'all', label: t('trend.allAccounts') },
+            ...accountChoices.map((a) => ({ value: a.id, label: a.name })),
+          ]}
+          onChange={(value) => setAccountId(value === 'all' ? null : value)}
+        />
+        <SelectMenu<number | 'all'>
+          label={t('trend.category')}
+          value={categoryId ?? 'all'}
+          choices={categoryChoices.map((c) => ({ value: c.value ?? 'all', label: c.label, indent: c.depth === 1 }))}
+          onChange={(value) => setCategoryId(value === 'all' ? null : value)}
+        />
       </div>
 
       {!report ? null : empty ? (

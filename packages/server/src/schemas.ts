@@ -540,6 +540,14 @@ const trendPoint = {
   },
 } as const;
 
+const dataMonths = {
+  $id: 'DataMonths',
+  type: 'object',
+  required: ['months'],
+  additionalProperties: false,
+  properties: { months: { type: 'array', items: { type: 'string' } } },
+} as const;
+
 const trendReport = {
   $id: 'TrendReport',
   type: 'object',
@@ -566,7 +574,7 @@ export const SCHEMAS = [
   error, bookInfo, account, category, categoryNode, line, transaction, ledgerOp, batchResult, historyState,
   categoryKeySchema, accountKeySchema, sheetIssue, categoryTarget, accountTarget, columnProposal, accountProposal,
   importSheet, importSession, canonLine, canonRow, diffRow, sheetDiff, commitResult,
-  totals, monthTotals, breakdownGroup, overviewReport, trendPoint, trendReport, cashFlow,
+  totals, monthTotals, breakdownGroup, overviewReport, trendPoint, trendReport, cashFlow, dataMonths,
 ] as const;
 
 export function registerSchemas(app: FastifyInstance): void {

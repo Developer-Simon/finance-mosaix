@@ -278,10 +278,9 @@ test('quarter and year reload the period', async () => {
   const api = flowApi();
   render(<FlowScreen api={api} month="2026-06" />);
   await screen.findByRole('img', { name: t('flow.chart') });
-  const select = screen.getByRole('combobox', { name: t('flow.unit.label') });
-  await user.selectOptions(select, 'quarter');
+  await user.click(screen.getByRole('button', { name: t('flow.unit.quarter') }));
   expect(api.flow).toHaveBeenLastCalledWith({ from: '2026-04', to: '2026-06' });
-  await user.selectOptions(select, 'year');
+  await user.click(screen.getByRole('button', { name: t('flow.unit.year') }));
   expect(api.flow).toHaveBeenLastCalledWith({ from: '2026-01', to: '2026-12' });
 });
 
@@ -305,18 +304,18 @@ test('a target expands and collapses by keyboard and lists its children as text'
   await screen.findByRole('img', { name: t('flow.chart') });
   const button = screen.getByRole('button', { name: 'Wohnen' });
   expect(button.getAttribute('aria-expanded')).toBe('false');
-  expect(screen.queryByText('Miete')).toBeNull();
+  expect(screen.getByText('Miete').closest('[aria-hidden]')?.getAttribute('aria-hidden')).toBe('true');
 
   button.focus();
   await user.keyboard('{Enter}');
   expect(button.getAttribute('aria-expanded')).toBe('true');
-  expect(screen.getByText('Miete')).toBeTruthy();
+  expect(screen.getByText('Miete').closest('[aria-hidden]')?.getAttribute('aria-hidden')).toBe('false');
   expect(screen.getByText(formatEuro(70000))).toBeTruthy();
   expect(linkBetween(linksOf(), 'cat:7', 'cat:7:70')?.value).toBe(70000);
 
   await user.keyboard('{Enter}');
   expect(button.getAttribute('aria-expanded')).toBe('false');
-  expect(screen.queryByText('Miete')).toBeNull();
+  expect(screen.getByText('Miete').closest('[aria-hidden]')?.getAttribute('aria-hidden')).toBe('true');
   expect(linkBetween(linksOf(), 'cat:7', 'cat:7:70')).toBeUndefined();
 });
 
@@ -364,5 +363,5 @@ test('a load error is shown and the period selection stays visible', async () =>
   const api = flowApi(normal, { flow: vi.fn(async () => { throw new Error('boom'); }) } as Partial<ReportsApi>);
   render(<FlowScreen api={api} month="2026-06" />);
   expect(await screen.findByRole('alert')).toBeTruthy();
-  expect(screen.getByRole('combobox', { name: t('flow.unit.label') })).toBeTruthy();
+  expect(screen.getByRole('group', { name: t('flow.unit.label') })).toBeTruthy();
 });

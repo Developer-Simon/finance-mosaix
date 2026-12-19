@@ -1,7 +1,8 @@
-import type { CashFlow, OverviewReport, TrendReport } from '@mosaix/core';
+import type { CashFlow, DataMonths, OverviewReport, TrendReport } from '@mosaix/core';
 import type { Request } from './ledger';
 
 export interface ReportsApi {
+  months(): Promise<DataMonths>;
   overview(month: string): Promise<OverviewReport>;
   trend(q: { from: string; to: string; accountId?: number; categoryId?: number }): Promise<TrendReport>;
   flow(q: { from: string; to: string }): Promise<CashFlow>;
@@ -20,6 +21,7 @@ export function createReportsApi(request: Request, bookId: string): ReportsApi {
   const base = `/api/books/${encodeURIComponent(bookId)}/reports`;
 
   return {
+    months: () => request('GET', `${base}/months`),
     overview: (month) => request('GET', `${base}/overview?${query([['month', month]])}`),
     trend: (q) =>
       request(

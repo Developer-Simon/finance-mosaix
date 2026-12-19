@@ -1,7 +1,9 @@
-import { useId, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { CashFlow } from '@mosaix/core';
 import type { ReportsApi } from '../api/reports';
 import { t, useLocale } from '../i18n';
+import { AnimatedNumber } from '../ui/AnimatedNumber';
+import { Segmented } from '../ui/Segmented';
 import { Chart, type ChartClick } from './Chart';
 import { usePalette } from './chartTheme';
 import { formatEuro } from './format';
@@ -19,19 +21,19 @@ function Totals({ flow }: { flow: CashFlow }) {
     <div className="kpi-row">
       <div className="kpi">
         <div className="label">{t('reports.series.income')}</div>
-        <div className="value income">{formatEuro(flow.incomeCents)}</div>
+        <div className="value income"><AnimatedNumber value={flow.incomeCents} format={formatEuro} /></div>
       </div>
       <div className="kpi">
         <div className="label">{t('flow.reserves')}</div>
-        <div className="value">{formatEuro(flow.reservesCents)}</div>
+        <div className="value"><AnimatedNumber value={flow.reservesCents} format={formatEuro} /></div>
       </div>
       <div className="kpi">
         <div className="label">{t('flow.expense')}</div>
-        <div className="value expense">{formatEuro(expense)}</div>
+        <div className="value expense"><AnimatedNumber value={expense} format={formatEuro} /></div>
       </div>
       <div className="kpi">
         <div className="label">{t('flow.saved')}</div>
-        <div className="value">{formatEuro(saved)}</div>
+        <div className="value"><AnimatedNumber value={saved} format={formatEuro} /></div>
       </div>
     </div>
   );
@@ -96,19 +98,21 @@ function TargetList({ flow, expanded, onToggle }: {
               ) : (
                 <span className="crumb-name">{target.label}</span>
               )}
-              <span className="amount">{formatEuro(target.cents)}</span>
+              <span className="amount"><AnimatedNumber value={target.cents} format={formatEuro} /></span>
             </div>
-            {open && (
+            {expandable && (
+              <div className={open ? 'collapse open' : 'collapse'} aria-hidden={!open}>
               <ul>
                 {target.children.map((child) => (
                   <li key={child.id} className="crumb-child">
                     <div className="crumb-row">
                       <span className="crumb-name">{child.label}</span>
-                      <span className="amount">{formatEuro(child.cents)}</span>
+                      <span className="amount"><AnimatedNumber value={child.cents} format={formatEuro} /></span>
                     </div>
                   </li>
                 ))}
               </ul>
+              </div>
             )}
           </li>
         );
@@ -123,7 +127,6 @@ const isExpandable = (name: string) => name === 'saved' || (name.startsWith('cat
 export function FlowScreen({ api, month }: { api: ReportsApi; month: string }) {
   const locale = useLocale();
   const palette = usePalette();
-  const unitId = useId();
   const [unit, setUnit] = useState<FlowUnit>('month');
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const { from, to } = useMemo(() => flowPeriod(month, unit), [month, unit]);
@@ -166,12 +169,12 @@ export function FlowScreen({ api, month }: { api: ReportsApi; month: string }) {
   return (
     <div className="reports">
       <div className="selectors">
-        <label htmlFor={unitId}>{t('flow.unit.label')}</label>
-        <select id={unitId} value={unit} onChange={(e) => setUnit(e.target.value as FlowUnit)}>
-          {UNITS.map((u) => (
-            <option key={u} value={u}>{t(`flow.unit.${u}`)}</option>
-          ))}
-        </select>
+        <Segmented<FlowUnit>
+          label={t('flow.unit.label')}
+          value={unit}
+          choices={UNITS.map((u) => ({ value: u, label: t(`flow.unit.${u}`) }))}
+          onChange={setUnit}
+        />
       </div>
 
       {error ? (
@@ -183,7 +186,13 @@ export function FlowScreen({ api, month }: { api: ReportsApi; month: string }) {
           <Totals flow={flow} />
           <section className="card">
             <h2>{t('flow.chart')}</h2>
-            <Chart option={option} ariaLabel={t('flow.chart')} height={CHART_HEIGHT} onClick={onClick} />
+            <Chart
+              option={option}
+              ariaLabel={t('flow.chart')}
+              height={CHART_HEIGHT}
+              onClick={onClick}
+              morphKey={[...expanded].sort().join()}
+            />
             <TargetList flow={flow} expanded={expanded} onToggle={toggle} />
             {flow.reservesCents > 0 && <p className="hint">{t('flow.reserveHint')}</p>}
           </section>

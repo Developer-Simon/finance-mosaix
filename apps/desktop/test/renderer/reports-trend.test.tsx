@@ -167,7 +167,7 @@ test('choosing the calendar year reloads the January to December range', async (
   const { api, trend } = trendApi();
   renderTrend(api);
   await screen.findByRole('img', { name: 'Einnahmen, Ausgaben und Saldo pro Monat' });
-  await user.selectOptions(screen.getByRole('combobox', { name: 'Zeitraum' }), 'year');
+  await user.click(screen.getByRole('button', { name: 'Kalenderjahr' }));
   expect(trend).toHaveBeenLastCalledWith({ from: '2026-01', to: '2026-12' });
 });
 
@@ -177,7 +177,8 @@ test('the account filter passes the account id', async () => {
   const { api, trend } = trendApi();
   renderTrend(api);
   await screen.findByRole('img', { name: 'Einnahmen, Ausgaben und Saldo pro Monat' });
-  await user.selectOptions(await screen.findByRole('combobox', { name: 'Konto' }), 'Girokonto');
+  await user.click(await screen.findByRole('button', { name: 'Konto: Alle Konten' }));
+  await user.click(screen.getByRole('option', { name: 'Girokonto' }));
   expect(trend).toHaveBeenLastCalledWith({ from: '2025-07', to: '2026-06', accountId: 1 });
 });
 
@@ -189,7 +190,8 @@ test('a category filter passes the category id and hides the savings rate with a
   await screen.findByRole('img', { name: 'Kumulierte Ersparnis und Sparquote pro Monat' });
   expect(screen.queryByText('Sparquote nur ohne Kategorie-Filter')).toBeNull();
 
-  await user.selectOptions(await screen.findByRole('combobox', { name: 'Kategorie' }), 'Wohnen');
+  await user.click(await screen.findByRole('button', { name: 'Kategorie: Alle Kategorien' }));
+  await user.click(screen.getByRole('option', { name: 'Wohnen' }));
   expect(trend).toHaveBeenLastCalledWith({ from: '2025-07', to: '2026-06', categoryId: 1 });
   expect(screen.getByText('Sparquote nur ohne Kategorie-Filter')).toBeTruthy();
   const series = (chartProps.byLabel.get('Kumulierte Ersparnis und Sparquote pro Monat')!.option.series as unknown as Series[]);
@@ -218,7 +220,7 @@ test('archived accounts are not offered in the account filter', async () => {
   setLocale('de');
   const { api } = trendApi();
   renderTrend(api);
-  const select = await screen.findByRole('combobox', { name: 'Konto' });
-  const names = Array.from(select.querySelectorAll('option')).map((o) => o.textContent);
+  await userEvent.setup().click(await screen.findByRole('button', { name: 'Konto: Alle Konten' }));
+  const names = screen.getAllByRole('option').map((o) => o.textContent?.replace('✓', ''));
   expect(names).toEqual(['Alle Konten', 'Girokonto']);
 });
