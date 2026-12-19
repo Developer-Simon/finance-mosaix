@@ -47,7 +47,24 @@ update the `date` attribute, so set the date of the new release by hand when mer
 
 ## One-time setup
 
-To be written: signing key and Pages repo for our own Flatpak repository, analogous to Mailophant.
+The Flatpak repo is published on GitHub Pages together with the docs (`pages/build-site.sh`, `flatpak/publish-repo.sh`). Once, by hand:
+
+1. Create the key, export the public part to `flatpak/repo-signing-key.asc` and keep the private part offline:
+
+       gpg --quick-gen-key "Finance mosaix Flatpak repo" ed25519 sign never
+       gpg --armor --export <FPR> > flatpak/repo-signing-key.asc
+
+2. Store the private key as a secret for the workflows:
+
+       gpg --armor --export-secret-keys <FPR> | gh secret set FLATPAK_REPO_GPG_KEY
+
+3. Check that Pages is set to "GitHub Actions":
+
+       gh api repos/{owner}/{repo}/pages --jq .build_type
+
+   The result must be `workflow`.
+
+The deploy always runs from `master`, so no tag rule is needed.
 
 ## After changes to package-lock.json
 
