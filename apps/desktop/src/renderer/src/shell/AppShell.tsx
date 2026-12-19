@@ -49,6 +49,7 @@ const keepMonth = (): void => {};
 
 export function AppShell({ bookId, api, bookSwitcher }: Props) {
   useLocale();
+  const isMac = /Mac|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? '');
   const [active, setActive] = useState<ScreenId>('overview');
   const [month, setMonth] = useState(() => currentMonth());
   const actions = useRef<LedgerActions | null>(null);
@@ -57,7 +58,6 @@ export function AppShell({ bookId, api, bookSwitcher }: Props) {
   }, []);
 
   useEffect(() => {
-    const isMac = /Mac|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? '');
     const onKey = (e: KeyboardEvent) => {
       const action = shortcutFor(e, isMac ? 'mac' : 'other');
       if (!action) return;
@@ -79,7 +79,7 @@ export function AppShell({ bookId, api, bookSwitcher }: Props) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [active]);
+  }, [active, isMac]);
 
   const current = NAV.find((n) => n.id === active) ?? NAV[0]!;
   const title = t(current.labelKey);
@@ -97,9 +97,9 @@ export function AppShell({ bookId, api, bookSwitcher }: Props) {
             <h1>{title}</h1>
             {MONTH_SCREENS.has(active) && (
               <nav className="month-nav">
-                <button type="button" className="btn" aria-label={t('month.prev')} title={t('month.prevHint')} onClick={() => setMonth((m) => shiftMonth(m, -1))}>‹</button>
+                <button type="button" className="btn" aria-label={t('month.prev')} title={t('month.prevHint', { key: isMac ? '⌥' : 'Alt' })} onClick={() => setMonth((m) => shiftMonth(m, -1))}>‹</button>
                 <MonthPicker month={month} onChange={setMonth} reports={ctx.reports} />
-                <button type="button" className="btn" aria-label={t('month.next')} title={t('month.nextHint')} onClick={() => setMonth((m) => shiftMonth(m, 1))}>›</button>
+                <button type="button" className="btn" aria-label={t('month.next')} title={t('month.nextHint', { key: isMac ? '⌥' : 'Alt' })} onClick={() => setMonth((m) => shiftMonth(m, 1))}>›</button>
               </nav>
             )}
           </div>

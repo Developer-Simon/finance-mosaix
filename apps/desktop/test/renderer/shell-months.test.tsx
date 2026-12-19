@@ -47,3 +47,17 @@ test('Alt+ArrowLeft in einem Textfeld wechselt den Monat nicht', () => {
   fireEvent.keyDown(input, { key: 'ArrowLeft', altKey: true });
   expect(screen.getByText(monthOf('de-DE'))).toBeTruthy();
 });
+
+test('der Monatshinweis zeigt auf dem Mac ⌥ statt Alt', () => {
+  setLocale('de');
+  const original = Object.getOwnPropertyDescriptor(globalThis.navigator, 'userAgent');
+  Object.defineProperty(globalThis.navigator, 'userAgent', { value: 'Macintosh; Intel Mac OS X', configurable: true });
+  try {
+    render(<AppShell bookName="Privat" bookId="privat" api={api} bookSwitcher={<button>Privat</button>} />);
+    expect(screen.getByRole('button', { name: 'Vormonat' }).getAttribute('title')).toBe('Vormonat (⌥+←)');
+    expect(screen.getByRole('button', { name: 'Nächster Monat' }).getAttribute('title')).toBe('Nächster Monat (⌥+→)');
+  } finally {
+    if (original) Object.defineProperty(globalThis.navigator, 'userAgent', original);
+    else delete (globalThis.navigator as { userAgent?: string }).userAgent;
+  }
+});
