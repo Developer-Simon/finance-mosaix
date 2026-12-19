@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell, utilityProcess } from 'electron';
 import { launchServer, ServerStartError, type ChildLike, type ForkFn, type ServerHandle } from './server-launcher';
-import { checkHealth } from './smoke';
+import { checkHealth, smokeBook } from './smoke';
 import { isAllowedNavigation } from './security';
 import { createSaveFileHandler } from './save-file';
 import { TITLEBAR_HEIGHT, chromeColors } from './theme';
@@ -133,15 +133,24 @@ async function main(): Promise<void> {
   await app.whenReady();
 
   if (smokeMode) {
+    let exitCode = 1;
     try {
       const started = await startServer();
-      const ok = await checkHealth(`http://127.0.0.1:${started.port}`, token);
-      await started.stop();
-      app.exit(ok ? 0 : 1);
+      try {
+        const base = `http://127.0.0.1:${started.port}`;
+        if (await checkHealth(base, token)) {
+          await smokeBook(base, token);
+          exitCode = 0;
+        } else {
+          console.error('smoke: health check failed');
+        }
+      } finally {
+        await started.stop();
+      }
     } catch (err) {
       console.error(err instanceof Error ? err.message : String(err));
-      app.exit(1);
     }
+    app.exit(exitCode);
     return;
   }
 
