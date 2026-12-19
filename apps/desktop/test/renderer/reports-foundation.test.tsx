@@ -1,4 +1,5 @@
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
+import * as echartsCore from 'echarts/core';
 import { expect, test, vi } from 'vitest';
 import { ApiError, createApi } from '../../src/renderer/src/api/client';
 import { createReportsApi } from '../../src/renderer/src/api/reports';
@@ -9,8 +10,15 @@ import {
   formatMonthShort,
   formatPercent,
 } from '../../src/renderer/src/reports/format';
+import { Chart } from '../../src/renderer/src/reports/Chart';
 import { useReport } from '../../src/renderer/src/reports/useReport';
 import { setLocale } from '../../src/renderer/src/i18n';
+
+const chart = vi.hoisted(() => ({ setOption: vi.fn(), resize: vi.fn(), dispose: vi.fn(), on: vi.fn() }));
+vi.mock('echarts/core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('echarts/core')>()),
+  init: vi.fn(() => chart),
+}));
 
 test('reports client builds the paths', async () => {
   const calls: string[] = [];
@@ -86,4 +94,18 @@ test('useReport turns a failure into its localised text', async () => {
   await waitFor(() => expect(result.current.error).toBe('Falsches Passwort'));
   expect(result.current.loading).toBe(false);
   expect(result.current.data).toBeNull();
+});
+
+test('Chart renders an accessible svg container and disposes', () => {
+  const { unmount, rerender } = render(<Chart option={{ series: [] }} ariaLabel="Verlauf" height={200} />);
+  expect(screen.getByRole('img', { name: 'Verlauf' })).toBeTruthy();
+  expect(echartsCore.init).toHaveBeenCalledWith(expect.any(HTMLElement), undefined, { renderer: 'svg' });
+
+  const next = { series: [{ type: 'bar' }] };
+  rerender(<Chart option={next} ariaLabel="Verlauf" height={200} />);
+  expect(chart.setOption).toHaveBeenLastCalledWith(next, { notMerge: true });
+
+  expect(chart.dispose).not.toHaveBeenCalled();
+  unmount();
+  expect(chart.dispose).toHaveBeenCalledTimes(1);
 });

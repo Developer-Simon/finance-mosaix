@@ -7,6 +7,7 @@ import './styles/books.css';
 import './styles/ledger.css';
 import './styles/categories.css';
 import './styles/import.css';
+import './styles/reports.css';
 import '@glideapps/glide-data-grid/dist/index.css';
 
 async function start() {
