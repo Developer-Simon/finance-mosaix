@@ -38,7 +38,7 @@
 .month-picker { position:relative; }
 .month-trigger { min-width:128px; text-align:center; font-weight:600; font-variant-numeric:tabular-nums; }
 .month-nav .month-picker .month-trigger { font-size:13px; padding:4px 10px; }
-.month-popover { background:var(--surface); backdrop-filter:none; left:50%; translate:-50% 0; transform-origin: top center; width:248px; padding:10px; font-weight:500; }
+.month-popover { background:var(--surface); backdrop-filter:none; left:50%; translate:-50% 0; width:248px; padding:10px; font-weight:500; }
 .year-row { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; font-weight:600;
   font-variant-numeric:tabular-nums; }
 .month-grid { display:grid; grid-template-columns: repeat(3, 1fr); gap:4px; }

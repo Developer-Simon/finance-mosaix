@@ -22,6 +22,16 @@ test.each([
   expect(parseDateInput(raw, '2026-06')).toBe(iso);
 });
 
+test('category cell carries a pill', () => {
+  const versicherung = cats[1]!.children[0]!.id;
+  expect(listCell(mkTx({ lines: [{ categoryId: versicherung, amountCents: -100 }] }), 'category', lk).pill)
+    .toEqual({ kind: 'category', colorVar: '--c2' });
+  expect(listCell(mkTx({ lines: [{ categoryId: null, amountCents: -100 }] }), 'category', lk).pill)
+    .toEqual({ kind: 'missing', colorVar: null });
+  const split = mkTx({ totalCents: -1000, lines: [{ categoryId: null, amountCents: -400 }, { categoryId: LEBENSMITTEL, amountCents: -600 }] });
+  expect(listCell(split, 'category', lk).pill).toEqual({ kind: 'split', colorVar: null });
+});
+
 test('resolves categories by path or unique child name', () => {
   expect(resolveCategory('lebensmittel', cats)).toBe(LEBENSMITTEL);
   expect(resolveCategory('Wohnen & Leben / Lebensmittel', cats)).toBe(LEBENSMITTEL);

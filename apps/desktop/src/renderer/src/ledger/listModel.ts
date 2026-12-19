@@ -1,6 +1,7 @@
 import { formatCents, parseAmountInput } from '@mosaix/core/money';
 import type { Account, CategoryNode, LedgerOp, Transaction, TransactionInput } from '@mosaix/core';
 import { t, type MessageKey } from '../i18n';
+import { categoryColorVar } from '../ui/categoryColors';
 
 export type ListColumn = 'date' | 'account' | 'text' | 'category' | 'amount';
 
@@ -16,7 +17,12 @@ export const LIST_COLUMNS: readonly { id: ListColumn; titleKey: MessageKey; widt
 export const MAX_TEXT_LENGTH = 200;
 
 export interface Lookups { accounts: Account[]; categories: CategoryNode[]; month: string }
-export interface CellValue { display: string; raw: string; tone: 'normal' | 'muted' | 'warning' | 'positive' }
+export interface CellValue {
+  display: string;
+  raw: string;
+  tone: 'normal' | 'muted' | 'warning' | 'positive';
+  pill?: { kind: 'category' | 'split' | 'missing'; colorVar: string | null };
+}
 export type EditResult = { op: LedgerOp } | { error: MessageKey; vars?: Record<string, string> } | { noop: true };
 
 interface Candidate { id: number; path: string; name: string }
@@ -97,11 +103,12 @@ export function listCell(tx: Transaction, col: ListColumn, lk: Lookups): CellVal
       return { display: tx.text, raw: tx.text, tone: 'normal' };
     case 'category': {
       if (tx.totalCents !== null || tx.lines.length > 1) {
-        return { display: t('ledger.split', { n: tx.lines.length }), raw: '', tone: 'normal' };
+        return { display: t('ledger.split', { n: tx.lines.length }), raw: '', tone: 'normal', pill: { kind: 'split', colorVar: null } };
       }
-      const path = categoryPath(tx.lines[0]?.categoryId ?? null, lk.categories);
-      if (path === '') return { display: t('ledger.missingCategory'), raw: '', tone: 'warning' };
-      return { display: path, raw: path, tone: 'normal' };
+      const categoryId = tx.lines[0]?.categoryId ?? null;
+      const path = categoryPath(categoryId, lk.categories);
+      if (path === '') return { display: t('ledger.missingCategory'), raw: '', tone: 'warning', pill: { kind: 'missing', colorVar: null } };
+      return { display: path, raw: path, tone: 'normal', pill: { kind: 'category', colorVar: categoryColorVar(categoryId, lk.categories) } };
     }
     case 'amount': {
       const net = netCents(tx);

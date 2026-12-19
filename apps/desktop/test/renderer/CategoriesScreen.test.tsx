@@ -1,10 +1,12 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { LedgerApi } from '../../src/renderer/src/api/ledger';
 import { ApiError } from '../../src/renderer/src/api/client';
 import { CategoriesScreen } from '../../src/renderer/src/categories/CategoriesScreen';
 import { accounts, cats } from './fixtures';
+
+afterEach(() => vi.unstubAllGlobals());
 
 const ABOS = cats[3]!.children[2]!.id;
 const HOBBY = cats[3]!.children[0]!.id;
@@ -125,7 +127,19 @@ describe('CategoriesScreen', () => {
     await user.click(within(row).getByRole('button', { name: 'Weitere Aktionen' }));
     expect(screen.getByRole('menu')).toBeTruthy();
     await user.keyboard('{Escape}');
-    expect(screen.queryByRole('menu')).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  });
+
+  test('Esc lässt das Kategorienmenü erst ausblenden, nachdem es zurückgegangen ist', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    const user = userEvent.setup();
+    render(<CategoriesScreen api={fakeApi()} />);
+    const row = await rowOf('Abos');
+    await user.click(within(row).getByRole('button', { name: 'Weitere Aktionen' }));
+    expect(screen.getByRole('menu').className).not.toContain('closing');
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('menu').className).toContain('closing');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
   });
 
   test('Unterkategorien lassen sich ein- und ausklappen', async () => {

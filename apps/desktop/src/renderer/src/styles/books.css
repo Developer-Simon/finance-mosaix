@@ -5,11 +5,10 @@
 .book-switcher .book:focus-visible { outline: 2px solid var(--accent); }
 .book-switcher .book .mark { width: 8px; height: 8px; border-radius: 2px; background: var(--accent); }
 .book-switcher .book .chev { margin-left: auto; color: var(--text-2); font-weight: 400; }
-.popover { position: absolute; top: 100%; left: 0; z-index: 30; min-width: 220px; margin-top: 2px; padding: 6px;
+/* Vor .float (controls.css) gesetzt: die Werte hier gelten, Ein- und Ausblenden kommt von .float. */
+.book-switcher .popover { position: absolute; top: 100%; left: 0; z-index: 30; min-width: 220px; margin-top: 2px; padding: 6px;
   display: flex; flex-direction: column; gap: 1px; border-radius: 10px; background: var(--surface);
-  box-shadow: 0 8px 28px rgba(0,0,0,.18); transform-origin: top left;
-  animation: popover-in 150ms var(--ease-out) both; }
-@keyframes popover-in { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: scale(1); } }
+  box-shadow: 0 8px 28px rgba(0,0,0,.18); transform-origin: top left; backdrop-filter: none; }
 .menu-item { all: unset; display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; cursor: default; color: var(--text); }
 .menu-item:hover, .menu-item:focus-visible { background: var(--line); }
 .menu-item .tick { width: 12px; color: var(--accent); }
@@ -44,6 +43,6 @@
 .lockcard .btn { width: 100%; }
 @keyframes lock-in { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) {
-  .popover, .lockcard { animation: fade-only 200ms ease both; }
+  .lockcard { animation: fade-only 200ms ease both; }
   @keyframes fade-only { from { opacity: 0; } to { opacity: 1; } }
 }

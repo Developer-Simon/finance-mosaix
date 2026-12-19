@@ -63,21 +63,23 @@ const withAmount = (label: string, cents: number) => `${label}: ${formatEuro(cen
  * Knoten und Verbindungen des Geldflusses.
  * Quellen (Einnahmen, Rücklagen) füllen die Ziele der Reihe nach; Rücklagen decken den Rest.
  * Aufgeklappte Ziele (`expanded`: Gruppen-IDs `cat:<id|none>` bzw. `saved`) verteilen ihren Wert auf Kinder.
+ * Die Farbe einer Kategorie kommt aus `colorOf`; ohne Kategorie gilt `p.textMuted`.
  */
 export function sankeyData(
   flow: CashFlow,
   expanded: ReadonlySet<string>,
   labels: SankeyLabels,
   p: Palette,
+  colorOf: (categoryId: number | null) => string,
 ): { nodes: SankeyNode[]; links: SankeyLink[] } {
   const targets: Target[] = [];
 
   flow.groups
     .filter((group) => group.cents > 0)
-    .forEach((group, index) => {
+    .forEach((group) => {
       const gid = group.categoryId ?? 'none';
       const id = `cat:${gid}`;
-      const color = p.series[index % p.series.length] as string;
+      const color = group.categoryId === null ? p.textMuted : colorOf(group.categoryId);
       const groupLabel = group.categoryId === null ? labels.uncategorized : group.name;
       const children: Child[] = expanded.has(id)
         ? group.children

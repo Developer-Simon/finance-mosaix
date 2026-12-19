@@ -65,6 +65,12 @@ describe('SplitPanel', () => {
     expect(op.input.lines[0]).not.toHaveProperty('amountCents');
   });
 
+  test('apply is a primary button and the actions use the shared button classes', () => {
+    setup();
+    expect(screen.getByRole('button', { name: 'Übernehmen' }).className).toBe('btn primary');
+    expect(screen.getByRole('button', { name: 'Abbrechen' }).className).toBe('btn');
+  });
+
   test('apply stays disabled until a partial amount exists', () => {
     setup();
     expect((screen.getByRole('button', { name: 'Übernehmen' }) as HTMLButtonElement).disabled).toBe(true);

@@ -69,7 +69,7 @@ function renderReview(over: Partial<Parameters<typeof ReviewStep>[0]> = {}) {
     lookups: { categories: cats, accounts },
     decisions: {} as Record<string, DiffAction>,
     onDecide: vi.fn(),
-    onBulk: vi.fn(),
+    onDecideMany: vi.fn(),
     onNext: vi.fn(),
     ...over,
   };
@@ -85,7 +85,8 @@ describe('ReviewStep: Abgleich', () => {
     expect(screen.getByText('Bitte wählen')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Weiter' }) as HTMLButtonElement).disabled).toBe(true);
 
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Strom' }), 'take_excel');
+    await user.click(screen.getByRole('button', { name: 'Strom: Bitte wählen' }));
+    await user.click(screen.getByRole('option', { name: 'Excel übernehmen' }));
     expect(props.onDecide).toHaveBeenCalledWith('2026-06#4', 'take_excel');
 
     rerender(<ReviewStep {...props} decisions={{ '2026-06#4': 'take_excel' }} />);
@@ -108,14 +109,25 @@ describe('ReviewStep: Abgleich', () => {
     expect(screen.queryByText('Nur App Text')).toBeNull();
 
     await user.click(screen.getByText('1 nur in der App geändert – App bleibt'));
-    expect(screen.getByText('Nur App Text')).toBeTruthy();
+    expect(screen.getAllByText('Nur App Text').length).toBeGreaterThan(0);
   });
 
-  test('„Alle neuen hinzufügen“ ruft onBulk mit Blatt, Status und Aktion auf', async () => {
+  test('die Wahl „Hinzufügen“ im Kopf-Menü setzt alle erlaubten Zeilen und nennt die übrigen', async () => {
     const user = userEvent.setup();
-    const { props } = renderReview();
+    const bulkDiff: SheetDiff = {
+      ...diff,
+      rows: [
+        row({ key: 'b#1', excelNr: 1, status: 'new', transactionId: null, excel: canon('A', -100), app: null, base: null, allowed: ['add', 'skip'] }),
+        row({ key: 'b#2', excelNr: 2, status: 'new', transactionId: null, excel: canon('B', -200), app: null, base: null, allowed: ['add', 'skip'] }),
+        row({ key: 'b#3', excelNr: 3, status: 'excel_changed', allowed: ['take_excel', 'keep_app'] }),
+      ],
+    };
+    const { props } = renderReview({ diffs: [bulkDiff] });
 
-    await user.click(screen.getByRole('button', { name: 'Alle neuen hinzufügen' }));
-    expect(props.onBulk).toHaveBeenCalledWith('Juni 2026', 'new', 'add');
+    await user.click(screen.getByRole('button', { name: /Für alle/ }));
+    await user.click(screen.getByRole('option', { name: 'Hinzufügen' }));
+
+    expect(props.onDecideMany).toHaveBeenCalledWith({ 'b#1': 'add', 'b#2': 'add' });
+    expect(screen.getByText('1 Zeilen erlauben diese Aktion nicht.')).toBeTruthy();
   });
 });

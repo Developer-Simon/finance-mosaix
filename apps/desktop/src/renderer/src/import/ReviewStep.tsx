@@ -2,6 +2,9 @@ import { Fragment, useState } from 'react';
 import type { Account, CategoryNode } from '@mosaix/core';
 import type { DiffAction, DiffRow, DiffStatus, SheetDiff } from '../api/imports';
 import { t, type MessageKey } from '../i18n';
+import { CategoryPill } from '../ui/CategoryPill';
+import { SelectMenu, type MenuChoice } from '../ui/SelectMenu';
+import { bulkDecisions } from './bulk';
 import { rowSummary } from './rowView';
 
 const CHANGED: DiffStatus[] = ['excel_changed', 'app_changed', 'conflict', 'missing_in_excel'];
@@ -12,6 +15,14 @@ const STATUS_KEYS: Record<Exclude<DiffStatus, 'unchanged'>, MessageKey> = {
   app_changed: 'import.status.app_changed',
   conflict: 'import.status.conflict',
   missing_in_excel: 'import.status.missing_in_excel',
+};
+
+const ROW_CLASS: Record<Exclude<DiffStatus, 'unchanged'>, string> = {
+  new: 'd-add',
+  excel_changed: 'd-chg',
+  app_changed: 'd-chg',
+  conflict: 'd-conflict',
+  missing_in_excel: 'd-del',
 };
 
 const ACTION_KEYS: Record<DiffAction, MessageKey> = {
@@ -29,7 +40,7 @@ interface Props {
   lookups: { categories: CategoryNode[]; accounts: Account[] };
   decisions: Record<string, DiffAction>;
   onDecide(key: string, action: DiffAction): void;
-  onBulk(sheet: string, status: DiffStatus, action: DiffAction): void;
+  onDecideMany(decisions: Record<string, DiffAction>): void;
   onNext(): void;
 }
 
@@ -43,9 +54,10 @@ function changedValue(now: string, before: string | undefined) {
   );
 }
 
-export function ReviewStep({ diffs, lookups, decisions, onDecide, onBulk, onNext }: Props) {
+export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, onNext }: Props) {
   const [selected, setSelected] = useState(0);
   const [appOpen, setAppOpen] = useState(false);
+  const [bulkSkipped, setBulkSkipped] = useState<number | null>(null);
 
   const sheet = diffs[selected];
   if (sheet === undefined) return <div className="review" />;
@@ -60,6 +72,16 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onBulk, onNext
   const mainRows = visible.filter((r) => r.status !== 'app_changed');
   const appRows = visible.filter((r) => r.status === 'app_changed');
 
+  const bulkChoices: MenuChoice<DiffAction | ''>[] = [...new Set(visible.flatMap((r) => r.allowed))]
+    .map((action) => ({ value: action, label: t(ACTION_KEYS[action]) }));
+
+  const onBulk = (action: DiffAction | '') => {
+    if (action === '') return;
+    const result = bulkDecisions(sheet, action);
+    onDecideMany(result.decisions);
+    setBulkSkipped(result.skipped > 0 ? result.skipped : null);
+  };
+
   function renderRow(r: DiffRow) {
     const shown = r.status === 'app_changed' ? r.app : (r.excel ?? r.app);
     const s = rowSummary(shown, lookups);
@@ -68,39 +90,52 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onBulk, onNext
     const app = rowSummary(r.app, lookups);
     const line = (v: { text: string; category: string; amount: string }) =>
       [v.text, v.category, v.amount].filter(Boolean).join(' · ');
+    const oldCategory = old && old.category !== s.category ? old.category : '';
+
+    const choices: MenuChoice<DiffAction | ''>[] = [];
+    if (r.defaultAction === null) choices.push({ value: '', label: t('import.action.choose') });
+    for (const action of r.allowed) choices.push({ value: action, label: t(ACTION_KEYS[action]) });
 
     return (
       <Fragment key={r.key}>
-        <tr>
-          <td>
+        <tr className={ROW_CLASS[r.status as Exclude<DiffStatus, 'unchanged'>]}>
+          <td className="mark cut">
             <span className={`review-mark ${r.status}`}>{t(STATUS_KEYS[r.status as Exclude<DiffStatus, 'unchanged'>])}</span>
             {r.renumbered && <span className="review-tag">{t('import.renumbered')}</span>}
             {r.previouslyDeleted && <span className="review-tag">{t('import.previouslyDeleted')}</span>}
           </td>
-          <td>{r.excelNr ?? ''}</td>
-          <td>{changedValue(s.text, old?.text)}</td>
-          <td>{changedValue(s.category, old?.category)}</td>
-          <td className="review-amount">{changedValue(s.amount, old?.amount)}</td>
-          <td>
+          <td className="rn">{r.excelNr ?? ''}</td>
+          <td className="cut">{changedValue(s.text, old?.text)}</td>
+          <td className="cut">
+            {oldCategory && <span className="old">{oldCategory}</span>}
+            {s.category && (
+              <CategoryPill
+                categoryId={s.categoryId}
+                label={s.category}
+                tree={lookups.categories}
+                missing={s.newCategory}
+              />
+            )}
+          </td>
+          <td className="review-amount cut">{changedValue(s.amount, old?.amount)}</td>
+          <td className="act">
             {r.allowed.length > 0 && (
-              <select
-                aria-label={s.text}
-                value={decisions[r.key] ?? r.defaultAction ?? ''}
-                onChange={(e) => {
-                  if (e.target.value) onDecide(r.key, e.target.value as DiffAction);
-                }}
-              >
-                {r.defaultAction === null && <option value="">{t('import.action.choose')}</option>}
-                {r.allowed.map((action) => (
-                  <option key={action} value={action}>{t(ACTION_KEYS[action])}</option>
-                ))}
-              </select>
+              <div className="review-action">
+                <SelectMenu
+                  label={s.text}
+                  value={decisions[r.key] ?? r.defaultAction ?? ''}
+                  choices={choices}
+                  onChange={(action) => {
+                    if (action !== '') onDecide(r.key, action);
+                  }}
+                />
+              </div>
             )}
           </td>
         </tr>
         {r.status === 'conflict' && (
           <tr className="review-sub">
-            <td colSpan={6}>
+            <td colSpan={6} className="cut">
               <div>{t('import.excel', { value: line(excel) })}</div>
               <div>{t('import.app', { value: line(app) })}</div>
             </td>
@@ -122,7 +157,10 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onBulk, onNext
                 <button
                   type="button"
                   className={index === selected ? 'on' : undefined}
-                  onClick={() => setSelected(index)}
+                  onClick={() => {
+                    setSelected(index);
+                    setBulkSkipped(null);
+                  }}
                 >
                   <span>{d.sheet}</span>
                   {changes === 0 && fresh === 0 && <span className="review-muted">{t('import.sheet.unchanged')}</span>}
@@ -136,24 +174,21 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onBulk, onNext
       </aside>
 
       <section className="review-main">
-        <div className="review-bulk">
-          <button type="button" className="btn" onClick={() => onBulk(sheet.sheet, 'excel_changed', 'take_excel')}>
-            {t('import.bulk.excel')}
-          </button>
-          <button type="button" className="btn" onClick={() => onBulk(sheet.sheet, 'new', 'add')}>
-            {t('import.bulk.new')}
-          </button>
-        </div>
-
-        <table className="import-table">
+        <table className="import-table review-table">
           <thead>
             <tr>
-              <th>{t('import.col.mark')}</th>
-              <th>{t('import.col.nr')}</th>
+              <th className="mark">{t('import.col.mark')}</th>
+              <th className="rn">{t('import.col.nr')}</th>
               <th>{t('import.col.text')}</th>
-              <th>{t('import.col.category')}</th>
-              <th>{t('import.col.amount')}</th>
-              <th>{t('import.col.action')}</th>
+              <th className="cat">{t('import.col.category')}</th>
+              <th className="amount">{t('import.col.amount')}</th>
+              <th className="act">
+                {bulkChoices.length > 0 && (
+                  <div className="review-action review-action-head">
+                    <SelectMenu label={t('import.bulk.label')} value="" choices={bulkChoices} onChange={onBulk} />
+                  </div>
+                )}
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -170,6 +205,7 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onBulk, onNext
             {appOpen && appRows.map(renderRow)}
           </tbody>
         </table>
+        {bulkSkipped !== null && <p className="review-hint">{t('import.bulk.skipped', { n: bulkSkipped })}</p>}
       </section>
 
       <footer className="review-foot">

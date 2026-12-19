@@ -1,11 +1,14 @@
-import { useMemo, useState } from 'react';
-import type { BreakdownGroup, OverviewReport } from '@mosaix/core';
+import { useMemo, useState, type CSSProperties } from 'react';
+import type { BreakdownGroup, CategoryNode, OverviewReport } from '@mosaix/core';
+import type { LedgerApi } from '../api/ledger';
 import type { ReportsApi } from '../api/reports';
 import { t, useLocale } from '../i18n';
 import { AnimatedNumber } from '../ui/AnimatedNumber';
+import { categoryColorVar } from '../ui/categoryColors';
 import { Chart, type ChartClick } from './Chart';
 import { usePalette } from './chartTheme';
 import { formatChange, formatEuro, formatMonthShort, formatPercent } from './format';
+import { useCategoryTree } from './useCategoryTree';
 import { useReport } from './useReport';
 import { breakdownRows, monthBarsOption, overviewKpis, type BreakdownRow, type OverviewKpis } from './overviewModel';
 
@@ -79,14 +82,24 @@ function toBlocks(rows: BreakdownRow[]): Block[] {
   return blocks;
 }
 
-function Breakdown({ report, expanded, onToggle }: {
+/** Balkenfarbe einer Hauptkategorie wie im übrigen Programm; ohne Kategorie gedämpft. */
+const barColor = (categoryId: number | null, tree: CategoryNode[]): string => {
+  const variable = categoryColorVar(categoryId, tree);
+  return variable === null ? 'var(--text-2)' : `var(${variable})`;
+};
+
+function Breakdown({ report, tree, expanded, onToggle }: {
   report: OverviewReport;
+  tree: CategoryNode[];
   expanded: ReadonlySet<number | null>;
   onToggle(categoryId: number | null): void;
 }) {
   // Alle Gruppen aufgeklappt, damit die Kinder immer gemountet sind und das Zuklappen animiert werden kann.
   const everyGroup: ReadonlySet<number | null> = new Set(report.breakdown.map((g) => g.categoryId));
   const blocks = toBlocks(breakdownRows(report.breakdown, everyGroup));
+  const largest = Math.max(0, ...report.breakdown.map((g) => g.cents));
+  // Jede Zeile ist ein eigenes Raster: eine gemeinsame Betragsbreite hält alle Leisten gleich lang.
+  const amountWidth = Math.max(0, ...report.breakdown.map((g) => formatEuro(g.cents).length));
   const amountRow = (row: BreakdownRow) => (
     <>
       <span className="amount"><AnimatedNumber value={row.cents} format={formatEuro} /></span>
@@ -95,12 +108,16 @@ function Breakdown({ report, expanded, onToggle }: {
   );
 
   return (
-    <ul className="breakdown" aria-label={t('overview.breakdown')}>
+    <ul
+      className="breakdown"
+      aria-label={t('overview.breakdown')}
+      style={{ '--amount-width': `${amountWidth}ch` } as CSSProperties}
+    >
       {blocks.map(({ group, children }) => {
         const open = group.expandable && expanded.has(group.categoryId);
         return (
         <li key={group.key}>
-          <div className="crumb-row">
+          <div className="crumb-row with-bar">
             {group.expandable ? (
               <button
                 type="button"
@@ -113,6 +130,14 @@ function Breakdown({ report, expanded, onToggle }: {
             ) : (
               <span className="crumb-name">{rowName(group, report.breakdown)}</span>
             )}
+            <div className="crumb-bar" aria-hidden="true">
+              <i
+                style={{
+                  background: barColor(group.categoryId, tree),
+                  transform: `scaleX(${largest > 0 ? group.cents / largest : 0})`,
+                }}
+              />
+            </div>
             {amountRow(group)}
           </div>
           {group.expandable && (
@@ -136,13 +161,15 @@ function Breakdown({ report, expanded, onToggle }: {
   );
 }
 
-export function OverviewScreen({ api, month, setMonth }: {
+export function OverviewScreen({ api, ledger, month, setMonth }: {
   api: ReportsApi;
+  ledger: LedgerApi;
   month: string;
   setMonth(month: string): void;
 }) {
   const locale = useLocale();
   const palette = usePalette();
+  const tree = useCategoryTree(ledger);
   const [expanded, setExpanded] = useState<ReadonlySet<number | null>>(() => new Set());
   const { data: report, error } = useReport(() => api.overview(month), [api, month]);
 
@@ -192,7 +219,7 @@ export function OverviewScreen({ api, month, setMonth }: {
         </section>
         <section className="card">
           <h2>{t('overview.breakdown')}</h2>
-          <Breakdown report={report} expanded={expanded} onToggle={toggle} />
+          <Breakdown report={report} tree={tree} expanded={expanded} onToggle={toggle} />
         </section>
       </div>
     </div>

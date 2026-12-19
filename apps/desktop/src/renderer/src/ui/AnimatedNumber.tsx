@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { motionAllowed } from './motion';
 
 const DURATION_MS = 300;
+/** Kommt ein neuer Wert früher als so viele ms nach dem letzten Wechsel, steht er sofort. */
+const RAPID_MS = 300;
 
 const easeOut = (x: number) => 1 - (1 - x) ** 3;
 
@@ -17,11 +19,15 @@ export function AnimatedNumber({ value, format, round = true }: {
 }) {
   const [shown, setShown] = useState(value);
   const current = useRef(value);
+  const lastChange = useRef<number | null>(null);
 
   useEffect(() => {
     const from = current.current;
     if (from === value) return;
-    if (!motionAllowed()) {
+    const now = performance.now();
+    const rapid = lastChange.current !== null && now - lastChange.current < RAPID_MS;
+    lastChange.current = now;
+    if (!motionAllowed() || rapid) {
       current.current = value;
       setShown(value);
       return;

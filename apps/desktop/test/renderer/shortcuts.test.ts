@@ -12,6 +12,10 @@ test.each([
   [{ key: 'PageDown', metaKey: true }, 'mac', 'nextMonth'],
   [{ key: 'A', ctrlKey: true, shiftKey: true }, 'other', 'split'],
   [{ key: 'z', ctrlKey: true, altKey: true }, 'other', null],
+  [{ key: 'ArrowLeft', altKey: true }, 'other', 'prevMonth'],
+  [{ key: 'ArrowRight', altKey: true }, 'mac', 'nextMonth'],
+  [{ key: 'ArrowRight', altKey: true, ctrlKey: true }, 'other', null],
+  [{ key: 'ArrowLeft', altKey: true, shiftKey: true }, 'other', null],
 ])('%o on %s → %s', (e, platform, action) => {
   expect(shortcutFor({ ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...e }, platform as 'mac' | 'other')).toBe(action);
 });

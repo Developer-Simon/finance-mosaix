@@ -2,7 +2,6 @@ import type { SVGProps } from 'react';
 
 /** Linien-Icons auf 16×16, Farbe über currentColor. Die Navigation übernimmt die Formen aus dem Entwurf. */
 const PATHS = {
-  overview: 'M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z',
   ledger: 'M2 3h12M2 8h12M2 13h12',
   trend: 'M2 13l4-5 3 3 5-7',
   flow: 'M2 3c6 0 6 4 12 4M2 3c6 0 6 9 12 9',
@@ -20,11 +19,26 @@ const PATHS = {
   saving: 'M2 12l4-4 3 3 5-6M10 5h4v4',
   transfer: 'M3 5.5h9M9.5 3l2.5 2.5L9.5 8M13 10.5H4M6.5 8L4 10.5 6.5 13',
   rename: 'M3 13h2.5l7-7-2.5-2.5-7 7zM9 4.5l2.5 2.5',
+  split: 'M8 14V9L3.5 4.5M8 9l4.5-4.5M3 8V4h4M13 8V4H9',
+  duplicate: 'M6 6h8v8H6zM10 6V2H2v8h4',
+  calendar: 'M2.5 3.5h11v10h-11zM2.5 6.5h11M5.5 2v3M10.5 2v3',
 } as const;
 
-export type IconName = keyof typeof PATHS;
+/** Gefüllte Icons (Übersicht aus dem Entwurf): vier abgerundete 6×6-Kacheln. */
+const FILLED = {
+  overview: 'M2.5 1h3A1.5 1.5 0 017 2.5v3A1.5 1.5 0 015.5 7h-3A1.5 1.5 0 011 5.5v-3A1.5 1.5 0 012.5 1zM10.5 1h3A1.5 1.5 0 0115 2.5v3A1.5 1.5 0 0113.5 7h-3A1.5 1.5 0 019 5.5v-3A1.5 1.5 0 0110.5 1zM2.5 9h3A1.5 1.5 0 017 10.5v3A1.5 1.5 0 015.5 15h-3A1.5 1.5 0 011 13.5v-3A1.5 1.5 0 012.5 9zM10.5 9h3A1.5 1.5 0 0115 10.5v3A1.5 1.5 0 0113.5 15h-3A1.5 1.5 0 019 13.5v-3A1.5 1.5 0 0110.5 9z',
+} as const;
+
+export type IconName = keyof typeof PATHS | keyof typeof FILLED;
 
 export function Icon({ name, ...rest }: { name: IconName } & Omit<SVGProps<SVGSVGElement>, 'name'>) {
+  if (name in FILLED) {
+    return (
+      <svg viewBox="0 0 16 16" fill="currentColor" stroke="none" aria-hidden="true" className="icon" {...rest}>
+        <path d={FILLED[name as keyof typeof FILLED]} />
+      </svg>
+    );
+  }
   return (
     <svg
       viewBox="0 0 16 16"
@@ -37,7 +51,7 @@ export function Icon({ name, ...rest }: { name: IconName } & Omit<SVGProps<SVGSV
       className="icon"
       {...rest}
     >
-      <path d={PATHS[name]} />
+      <path d={PATHS[name as keyof typeof PATHS]} />
     </svg>
   );
 }

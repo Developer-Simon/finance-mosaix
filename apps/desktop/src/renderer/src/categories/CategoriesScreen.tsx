@@ -6,6 +6,7 @@ import { ChoiceEditor, type Choice } from '../ledger/ChoiceEditor';
 import { categoryPath } from '../ledger/listModel';
 import { errorText, t, useLocale, type MessageKey } from '../i18n';
 import { Icon } from '../shell/icons';
+import { Popover } from '../ui/Popover';
 
 const KINDS: readonly CategoryKind[] = ['income', 'expense', 'saving', 'transfer'];
 
@@ -25,11 +26,12 @@ const EDGE = 8;
  * Schwebende Fläche am Fenster (position: fixed): wird von keinem überlaufenden Bereich abgeschnitten
  * und bleibt im sichtbaren Fenster, indem sie bei Platzmangel nach oben und nach links ausweicht.
  */
-function Floating({ anchor, className, children, ...rest }: {
+function Floating({ anchor, open, className, role, children }: {
   anchor: Anchor;
+  open: boolean;
   className: string;
-  children: ReactNode;
   role?: string;
+  children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
@@ -45,14 +47,15 @@ function Floating({ anchor, className, children, ...rest }: {
     setPos({ left, top });
   }, [anchor]);
   return (
-    <div
+    <Popover
       ref={ref}
+      open={open}
       className={className}
-      style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? 'visible' : 'hidden' }}
-      {...rest}
+      role={role}
+      style={{ position: 'fixed', left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? 'visible' : 'hidden' }}
     >
       {children}
-    </div>
+    </Popover>
   );
 }
 
@@ -140,10 +143,11 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
   const [error, setError] = useState<string | null>(null);
   const [openMenu, setOpenMenu] = useState<number | null>(null);
   /** Position des Kontextmenüs relativ zur Zeile; null = unter dem „…“-Knopf. */
-  const [menuAnchor, setMenuAnchor] = useState<Anchor | null>(null);
+  // Bleibt nach dem Schließen stehen, damit die Fläche den Weg zurück animieren kann.
+  const [menuAnchor, setMenuAnchor] = useState<(Anchor & { id: number }) | null>(null);
   const [collapsed, setCollapsed] = useState<ReadonlySet<number>>(new Set());
-  const [mergeFor, setMergeFor] = useState<{ id: number; anchor: Anchor } | null>(null);
-  const [accountMergeFor, setAccountMergeFor] = useState<{ id: number; anchor: Anchor } | null>(null);
+  const [mergeFor, setMergeFor] = useState<{ id: number; anchor: Anchor; open: boolean } | null>(null);
+  const [accountMergeFor, setAccountMergeFor] = useState<{ id: number; anchor: Anchor; open: boolean } | null>(null);
   const [addingChildOf, setAddingChildOf] = useState<number | null>(null);
   const [addingTop, setAddingTop] = useState(false);
   const [addingAccount, setAddingAccount] = useState(false);
@@ -160,7 +164,14 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
 
   function closeMenu() {
     setOpenMenu(null);
-    setMenuAnchor(null);
+  }
+
+  function closeMerge() {
+    setMergeFor((m) => (m?.open ? { ...m, open: false } : m));
+  }
+
+  function closeAccountMerge() {
+    setAccountMergeFor((m) => (m?.open ? { ...m, open: false } : m));
   }
 
   function toggleCollapsed(id: number, force?: boolean) {
@@ -174,13 +185,13 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
   }
 
   // Menü schließt bei Klick außerhalb und mit Esc.
-  const floatingOpen = openMenu !== null || mergeFor !== null || accountMergeFor !== null;
+  const floatingOpen = openMenu !== null || !!mergeFor?.open || !!accountMergeFor?.open;
   useEffect(() => {
     if (!floatingOpen) return;
     const close = () => {
       closeMenu();
-      setMergeFor(null);
-      setAccountMergeFor(null);
+      closeMerge();
+      closeAccountMerge();
     };
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Element | null;
@@ -228,7 +239,7 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
         onContextMenu={(event) => {
           event.preventDefault();
           setOpenMenu(node.id);
-          setMenuAnchor({ x: event.clientX, y: event.clientY, altY: event.clientY, alignRight: false });
+          setMenuAnchor({ id: node.id, x: event.clientX, y: event.clientY, altY: event.clientY, alignRight: false });
         }}
       >
         {isTop ? (
@@ -273,21 +284,21 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
           aria-expanded={menuOpen}
           onClick={(event) => {
             const rect = event.currentTarget.getBoundingClientRect();
-            setMenuAnchor({ x: rect.right, y: rect.bottom + 4, altY: rect.top - 4, alignRight: true });
+            setMenuAnchor({ id: node.id, x: rect.right, y: rect.bottom + 4, altY: rect.top - 4, alignRight: true });
             setOpenMenu(menuOpen ? null : node.id);
           }}
         >
           …
         </button>
-        {menuOpen && menuAnchor && (
-          <Floating anchor={menuAnchor} className="cat-menu" role="menu">
+        {menuAnchor?.id === node.id && (
+          <Floating anchor={menuAnchor} open={menuOpen} className="cat-menu" role="menu">
             {isTop && (
               <button type="button" role="menuitem" className="menu-item" onClick={() => { closeMenu(); toggleCollapsed(node.id, false); setAddingChildOf(node.id); }}>
                 <Icon name="plus" />{t('cats.addChild')}
               </button>
             )}
             {!isTop && (
-              <button type="button" role="menuitem" className="menu-item" onClick={() => { const anchor = menuAnchor; closeMenu(); setMergeFor({ id: node.id, anchor }); }}>
+              <button type="button" role="menuitem" className="menu-item" onClick={() => { closeMenu(); setMergeFor({ id: node.id, anchor: menuAnchor, open: true }); }}>
                 <Icon name="merge" />{t('cats.merge')}
               </button>
             )}
@@ -297,13 +308,13 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
           </Floating>
         )}
         {mergeFor?.id === node.id && (
-          <Floating anchor={mergeFor.anchor} className="cat-merge">
+          <Floating anchor={mergeFor.anchor} open={mergeFor.open} className="cat-merge">
             <ChoiceEditor
               choices={siblings}
               initial=""
-              onCancel={() => setMergeFor(null)}
+              onCancel={closeMerge}
               onPick={(choice) => {
-                setMergeFor(null);
+                closeMerge();
                 const targetId = choice.id;
                 if (targetId !== null) void run(() => api.mergeCategory(node.id, targetId));
               }}
@@ -378,7 +389,7 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
                 onClick={(event) => {
                   const rect = event.currentTarget.getBoundingClientRect();
                   const anchor = { x: rect.right, y: rect.bottom + 4, altY: rect.top - 4, alignRight: true };
-                  setAccountMergeFor({ id: account.id, anchor });
+                  setAccountMergeFor({ id: account.id, anchor, open: true });
                 }}
               >
                 {t('accounts.merge')}
@@ -400,15 +411,15 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
                 </button>
               )}
               {accountMergeFor?.id === account.id && (
-                <Floating anchor={accountMergeFor.anchor} className="cat-merge">
+                <Floating anchor={accountMergeFor.anchor} open={accountMergeFor.open} className="cat-merge">
                   <ChoiceEditor
                     choices={accounts
                       .filter((other) => other.id !== account.id)
                       .map((other) => ({ id: other.id, label: other.name }))}
                     initial=""
-                    onCancel={() => setAccountMergeFor(null)}
+                    onCancel={closeAccountMerge}
                     onPick={(choice) => {
-                      setAccountMergeFor(null);
+                      closeAccountMerge();
                       const targetId = choice.id;
                       if (targetId !== null) void run(() => api.mergeAccount(account.id, targetId));
                     }}

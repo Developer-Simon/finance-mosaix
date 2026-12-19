@@ -1,14 +1,19 @@
 import { useEffect, useState } from 'react';
-import type { ExportSummary, ExportWarning } from '@mosaix/core/export';
+import type { ExportPreview, ExportSummary, ExportWarning } from '@mosaix/core/export';
 import type { ExportsApi } from '../api/exports';
 import { errorText, t, useLocale, type MessageKey } from '../i18n';
 import { Segmented } from '../ui/Segmented';
+import { ExcelPreview } from './ExcelPreview';
 import { YearStepper } from './YearStepper';
 
 export type SaveFile = (name: string, data: Uint8Array) => Promise<'saved' | 'canceled'>;
 
 /** Vergangene Jahre sind Buchungsjahre; ab dem laufenden Jahr ist die leere Vorlage der Standard. */
 const currentYear = (): number => new Date().getFullYear();
+
+/** Kennt Jahr, Inhalt und Sprache; eine Vorschau gilt nur für genau diese Kombination. */
+const previewKey = (year: number, withBookings: boolean, lang: 'de' | 'en'): string =>
+  `${year}|${withBookings}|${lang}`;
 
 function warningText(warning: ExportWarning, sheets: ExportSummary['sheets']): string {
   const month = warning.month === null ? '' : (sheets.find((s) => s.month === warning.month)?.name ?? warning.month);
@@ -21,6 +26,7 @@ export function ExportScreen({ api, save }: { api: ExportsApi; save: SaveFile })
   const [year, setYear] = useState(currentYear);
   const [withBookings, setWithBookings] = useState(true);
   const [summary, setSummary] = useState<ExportSummary | null>(null);
+  const [preview, setPreview] = useState<{ key: string; data: ExportPreview } | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
@@ -57,8 +63,26 @@ export function ExportScreen({ api, save }: { api: ExportsApi; save: SaveFile })
     };
   }, [api, year, withBookings, lang]);
 
+  useEffect(() => {
+    let alive = true;
+    const key = previewKey(year, withBookings, lang);
+    api.preview(year, withBookings, lang).then(
+      (data) => {
+        if (alive) setPreview({ key, data });
+      },
+      (err: unknown) => {
+        if (alive) setPreviewError(errorText(err));
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [api, year, withBookings, lang]);
+
   const yearOptions = [...new Set([...years, year])].sort((a, b) => a - b);
   const current = summary && summary.year === year && summary.withBookings === withBookings ? summary : null;
+  const key = previewKey(year, withBookings, lang);
+  const currentPreview = preview && preview.key === key ? preview.data : null;
 
   function changeYear(next: number) {
     setYear(next);
@@ -118,17 +142,7 @@ export function ExportScreen({ api, save }: { api: ExportsApi; save: SaveFile })
         {previewError && <p className="hint">{previewError}</p>}
         {summary && (
           <>
-            <ul className="export-sheets">
-              <li>
-                <span>{t('export.sheet.overview')}</span>
-              </li>
-              {summary.sheets.map((sheet) => (
-                <li key={sheet.month}>
-                  <span>{sheet.name}</span>
-                  <span className="export-count">{t('export.sheet.count', { count: sheet.bookings })}</span>
-                </li>
-              ))}
-            </ul>
+            {currentPreview && <ExcelPreview key={key} preview={currentPreview} />}
             {summary.warnings.length > 0 && (
               <ul className="export-warnings">
                 {summary.warnings.map((warning, index) => (

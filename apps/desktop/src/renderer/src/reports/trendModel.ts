@@ -101,6 +101,8 @@ export function flowAndRateOptions(
         type: 'line',
         data: points.map((x) => x.cumulativeSavedCents),
         connectNulls: false,
+        areaStyle: { color: p.accent, opacity: 0.12 },
+        lineStyle: { width: 2.5 },
       },
       ...rateSeries,
     ],

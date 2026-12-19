@@ -5,7 +5,7 @@ import type { Api } from '../../src/renderer/src/api/client';
 import { AppShell } from '../../src/renderer/src/shell/AppShell';
 
 const api = {
-  ledger: () => ({}),
+  ledger: () => ({ categories: async () => [] }),
   reports: () => ({ overview: () => new Promise(() => {}), flow: () => new Promise(() => {}) }),
 } as unknown as Api;
 
@@ -24,4 +24,10 @@ test('switches screens immediately', async () => {
   expect(screen.getByRole('button', { name: 'Geldfluss' }).getAttribute('aria-current')).toBe('page');
   expect(screen.queryByText('„Geldfluss“ folgt in einer der nächsten Etappen.')).toBeNull();
   expect(screen.getByRole('group', { name: 'Zeitraum' })).toBeTruthy();
+});
+
+test('Übersicht-Icon ist gefüllt', () => {
+  render(<AppShell bookName="Privat" bookId="privat" api={api} bookSwitcher={null} />);
+  const svg = screen.getByRole('button', { name: 'Übersicht' }).querySelector('svg');
+  expect(svg?.getAttribute('fill')).toBe('currentColor');
 });

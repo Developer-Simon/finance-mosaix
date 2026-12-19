@@ -3,26 +3,33 @@ import {
   CompactSelection,
   DataEditor,
   GridCellKind,
+  type CellClickedEventArgs,
   type DataEditorRef,
   type EditListItem,
   type GridCell,
   type GridSelection,
   type Item,
   type ProvideEditorComponent,
+  type DrawCellCallback,
   type Theme,
 } from '@glideapps/glide-data-grid';
 import type { BatchResult, LedgerOp, Transaction } from '@mosaix/core';
 import { t } from '../i18n';
-import { ChoiceEditor, type Choice } from './ChoiceEditor';
+import { ChoiceEditor, type Choice, type ChoiceAction } from './ChoiceEditor';
 import { gridThemeFromCss } from './gridTheme';
 import { defaultDate, LIST_COLUMNS, listCell, netCents, type ListColumn, type Lookups } from './listModel';
 import { applyCell, editsToOps, pasteToEdits, type CellEdit } from './pasteBatch';
 import { shortcutFor } from './shortcuts';
+import { drawPill, pillColors } from './pillCell';
+import { CATEGORY_COLOR_VARS } from '../ui/categoryColors';
 import { useTabReturn } from './useTabReturn';
 import { useAppendedRow } from './useAppendedRow';
 
 type Tone = 'muted' | 'warning' | 'positive';
-interface Styles { theme: Partial<Theme>; tones: Record<Tone, string> }
+interface Styles { theme: Partial<Theme>; tones: Record<Tone, string>; vars: Record<string, string> }
+
+const PILL_VARS = [...CATEGORY_COLOR_VARS, '--text', '--line', '--warn', '--warn-soft'];
+const PILL_FONT = '500 12px system-ui, -apple-system, "Segoe UI", sans-serif';
 
 /** Breite Spalten teilen sich den freien Platz, damit die Tabelle die Fensterbreite füllt. */
 const GROW: Record<ListColumn, number> = { date: 0, account: 1, text: 3, category: 2, amount: 0 };
@@ -37,10 +44,14 @@ function readStyles(): Styles {
   return {
     theme: gridThemeFromCss(style),
     tones: { muted: read('--text-3'), warning: read('--warn'), positive: read('--income') },
+    vars: Object.fromEntries(PILL_VARS.map((name) => [name, read(name)])),
   };
 }
 
-function choiceEditor(choices: Choice[]): ProvideEditorComponent<GridCell> {
+function choiceEditor(
+  choices: Choice[],
+  actionFor?: (close: () => void) => ChoiceAction | undefined,
+): ProvideEditorComponent<GridCell> {
   return function ChoiceCellEditor({ value, onFinishedEditing }) {
     const initial = value.kind === GridCellKind.Text ? value.data : '';
     return (
@@ -48,6 +59,7 @@ function choiceEditor(choices: Choice[]): ProvideEditorComponent<GridCell> {
         choices={choices}
         initial={initial}
         preselect
+        action={actionFor?.(() => onFinishedEditing(undefined))}
         onPick={(choice) => {
           if (value.kind !== GridCellKind.Text) return onFinishedEditing(undefined);
           onFinishedEditing({ ...value, data: choice.label, displayData: choice.label });
@@ -66,11 +78,16 @@ export function ListGrid(props: {
   onError(message: string): void;
   onSelectionChange(info: { rows: number[]; amountCents: number | null }): void;
   onOpenSplit(tx: Transaction): void;
+  /** Rechtsklick auf eine Zelle; `at` in Fensterkoordinaten. */
+  onRowMenu(row: number, at: { x: number; y: number }): void;
   focusNewRow?: number;
 }) {
-  const { transactions, lookups, defaultAccountId, onOps, onError, onSelectionChange, onOpenSplit, focusNewRow } = props;
+  const { transactions, lookups, defaultAccountId, onOps, onError, onSelectionChange, onOpenSplit, onRowMenu, focusNewRow } = props;
   const gridRef = useRef<DataEditorRef>(null);
   const columnOf = useRef(new WeakMap<object, ListColumn>());
+  const rowOf = useRef(new WeakMap<object, number>());
+  // Zeile des gerade geöffneten Kategorie-Editors; gesetzt in provideEditor, bevor der Editor rendert.
+  const editingRow = useRef(-1);
   const [styles, setStyles] = useState<Styles>(readStyles);
   const [selection, setSelection] = useState<GridSelection>(EMPTY_SELECTION);
 
@@ -125,8 +142,18 @@ export function ListGrid(props: {
         ? [{ id: top.id, label: top.name }]
         : top.children.map((child) => ({ id: child.id, label: `${top.name} / ${child.name}` })),
     );
-    return choiceEditor(choices);
-  }, [lookups.categories]);
+    return choiceEditor(choices, (close) => {
+      const tx = transactions[editingRow.current];
+      if (tx === undefined) return undefined;
+      return {
+        label: t('ledger.splitAction'),
+        onPick: () => {
+          close();
+          onOpenSplit(tx);
+        },
+      };
+    });
+  }, [lookups.categories, transactions, onOpenSplit]);
 
   const getCellContent = useCallback(
     ([col, row]: Item): GridCell => {
@@ -142,7 +169,21 @@ export function ListGrid(props: {
         themeOverride: cell.tone === 'normal' ? undefined : { textDark: styles.tones[cell.tone] },
       };
       if (column === 'account' || column === 'category') columnOf.current.set(content, column);
+      if (column === 'category') rowOf.current.set(content, row);
       return content;
+    },
+    [transactions, lookups, styles],
+  );
+
+  const drawCell = useCallback(
+    (args: Parameters<DrawCellCallback>[0], drawContent: () => void) => {
+      const tx = transactions[args.row];
+      const pill = LIST_COLUMNS[args.col]?.id === 'category' && tx ? listCell(tx, 'category', lookups).pill : undefined;
+      if (!pill || args.cell.kind !== GridCellKind.Text) return drawContent();
+      const { fill, text } = pillColors(pill, (name) => styles.vars[name] ?? '');
+      args.ctx.fillStyle = args.theme.bgCell;
+      args.ctx.fillRect(args.rect.x, args.rect.y, args.rect.width, args.rect.height);
+      drawPill(args.ctx, args.rect, args.cell.displayData, { fill, text, font: PILL_FONT });
     },
     [transactions, lookups, styles],
   );
@@ -151,7 +192,10 @@ export function ListGrid(props: {
     (content: GridCell) => {
       const column = columnOf.current.get(content);
       if (column === 'account') return { editor: accountEditor, disablePadding: true, disableStyling: true };
-      if (column === 'category') return { editor: categoryEditor, disablePadding: true, disableStyling: true };
+      if (column === 'category') {
+        editingRow.current = rowOf.current.get(content) ?? -1;
+        return { editor: categoryEditor, disablePadding: true, disableStyling: true };
+      }
       return undefined;
     },
     [accountEditor, categoryEditor],
@@ -243,6 +287,12 @@ export function ListGrid(props: {
     if (tx && LIST_COLUMNS[col]?.id === 'category' && tx.totalCents !== null) onOpenSplit(tx);
   }
 
+  function onCellContextMenu([, row]: Item, event: CellClickedEventArgs): void {
+    // Kein natives Menü. Glide liefert `bounds` bereits in Fensterkoordinaten.
+    event.preventDefault();
+    onRowMenu(row, { x: event.bounds.x + event.localEventX, y: event.bounds.y + event.localEventY });
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
     const platform = navigator.platform.includes('Mac') ? 'mac' : 'other';
     if (shortcutFor(event.nativeEvent, platform) !== 'split') return;
@@ -267,9 +317,11 @@ export function ListGrid(props: {
         rows={transactions.length}
         getCellContent={getCellContent}
         provideEditor={provideEditor}
+        drawCell={drawCell}
         rowMarkers="number"
         trailingRowOptions={{ hint: t('ledger.newRow'), sticky: true, tint: true, targetColumn: 2 }}
         getCellsForSelection
+        keybindings={{ goLeftCellRetainSelection: false, goRightCellRetainSelection: false }}
         onPaste={onPaste}
         onRowAppended={appendBlank}
         smoothScrollX={false}
@@ -280,6 +332,7 @@ export function ListGrid(props: {
         onCellsEdited={onCellsEdited}
         onDelete={onDelete}
         onCellActivated={onCellActivated}
+        onCellContextMenu={onCellContextMenu}
         onFinishedEditing={tabReturn.onFinishedEditing}
       />
     </div>

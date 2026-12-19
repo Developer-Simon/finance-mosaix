@@ -49,6 +49,7 @@ const keepMonth = (): void => {};
 
 export function AppShell({ bookId, api, bookSwitcher }: Props) {
   useLocale();
+  const isMac = /Mac|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? '');
   const [active, setActive] = useState<ScreenId>('overview');
   const [month, setMonth] = useState(() => currentMonth());
   const actions = useRef<LedgerActions | null>(null);
@@ -57,12 +58,13 @@ export function AppShell({ bookId, api, bookSwitcher }: Props) {
   }, []);
 
   useEffect(() => {
-    const isMac = /Mac|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? '');
     const onKey = (e: KeyboardEvent) => {
       const action = shortcutFor(e, isMac ? 'mac' : 'other');
       if (!action) return;
       if (action === 'prevMonth' || action === 'nextMonth') {
         if (!MONTH_SCREENS.has(active)) return;
+        // Alt+Pfeil bleibt in Textfeldern beim Cursor; Strg/⌘+Bild wechselt den Monat immer.
+        if (e.altKey && isTextInput(e.target)) return;
         e.preventDefault();
         setMonth((m) => shiftMonth(m, action === 'prevMonth' ? -1 : 1));
         return;
@@ -77,7 +79,7 @@ export function AppShell({ bookId, api, bookSwitcher }: Props) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [active]);
+  }, [active, isMac]);
 
   const current = NAV.find((n) => n.id === active) ?? NAV[0]!;
   const title = t(current.labelKey);
@@ -95,9 +97,9 @@ export function AppShell({ bookId, api, bookSwitcher }: Props) {
             <h1>{title}</h1>
             {MONTH_SCREENS.has(active) && (
               <nav className="month-nav">
-                <button type="button" className="btn" aria-label={t('month.prev')} onClick={() => setMonth((m) => shiftMonth(m, -1))}>‹</button>
+                <button type="button" className="btn" aria-label={t('month.prev')} title={t('month.prevHint', { key: isMac ? '⌥' : 'Alt' })} onClick={() => setMonth((m) => shiftMonth(m, -1))}>‹</button>
                 <MonthPicker month={month} onChange={setMonth} reports={ctx.reports} />
-                <button type="button" className="btn" aria-label={t('month.next')} onClick={() => setMonth((m) => shiftMonth(m, 1))}>›</button>
+                <button type="button" className="btn" aria-label={t('month.next')} title={t('month.nextHint', { key: isMac ? '⌥' : 'Alt' })} onClick={() => setMonth((m) => shiftMonth(m, 1))}>›</button>
               </nav>
             )}
           </div>
@@ -124,11 +126,11 @@ export function AppShell({ bookId, api, bookSwitcher }: Props) {
               <ExportPage api={api} bookId={bookId} />
             </div>
           ) : active === 'overview' ? (
-            <OverviewScreen key={bookId} api={ctx.reports} month={month} setMonth={setMonth} />
+            <OverviewScreen key={bookId} api={ctx.reports} ledger={ctx.api} month={month} setMonth={setMonth} />
           ) : active === 'trend' ? (
             <TrendScreen key={bookId} api={ctx.reports} ledger={ctx.api} month={month} />
           ) : active === 'flow' ? (
-            <FlowScreen key={bookId} api={ctx.reports} month={month} />
+            <FlowScreen key={bookId} api={ctx.reports} ledger={ctx.api} month={month} />
           ) : (
             <div className="content">
               <Placeholder screen={title} />

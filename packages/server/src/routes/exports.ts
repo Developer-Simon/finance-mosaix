@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import type { BookRegistry } from '@mosaix/core';
-import { exportSummary, exportYear, exportYears, type ExportLanguage } from '@mosaix/core/export';
+import { exportPreview, exportSummary, exportYear, exportYears, type ExportLanguage } from '@mosaix/core/export';
 import { errorResponses as errors } from '../schemas';
 
 export interface ExportRoutesOptions {
@@ -83,6 +83,76 @@ export const exportRoutes: FastifyPluginAsync<ExportRoutesOptions> = async (app,
       const { id, year } = request.params;
       const { bookings, lang } = request.query;
       return exportSummary(db(id), { year, withBookings: bookings, language: lang });
+    },
+  );
+
+  app.get<YearParams & ExportQuery>(
+    '/api/books/:id/exports/:year/preview',
+    {
+      schema: {
+        params: yearParams,
+        querystring: exportQuery,
+        operationId: 'exportPreview',
+        summary: 'Ausschnitt der Excel-Datei: Spalten und erste Zeilen je Blatt, ohne Datei.',
+        tags: ['exports'],
+        response: {
+          200: {
+            description: 'Vorschau der Arbeitsmappe',
+            type: 'object',
+            required: ['fileName', 'sheets'],
+            additionalProperties: false,
+            properties: {
+              fileName: { type: 'string' },
+              sheets: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  required: ['name', 'month', 'bookings', 'columns', 'rows'],
+                  additionalProperties: false,
+                  properties: {
+                    name: { type: 'string' },
+                    month: { type: ['string', 'null'] },
+                    bookings: { type: 'integer' },
+                    columns: { type: 'array', items: { type: 'string' } },
+                    rows: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        required: ['label', 'cells'],
+                        additionalProperties: false,
+                        properties: {
+                          label: { type: 'string' },
+                          cells: {
+                            type: 'array',
+                            items: {
+                              type: 'object',
+                              required: ['text'],
+                              additionalProperties: false,
+                              properties: {
+                                text: { type: 'string' },
+                                formula: { type: 'boolean' },
+                                bold: { type: 'boolean' },
+                                span: { type: 'integer' },
+                                align: { type: 'string', enum: ['left', 'center', 'right'] },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request) => {
+      const { id, year } = request.params;
+      const { bookings, lang } = request.query;
+      return exportPreview(db(id), { year, withBookings: bookings, language: lang });
     },
   );
 

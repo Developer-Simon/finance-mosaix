@@ -3,6 +3,9 @@ import { t } from '../i18n';
 
 export interface Choice { id: number | null; label: string; hint?: string }
 
+/** Eine Aktion unter der Liste, unabhängig vom Filter. */
+export interface ChoiceAction { label: string; onPick(): void }
+
 const MAX_MATCHES = 200;
 
 /** Jedes Leerzeichen-getrennte Wort der Eingabe muss (ohne Groß-/Kleinschreibung) im Label vorkommen. */
@@ -16,9 +19,11 @@ export function filterChoices(choices: readonly Choice[], query: string): Choice
     .slice(0, MAX_MATCHES);
 }
 
-export function ChoiceEditor({ choices, initial, preselect = false, onPick, onCancel, placeholder }: {
+export function ChoiceEditor({ choices, initial, preselect = false, onPick, onCancel, placeholder, action }: {
   choices: Choice[];
   initial: string;
+  /** Letzter Eintrag nach einer Trennlinie; bleibt bei jedem Filter sichtbar. */
+  action?: ChoiceAction;
   /**
    * Entspricht `initial` genau einem Eintrag, bleibt das Suchfeld leer und dieser Eintrag ist nur markiert,
    * damit alle anderen Einträge sichtbar bleiben. Anderer Text (z. B. ein getipptes Zeichen) filtert wie gehabt.
@@ -35,6 +40,8 @@ export function ChoiceEditor({ choices, initial, preselect = false, onPick, onCa
     return Math.max(0, filterChoices(choices, '').findIndex((choice) => choice.label === selected));
   });
   const matches = useMemo(() => filterChoices(choices, query), [choices, query]);
+  // Die Aktion steht hinter den Treffern und ist über den Index `matches.length` erreichbar.
+  const count = matches.length + (action ? 1 : 0);
   const activeRef = useRef<HTMLLIElement>(null);
   // Nur Tastatur und Anfangsmarkierung scrollen die Liste; Mausbewegung und Mausrad nicht.
   const scrollToActive = useRef(true);
@@ -51,7 +58,7 @@ export function ChoiceEditor({ choices, initial, preselect = false, onPick, onCa
       case 'ArrowDown':
         event.preventDefault();
         scrollToActive.current = true;
-        setActive((index) => Math.min(index + 1, Math.max(matches.length - 1, 0)));
+        setActive((index) => Math.min(index + 1, Math.max(count - 1, 0)));
         break;
       case 'ArrowUp':
         event.preventDefault();
@@ -60,6 +67,11 @@ export function ChoiceEditor({ choices, initial, preselect = false, onPick, onCa
         break;
       case 'Enter':
       case 'Tab': {
+        if (action && active === matches.length) {
+          event.preventDefault();
+          action.onPick();
+          break;
+        }
         const choice = matches[active];
         if (choice === undefined) break;
         event.preventDefault();
@@ -88,9 +100,8 @@ export function ChoiceEditor({ choices, initial, preselect = false, onPick, onCa
         }}
         onKeyDown={onKeyDown}
       />
-      {matches.length === 0 ? (
-        <div className="choice-empty">{t('ledger.choice.none')}</div>
-      ) : (
+      {matches.length === 0 && <div className="choice-empty">{t('ledger.choice.none')}</div>}
+      {count > 0 && (
         <ul className="choice-list" role="listbox">
           {matches.map((choice, index) => (
             <li
@@ -109,6 +120,24 @@ export function ChoiceEditor({ choices, initial, preselect = false, onPick, onCa
               {choice.hint !== undefined && <span className="choice-hint">{choice.hint}</span>}
             </li>
           ))}
+          {action && (
+            <>
+              <li role="presentation" className="choice-separator" />
+              <li
+                ref={active === matches.length ? activeRef : undefined}
+                role="option"
+                aria-selected={active === matches.length}
+                className={active === matches.length ? 'choice-item choice-action active' : 'choice-item choice-action'}
+                onMouseEnter={() => setActive(matches.length)}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  action.onPick();
+                }}
+              >
+                <span className="choice-label">{action.label}</span>
+              </li>
+            </>
+          )}
         </ul>
       )}
     </div>
