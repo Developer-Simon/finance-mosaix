@@ -20,7 +20,10 @@ export function flowPeriod(month: string, unit: FlowUnit): { from: string; to: s
 export interface SankeyNode {
   /** eindeutige ID */
   name: string;
+  /** Beschriftung mit Betrag */
   label: string;
+  /** Beschriftung ohne Betrag, für Verbindungs-Tooltips */
+  plain: string;
   itemStyle?: { color: string };
 }
 
@@ -41,7 +44,7 @@ export interface SankeyLabels {
 
 interface Child {
   id: string;
-  label: string;
+  plain: string;
   cents: number;
   color: string;
 }
@@ -81,7 +84,7 @@ export function sankeyData(
             .filter((child) => child.cents > 0)
             .map((child) => ({
               id: `${id}:${child.categoryId ?? 'none'}`,
-              label: withAmount(child.categoryId === null ? labels.uncategorized : child.name, child.cents),
+              plain: child.categoryId === null ? labels.uncategorized : child.name,
               cents: child.cents,
               color,
             }))
@@ -93,8 +96,8 @@ export function sankeyData(
   if (savedCents > 0) {
     const children: Child[] = expanded.has('saved')
       ? [
-          { id: 'invested', label: withAmount(labels.invested, flow.investedCents), cents: flow.investedCents, color: p.accent },
-          { id: 'kept', label: withAmount(labels.kept, flow.keptCents), cents: flow.keptCents, color: p.accent },
+          { id: 'invested', plain: labels.invested, cents: flow.investedCents, color: p.accent },
+          { id: 'kept', plain: labels.kept, cents: flow.keptCents, color: p.accent },
         ].filter((child) => child.cents > 0)
       : [];
     targets.push({ id: 'saved', label: labels.saved, cents: savedCents, color: p.accent, children });
@@ -102,14 +105,15 @@ export function sankeyData(
 
   const nodes: SankeyNode[] = [];
   const links: SankeyLink[] = [];
-  const addNode = (name: string, label: string, color: string) => nodes.push({ name, label, itemStyle: { color } });
+  const addNode = (name: string, plain: string, cents: number, color: string) =>
+    nodes.push({ name, label: withAmount(plain, cents), plain, itemStyle: { color } });
 
-  if (flow.incomeCents > 0) addNode('income', withAmount(labels.income, flow.incomeCents), p.income);
-  if (flow.reservesCents > 0) addNode('reserves', withAmount(labels.reserves, flow.reservesCents), p.warn);
+  if (flow.incomeCents > 0) addNode('income', labels.income, flow.incomeCents, p.income);
+  if (flow.reservesCents > 0) addNode('reserves', labels.reserves, flow.reservesCents, p.warn);
 
   let incomeLeft = flow.incomeCents;
   for (const target of targets) {
-    addNode(target.id, withAmount(target.label, target.cents), target.color);
+    addNode(target.id, target.label, target.cents, target.color);
     const fromIncome = Math.min(Math.max(incomeLeft, 0), target.cents);
     const fromReserves = target.cents - fromIncome;
     incomeLeft -= fromIncome;
@@ -119,7 +123,7 @@ export function sankeyData(
 
   for (const target of targets) {
     for (const child of target.children) {
-      addNode(child.id, child.label, child.color);
+      addNode(child.id, child.plain, child.cents, child.color);
       links.push({ source: target.id, target: child.id, value: child.cents });
     }
   }
@@ -129,17 +133,24 @@ export function sankeyData(
 
 /** Sankey mit Hervorhebung der Verbindungen des gezeigten Knotens; ohne Animation. */
 export function sankeyOption(data: ReturnType<typeof sankeyData>, p: Palette): EChartsCoreOption {
-  const labelById = new Map(data.nodes.map((node) => [node.name, node.label]));
-  const labelOf = (params: { name?: string }) => labelById.get(params.name ?? '') ?? '';
+  const byId = new Map(data.nodes.map((node) => [node.name, node]));
+  const labelOf = (params: { name?: string }) => byId.get(params.name ?? '')?.label ?? '';
+  // ECharts nennt eine Verbindung „Quelle > Ziel“; im Tooltip stehen die Namen ohne Betrag.
+  const edgeText = (params: { name?: string; value?: unknown; dataType?: string }) => {
+    if (params.dataType !== 'edge') return labelOf(params);
+    const [source = '', target = ''] = (params.name ?? '').split(' > ');
+    const plainOf = (id: string) => byId.get(id)?.plain ?? '';
+    return `${plainOf(source)} → ${plainOf(target)}: ${formatEuro(Number(params.value))}`;
+  };
 
   return {
     animation: false,
-    tooltip: { trigger: 'item', formatter: labelOf },
+    tooltip: { trigger: 'item', formatter: edgeText },
     series: [
       {
         type: 'sankey' as const,
         left: 8,
-        right: 8,
+        right: 180,
         top: 8,
         bottom: 8,
         nodeWidth: 12,
@@ -147,7 +158,7 @@ export function sankeyOption(data: ReturnType<typeof sankeyData>, p: Palette): E
         data: data.nodes,
         links: data.links,
         lineStyle: { color: 'source', opacity: 0.4 },
-        label: { color: p.text, formatter: labelOf },
+        label: { color: p.text, formatter: labelOf, overflow: 'truncate', width: 170 },
         emphasis: { focus: 'adjacency' },
         blur: { itemStyle: { opacity: 0.25 }, lineStyle: { opacity: 0.08 } },
       },

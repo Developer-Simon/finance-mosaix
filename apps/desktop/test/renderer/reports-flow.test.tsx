@@ -1,11 +1,26 @@
 import type { EChartsCoreOption } from 'echarts/core';
-import { beforeEach, describe, expect, test } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { CashFlow } from '@mosaix/core';
+import type { ReportsApi } from '../../src/renderer/src/api/reports';
 import type { Palette } from '../../src/renderer/src/reports/chartTheme';
+import { formatEuro } from '../../src/renderer/src/reports/format';
 import { flowPeriod, sankeyData, sankeyOption, type SankeyLink, type SankeyNode } from '../../src/renderer/src/reports/flowModel';
-import { setLocale } from '../../src/renderer/src/i18n';
+import { FlowScreen } from '../../src/renderer/src/reports/FlowScreen';
+import { setLocale, t } from '../../src/renderer/src/i18n';
 
 beforeEach(() => setLocale('de'));
+
+const chartProps = vi.hoisted(() => ({
+  last: null as null | { ariaLabel: string; option: unknown; onClick?: (p: { name: string; dataIndex: number }) => void },
+}));
+vi.mock('../../src/renderer/src/reports/Chart', () => ({
+  Chart: (props: { ariaLabel: string; option: unknown; onClick?: (p: { name: string; dataIndex: number }) => void }) => {
+    chartProps.last = props;
+    return <div role="img" aria-label={props.ariaLabel} />;
+  },
+}));
 
 const palette: Palette = {
   income: '#0a0',
@@ -211,4 +226,101 @@ describe('sankeyOption', () => {
     expect(option.series[0]?.data.map((n) => n.name)).toEqual(data.nodes.map((n) => n.name));
     expect(option.series[0]?.links).toEqual(data.links);
   });
+
+  test('edge tooltip names both ends without amounts and shows the link value', () => {
+    const data = sankeyData(deficit, new Set(), labels, palette);
+    const option = sankeyOption(data, palette) as unknown as { tooltip: { formatter: (p: unknown) => string } };
+    const text = option.tooltip.formatter({ dataType: 'edge', name: 'income > cat:7', value: 100000 });
+    expect(text).toBe(`Einnahmen → Wohnen: ${formatEuro(100000)}`);
+  });
+
+  test('node tooltip shows the label with its amount', () => {
+    const data = sankeyData(deficit, new Set(), labels, palette);
+    const option = sankeyOption(data, palette) as unknown as { tooltip: { formatter: (p: unknown) => string } };
+    expect(option.tooltip.formatter({ dataType: 'node', name: 'cat:7' })).toBe(`Wohnen: ${formatEuro(130000)}`);
+  });
+
+  test('right column labels get a right margin, a width and are truncated', () => {
+    const data = sankeyData(normal, new Set(), labels, palette);
+    const option = sankeyOption(data, palette) as unknown as {
+      series: { right: number; label: { overflow: string; width: number } }[];
+    };
+    expect(option.series[0]!.right).toBe(180);
+    expect(option.series[0]!.label.overflow).toBe('truncate');
+    expect(option.series[0]!.label.width).toBe(170);
+  });
+});
+
+// --- Seite -----------------------------------------------------------------
+
+function flowApi(flow: CashFlow = normal, over: Partial<ReportsApi> = {}): ReportsApi {
+  return {
+    overview: vi.fn(),
+    trend: vi.fn(),
+    flow: vi.fn(async () => flow),
+    ...over,
+  } as unknown as ReportsApi;
+}
+
+const linksOf = () => (chartProps.last!.option as { series: { links: SankeyLink[] }[] }).series[0]!.links;
+
+test('the default period is the month of the shell', async () => {
+  const api = flowApi();
+  render(<FlowScreen api={api} month="2026-06" />);
+  await screen.findByRole('img', { name: t('flow.chart') });
+  expect(api.flow).toHaveBeenCalledWith({ from: '2026-06', to: '2026-06' });
+});
+
+test('quarter and year reload the period', async () => {
+  const user = userEvent.setup();
+  const api = flowApi();
+  render(<FlowScreen api={api} month="2026-06" />);
+  await screen.findByRole('img', { name: t('flow.chart') });
+  const select = screen.getByRole('combobox', { name: t('flow.unit.label') });
+  await user.selectOptions(select, 'quarter');
+  expect(api.flow).toHaveBeenLastCalledWith({ from: '2026-04', to: '2026-06' });
+  await user.selectOptions(select, 'year');
+  expect(api.flow).toHaveBeenLastCalledWith({ from: '2026-01', to: '2026-12' });
+});
+
+test('a click on a group expands its subcategories and a second click collapses them without a reload', async () => {
+  const api = flowApi();
+  render(<FlowScreen api={api} month="2026-06" />);
+  await screen.findByRole('img', { name: t('flow.chart') });
+  expect(linkBetween(linksOf(), 'cat:7', 'cat:7:70')).toBeUndefined();
+
+  act(() => chartProps.last!.onClick!({ name: 'cat:7', dataIndex: 0 }));
+  expect(linkBetween(linksOf(), 'cat:7', 'cat:7:70')?.value).toBe(70000);
+
+  act(() => chartProps.last!.onClick!({ name: 'cat:7', dataIndex: 0 }));
+  expect(linkBetween(linksOf(), 'cat:7', 'cat:7:70')).toBeUndefined();
+  expect(api.flow).toHaveBeenCalledTimes(1);
+});
+
+test('the page lists income, reserves, expenses and savings as numbers', async () => {
+  render(<FlowScreen api={flowApi(deficit)} month="2026-06" />);
+  await screen.findByRole('img', { name: t('flow.chart') });
+  expect(screen.getByText(formatEuro(100000))).toBeTruthy();
+  expect(screen.getByText(formatEuro(30000))).toBeTruthy();
+  expect(screen.getByText(formatEuro(130000))).toBeTruthy();
+  expect(screen.getByText(t('flow.saved'))).toBeTruthy();
+});
+
+test('without income and expenses the page shows the empty state', async () => {
+  const none: CashFlow = { incomeCents: 0, reservesCents: 0, groups: [], investedCents: 0, keptCents: 0 };
+  render(<FlowScreen api={flowApi(none)} month="2026-06" />);
+  expect(await screen.findByText(t('reports.empty'))).toBeTruthy();
+  expect(screen.queryByRole('img', { name: t('flow.chart') })).toBeNull();
+});
+
+test('a deficit shows the reserves hint', async () => {
+  render(<FlowScreen api={flowApi(deficit)} month="2026-06" />);
+  expect(await screen.findByText(t('flow.reserveHint'))).toBeTruthy();
+});
+
+test('a load error is shown and the period selection stays visible', async () => {
+  const api = flowApi(normal, { flow: vi.fn(async () => { throw new Error('boom'); }) } as Partial<ReportsApi>);
+  render(<FlowScreen api={api} month="2026-06" />);
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  expect(screen.getByRole('combobox', { name: t('flow.unit.label') })).toBeTruthy();
 });

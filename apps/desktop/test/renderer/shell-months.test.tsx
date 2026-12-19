@@ -7,7 +7,7 @@ import { AppShell } from '../../src/renderer/src/shell/AppShell';
 
 const api = {
   ledger: () => ({}),
-  reports: () => ({ overview: () => new Promise(() => {}) }),
+  reports: () => ({ overview: () => new Promise(() => {}), flow: () => new Promise(() => {}) }),
 } as unknown as Api;
 const monthOf = (locale: string) => new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(new Date());
 
