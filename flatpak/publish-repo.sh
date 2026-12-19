@@ -46,6 +46,7 @@ if [ "$branch" != none ]; then
 fi
 
 rm -rf "$repo"
+mkdir -p "$repo"
 ostree init --repo="$repo" --mode=archive-z2
 
 if [ "$status" = 200 ]; then
