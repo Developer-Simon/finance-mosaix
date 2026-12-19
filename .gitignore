@@ -56,3 +56,4 @@ flatpak/build-dir/
 flatpak/.flatpak-builder/
 flatpak/repo/
 /site/
+secrets/
