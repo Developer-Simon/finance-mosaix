@@ -15,7 +15,7 @@ const fakeApi = (over: Partial<Api> = {}): Api => ({
   openBook: vi.fn(async (id) => ({ id, name: 'Privat', encrypted: false, open: true })),
   closeBook: vi.fn().mockResolvedValue(undefined),
   setPassword: vi.fn().mockResolvedValue(undefined),
-  ledger: vi.fn(() => ({}) as LedgerApi),
+  ledger: vi.fn(() => ({ categories: async () => [] }) as unknown as LedgerApi),
   imports: vi.fn(() => ({}) as ImportsApi),
   exports: vi.fn(() => ({}) as ExportsApi),
   reports: vi.fn(() => ({ overview: () => new Promise(() => {}) }) as unknown as ReportsApi),

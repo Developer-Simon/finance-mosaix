@@ -1,13 +1,16 @@
 import { useMemo, useState } from 'react';
-import type { CashFlow } from '@mosaix/core';
+import type { CashFlow, CategoryNode } from '@mosaix/core';
+import type { LedgerApi } from '../api/ledger';
 import type { ReportsApi } from '../api/reports';
 import { t, useLocale } from '../i18n';
 import { AnimatedNumber } from '../ui/AnimatedNumber';
+import { CATEGORY_COLOR_VARS, categoryColorVar } from '../ui/categoryColors';
 import { Segmented } from '../ui/Segmented';
 import { Chart, type ChartClick } from './Chart';
-import { usePalette } from './chartTheme';
+import { usePalette, type Palette } from './chartTheme';
 import { formatEuro } from './format';
 import { flowPeriod, sankeyData, sankeyOption, type FlowUnit } from './flowModel';
+import { useCategoryTree } from './useCategoryTree';
 import { useReport } from './useReport';
 
 const CHART_HEIGHT = 360;
@@ -121,12 +124,20 @@ function TargetList({ flow, expanded, onToggle }: {
   );
 }
 
+/** Farbe einer Hauptkategorie aus den Diagrammfarben; ohne bekannte Kategorie `textMuted`. */
+function seriesColor(categoryId: number | null, tree: CategoryNode[], palette: Palette): string {
+  const variable = categoryColorVar(categoryId, tree);
+  const index = variable === null ? -1 : CATEGORY_COLOR_VARS.indexOf(variable as (typeof CATEGORY_COLOR_VARS)[number]);
+  return palette.series[index] ?? palette.textMuted;
+}
+
 /** Gruppen und „Gespart“ sind klickbar; Unterkategorien nicht. */
 const isExpandable = (name: string) => name === 'saved' || (name.startsWith('cat:') && name.split(':').length === 2);
 
-export function FlowScreen({ api, month }: { api: ReportsApi; month: string }) {
+export function FlowScreen({ api, ledger, month }: { api: ReportsApi; ledger: LedgerApi; month: string }) {
   const locale = useLocale();
   const palette = usePalette();
+  const tree = useCategoryTree(ledger);
   const [unit, setUnit] = useState<FlowUnit>('month');
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const { from, to } = useMemo(() => flowPeriod(month, unit), [month, unit]);
@@ -142,12 +153,12 @@ export function FlowScreen({ api, month }: { api: ReportsApi; month: string }) {
           invested: t('flow.invested'),
           kept: t('flow.kept'),
           uncategorized: t('reports.uncategorized'),
-        }, palette),
+        }, palette, (categoryId) => seriesColor(categoryId, tree, palette)),
         palette,
       )
       : null),
     // locale: the node labels are translated when the option is built.
-    [flow, expanded, palette, locale],
+    [flow, expanded, palette, locale, tree],
   );
 
   const toggle = (id: string) => {

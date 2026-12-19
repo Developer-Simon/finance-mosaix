@@ -1,7 +1,8 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
-import type { BreakdownGroup, MonthTotals, OverviewReport, Totals } from '@mosaix/core';
+import type { BreakdownGroup, CategoryNode, MonthTotals, OverviewReport, Totals } from '@mosaix/core';
+import type { LedgerApi } from '../../src/renderer/src/api/ledger';
 import type { ReportsApi } from '../../src/renderer/src/api/reports';
 import type { Palette } from '../../src/renderer/src/reports/chartTheme';
 import { formatEuro } from '../../src/renderer/src/reports/format';
@@ -206,10 +207,42 @@ function reportsApi(over: Partial<ReportsApi> = {}): ReportsApi {
   } as unknown as ReportsApi;
 }
 
-function renderPage(api: ReportsApi, setMonth = vi.fn()) {
-  render(<OverviewScreen api={api} month="2026-06" setMonth={setMonth} />);
+// Zwei Hauptkategorien: Wohnen (ID 1, --c1) und Mobilität (ID 3, --c2).
+const categoryTree: CategoryNode[] = [1, 3].map((id) => ({
+  id,
+  parentId: null,
+  name: id === 1 ? 'Wohnen & Leben' : 'Mobilität',
+  kind: 'expense',
+  sortOrder: id,
+  children: [],
+}));
+
+function ledgerApi(tree: CategoryNode[] = categoryTree): LedgerApi {
+  return { categories: vi.fn(async () => tree) } as unknown as LedgerApi;
+}
+
+function renderPage(api: ReportsApi, setMonth = vi.fn(), ledger = ledgerApi()) {
+  render(<OverviewScreen api={api} ledger={ledger} month="2026-06" setMonth={setMonth} />);
   return { setMonth };
 }
+
+const barOf = (name: string) => screen.getByText(name).closest('.crumb-row')?.querySelector<HTMLElement>('.crumb-bar > i');
+
+test('a main category row gets a bar in its category colour, subcategories get none', async () => {
+  setLocale('de');
+  renderPage(reportsApi());
+  await waitFor(() => expect(barOf('Mobilität')?.style.background).toBe('var(--c2)'));
+  expect(barOf('Lebensmittel')).toBeNull();
+});
+
+test('the bar length follows the share of the largest main category', async () => {
+  setLocale('de');
+  renderPage(reportsApi());
+  await screen.findByText('Mobilität');
+  // Wohnen & Leben (60.000) ist die größte Hauptkategorie, Mobilität (30.000) ist halb so breit.
+  expect(barOf('Wohnen & Leben')?.style.transform).toBe('scaleX(1)');
+  expect(barOf('Mobilität')?.style.transform).toBe('scaleX(0.5)');
+});
 
 test('the page shows the three key figures, the savings rate and the changes', async () => {
   setLocale('de');

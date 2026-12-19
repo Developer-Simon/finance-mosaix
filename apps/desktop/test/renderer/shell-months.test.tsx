@@ -6,7 +6,7 @@ import { setLocale } from '../../src/renderer/src/i18n';
 import { AppShell } from '../../src/renderer/src/shell/AppShell';
 
 const api = {
-  ledger: () => ({}),
+  ledger: () => ({ categories: async () => [] }),
   reports: () => ({ overview: () => new Promise(() => {}), flow: () => new Promise(() => {}) }),
 } as unknown as Api;
 const monthOf = (locale: string, delta = 0) =>
