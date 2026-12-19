@@ -1,12 +1,14 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { ApiError, type Api } from '../../src/renderer/src/api/client';
 import type { ExportsApi } from '../../src/renderer/src/api/exports';
 import type { ImportsApi } from '../../src/renderer/src/api/imports';
 import type { LedgerApi } from '../../src/renderer/src/api/ledger';
 import type { ReportsApi } from '../../src/renderer/src/api/reports';
 import { BookGate } from '../../src/renderer/src/books/BookGate';
+
+afterEach(() => vi.unstubAllGlobals());
 
 const memory = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m }; };
 const fakeApi = (over: Partial<Api> = {}): Api => ({
@@ -71,4 +73,22 @@ test('asks for the password of an encrypted book and shows wrong passwords', asy
   await userEvent.type(screen.getByLabelText('Passwort'), 'geheim123');
   await userEvent.click(screen.getByRole('button', { name: 'Öffnen' }));
   await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Übersicht'));
+});
+
+test('Escape schließt das Buchmenü mit demselben Weg, auf dem es aufging', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  const user = userEvent.setup();
+  const api = fakeApi({ listBooks: vi.fn().mockResolvedValue([
+    { id: 'a', name: 'A', encrypted: false, open: false },
+    { id: 'privat', name: 'Privat', encrypted: false, open: false },
+  ]) });
+  const storage = memory();
+  storage.setItem('mosaix.lastBook', 'privat');
+  render(<BookGate api={api} storage={storage} />);
+  await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
+  await user.click(document.querySelector<HTMLButtonElement>('.book-switcher .book')!);
+  expect(screen.getByRole('menu')).toBeTruthy();
+  await user.keyboard('{Escape}');
+  expect(screen.getByRole('menu').className).toContain('closing');
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
 });

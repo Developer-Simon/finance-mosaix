@@ -1,7 +1,7 @@
-import { useEffect, type ReactNode, type RefObject } from 'react';
+import { forwardRef, useEffect, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { usePresence } from './motion';
 
-const EXIT_MS = 120;
+export const EXIT_MS = 120;
 
 /** Schließt bei Klick außerhalb von `ref` und bei Escape. */
 export function useDismiss(open: boolean, ref: RefObject<HTMLElement | null>, close: (byKey: boolean) => void): void {
@@ -26,17 +26,28 @@ export function useDismiss(open: boolean, ref: RefObject<HTMLElement | null>, cl
 
 /**
  * Schwebende Fläche, die aus ihrem Auslöser wächst und denselben Weg zurück geht.
+ * `open=false` blendet aus, danach ist sie nicht mehr gemountet. `origin` ist der Klickpunkt des Wachsens.
  * `instant`: per Tastatur geöffnet, dann ohne Bewegung.
  */
-export function Popover({ open, instant = false, className = '', children }: {
+export const Popover = forwardRef<HTMLDivElement, {
   open: boolean;
   instant?: boolean;
   className?: string;
+  style?: CSSProperties;
+  origin?: string;
+  role?: string;
   children: ReactNode;
-}) {
+}>(function Popover({ open, instant = false, className = '', style, origin = 'top left', role, children }, ref) {
   const present = usePresence(open, EXIT_MS);
   if (!present) return null;
   return (
-    <div className={`float ${open ? '' : 'closing'} ${instant ? 'instant' : ''} ${className}`}>{children}</div>
+    <div
+      ref={ref}
+      role={role}
+      className={`float ${open ? '' : 'closing'} ${instant ? 'instant' : ''} ${className}`}
+      style={{ transformOrigin: origin, ...style }}
+    >
+      {children}
+    </div>
   );
-}
+});
