@@ -400,7 +400,7 @@ const diffRow = {
   $id: 'DiffRow',
   type: 'object',
   required: [
-    'key', 'sheet', 'month', 'excelNr', 'transactionId', 'status', 'renumbered', 'previouslyDeleted',
+    'key', 'sheet', 'month', 'excelNr', 'transactionId', 'status', 'renumbered', 'previouslyDeleted', 'adopted',
     'excel', 'app', 'base', 'defaultAction', 'allowed',
   ],
   additionalProperties: false,
@@ -413,6 +413,7 @@ const diffRow = {
     status: { type: 'string', enum: diffStatuses },
     renumbered: { type: 'boolean' },
     previouslyDeleted: { type: 'boolean' },
+    adopted: { type: 'boolean' },
     excel: { anyOf: [{ $ref: 'CanonRow#' }, { type: 'null' }] },
     app: { anyOf: [{ $ref: 'CanonRow#' }, { type: 'null' }] },
     base: { anyOf: [{ $ref: 'CanonRow#' }, { type: 'null' }] },

@@ -72,7 +72,7 @@ test('re-reading the export finds 12 ledger sheets and no formula errors', async
   expect(parsed.sheets.map((s) => s.month)).toEqual(months2026);
   expect(parsed.skipped).toEqual([{ name: 'Monatsübersicht', reason: 'no_ledger' }]);
   expect(parsed.sheets.flatMap((s) => s.issues)).toEqual([]);
-  expect(parsed.sheets[0]!.opening).toEqual({ account: 'Bank', cents: 100000 });
+  expect(parsed.sheets[0]!.opening).toEqual({ account: 'Bank', cents: 100000, derived: true });
 });
 
 test('names with quotes and apostrophes keep formulas valid', async () => {

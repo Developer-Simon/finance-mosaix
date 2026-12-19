@@ -7,6 +7,8 @@ import { migrate } from '../src/db/migrations';
 import { seedDefaults } from '../src/ledger/defaults';
 import { createAccount } from '../src/ledger/accounts';
 import { createCategory, listCategories } from '../src/ledger/categories';
+import { createTransaction } from '../src/ledger/transactions';
+import { exportYear } from '../src/export';
 import { LedgerHistory } from '../src/ledger/history';
 import { deleteTransaction } from '../src/ledger/transactions';
 import type { LedgerOp, TransactionInput } from '../src/ledger/types';
@@ -178,4 +180,25 @@ test('links are part of the comparison', async () => {
 
   const diff = reconcileSheet(db, excel, MONTH, ctx);
   expect(diff.rows.find((r) => r.excelNr === 20)).toMatchObject({ status: 'excel_changed', defaultAction: 'take_excel' });
+});
+
+test('two app bookings that are counter-bookings of each other (Nr. 70 and 71) are both adopted', async () => {
+  const db = freshDb();
+  const accountId = createAccount(db, 'Bank').id;
+  const lebensmittel = (db.prepare('SELECT id FROM categories WHERE name = ? AND parent_id IS NOT NULL').get('Lebensmittel') as { id: number }).id;
+  for (let i = 0; i < 69; i++) {
+    createTransaction(db, { date: '2026-06-01', accountId, text: `Vorab ${i}`, lines: [{ categoryId: lebensmittel, amountCents: -100 }] });
+  }
+  const first = createTransaction(db, { date: '2026-06-30', accountId, text: 'Ausgleich Hin', lines: [{ categoryId: lebensmittel, amountCents: -5000 }] });
+  createTransaction(db, {
+    date: '2026-06-30', accountId, text: 'Ausgleich Her',
+    lines: [{ categoryId: lebensmittel, amountCents: 5000, linkedLineId: first.lines[0]!.id }],
+  });
+
+  const { data } = await exportYear(db, { year: 2026, withBookings: true, language: 'de' });
+  const sheet = (await parseWorkbook(data)).sheets.find((s) => s.month === MONTH)!;
+  const diff = reconcileSheet(db, sheet, MONTH, buildContext(db, sheet));
+  expect(diff.rows.find((r) => r.excelNr === 70)).toMatchObject({ status: 'unchanged', adopted: true });
+  expect(diff.rows.find((r) => r.excelNr === 71)).toMatchObject({ status: 'unchanged', adopted: true });
+  expect(diff.rows.filter((r) => r.status === 'new')).toHaveLength(0);
 });

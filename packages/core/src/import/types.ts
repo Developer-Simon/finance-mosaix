@@ -22,7 +22,7 @@ export interface SheetIssue { code: ImportWarningCode | ImportErrorCode; sheetRo
 export interface ParsedSheet {
   name: string; month: string | null; hidden: boolean;
   columns: SheetColumn[]; rows: ParsedRow[];
-  opening: { account: string | null; cents: number } | null;
+  opening: { account: string | null; cents: number; derived?: boolean } | null;  // derived: Formel auf die Monatsübersicht der App
   issues: SheetIssue[];
 }
 export interface SkippedSheet { name: string; reason: 'no_ledger' | 'empty' }

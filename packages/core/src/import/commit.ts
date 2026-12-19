@@ -201,8 +201,16 @@ export function commitImport(db: Db, history: LedgerHistory, backup: () => strin
     }
     saveColumnMappings(db, labelMappings);
 
+    // Abgeleitete Anfangswerte (Verweis auf die Monatsübersicht) nur in ein leeres Buch, und dann nur der früheste.
+    const hadBalances = (db.prepare('SELECT count(*) AS n FROM opening_balances').get() as { n: number }).n > 0;
+    const derived = plan.sheets
+      .filter((sheet) => sheet.opening?.derived)
+      .sort((a, b) => (a.month ?? '').localeCompare(b.month ?? ''));
+    const earliestDerived = !hadBalances && derived[0] && derived[0].opening!.cents !== 0 ? derived[0] : null;
+
     for (const sheet of plan.sheets) {
       if (!sheet.opening) continue;
+      if (sheet.opening.derived && sheet !== earliestDerived) continue;
       const accountId = accountIdOf(plan.ctx, targets.accountIds, sheet.opening.account);
       db.prepare('INSERT OR REPLACE INTO opening_balances (account_id, month, amount_cents) VALUES (?, ?, ?)')
         .run(accountId, sheet.month, sheet.opening.cents);
