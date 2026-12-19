@@ -34,7 +34,21 @@
     </p>
   </description>
   <launchable type="desktop-id">io.github.developer_simon.finance_mosaix.desktop</launchable>
-  <url type="homepage">https://github.com/Developer-Simon/finance-mosaix</url>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://developer-simon.github.io/finance-mosaix/images/overview.png</image>
+      <caption>The overview with the monthly figures and charts</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://developer-simon.github.io/finance-mosaix/images/transactions.png</image>
+      <caption>The transaction grid with splits and counter-bookings</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://developer-simon.github.io/finance-mosaix/images/cash-flow.png</image>
+      <caption>The cash flow report</caption>
+    </screenshot>
+  </screenshots>
+  <url type="homepage">https://developer-simon.github.io/finance-mosaix/</url>
   <url type="bugtracker">https://github.com/Developer-Simon/finance-mosaix/issues</url>
   <url type="vcs-browser">https://github.com/Developer-Simon/finance-mosaix</url>
   <content_rating type="oars-1.1"/>

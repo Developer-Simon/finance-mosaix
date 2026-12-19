@@ -13,7 +13,13 @@ The previous version (Python, Streamlit, DuckDB) lives unchanged in [`legacy/`](
 
 Both appear with the first release after this packaging was merged and the signing key was set up ([flatpak/README.md](flatpak/README.md)).
 
+## Documentation
+
+The user and developer documentation is at <https://developer-simon.github.io/finance-mosaix/>.
+
 ## Development
+
+Setup and the build steps are described in [developing/setup](https://developer-simon.github.io/finance-mosaix/developing/setup.html).
 
     npm install
     npm test
