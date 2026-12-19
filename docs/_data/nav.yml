@@ -32,3 +32,5 @@
     - { label: "Architecture", url: "developing/architecture.md" }
     - { label: "Data model", url: "developing/data-model.md" }
     - { label: "HTTP API", url: "developing/api.md" }
+    - { label: "Development setup", url: "developing/setup.md" }
+    - { label: "Packaging and releases", url: "developing/releasing.md" }
