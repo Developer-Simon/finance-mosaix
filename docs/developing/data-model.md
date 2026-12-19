@@ -4,13 +4,21 @@ title: "Data model"
 
 # Data model
 
-A book is one SQLite database in a file named `<book id>.mosaix` in the data directory. The schema is defined in `packages/core/src/db/schema/` as three SQL migrations, and the table definitions below are taken from them.
+A book is one SQLite database in the file `books/<book id>.mosaix` inside the data directory. The schema is defined in `packages/core/src/db/schema/` as three SQL migrations, and the diagram below shows their tables without the timestamp columns.
 
 ## Tables
 
 {% raw %}
 ```mermaid
 erDiagram
+  ACCOUNTS ||--o{ TRANSACTIONS : has
+  TRANSACTIONS ||--|{ TRANSACTION_LINES : has
+  CATEGORIES |o--o{ TRANSACTION_LINES : classifies
+  CATEGORIES |o--o{ CATEGORIES : parent
+  TRANSACTION_LINES |o--o{ TRANSACTION_LINES : "linked to"
+  ACCOUNTS ||--o{ OPENING_BALANCES : has
+  TRANSACTIONS ||--o| IMPORT_SOURCES : "imported from"
+  CATEGORIES ||--o{ CATEGORY_MAPPINGS : "mapped by"
   ACCOUNTS {
     integer id PK
     text name "unique, case insensitive"
@@ -85,7 +93,7 @@ erDiagram
 
 - An account has many transactions. Deleting an account that still has transactions is refused (`ON DELETE RESTRICT`).
 - A transaction has one or more lines. Deleting a transaction deletes its lines (`ON DELETE CASCADE`).
-- A line belongs to a category. A category that a line uses cannot be deleted (`ON DELETE RESTRICT`).
+- A line can belong to a category. A category that a line uses cannot be deleted (`ON DELETE RESTRICT`).
 - A category can have a parent category. The app allows two levels, a main category and its subcategories. The unique indexes keep names unique within each level.
 - A line can link to another line through `linked_line_id`, which is used for counter bookings. Deleting the other line clears the link (`ON DELETE SET NULL`).
 - Opening balances belong to one account and one month. The primary key is `(account_id, month)`.
