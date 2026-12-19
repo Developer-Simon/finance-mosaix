@@ -107,3 +107,26 @@ test('two plain values of one category merge with a minus, not a plus-minus', ()
   );
   expect(r.cells).toEqual([{ kind: 'expression', col: 0, cents: -3050, formula: '-10-20.5' }]);
 });
+
+test('a plain line merged with a linked line gives a value with the sum, flattened 1', () => {
+  const r = cellsFor(
+    txWith([
+      { cat: 0, cents: -1000 },
+      { cat: 0, cents: -2050 },
+    ]),
+    cols,
+    () => null,
+  );
+  expect(r.cells).toEqual([{ kind: 'expression', col: 0, cents: -3050, formula: '-10-20.5' }]);
+  const linked = tx({
+    id: 31,
+    lines: [
+      line({ id: 200, position: 0, categoryId: 10, amountCents: -1000 }),
+      line({ id: 201, position: 1, categoryId: 10, amountCents: -2050, linkedLineId: 777 }),
+    ],
+  });
+  const m = cellsFor(linked, cols, () => ({ rowIndex: 3, col: 0, plain: true }));
+  expect(m.cells).toEqual([{ kind: 'value', col: 0, cents: -3050 }]);
+  expect(m.merged).toBe(1);
+  expect(m.flattened).toBe(1);
+});

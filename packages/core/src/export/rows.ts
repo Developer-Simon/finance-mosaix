@@ -95,7 +95,7 @@ export function cellsFor(
     merged += 1;
     const cents = lines.reduce((sum, l) => sum + l.amountCents, 0);
     flattened += lines.filter((l) => l.linkedLineId !== null).length;
-    const expressible = lines.every((l) => !isRemainder(l));
+    const expressible = lines.every((l) => !isRemainder(l) && l.linkedLineId === null);
     if (expressible) {
       const parts = lines.map((l) =>
         l.expression !== null ? `(${excelFormulaOf(l.expression)})` : euroLiteral(l.amountCents),
