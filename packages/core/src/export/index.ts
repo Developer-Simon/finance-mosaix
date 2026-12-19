@@ -11,6 +11,7 @@ export * from './rows';
 export * from './opening';
 export * from './model';
 export * from './write';
+export * from './preview';
 
 /** Arbeitsmappe eines Jahres als .xlsx; liest nur aus der Datenbank. */
 export async function exportYear(db: Db, opts: ExportOptions): Promise<{ fileName: string; data: Uint8Array }> {

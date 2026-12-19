@@ -17,3 +17,7 @@ export type ExportWarningCode = 'uncategorized' | 'extra_column' | 'lines_merged
 export interface ExportWarning { code: ExportWarningCode; month: string | null; count: number }
 export interface YearModel { year: number; language: ExportLanguage; columns: ExportColumn[]; accounts: string[]; accountStarts: number[]; months: ExportMonth[]; warnings: ExportWarning[] }
 export interface ExportSummary { fileName: string; year: number; withBookings: boolean; sheets: { name: string; month: string; bookings: number }[]; bookings: number; warnings: ExportWarning[] }
+export interface PreviewCell { text: string; formula?: boolean; bold?: boolean; span?: number; align?: 'left' | 'center' | 'right' }
+export interface PreviewRow { label: string; cells: PreviewCell[] }          // label = Excel-Zeilennummer oder '…'
+export interface PreviewSheet { name: string; month: string | null; bookings: number; columns: string[]; rows: PreviewRow[] }  // columns = 'A','B',… (+ '…')
+export interface ExportPreview { fileName: string; sheets: PreviewSheet[] }
