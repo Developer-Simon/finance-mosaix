@@ -9,6 +9,7 @@ import {
   type GridSelection,
   type Item,
   type ProvideEditorComponent,
+  type DrawCellCallback,
   type Theme,
 } from '@glideapps/glide-data-grid';
 import type { BatchResult, LedgerOp, Transaction } from '@mosaix/core';
@@ -18,11 +19,16 @@ import { gridThemeFromCss } from './gridTheme';
 import { defaultDate, LIST_COLUMNS, listCell, netCents, type ListColumn, type Lookups } from './listModel';
 import { applyCell, editsToOps, pasteToEdits, type CellEdit } from './pasteBatch';
 import { shortcutFor } from './shortcuts';
+import { drawPill, pillColors } from './pillCell';
+import { CATEGORY_COLOR_VARS } from '../ui/categoryColors';
 import { useTabReturn } from './useTabReturn';
 import { useAppendedRow } from './useAppendedRow';
 
 type Tone = 'muted' | 'warning' | 'positive';
-interface Styles { theme: Partial<Theme>; tones: Record<Tone, string> }
+interface Styles { theme: Partial<Theme>; tones: Record<Tone, string>; vars: Record<string, string> }
+
+const PILL_VARS = [...CATEGORY_COLOR_VARS, '--text', '--line', '--warn', '--warn-soft'];
+const PILL_FONT = '500 12px system-ui, -apple-system, "Segoe UI", sans-serif';
 
 /** Breite Spalten teilen sich den freien Platz, damit die Tabelle die Fensterbreite füllt. */
 const GROW: Record<ListColumn, number> = { date: 0, account: 1, text: 3, category: 2, amount: 0 };
@@ -37,6 +43,7 @@ function readStyles(): Styles {
   return {
     theme: gridThemeFromCss(style),
     tones: { muted: read('--text-3'), warning: read('--warn'), positive: read('--income') },
+    vars: Object.fromEntries(PILL_VARS.map((name) => [name, read(name)])),
   };
 }
 
@@ -143,6 +150,19 @@ export function ListGrid(props: {
       };
       if (column === 'account' || column === 'category') columnOf.current.set(content, column);
       return content;
+    },
+    [transactions, lookups, styles],
+  );
+
+  const drawCell = useCallback(
+    (args: Parameters<DrawCellCallback>[0], drawContent: () => void) => {
+      const tx = transactions[args.row];
+      const pill = LIST_COLUMNS[args.col]?.id === 'category' && tx ? listCell(tx, 'category', lookups).pill : undefined;
+      if (!pill || args.cell.kind !== GridCellKind.Text) return drawContent();
+      const { fill, text } = pillColors(pill, (name) => styles.vars[name] ?? '');
+      args.ctx.fillStyle = args.theme.bgCell;
+      args.ctx.fillRect(args.rect.x, args.rect.y, args.rect.width, args.rect.height);
+      drawPill(args.ctx, args.rect, args.cell.displayData, { fill, text, font: PILL_FONT });
     },
     [transactions, lookups, styles],
   );
@@ -267,6 +287,7 @@ export function ListGrid(props: {
         rows={transactions.length}
         getCellContent={getCellContent}
         provideEditor={provideEditor}
+        drawCell={drawCell}
         rowMarkers="number"
         trailingRowOptions={{ hint: t('ledger.newRow'), sticky: true, tint: true, targetColumn: 2 }}
         getCellsForSelection
