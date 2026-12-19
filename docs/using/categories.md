@@ -11,17 +11,17 @@ Categories group your bookings, and accounts say where the money sits, such as a
 Categories have two levels: main categories and subcategories. Deeper levels are not possible.
 
 - **Add main category** creates a main category.
-- **Add subcategory** creates a subcategory under a main category. It takes the type of its main category unless you choose another one.
+- **Add subcategory** creates a subcategory under a main category. It takes the type of its main category, which you can change afterwards.
 - Rename a category by double-clicking its name or by selecting it and pressing Enter. Enter saves and Escape cancels.
 - Open the row menu with **More actions** for the other actions.
 
-A new main category is an expense unless you choose another type.
+A new main category is an expense. Change its type afterwards with the type icon or the list.
 
 ### Types
 
 Every category has one of four types: **Income**, **Expense**, **Savings/Investment** or **Transfer**. Click the type icon to switch to the next type, or pick a type from the list next to the name.
 
-The type decides how a booking counts in the reports. The page explains it in one line: "Savings/Investment counts towards “Saved”, transfers count neither as income nor as expense." Income and expenses appear as they are. The Overview and Cash flow reports use these types for their figures.
+The type decides how a booking counts in the reports: Savings/Investment counts towards “Saved”, transfers count neither as income nor as expense. Income and expenses appear as they are. The Overview and Cash flow reports use these types for their figures.
 
 ### Merging and deleting
 
