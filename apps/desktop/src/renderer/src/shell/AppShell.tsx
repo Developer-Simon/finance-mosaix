@@ -118,11 +118,11 @@ export function AppShell({ bookId, api, bookSwitcher }: Props) {
               />
             </div>
           ) : active === 'overview' ? (
-            <OverviewScreen api={ctx.reports} month={month} setMonth={setMonth} />
+            <OverviewScreen key={bookId} api={ctx.reports} month={month} setMonth={setMonth} />
           ) : active === 'trend' ? (
-            <TrendScreen api={ctx.reports} ledger={ctx.api} month={month} />
+            <TrendScreen key={bookId} api={ctx.reports} ledger={ctx.api} month={month} />
           ) : active === 'flow' ? (
-            <FlowScreen api={ctx.reports} month={month} />
+            <FlowScreen key={bookId} api={ctx.reports} month={month} />
           ) : (
             <div className="content">
               <Placeholder screen={title} />
