@@ -153,6 +153,7 @@ export function sankeyOption(data: ReturnType<typeof sankeyData>, p: Palette): E
         right: 180,
         top: 8,
         bottom: 8,
+        draggable: false,
         nodeWidth: 12,
         nodeGap: 8,
         data: data.nodes,

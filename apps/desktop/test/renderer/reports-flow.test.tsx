@@ -216,6 +216,8 @@ describe('sankeyOption', () => {
       series: { emphasis?: { focus?: string } }[];
     };
     expect(option.series[0]?.emphasis?.focus).toBe('adjacency');
+    // Ziehen würde den Klick zum Aufklappen verschlucken.
+    expect((option.series[0] as { draggable?: boolean }).draggable).toBe(false);
   });
 
   test('passes nodes and links through', () => {

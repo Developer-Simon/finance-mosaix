@@ -17,6 +17,18 @@ export interface ChartProps {
 
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 
+// Der Tooltip ist ein HTML-Element: CSS-Variablen wirken direkt und folgen Hell/Dunkel.
+const TOOLTIP_THEME = {
+  backgroundColor: 'var(--surface)',
+  borderColor: 'var(--line-strong)',
+  textStyle: { color: 'var(--text)' },
+};
+
+function themed(option: EChartsCoreOption): EChartsCoreOption {
+  const tooltip = option['tooltip'] as object | undefined;
+  return tooltip ? { ...option, tooltip: { ...TOOLTIP_THEME, ...tooltip } } : option;
+}
+
 function prefersReducedMotion(): boolean {
   return typeof window.matchMedia === 'function' && window.matchMedia(REDUCED_MOTION).matches;
 }
@@ -50,7 +62,8 @@ export function Chart({ option, ariaLabel, height, onClick }: ChartProps) {
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart) return;
-    const next = prefersReducedMotion() ? { ...option, animation: false } : option;
+    const base = themed(option);
+    const next = prefersReducedMotion() ? { ...base, animation: false } : base;
     chart.setOption(next, { notMerge: true });
   }, [option]);
 
