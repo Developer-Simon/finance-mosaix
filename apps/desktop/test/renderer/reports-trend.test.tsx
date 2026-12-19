@@ -82,6 +82,19 @@ test('flowAndRateOptions: savings rate has null for a month without income', () 
   expect(series.find((s) => s.name === 'Ersparnis kumuliert')?.data).toEqual([100000, 95000, 195000]);
 });
 
+test('flowAndRateOptions: cumulative savings is filled to the axis, the savings rate is not', () => {
+  const { savings } = flowAndRateOptions(points, palette, { showRate: true });
+  const series = seriesOf(savings);
+  const cumulative = series.find((s) => s.name === 'Ersparnis kumuliert') as unknown as {
+    areaStyle?: { color: string; opacity: number };
+    lineStyle?: { width: number };
+  };
+  expect(cumulative.areaStyle).toEqual({ color: palette.accent, opacity: 0.12 });
+  expect(cumulative.lineStyle?.width).toBe(2.5);
+  const rate = series.find((s) => s.name === 'Sparquote') as unknown as { areaStyle?: unknown };
+  expect(rate.areaStyle).toBeUndefined();
+});
+
 test('flowAndRateOptions: showRate false drops the rate series and the second axis', () => {
   const { savings } = flowAndRateOptions(points, palette, { showRate: false });
   expect(seriesOf(savings).map((s) => s.name)).toEqual(['Ersparnis kumuliert']);
