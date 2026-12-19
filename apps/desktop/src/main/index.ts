@@ -14,7 +14,7 @@ const devUrl = process.env.ELECTRON_RENDERER_URL;
 
 app.setName('Finance Mosaix');
 // On Wayland the shell matches the taskbar icon through the name of the .desktop file.
-app.setDesktopName('finance-mosaix.desktop');
+app.setDesktopName('io.github.developer_simon.finance_mosaix.desktop');
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
