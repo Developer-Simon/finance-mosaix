@@ -159,8 +159,10 @@ export function FlowScreen({ api, month }: { api: ReportsApi; month: string }) {
     });
   };
 
+  // Ein Band heißt „quelle > ziel“: es schaltet die Kategorie, zu der es führt bzw. aus der es kommt.
   const onClick = (p: ChartClick) => {
-    if (isExpandable(p.name)) toggle(p.name);
+    const id = p.name.split(' > ').find(isExpandable);
+    if (id) toggle(id);
   };
 
   const empty = flow !== null && flow.incomeCents === 0 && flow.reservesCents === 0

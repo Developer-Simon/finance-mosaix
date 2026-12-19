@@ -298,6 +298,17 @@ test('a click on a group expands its subcategories and a second click collapses 
   expect(api.flow).toHaveBeenCalledTimes(1);
 });
 
+test('a click on the ribbon of a group toggles it, from either side', async () => {
+  render(<FlowScreen api={flowApi()} month="2026-06" />);
+  await screen.findByRole('img', { name: t('flow.chart') });
+
+  act(() => chartProps.last!.onClick!({ name: 'income > cat:7', dataIndex: 0 }));
+  expect(linkBetween(linksOf(), 'cat:7', 'cat:7:70')?.value).toBe(70000);
+
+  act(() => chartProps.last!.onClick!({ name: 'cat:7 > cat:7:70', dataIndex: 0 }));
+  expect(linkBetween(linksOf(), 'cat:7', 'cat:7:70')).toBeUndefined();
+});
+
 test('a target expands and collapses by keyboard and lists its children as text', async () => {
   const user = userEvent.setup();
   render(<FlowScreen api={flowApi()} month="2026-06" />);
