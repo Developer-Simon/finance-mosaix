@@ -91,3 +91,9 @@
 @media (prefers-reduced-transparency: reduce) {
   .split-panel, .choice-editor, .ledger-notice { background: var(--surface); backdrop-filter: none; }
 }
+
+/* Zeilenmenü: wächst am Klickpunkt, nutzt .float und .menu-item aus books.css. */
+.row-menu { min-width: 196px; }
+.row-menu .menu-item:disabled { opacity: .4; cursor: default; }
+.row-menu .menu-item:disabled:hover { background: none; }
+.row-menu .month-grid { width: 232px; padding: 4px; }

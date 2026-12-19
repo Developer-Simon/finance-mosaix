@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { LedgerApi } from '../../src/renderer/src/api/ledger';
 import type { LedgerOp, Transaction } from '@mosaix/core';
@@ -12,10 +12,13 @@ vi.mock('../../src/renderer/src/ledger/ListGrid', async () => {
     focusNewRow?: number;
     onOps(ops: LedgerOp[], info: { skipped: number }): void;
     onSelectionChange(info: { rows: number[]; amountCents: number | null }): void;
+    onRowMenu(row: number, at: { x: number; y: number }): void;
   };
   return {
     ListGrid: (props: Props) =>
       createElement('div', { 'data-testid': 'list', 'data-focus': props.focusNewRow ?? '' },
+        createElement('button', { onClick: () => props.onRowMenu(1, { x: 120, y: 80 }) }, 'stub-context'),
+        createElement('button', { onClick: () => props.onSelectionChange({ rows: [0, 1], amountCents: -150 }) }, 'stub-select-two'),
         createElement('button', { onClick: () => props.onOps([], { skipped: 2 }) }, 'stub-skipped'),
         createElement('button', {
           onClick: () => props.onOps([{ type: 'update', id: 1, input: { date: '2026-07-03', accountId: 1, text: '', lines: [] } }], { skipped: 0 }),
@@ -131,4 +134,74 @@ test('a created booking in another month also shows the hint', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'stub-create-move' }));
   expect(onMonthHint).toHaveBeenCalledWith('2026-07');
   expect(await screen.findByText('Buchung nach Juli 2026 verschoben')).toBeTruthy();
+});
+
+describe('row menu', () => {
+  async function openRowMenu(api: LedgerApi) {
+    renderScreen(api);
+    await screen.findByText(/2 Buchungen/);
+    fireEvent.click(screen.getByRole('button', { name: 'stub-context' }));
+  }
+
+  test('right click opens the menu with the four entries', async () => {
+    await openRowMenu(fakeApi());
+    const menu = screen.getByRole('menu');
+    expect(menu.style.position).toBe('fixed');
+    expect(screen.getByRole('menuitem', { name: 'Aufteilen …' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'Duplizieren' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'In Monat verschieben …' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'Löschen' }).className).toContain('danger');
+  });
+
+  test('duplicate sends one batch with a create and closes the menu', async () => {
+    const api = fakeApi();
+    await openRowMenu(api);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Duplizieren' }));
+    expect(api.batch).toHaveBeenCalledTimes(1);
+    const [ops] = api.batch.mock.calls[0] as [LedgerOp[]];
+    expect(ops).toHaveLength(1);
+    expect(ops[0]!.type).toBe('create');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  });
+
+  test('move shows the month grid and a click sends an update into that month', async () => {
+    const api = fakeApi();
+    const onMonthHint = vi.fn();
+    renderScreen(api, onMonthHint);
+    await screen.findByText(/2 Buchungen/);
+    fireEvent.click(screen.getByRole('button', { name: 'stub-context' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'In Monat verschieben …' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Februar 2026' }));
+    expect(api.batch).toHaveBeenCalledTimes(1);
+    const [ops] = api.batch.mock.calls[0] as [LedgerOp[]];
+    expect(ops[0]).toMatchObject({ type: 'update', id: 2, input: { date: '2026-02-03' } });
+    expect(onMonthHint).toHaveBeenCalledWith('2026-02');
+  });
+
+  test('delete sends one batch with a delete for the clicked row', async () => {
+    const api = fakeApi();
+    await openRowMenu(api);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Löschen' }));
+    expect(api.batch).toHaveBeenCalledTimes(1);
+    expect((api.batch.mock.calls[0] as [LedgerOp[]])[0]).toEqual([{ type: 'delete', id: 2 }]);
+  });
+
+  test('with several rows selected, split and move are disabled and delete covers all', async () => {
+    const api = fakeApi();
+    renderScreen(api);
+    await screen.findByText(/2 Buchungen/);
+    fireEvent.click(screen.getByRole('button', { name: 'stub-select-two' }));
+    fireEvent.click(screen.getByRole('button', { name: 'stub-context' }));
+    expect((screen.getByRole('menuitem', { name: 'Aufteilen …' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('menuitem', { name: 'In Monat verschieben …' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Löschen' }));
+    expect((api.batch.mock.calls[0] as [LedgerOp[]])[0]).toEqual([{ type: 'delete', id: 1 }, { type: 'delete', id: 2 }]);
+  });
+
+  test('escape closes the menu', async () => {
+    await openRowMenu(fakeApi());
+    expect(screen.getByRole('menu')).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  });
 });

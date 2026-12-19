@@ -7,6 +7,8 @@ import { ListGrid } from './ListGrid';
 import { MatrixGrid } from './MatrixGrid';
 import { Icon } from '../shell/icons';
 import { SplitPanel } from './SplitPanel';
+import { RowMenu } from './RowMenu';
+import { menuTargets } from './rowActions';
 import { netCents, type Lookups } from './listModel';
 import { useLedger } from './useLedger';
 
@@ -53,6 +55,9 @@ export function LedgerScreen({ api, month, onMonthHint, registerActions }: {
   const [focusNewRow, setFocusNewRow] = useState(0);
   const [selection, setSelection] = useState<Selection>({ rows: [], amountCents: null });
   const [splitTx, setSplitTx] = useState<Transaction | null>(null);
+  // Das Menü behält seine Ziele beim Ausblenden; `menuOpen` steuert nur die Sichtbarkeit.
+  const [menu, setMenu] = useState<{ at: { x: number; y: number }; targets: Transaction[] } | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const noticeId = useRef(0);
 
@@ -110,6 +115,17 @@ export function LedgerScreen({ api, month, onMonthHint, registerActions }: {
     [ledger.apply, month, notify, onMonthHint],
   );
 
+  const openRowMenu = useCallback(
+    (row: number, at: { x: number; y: number }) => {
+      // Die Zeile unter dem Zeiger zählt; gehört sie zur Markierung, gilt die ganze Markierung.
+      const targets = menuTargets(row, selection.rows, ledger.transactions);
+      if (targets.length === 0) return;
+      setMenu({ at, targets });
+      setMenuOpen(true);
+    },
+    [selection.rows, ledger.transactions],
+  );
+
   function changeView(next: View) {
     setView(next);
     writeView(next);
@@ -159,7 +175,7 @@ export function LedgerScreen({ api, month, onMonthHint, registerActions }: {
       </div>
 
       <div className="ledger-body">
-        {view === 'list' ? <ListGrid {...gridProps} /> : <MatrixGrid {...gridProps} />}
+        {view === 'list' ? <ListGrid {...gridProps} onRowMenu={openRowMenu} /> : <MatrixGrid {...gridProps} />}
         {splitTx !== null && (
           <SplitPanel
             tx={splitTx}
@@ -172,6 +188,14 @@ export function LedgerScreen({ api, month, onMonthHint, registerActions }: {
             onClose={() => setSplitTx(null)}
           />
         )}
+        <RowMenu
+          at={menuOpen && menu ? menu.at : null}
+          targets={menu?.targets ?? []}
+          month={month}
+          onSplit={(tx) => setSplitTx(tx)}
+          onOps={(ops) => void handleOps(ops, { skipped: 0 })}
+          onClose={() => setMenuOpen(false)}
+        />
       </div>
 
       <div className="ledger-footer">

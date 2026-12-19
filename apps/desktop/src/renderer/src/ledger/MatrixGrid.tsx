@@ -68,7 +68,7 @@ function categoryCents(tx: Transaction, categoryId: number): number {
   return tx.lines.filter((line) => line.categoryId === categoryId).reduce((sum, line) => sum + line.amountCents, 0);
 }
 
-export function MatrixGrid(props: Omit<Parameters<typeof ListGrid>[0], 'onOpenSplit'> & { onOpenSplit(tx: Transaction): void }) {
+export function MatrixGrid(props: Omit<Parameters<typeof ListGrid>[0], 'onOpenSplit' | 'onRowMenu'> & { onOpenSplit(tx: Transaction): void }) {
   const { transactions, lookups, defaultAccountId, onOps, onError, onSelectionChange, onOpenSplit, focusNewRow } = props;
   const gridRef = useRef<DataEditorRef>(null);
   const columnOf = useRef(new WeakMap<object, ListColumn>());

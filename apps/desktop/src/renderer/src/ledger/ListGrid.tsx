@@ -3,6 +3,7 @@ import {
   CompactSelection,
   DataEditor,
   GridCellKind,
+  type CellClickedEventArgs,
   type DataEditorRef,
   type EditListItem,
   type GridCell,
@@ -77,10 +78,13 @@ export function ListGrid(props: {
   onError(message: string): void;
   onSelectionChange(info: { rows: number[]; amountCents: number | null }): void;
   onOpenSplit(tx: Transaction): void;
+  /** Rechtsklick auf eine Zelle; `at` in Fensterkoordinaten. */
+  onRowMenu(row: number, at: { x: number; y: number }): void;
   focusNewRow?: number;
 }) {
-  const { transactions, lookups, defaultAccountId, onOps, onError, onSelectionChange, onOpenSplit, focusNewRow } = props;
+  const { transactions, lookups, defaultAccountId, onOps, onError, onSelectionChange, onOpenSplit, onRowMenu, focusNewRow } = props;
   const gridRef = useRef<DataEditorRef>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
   const columnOf = useRef(new WeakMap<object, ListColumn>());
   const rowOf = useRef(new WeakMap<object, number>());
   // Zeile des gerade geöffneten Kategorie-Editors; gesetzt in provideEditor, bevor der Editor rendert.
@@ -284,6 +288,16 @@ export function ListGrid(props: {
     if (tx && LIST_COLUMNS[col]?.id === 'category' && tx.totalCents !== null) onOpenSplit(tx);
   }
 
+  function onCellContextMenu([, row]: Item, event: CellClickedEventArgs): void {
+    // Kein natives Menü; die Glide-Koordinaten liegen im Grid, das Menü ist am Fenster fixiert.
+    event.preventDefault();
+    const host = wrapRef.current?.getBoundingClientRect();
+    onRowMenu(row, {
+      x: (host?.left ?? 0) + event.bounds.x + event.localEventX,
+      y: (host?.top ?? 0) + event.bounds.y + event.localEventY,
+    });
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
     const platform = navigator.platform.includes('Mac') ? 'mac' : 'other';
     if (shortcutFor(event.nativeEvent, platform) !== 'split') return;
@@ -297,6 +311,7 @@ export function ListGrid(props: {
 
   return (
     <div
+      ref={wrapRef}
       className="gridwrap"
       onKeyDown={onKeyDown}
       onKeyDownCapture={tabReturn.onKeyDownCapture}
@@ -323,6 +338,7 @@ export function ListGrid(props: {
         onCellsEdited={onCellsEdited}
         onDelete={onDelete}
         onCellActivated={onCellActivated}
+        onCellContextMenu={onCellContextMenu}
         onFinishedEditing={tabReturn.onFinishedEditing}
       />
     </div>
