@@ -1,4 +1,4 @@
-name: Publish docs
+name: Publish Pages
 
 permissions:
   contents: read
@@ -7,13 +7,34 @@ permissions:
 
 on:
   push:
-    branches: [main, master]
+    branches: [master]
+    paths:
+      - docs/**
+      - pages/**
+      - flatpak/**
+      - .github/workflows/pages.yml
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      app:
+        description: Flatpak app to build into the repo (stable, beta or none)
+        type: string
+        default: none
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
 
 jobs:
-  build:
-    name: Build Jekyll site
+  site:
+    name: Build and deploy the site
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      APP: ${{ inputs.app || 'none' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,24 +52,40 @@ jobs:
         working-directory: docs
         run: bundle install
 
-      - name: Build site
-        working-directory: docs
-        run: bundle exec jekyll build -d ../_site
+      - name: Flatpak tooling
+        run: sudo apt-get update -q && sudo apt-get install -yq flatpak flatpak-builder ostree
+
+      - name: Flatpak runtimes
+        if: env.APP != 'none'
+        run: |
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub \
+            org.freedesktop.Platform//26.08 org.freedesktop.Sdk//26.08 \
+            org.freedesktop.Sdk.Extension.node24//26.08 org.electronjs.Electron2.BaseApp//26.08
+
+      - name: Signing key
+        if: env.APP != 'none'
+        env:
+          KEY: ${{ secrets.FLATPAK_REPO_GPG_KEY }}
+        run: |
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m700 "$GNUPGHOME"
+          printf '%s\n' "$KEY" | gpg --batch --import
+          echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
+
+      - name: Build the site
+        run: |
+          if [ "$APP" = none ]; then
+            pages/build-site.sh
+          else
+            pages/build-site.sh --app "$APP"
+          fi
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ./_site
+          path: site
 
-  deploy:
-    name: Deploy GitHub Pages
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
-    runs-on: ubuntu-latest
-    needs: build
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
+      - id: deployment
+        name: Deploy to GitHub Pages
         uses: actions/deploy-pages@v5
