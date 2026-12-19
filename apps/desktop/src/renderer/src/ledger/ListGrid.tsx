@@ -14,7 +14,7 @@ import {
 } from '@glideapps/glide-data-grid';
 import type { BatchResult, LedgerOp, Transaction } from '@mosaix/core';
 import { t } from '../i18n';
-import { ChoiceEditor, type Choice } from './ChoiceEditor';
+import { ChoiceEditor, type Choice, type ChoiceAction } from './ChoiceEditor';
 import { gridThemeFromCss } from './gridTheme';
 import { defaultDate, LIST_COLUMNS, listCell, netCents, type ListColumn, type Lookups } from './listModel';
 import { applyCell, editsToOps, pasteToEdits, type CellEdit } from './pasteBatch';
@@ -47,7 +47,10 @@ function readStyles(): Styles {
   };
 }
 
-function choiceEditor(choices: Choice[]): ProvideEditorComponent<GridCell> {
+function choiceEditor(
+  choices: Choice[],
+  actionFor?: (close: () => void) => ChoiceAction | undefined,
+): ProvideEditorComponent<GridCell> {
   return function ChoiceCellEditor({ value, onFinishedEditing }) {
     const initial = value.kind === GridCellKind.Text ? value.data : '';
     return (
@@ -55,6 +58,7 @@ function choiceEditor(choices: Choice[]): ProvideEditorComponent<GridCell> {
         choices={choices}
         initial={initial}
         preselect
+        action={actionFor?.(() => onFinishedEditing(undefined))}
         onPick={(choice) => {
           if (value.kind !== GridCellKind.Text) return onFinishedEditing(undefined);
           onFinishedEditing({ ...value, data: choice.label, displayData: choice.label });
@@ -78,6 +82,9 @@ export function ListGrid(props: {
   const { transactions, lookups, defaultAccountId, onOps, onError, onSelectionChange, onOpenSplit, focusNewRow } = props;
   const gridRef = useRef<DataEditorRef>(null);
   const columnOf = useRef(new WeakMap<object, ListColumn>());
+  const rowOf = useRef(new WeakMap<object, number>());
+  // Zeile des gerade geöffneten Kategorie-Editors; gesetzt in provideEditor, bevor der Editor rendert.
+  const editingRow = useRef(-1);
   const [styles, setStyles] = useState<Styles>(readStyles);
   const [selection, setSelection] = useState<GridSelection>(EMPTY_SELECTION);
 
@@ -132,8 +139,18 @@ export function ListGrid(props: {
         ? [{ id: top.id, label: top.name }]
         : top.children.map((child) => ({ id: child.id, label: `${top.name} / ${child.name}` })),
     );
-    return choiceEditor(choices);
-  }, [lookups.categories]);
+    return choiceEditor(choices, (close) => {
+      const tx = transactions[editingRow.current];
+      if (tx === undefined) return undefined;
+      return {
+        label: t('ledger.splitAction'),
+        onPick: () => {
+          close();
+          onOpenSplit(tx);
+        },
+      };
+    });
+  }, [lookups.categories, transactions, onOpenSplit]);
 
   const getCellContent = useCallback(
     ([col, row]: Item): GridCell => {
@@ -149,6 +166,7 @@ export function ListGrid(props: {
         themeOverride: cell.tone === 'normal' ? undefined : { textDark: styles.tones[cell.tone] },
       };
       if (column === 'account' || column === 'category') columnOf.current.set(content, column);
+      if (column === 'category') rowOf.current.set(content, row);
       return content;
     },
     [transactions, lookups, styles],
@@ -171,7 +189,10 @@ export function ListGrid(props: {
     (content: GridCell) => {
       const column = columnOf.current.get(content);
       if (column === 'account') return { editor: accountEditor, disablePadding: true, disableStyling: true };
-      if (column === 'category') return { editor: categoryEditor, disablePadding: true, disableStyling: true };
+      if (column === 'category') {
+        editingRow.current = rowOf.current.get(content) ?? -1;
+        return { editor: categoryEditor, disablePadding: true, disableStyling: true };
+      }
       return undefined;
     },
     [accountEditor, categoryEditor],

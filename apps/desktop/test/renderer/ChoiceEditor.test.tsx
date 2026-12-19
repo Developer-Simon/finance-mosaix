@@ -60,6 +60,45 @@ describe('ChoiceEditor', () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
+  test('action is the last option after the filter and enter on it calls only the action', async () => {
+    const user = userEvent.setup();
+    const onAction = vi.fn();
+    const onPick = vi.fn();
+    render(
+      <ChoiceEditor
+        choices={choices}
+        initial="lebens"
+        onPick={onPick}
+        onCancel={vi.fn()}
+        action={{ label: 'Aufteilen …', onPick: onAction }}
+      />,
+    );
+    const options = screen.getAllByRole('option');
+    expect(options.at(-1)!.textContent).toBe('Aufteilen …');
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
+  test('action stays available when the filter has no matches', async () => {
+    const user = userEvent.setup();
+    const onAction = vi.fn();
+    render(
+      <ChoiceEditor
+        choices={choices}
+        initial="xyzzy"
+        onPick={vi.fn()}
+        onCancel={vi.fn()}
+        action={{ label: 'Aufteilen …', onPick: onAction }}
+      />,
+    );
+    const options = screen.getAllByRole('option');
+    expect(options).toHaveLength(1);
+    expect(options[0]!.textContent).toBe('Aufteilen …');
+    await user.keyboard('{Enter}');
+    expect(onAction).toHaveBeenCalledTimes(1);
+  });
+
   test('without matches shows the empty hint and enter picks nothing', async () => {
     const user = userEvent.setup();
     const onPick = vi.fn();

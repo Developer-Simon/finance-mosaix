@@ -17,6 +17,7 @@
 .choice-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .choice-hint { color: var(--text-2); font-size: 12px; white-space: nowrap; }
 .choice-empty { padding: 10px 12px; color: var(--text-2); }
+.choice-separator { list-style: none; height: 1px; margin: 4px 0; background: var(--line); }
 
 /* ── Buchungsseite: Leiste, Grid, Fußzeile ─────────────────────────────── */
 .ledger-screen { position: relative; flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 4px 24px 14px; }
@@ -78,10 +79,7 @@
 .split-error { color: var(--danger); font-size: 12px; margin: -4px 0 4px; }
 .split-add { align-self: flex-start; margin: 6px 0 12px; padding: 2px 0; background: none; border: 0; color: var(--accent); font: inherit; font-weight: 500; cursor: default; }
 .split-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
-.split-actions button { padding: 5px 14px; border-radius: 7px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font: inherit; font-weight: 500; cursor: default; }
-.split-actions button:active { transform: scale(.97); transition: transform 100ms var(--ease-out); }
-.split-actions button.primary { background: var(--accent); border-color: transparent; color: #fff; }
-.split-actions button:disabled { opacity: .4; }
+.split-actions .btn:disabled { opacity: .4; }
 .split-panel button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -89,7 +87,6 @@
   @starting-style { .split-panel { transform: none; opacity: 0; } }
   .split-panel.closing { transform: none; opacity: 0; }
   .ledger-bar .ledger-seg .thumb { transition: none; }
-  .split-actions button:active { transition: none; }
 }
 @media (prefers-reduced-transparency: reduce) {
   .split-panel, .choice-editor, .ledger-notice { background: var(--surface); backdrop-filter: none; }

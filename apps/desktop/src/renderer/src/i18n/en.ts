@@ -63,6 +63,7 @@ export const en: Messages = {
   'ledger.matrix.total': 'Total',
   'ledger.newRow': 'New booking',
   'ledger.choice.none': 'No matches',
+  'ledger.splitAction': 'Split …',
   'ledger.pasteSkipped': '{n} cells not applied',
   'placeholder.text': '“{screen}” arrives in a later stage.',
   'brand.label': 'finance mosaix',

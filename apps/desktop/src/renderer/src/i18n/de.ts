@@ -86,6 +86,7 @@ export const de = {
   'ledger.matrix.total': 'Summe',
   'ledger.newRow': 'Neue Buchung',
   'ledger.choice.none': 'Keine Treffer',
+  'ledger.splitAction': 'Aufteilen …',
   'ledger.pasteSkipped': '{n} Zellen nicht übernommen',
   'split.title': 'Aufteilen',
   'split.total': 'Gesamtbetrag',

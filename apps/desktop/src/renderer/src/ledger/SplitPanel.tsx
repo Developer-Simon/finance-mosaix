@@ -315,10 +315,10 @@ export function SplitPanel({ tx, lookups, searchTransactions, onApply, onClose }
 
       <div className="split-actions">
         {tx.totalCents !== null && (
-          <button type="button" onClick={dissolve} disabled={totalCents === null}>{t('split.dissolve')}</button>
+          <button type="button" className="btn" onClick={dissolve} disabled={totalCents === null}>{t('split.dissolve')}</button>
         )}
-        <button type="button" onClick={close}>{t('common.cancel')}</button>
-        <button type="button" className="primary" onClick={apply} disabled={!canApply}>{t('split.apply')}</button>
+        <button type="button" className="btn" onClick={close}>{t('common.cancel')}</button>
+        <button type="button" className="btn primary" onClick={apply} disabled={!canApply}>{t('split.apply')}</button>
       </div>
     </div>
   );
