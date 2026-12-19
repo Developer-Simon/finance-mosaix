@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { LedgerOp, Transaction } from '@mosaix/core';
 import { t, useLocale } from '../i18n';
+import { Icon } from '../shell/icons';
 import { MonthGrid } from '../shell/MonthGrid';
 import { Popover, useDismiss } from '../ui/Popover';
 import { deleteOps, duplicateOps, moveToMonthOp } from './rowActions';
@@ -101,7 +102,7 @@ export function RowMenu({ at, targets, month, onSplit, onOps, onClose }: {
                 onSplit(single);
               }}
             >
-              {t('ledger.splitAction')}
+              <Icon name="split" />{t('ledger.splitAction')}
             </button>
             <button
               type="button"
@@ -113,7 +114,7 @@ export function RowMenu({ at, targets, month, onSplit, onOps, onClose }: {
                 onClose();
               }}
             >
-              {t('ledger.menu.duplicate')}
+              <Icon name="duplicate" />{t('ledger.menu.duplicate')}
             </button>
             <button
               type="button"
@@ -122,7 +123,7 @@ export function RowMenu({ at, targets, month, onSplit, onOps, onClose }: {
               disabled={single === undefined}
               onClick={() => setView('move')}
             >
-              {t('ledger.menu.move')}
+              <Icon name="calendar" />{t('ledger.menu.move')}
             </button>
             <button
               type="button"
@@ -134,7 +135,7 @@ export function RowMenu({ at, targets, month, onSplit, onOps, onClose }: {
                 onClose();
               }}
             >
-              {t('ledger.menu.delete')}
+              <Icon name="trash" />{t('ledger.menu.delete')}
             </button>
           </>
         ) : (

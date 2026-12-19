@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import type { BreakdownGroup, CategoryNode, OverviewReport } from '@mosaix/core';
 import type { LedgerApi } from '../api/ledger';
 import type { ReportsApi } from '../api/reports';
@@ -98,6 +98,8 @@ function Breakdown({ report, tree, expanded, onToggle }: {
   const everyGroup: ReadonlySet<number | null> = new Set(report.breakdown.map((g) => g.categoryId));
   const blocks = toBlocks(breakdownRows(report.breakdown, everyGroup));
   const largest = Math.max(0, ...report.breakdown.map((g) => g.cents));
+  // Jede Zeile ist ein eigenes Raster: eine gemeinsame Betragsbreite hält alle Leisten gleich lang.
+  const amountWidth = Math.max(0, ...report.breakdown.map((g) => formatEuro(g.cents).length));
   const amountRow = (row: BreakdownRow) => (
     <>
       <span className="amount"><AnimatedNumber value={row.cents} format={formatEuro} /></span>
@@ -106,7 +108,11 @@ function Breakdown({ report, tree, expanded, onToggle }: {
   );
 
   return (
-    <ul className="breakdown" aria-label={t('overview.breakdown')}>
+    <ul
+      className="breakdown"
+      aria-label={t('overview.breakdown')}
+      style={{ '--amount-width': `${amountWidth}ch` } as CSSProperties}
+    >
       {blocks.map(({ group, children }) => {
         const open = group.expandable && expanded.has(group.categoryId);
         return (

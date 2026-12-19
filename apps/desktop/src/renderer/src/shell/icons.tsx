@@ -19,6 +19,9 @@ const PATHS = {
   saving: 'M2 12l4-4 3 3 5-6M10 5h4v4',
   transfer: 'M3 5.5h9M9.5 3l2.5 2.5L9.5 8M13 10.5H4M6.5 8L4 10.5 6.5 13',
   rename: 'M3 13h2.5l7-7-2.5-2.5-7 7zM9 4.5l2.5 2.5',
+  split: 'M8 14V9L3.5 4.5M8 9l4.5-4.5M3 8V4h4M13 8V4H9',
+  duplicate: 'M6 6h8v8H6zM10 6V2H2v8h4',
+  calendar: 'M2.5 3.5h11v10h-11zM2.5 6.5h11M5.5 2v3M10.5 2v3',
 } as const;
 
 /** Gefüllte Icons (Übersicht aus dem Entwurf): vier abgerundete 6×6-Kacheln. */

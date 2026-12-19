@@ -99,3 +99,5 @@
 .row-menu .month-grid { width: 232px; padding: 4px; }
 .row-menu .menu-item.danger { color: var(--danger); }
 @media (hover: hover) and (pointer: fine) { .row-menu .menu-item.danger:hover { background: var(--danger-soft); } }
+.row-menu .menu-item .icon { width: 14px; height: 14px; color: var(--text-2); }
+.row-menu .menu-item.danger .icon { color: var(--danger); }

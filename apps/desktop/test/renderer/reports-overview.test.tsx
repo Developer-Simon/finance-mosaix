@@ -308,3 +308,14 @@ test('a load error shows the error text and no chart', async () => {
   expect((await screen.findByRole('alert')).textContent).toContain('boom');
   expect(screen.queryByRole('img')).toBeNull();
 });
+
+test('all rows reserve the same amount width, so the bar tracks are equally long', async () => {
+  setLocale('de');
+  renderPage(reportsApi());
+  const list = await vi.waitFor(() => {
+    const found = document.querySelector<HTMLElement>('ul.breakdown');
+    if (!found) throw new Error('breakdown not rendered');
+    return found;
+  });
+  expect(list.style.getPropertyValue('--amount-width')).toMatch(/^[1-9]\d*ch$/);
+});
