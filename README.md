@@ -31,7 +31,7 @@ The app is available in English and German.
 
 ## Installation
 
-- **Linux (Flatpak):** from the [install page](https://developer-simon.github.io/finance-mosaix/install/), with updates through `flatpak update`.
+- **Linux (Flatpak):** see [Installing on Linux](https://developer-simon.github.io/finance-mosaix/using/installation-linux.html),, with updates through `flatpak update`.
 - **Windows:** the installer from the [latest release](https://github.com/Developer-Simon/finance-mosaix/releases/latest). It is not signed yet, so SmartScreen shows a warning.
 
 Both downloads appear with the first release, which is not published yet. Until then you can [run the app from source](#development).

@@ -40,37 +40,31 @@ def _site(light: dict, dark_media: dict, dark_attr: dict) -> str:
             f':root[data-theme="dark"] {{ {_decl(dark_attr)} }}\n')
 
 
-def _install(light: dict, dark: dict) -> str:
-    return (f"<html><head><style>\n:root {{ {_decl(light)} }}\n"
-            f"@media (prefers-color-scheme: dark) {{ :root {{ {_decl(dark)} }} }}\n"
-            f"</style></head><body></body></html>\n")
-
-
 class CheckTokensTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, True)
 
-    def _run(self, tokens: str, site: str, install: str) -> list[str]:
+    def _run(self, tokens: str, site: str) -> list[str]:
         paths = []
-        for name, text in (("tokens.css", tokens), ("site.css", site), ("index.html", install)):
+        for name, text in (("tokens.css", tokens), ("site.css", site)):
             p = self.tmp / name
             p.write_text(text, encoding="utf-8")
             paths.append(p)
         return check(*paths)
 
     def test_matching_tokens_pass(self) -> None:
-        findings = self._run(_tokens(LIGHT, DARK), _site(LIGHT, DARK, DARK), _install(LIGHT, DARK))
+        findings = self._run(_tokens(LIGHT, DARK), _site(LIGHT, DARK, DARK))
         self.assertEqual(findings, [])
 
     def test_last_declaration_without_semicolon(self) -> None:
         tokens = _tokens(LIGHT, DARK).replace(" --radius: 10px;", " --radius: 10px", 1)
-        findings = self._run(tokens, _site(LIGHT, DARK, DARK), _install(LIGHT, DARK))
+        findings = self._run(tokens, _site(LIGHT, DARK, DARK))
         self.assertEqual(findings, [])
 
     def test_light_drift_reported(self) -> None:
         drifted = {**LIGHT, "--accent": "#000001"}
-        findings = self._run(_tokens(LIGHT, DARK), _site(drifted, DARK, DARK), _install(LIGHT, DARK))
+        findings = self._run(_tokens(LIGHT, DARK), _site(drifted, DARK, DARK))
         hit = [f for f in findings if "--accent" in f]
         self.assertTrue(hit, findings)
         self.assertIn("#4f46e5", hit[0].lower())
@@ -78,15 +72,15 @@ class CheckTokensTest(unittest.TestCase):
 
     def test_dark_drift_reported_for_media_and_data_theme(self) -> None:
         drifted = {**DARK, "--accent": "#000002"}
-        findings = self._run(_tokens(LIGHT, DARK), _site(LIGHT, drifted, DARK), _install(LIGHT, DARK))
+        findings = self._run(_tokens(LIGHT, DARK), _site(LIGHT, drifted, DARK))
         self.assertTrue(any("media" in f or "prefers-color-scheme" in f for f in findings if "--accent" in f),
                         findings)
-        findings = self._run(_tokens(LIGHT, DARK), _site(LIGHT, DARK, drifted), _install(LIGHT, DARK))
+        findings = self._run(_tokens(LIGHT, DARK), _site(LIGHT, DARK, drifted))
         self.assertTrue(any("data-theme" in f for f in findings if "--accent" in f), findings)
 
     def test_low_contrast_reported(self) -> None:
         low = {**LIGHT, "--text-2": "#f0f0f0"}
-        findings = self._run(_tokens(LIGHT, DARK), _site(low, DARK, DARK), _install(LIGHT, DARK))
+        findings = self._run(_tokens(LIGHT, DARK), _site(low, DARK, DARK))
         self.assertTrue(any("contrast" in f and "--text-2" in f for f in findings), findings)
 
 

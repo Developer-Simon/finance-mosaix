@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the whole GitHub Pages site into site/: the docs, the Flatpak repo and the install page.
+# Builds the whole GitHub Pages site into site/: the docs and the Flatpak repo.
 #
 #   pages/build-site.sh [--app stable|beta]
 #
@@ -20,7 +20,7 @@ case $app in
 esac
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-python3 "$root/scripts/docs/check_tokens.py" "$root/apps/desktop/src/renderer/src/styles/tokens.css" "$root/docs/assets/css/site.css" "$root/pages/install/index.html"
+python3 "$root/scripts/docs/check_tokens.py" "$root/apps/desktop/src/renderer/src/styles/tokens.css" "$root/docs/assets/css/site.css"
 
 site=$root/site
 repo=$site/repo
@@ -28,26 +28,34 @@ pages_url=${PAGES_URL:-https://developer-simon.github.io/finance-mosaix}
 app_id=io.github.developer_simon.finance_mosaix
 key_file=$root/flatpak/repo-signing-key.asc
 
-rm -rf "$site"
-(cd "$root/docs" && bundle exec jekyll build -d "$site")
-npx --yes pagefind@1.6.0 --site "$site"
-python3 "$root/scripts/docs/check_site.py" "$site" "$root/docs"
+# The repo comes first: the docs show the download links only for branches that exist.
+repo_tmp=$root/.cache/repo
+flatpak_config=$root/.cache/flatpak.yml
+rm -rf "$site" "$repo_tmp"
+mkdir -p "$root/.cache"
+"$root/flatpak/publish-repo.sh" "$app" "$repo_tmp"
 
-"$root/flatpak/publish-repo.sh" "$app" "$repo"
-
-if [ ! -d "$repo" ]; then
-  echo "No Flatpak repo published yet, skipping the install page"
-  exit 0
-fi
-
-refs=$(ostree refs --repo="$repo")
 has_stable=false
 has_beta=false
-if grep -qxF "app/$app_id/x86_64/stable" <<<"$refs"; then has_stable=true; fi
-if grep -qxF "app/$app_id/x86_64/beta" <<<"$refs"; then has_beta=true; fi
+fingerprint=
+if [ -d "$repo_tmp" ]; then
+  refs=$(ostree refs --repo="$repo_tmp")
+  if grep -qxF "app/$app_id/x86_64/stable" <<<"$refs"; then has_stable=true; fi
+  if grep -qxF "app/$app_id/x86_64/beta" <<<"$refs"; then has_beta=true; fi
+  keys=$(gpg --show-keys --with-colons "$key_file")
+  fingerprint=$(awk -F: '$1 == "fpr" { print $10; exit }' <<<"$keys")
+fi
+printf 'flatpak:\n  stable: %s\n  beta: %s\n  fingerprint: "%s"\n' "$has_stable" "$has_beta" "$fingerprint" >"$flatpak_config"
 
-keys=$(gpg --show-keys --with-colons "$key_file")
-fingerprint=$(awk -F: '$1 == "fpr" { print $10; exit }' <<<"$keys")
+(cd "$root/docs" && bundle exec jekyll build -d "$site" --config "_config.yml,$flatpak_config")
+npx --yes pagefind@1.6.0 --site "$site"
+
+if [ ! -d "$repo_tmp" ]; then
+  echo "No Flatpak repo published yet"
+  python3 "$root/scripts/docs/check_site.py" "$site" "$root/docs"
+  exit 0
+fi
+mv "$repo_tmp" "$repo"
 gpg_key=$(gpg --dearmor <"$key_file" | base64 -w0)
 
 install -m644 "$root/apps/desktop/build/icons/128x128.png" "$site/icon.png"
@@ -82,12 +90,7 @@ EOF
 if $has_stable; then write_flatpakref finance-mosaix.flatpakref stable "Finance mosaix"; fi
 if $has_beta; then write_flatpakref finance-mosaix-beta.flatpakref beta "Finance mosaix (beta)"; fi
 
-# The install page; the stable and beta sections only appear once there is such a branch.
-page=$site/install/index.html
-mkdir -p "$(dirname "$page")"
-sed -e "s|@PAGES_URL@|$pages_url|g" -e "s|@FINGERPRINT@|$fingerprint|g" "$root/pages/install/index.html" >"$page"
-if ! $has_stable; then sed -i '/<!-- stable -->/,/<!-- \/stable -->/d' "$page"; fi
-if ! $has_beta; then sed -i '/<!-- beta -->/,/<!-- \/beta -->/d' "$page"; fi
+python3 "$root/scripts/docs/check_site.py" "$site" "$root/docs"
 
 echo "$refs"
 du -sh "$site"

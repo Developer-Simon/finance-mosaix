@@ -23,7 +23,7 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 engine="$(command -v podman || command -v docker || true)"
 [ -n "$engine" ] || { echo "podman or docker required" >&2; exit 1; }
 
-python3 "$root/scripts/docs/check_tokens.py" "$root/apps/desktop/src/renderer/src/styles/tokens.css" "$root/docs/assets/css/site.css" "$root/pages/install/index.html"
+python3 "$root/scripts/docs/check_tokens.py" "$root/apps/desktop/src/renderer/src/styles/tokens.css" "$root/docs/assets/css/site.css"
 
 mkdir -p "$root/.cache" "$root/site-docs"
 # Override the URL in the Jekyll config so local redirects point at the local server

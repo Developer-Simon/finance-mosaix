@@ -4,6 +4,11 @@ url: "https://developer-simon.github.io"
 baseurl: "/finance-mosaix"
 repository: "Developer-Simon/finance-mosaix"
 
+# Which Flatpak branches are published; pages/build-site.sh overrides this.
+flatpak:
+  stable: false
+  beta: false
+
 plugins:
   - jekyll-seo-tag
   - jekyll-relative-links
