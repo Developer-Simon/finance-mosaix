@@ -1,0 +1,19 @@
+export type ExportLanguage = 'de' | 'en';
+export interface ExportOptions { year: number; withBookings: boolean; language: ExportLanguage }
+export interface ExportColumn { categoryId: number | null; main: string; sub: string }   // null = „Ohne Kategorie“; main '' = ohne Gruppe
+export type ExportCell =
+  | { kind: 'value'; col: number; cents: number }
+  | { kind: 'expression'; col: number; cents: number; formula: string }          // Excel-Notation ohne '='
+  | { kind: 'remainder'; col: number; cents: number; totalCents: number }        // Formel entsteht im Writer
+  | { kind: 'link'; col: number; cents: number; target: { rowIndex: number; col: number } };
+// col = Index in YearModel.columns; rowIndex = Index in ExportMonth.rows
+export interface ExportRow { nr: number; text: string; account: string; cells: ExportCell[] }
+export interface ExportMonth {
+  month: string; sheetName: string; rows: ExportRow[]; rowCount: number;
+  startCents: number; storedStartCents: number | null; openingAccount: string | null;
+  changeCents: number; accountChanges: number[];          // Index wie YearModel.accounts
+}
+export type ExportWarningCode = 'uncategorized' | 'extra_column' | 'lines_merged' | 'link_flattened' | 'no_opening_balance';
+export interface ExportWarning { code: ExportWarningCode; month: string | null; count: number }
+export interface YearModel { year: number; language: ExportLanguage; columns: ExportColumn[]; accounts: string[]; months: ExportMonth[]; warnings: ExportWarning[] }
+export interface ExportSummary { fileName: string; year: number; withBookings: boolean; sheets: { name: string; month: string; bookings: number }[]; bookings: number; warnings: ExportWarning[] }

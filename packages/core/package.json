@@ -6,6 +6,7 @@
     ".": "./src/index.ts",
     "./money": "./src/money/index.ts",
     "./import": "./src/import/index.ts",
+    "./export": "./src/export/index.ts",
     "./metrics": "./src/analytics/metrics.ts",
     "./months": "./src/analytics/months.ts"
   },
