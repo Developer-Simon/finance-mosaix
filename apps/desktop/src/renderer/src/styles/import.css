@@ -77,12 +77,13 @@
 .import-table { font-variant-numeric: tabular-nums; }
 .import-table tbody tr + tr td { border-top: 1px solid var(--line); }
 /* Kompakte Abgleich-Tabelle: feste Spalten, 30 px Zeilen, lange Texte gekürzt */
-.review-table { table-layout: fixed; }
-.review-table th.mark { width: 150px; }
-.review-table th.rn { width: 48px; }
-.review-table th.cat { width: 200px; }
-.review-table th.amount { width: 120px; }
-.review-table th.act { width: 200px; }
+/* Die Beschreibung bekommt den Rest: die festen Spalten lassen ihr auch im kleinen Fenster Platz. */
+.review-table { table-layout: fixed; min-width: 680px; }
+.review-table th.mark { width: 110px; }
+.review-table th.rn { width: 40px; }
+.review-table th.cat { width: 180px; }
+.review-table th.amount { width: 90px; }
+.review-table th.act { width: 130px; }
 .review-table tbody tr:not(.review-sub):not(.review-group) td { height: 30px; padding: 0 6px; vertical-align: middle; white-space: nowrap; }
 .review-table td.cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .review-table tr.review-sub td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
