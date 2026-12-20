@@ -60,9 +60,9 @@ export function shiftDates(text: string, years: number): string {
 export type Replacement = { kind: 'iban' | 'email' | 'digits' | 'code' | 'word'; original: string; replacement: string };
 export type Context = { secrets: Secrets; allow: Set<string>; log: Map<string, Replacement> };
 
-const LETTER = 'A-Za-zÄÖÜäöüß';
 const CONSONANTS = 'bcdfghjklmnprstvwz';
 const VOWELS = 'aeiou';
+const LETTER_TEST = /\p{L}/u;
 
 // Sticky-Kopie (y), damit jede Regel nur an der aktuellen Position prüft.
 function sticky(re: RegExp): RegExp {
@@ -72,13 +72,16 @@ function sticky(re: RegExp): RegExp {
 const IBAN_AT = sticky(
   /(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?:[A-Z0-9]{12,30}|(?: [A-Z0-9]{4}){3,7}(?: [A-Z0-9]{1,2})?)(?![A-Za-z0-9])/,
 );
-const EMAIL_AT = sticky(/(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}(?![A-Za-z0-9])/);
+const EMAIL_AT = sticky(
+  /(?<![\p{L}0-9._%+\-])[\p{L}0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}(?![A-Za-z0-9])/u,
+);
 const DATE_AT = sticky(DATE_RE);
 const AMOUNT_AT = sticky(AMOUNT_RE);
 const YEAR_AT = sticky(YEAR_RE);
-const DIGITS_AT = sticky(/(?<![A-Za-z0-9])\d+(?: \d+)*(?![A-Za-z0-9])/);
-const CODE_AT = sticky(new RegExp(`(?<![${LETTER}0-9])[${LETTER}0-9]{4,}(?![${LETTER}0-9])`));
-const WORD_AT = sticky(new RegExp(`(?<![${LETTER}])[${LETTER}]+`));
+// Gruppen nur verbinden, wenn danach keine Ziffer und kein Dezimal-/Tausendertrenner mit Ziffer folgt (Datum, Betrag).
+const DIGITS_AT = sticky(/(?<![A-Za-z0-9])\d+(?: \d+(?!\d|[.,]\d))*(?![A-Za-z0-9])/);
+const CODE_AT = sticky(/(?<![\p{L}0-9])[\p{L}0-9]{4,}(?![\p{L}0-9])/u);
+const WORD_AT = sticky(/(?<!\p{L})\p{L}+/u);
 
 type Step = { out: string; len: number };
 
@@ -161,7 +164,7 @@ function tryAt(text: string, i: number, ctx: Context): Step | null {
   }
 
   const code = matchAt(CODE_AT, text, i);
-  if (code !== null && new RegExp(`[${LETTER}]`).test(code) && /\d/.test(code)) {
+  if (code !== null && LETTER_TEST.test(code) && /\d/.test(code)) {
     return replaceWith(ctx, 'code', code, fakeCode(code, secrets.key));
   }
 

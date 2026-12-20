@@ -48,6 +48,22 @@ describe('anonymizeText', () => {
     anonymizeText('Mustermann', c);
     expect([...c.log.values()]).toContainEqual(expect.objectContaining({ kind: 'word', original: 'Mustermann' }));
   });
+  it('erkennt E-Mail-Adressen mit Unicode-Buchstaben im Lokalteil', () => {
+    expect(anonymizeText('Müller@firma.de', ctx())).toMatch(/^user\d+@example\.org$/);
+  });
+  it('verbindet Ziffern nicht über ein folgendes Datum', () => {
+    expect(anonymizeText('Ref 123456 01.02.2026', ctx())).toMatch(/^Ref \d{6} 01\.02\.2022$/);
+  });
+  it('ersetzt Wörter mit akzentuierten Buchstaben vollständig', () => {
+    const joseOut = anonymizeText('José', ctx());
+    expect(joseOut).toMatch(/^[A-Z][a-z]{3}$/);
+    const zoeOut = anonymizeText('Zoë', ctx());
+    expect(zoeOut).toMatch(/^[A-Z][a-z]{2}$/);
+    expect(zoeOut).not.toContain('ë');
+  });
+  it('behält Umlaut-Beschriftungen aus der Positivliste', () => {
+    expect(anonymizeText('Übersicht Kontoübersicht', ctx())).toBe('Übersicht Kontoübersicht');
+  });
 });
 
 describe('fakeIban', () => {
