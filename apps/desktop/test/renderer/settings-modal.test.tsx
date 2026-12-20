@@ -103,3 +103,50 @@ test('withThemeTransition ruft bei reduzierter Bewegung startViewTransition nich
   expect(start).not.toHaveBeenCalled();
   expect(apply).toHaveBeenCalledOnce();
 });
+
+test('ein change-Ereignis während apply geht nicht verloren, der Übergang hängt nicht 300 ms', async () => {
+  vi.useFakeTimers();
+  try {
+    const listeners: Array<() => void> = [];
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: (_type: string, fn: () => void) => listeners.push(fn),
+      removeEventListener: vi.fn(),
+    }));
+    setViewTransition(vi.fn((cb: () => Promise<void>) => {
+      const done = cb();
+      return { updateCallbackDone: done, finished: done };
+    }));
+    let finished = false;
+    const apply = vi.fn(async () => {
+      listeners.forEach((fn) => fn());
+    });
+    const run = withThemeTransition(apply).then(() => {
+      finished = true;
+    });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(apply).toHaveBeenCalledOnce();
+    expect(finished).toBe(true);
+    await run;
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('ein Fehler von apply kommt beim Aufrufer an und bleibt nicht unbehandelt', async () => {
+  stubMatchMedia(false);
+  setViewTransition(vi.fn((cb: () => Promise<void>) => {
+    const done = cb();
+    return { updateCallbackDone: done, finished: done };
+  }));
+  await expect(withThemeTransition(async () => { throw new Error('ipc down'); })).rejects.toThrow('ipc down');
+});
+
+test('der Pfad steht in einem bdi mit dir=ltr, damit der Schrägstrich vorn bleibt', async () => {
+  render(<SettingsModal open onClose={vi.fn()} bridge={bridgeWith()} />);
+  const path = await screen.findByTitle('/x');
+  const bdi = path.querySelector('bdi');
+  expect(bdi?.textContent).toBe('/x');
+  expect(bdi?.getAttribute('dir')).toBe('ltr');
+});

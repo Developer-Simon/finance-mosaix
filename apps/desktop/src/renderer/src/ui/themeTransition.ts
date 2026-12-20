@@ -30,8 +30,10 @@ export async function withThemeTransition(apply: () => Promise<void>): Promise<v
     return;
   }
   const transition = doc.startViewTransition(async () => {
+    // Vor apply anmelden: ein change-Ereignis während der IPC-Antwort darf nicht verloren gehen.
+    const settled = schemeSettled();
     await apply();
-    await schemeSettled();
+    await settled;
   });
   transition.finished.catch(() => undefined);
   await transition.updateCallbackDone;

@@ -68,7 +68,7 @@ export function SettingsModal({ open, onClose, bridge }: Props) {
         <h3>{t('settings.dataSource')}</h3>
         <div className="settings-row">
           <span>{t('settings.local')}</span>
-          <span className="hint settings-path" title={dataDir}>{dataDir}</span>
+          <span className="hint settings-path" title={dataDir}><bdi dir="ltr">{dataDir}</bdi></span>
         </div>
         <fieldset disabled>
           <legend>
