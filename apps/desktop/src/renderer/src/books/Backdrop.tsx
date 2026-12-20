@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
  * Weiche Farbflächen hinter den Karten von Willkommens- und Sperrbildschirm.
  * Selbst gerechnet statt CSS-Verlauf oder blur(): Die Flächen sind so schwach, dass 8 Bit sichtbare
  * Stufen ergeben. Das Dithering beim Runden (höchstens eine Farbstufe) löst sie auf.
+ * Gerechnet wird im Shader, damit es beim Ändern der Fenstergröße im selben Frame fertig ist.
  */
 export function Backdrop() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -11,68 +12,87 @@ export function Backdrop() {
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas || typeof window.matchMedia !== 'function') return; // Tests ohne Layout
+    const paint = createPainter(canvas);
+    if (!paint) return; // ohne WebGL bleibt der schlichte Hintergrund
     const scheme = window.matchMedia('(prefers-color-scheme: dark)');
-    let frame = 0;
-    const redraw = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => paint(canvas));
-    };
-    paint(canvas);
-    window.addEventListener('resize', redraw);
-    scheme.addEventListener('change', redraw);
+    paint();
+    // Ohne requestAnimationFrame: resize kommt vor dem Zeichnen, so ist der Frame schon richtig
+    window.addEventListener('resize', paint);
+    scheme.addEventListener('change', paint);
     return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener('resize', redraw);
-      scheme.removeEventListener('change', redraw);
+      window.removeEventListener('resize', paint);
+      scheme.removeEventListener('change', paint);
     };
   }, []);
 
   return <canvas ref={ref} className="backdrop" aria-hidden="true" />;
 }
 
-const STRENGTH = 0.34;
+const VERTEX = `
+attribute vec2 corner;
+void main() { gl_Position = vec4(corner, 0.0, 1.0); }`;
 
-function paint(canvas: HTMLCanvasElement) {
-  const scale = window.devicePixelRatio || 1;
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  canvas.width = Math.round(w * scale);
-  canvas.height = Math.round(h * scale);
-  const ctx = canvas.getContext('2d');
-  if (!ctx || !canvas.parentElement) return;
+// Mittelpunkte und Radien in CSS-Pixeln, Ursprung oben links
+const FRAGMENT = `
+precision highp float;
+uniform vec2 size;
+uniform float scale;
+uniform vec3 base;
 
-  const bg = (getComputedStyle(canvas.parentElement).backgroundColor.match(/\d+/g) ?? []).map(Number);
-  const [br = 245, bgGreen = 245, bb = 247] = bg;
-  // Mittelpunkt und Radius in CSS-Pixeln, Farbe als RGB
-  const glows = [
-    { x: 110, y: 70, r: 350, c: [79, 70, 229] },
-    { x: w - 130, y: h - 50, r: 350, c: [129, 140, 248] },
-    { x: w * 0.9 - 150, y: h * 0.3 + 150, r: 310, c: [236, 72, 153] },
-  ];
+vec3 glow(vec3 under, vec2 p, vec2 center, float radius, vec3 color) {
+  vec2 d = p - center;
+  float rest = max(0.0, 1.0 - dot(d, d) / (radius * radius));
+  return mix(under, color / 255.0, 0.34 * rest * rest * rest);
+}
 
-  const image = ctx.createImageData(canvas.width, canvas.height);
-  const data = image.data;
-  let i = 0;
-  for (let py = 0; py < canvas.height; py++) {
-    for (let px = 0; px < canvas.width; px++) {
-      let red = br, green = bgGreen, blue = bb;
-      for (const { x, y, r, c } of glows) {
-        const dx = px / scale - x;
-        const dy = py / scale - y;
-        const rest = 1 - (dx * dx + dy * dy) / (r * r);
-        if (rest <= 0) continue;
-        const a = STRENGTH * rest * rest * rest;
-        red += (c[0]! - red) * a;
-        green += (c[1]! - green) * a;
-        blue += (c[2]! - blue) * a;
-      }
-      // Dreiecksverteiltes Rauschen, für alle Kanäle gleich, damit keine Farbsprenkel entstehen
-      const dither = Math.random() - Math.random();
-      data[i++] = red + dither;
-      data[i++] = green + dither;
-      data[i++] = blue + dither;
-      data[i++] = 255;
-    }
+float random(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, size.y * scale - gl_FragCoord.y) / scale;
+  vec3 c = glow(base, p, vec2(110.0, 70.0), 350.0, vec3(79.0, 70.0, 229.0));
+  c = glow(c, p, size - vec2(130.0, 50.0), 350.0, vec3(129.0, 140.0, 248.0));
+  c = glow(c, p, vec2(size.x * 0.9 - 150.0, size.y * 0.3 + 150.0), 310.0, vec3(236.0, 72.0, 153.0));
+  // Dreiecksverteiltes Rauschen, für alle Kanäle gleich, damit keine Farbsprenkel entstehen
+  float dither = random(gl_FragCoord.xy) - random(gl_FragCoord.xy + 17.0);
+  gl_FragColor = vec4(c + dither / 255.0, 1.0);
+}`;
+
+function createPainter(canvas: HTMLCanvasElement): (() => void) | null {
+  const gl = canvas.getContext('webgl', { antialias: false });
+  if (!gl) return null;
+
+  const program = gl.createProgram();
+  for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]] as const) {
+    const shader = gl.createShader(type)!;
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
   }
-  ctx.putImageData(image, 0, 0);
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+  gl.useProgram(program);
+
+  // Ein Dreieck, das die ganze Fläche überdeckt
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const corner = gl.getAttribLocation(program, 'corner');
+  gl.enableVertexAttribArray(corner);
+  gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
+
+  const size = gl.getUniformLocation(program, 'size');
+  const scaleAt = gl.getUniformLocation(program, 'scale');
+  const base = gl.getUniformLocation(program, 'base');
+
+  return () => {
+    const scale = window.devicePixelRatio || 1;
+    canvas.width = Math.round(window.innerWidth * scale);
+    canvas.height = Math.round(window.innerHeight * scale);
+    const bg = getComputedStyle(canvas.parentElement!).backgroundColor.match(/\d+/g) ?? [];
+    const [r = 245, g = 245, b = 247] = bg.map(Number);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.uniform2f(size, window.innerWidth, window.innerHeight);
+    gl.uniform1f(scaleAt, scale);
+    gl.uniform3f(base, r / 255, g / 255, b / 255);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
 }
