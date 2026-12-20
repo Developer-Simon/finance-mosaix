@@ -1,30 +1,48 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /**
  * Weiche Farbflächen hinter den Karten von Willkommens- und Sperrbildschirm.
  * Selbst gerechnet statt CSS-Verlauf oder blur(): Die Flächen sind so schwach, dass 8 Bit sichtbare
  * Stufen ergeben. Das Dithering beim Runden (höchstens eine Farbstufe) löst sie auf.
  * Gerechnet wird im Shader, damit es beim Ändern der Fenstergröße im selben Frame fertig ist.
+ * Ohne WebGL bleiben die weichgezeichneten CSS-Flächen.
  */
 export function Backdrop() {
   const ref = useRef<HTMLCanvasElement>(null);
 
+  const [fallback, setFallback] = useState(false);
+
   useEffect(() => {
     const canvas = ref.current;
-    if (!canvas || typeof window.matchMedia !== 'function') return; // Tests ohne Layout
+    if (!canvas) return;
     const paint = createPainter(canvas);
-    if (!paint) return; // ohne WebGL bleibt der schlichte Hintergrund
+    if (!paint) {
+      setFallback(true);
+      return;
+    }
+    const lost = () => setFallback(true); // z. B. Absturz des Grafikprozesses
+    canvas.addEventListener('webglcontextlost', lost);
     const scheme = window.matchMedia('(prefers-color-scheme: dark)');
     paint();
     // Ohne requestAnimationFrame: resize kommt vor dem Zeichnen, so ist der Frame schon richtig
     window.addEventListener('resize', paint);
     scheme.addEventListener('change', paint);
     return () => {
+      canvas.removeEventListener('webglcontextlost', lost);
       window.removeEventListener('resize', paint);
       scheme.removeEventListener('change', paint);
     };
-  }, []);
+  }, [fallback]);
 
+  if (fallback) {
+    return (
+      <>
+        <span className="lock-glow" aria-hidden="true" />
+        <span className="lock-glow" aria-hidden="true" />
+        <span className="lock-glow" aria-hidden="true" />
+      </>
+    );
+  }
   return <canvas ref={ref} className="backdrop" aria-hidden="true" />;
 }
 
@@ -58,6 +76,7 @@ void main() {
 }`;
 
 function createPainter(canvas: HTMLCanvasElement): (() => void) | null {
+  if (!window.WebGLRenderingContext) return null; // auch jsdom in den Tests
   const gl = canvas.getContext('webgl', { antialias: false });
   if (!gl) return null;
 

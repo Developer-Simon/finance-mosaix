@@ -128,7 +128,10 @@ test('Sperrbildschirm: Lichtflächen hinter der Karte, die Karte ist ein Dialog'
   const api = fakeApi({ listBooks: vi.fn().mockResolvedValue([{ id: 'tresor', name: 'Tresor', encrypted: true, open: false }]) });
   const { container } = render(<BookGate api={api} storage={memory()} />);
   await screen.findByText('„Tresor“ ist verschlüsselt');
-  expect(container.querySelector('.lockscreen canvas.backdrop')?.getAttribute('aria-hidden')).toBe('true');
+  // jsdom hat kein WebGL: es greift der Ersatz aus CSS-Flächen
+  const glows = container.querySelectorAll('.lockscreen .lock-glow');
+  expect(glows).toHaveLength(3);
+  glows.forEach((g) => expect(g.getAttribute('aria-hidden')).toBe('true'));
   expect(screen.getByRole('dialog', { name: '„Tresor“ ist verschlüsselt' })).toBeTruthy();
 });
 
