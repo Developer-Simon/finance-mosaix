@@ -63,8 +63,8 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // Im Dialog gehören Kürzel dem Dialog; die Monatsnavigation pausiert dort.
-      if ((e.target as Element | null)?.closest?.('[aria-modal="true"]')) return;
+      // Solange ein Dialog offen ist, gehören Kürzel ihm; auch bei Fokus auf body.
+      if (document.querySelector('[aria-modal="true"]')) return;
       const action = shortcutFor(e, isMac ? 'mac' : 'other');
       if (!action) return;
       if (action === 'prevMonth' || action === 'nextMonth') {

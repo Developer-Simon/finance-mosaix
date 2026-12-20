@@ -67,7 +67,18 @@ test('ein Monatskürzel wirkt nicht bei Fokus in einem Dialog', () => {
       bookSwitcher={<Modal open onClose={() => {}} label="Testdialog"><button>Im Dialog</button></Modal>}
     />,
   );
-  // Gegenprobe: außerhalb des Dialogs verschiebt Alt+Pfeil den Monat (preventDefault).
-  expect(fireEvent.keyDown(screen.getByRole('button', { name: 'Übersicht' }), { key: 'ArrowLeft', altKey: true })).toBe(false);
   expect(fireEvent.keyDown(screen.getByRole('button', { name: 'Im Dialog' }), { key: 'ArrowLeft', altKey: true })).toBe(true);
+});
+
+test('Kürzel auf document.body wirken nicht, solange ein Dialog offen ist', () => {
+  render(
+    <AppShell
+      bookName="Privat"
+      bookId="privat"
+      bookEncrypted={false}
+      api={api}
+      bookSwitcher={<Modal open onClose={() => {}} label="Testdialog"><button>Im Dialog</button></Modal>}
+    />,
+  );
+  expect(fireEvent.keyDown(document.body, { key: 'ArrowLeft', altKey: true })).toBe(true);
 });
