@@ -25,3 +25,9 @@
     --c1:#0a84ff; --c2:#5e5ce6; --c3:#bf5af2; --c4:#ff9f0a; --c5:#64d2ff; --c6:#30d158;
   }
 }
+@media (prefers-contrast: more) {
+  :root { --line: rgba(0,0,0,.22); --line-strong: rgba(0,0,0,.45); --text-2:#3a3a3c; --text-3:#6e6e73; }
+}
+@media (prefers-color-scheme: dark) and (prefers-contrast: more) {
+  :root { --line: rgba(255,255,255,.28); --line-strong: rgba(255,255,255,.5); --text-2:#d1d1d6; --text-3:#a1a1a6; }
+}

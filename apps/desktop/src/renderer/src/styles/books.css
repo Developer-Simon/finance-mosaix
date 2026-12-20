@@ -10,7 +10,8 @@
   display: flex; flex-direction: column; gap: 1px; border-radius: 10px; background: var(--surface);
   box-shadow: 0 8px 28px rgba(0,0,0,.18); transform-origin: top left; backdrop-filter: none; }
 .menu-item { all: unset; display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; cursor: default; color: var(--text); }
-.menu-item:hover, .menu-item:focus-visible { background: var(--line); }
+.menu-item:focus-visible { background: var(--line); }
+@media (hover: hover) and (pointer: fine) { .menu-item:hover { background: var(--line); } }
 .menu-item .tick { width: 12px; color: var(--accent); }
 .menu-item .lock-icon { width: 12px; height: 12px; margin-left: auto; color: var(--text-2); fill: currentColor; }
 .menu-sep { height: 1px; margin: 4px 2px; background: var(--line-strong); }
@@ -63,4 +64,7 @@
 @media (prefers-reduced-motion: reduce) {
   .lockcard { animation: fade-only 200ms ease both; }
   @keyframes fade-only { from { opacity: 0; } to { opacity: 1; } }
+}
+@media (prefers-contrast: more) {
+  .lockcard { backdrop-filter:none; background:var(--surface); border:1px solid var(--line-strong); }
 }
