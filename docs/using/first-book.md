@@ -6,7 +6,8 @@ title: "Your first book"
 
 A budget book is one file that holds your bookings, categories and accounts. The first start shows a welcome screen.
 
-![The welcome screen with the form to create a budget book](../images/welcome.png)
+![The welcome screen with the form to create a budget book](../images/welcome.png){: .only-light loading="lazy"}
+![The welcome screen with the form to create a budget book](../images/welcome-dark.png){: .only-dark loading="lazy"}
 
 ## Create a book
 
@@ -34,6 +35,7 @@ The switcher menu also offers:
 
 An encrypted book opens on the unlock screen.
 
-![The unlock screen of an encrypted book](../images/unlock.png)
+![The unlock screen of an encrypted book](../images/unlock.png){: .only-light loading="lazy"}
+![The unlock screen of an encrypted book](../images/unlock-dark.png){: .only-dark loading="lazy"}
 
 Enter the **Password** and click **Open**. A wrong password shows the message "Wrong password", and you can try again.

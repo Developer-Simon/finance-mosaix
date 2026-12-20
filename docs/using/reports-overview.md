@@ -6,7 +6,8 @@ title: "Overview"
 
 The overview shows the figures of the month chosen in the header of the app.
 
-![The overview with the key figures, the monthly chart and the expenses by category](../images/overview.png)
+![The overview with the key figures, the monthly chart and the expenses by category](../images/overview.png){: .only-light loading="lazy"}
+![The overview with the key figures, the monthly chart and the expenses by category](../images/overview-dark.png){: .only-dark loading="lazy"}
 
 ## Key figures
 

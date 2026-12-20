@@ -6,7 +6,8 @@ title: "Cash flow"
 
 The cash flow shows where the income of a period went. It is drawn as a flow diagram from the sources on the left to the targets on the right.
 
-![The cash flow diagram with income, reserves, expense categories and savings](../images/cash-flow.png)
+![The cash flow diagram with income, reserves, expense categories and savings](../images/cash-flow.png){: .only-light loading="lazy"}
+![The cash flow diagram with income, reserves, expense categories and savings](../images/cash-flow-dark.png){: .only-dark loading="lazy"}
 
 ## Period
 

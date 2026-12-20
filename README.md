@@ -13,7 +13,10 @@ Your data stays on your computer, encrypted if you want.
 [Installation](#installation) ·
 [Development](#development)
 
-<img src="docs/images/overview.png" alt="The overview page with income, expenses, savings, a chart per month and expenses by category (demo data)" width="900">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
+  <img src="docs/images/overview.png" alt="The overview page with income, expenses, savings, a chart per month and expenses by category (demo data)" width="900">
+</picture>
 
 </div>
 

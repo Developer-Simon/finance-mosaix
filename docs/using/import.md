@@ -6,7 +6,8 @@ title: "Importing Excel"
 
 Finance mosaix can read bookings from an Excel workbook (`.xlsx`) that has the layout of a household ledger. Open **Excel import** in the sidebar. The import runs in four steps: **File**, **Sheets**, **Review** and **Apply**.
 
-![The review step of the Excel import with the rows of one sheet](../images/import-review.png)
+![The review step of the Excel import with the rows of one sheet](../images/import-review.png){: .only-light loading="lazy"}
+![The review step of the Excel import with the rows of one sheet](../images/import-review-dark.png){: .only-dark loading="lazy"}
 
 ## Expected file layout
 

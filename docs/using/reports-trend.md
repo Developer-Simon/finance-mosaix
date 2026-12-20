@@ -6,7 +6,8 @@ title: "Trend"
 
 The trend shows the months of a period, one after the other.
 
-![The trend with the period and filter selectors and the two charts](../images/trend.png)
+![The trend with the period and filter selectors and the two charts](../images/trend.png){: .only-light loading="lazy"}
+![The trend with the period and filter selectors and the two charts](../images/trend-dark.png){: .only-dark loading="lazy"}
 
 ## Period
 
