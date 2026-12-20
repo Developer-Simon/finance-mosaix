@@ -19,4 +19,19 @@ describe('findLeaks', () => {
   it('meldet nichts bei sauberer Seite', () => {
     expect(findLeaks([page('Alter Saldo', '+3.000,00')], { names: ['Erika Müller'], replacements: [] })).toEqual([]);
   });
+  it('findet Namen, die über Item-Grenzen geteilt sind', () => {
+    const leaks = findLeaks([page('Mül', 'ler')], { names: ['Erika Müller'], replacements: [] });
+    expect(leaks).toEqual([{ kind: 'name', text: 'Müller', page: 1 }]);
+  });
+  it('findet Originalwerte, die über Item-Grenzen geteilt sind', () => {
+    const leaks = findLeaks([page('5048', '343')], { names: [], replacements: [{ kind: 'digits', original: '5048343', replacement: '1234567' }] });
+    expect(leaks).toEqual([{ kind: 'original', text: '5048343', page: 1 }]);
+  });
+  it('findet IBAN ohne Folgewörter mitzuschlucken', () => {
+    const leaks = findLeaks([page('IBAN DE89 3704 0044 0532 0130 00 BIC')], {
+      names: [],
+      replacements: [{ kind: 'iban', original: 'DE89 3704 0044 0532 0130 00', replacement: 'AT00 0000 0000 0000 0000' }],
+    });
+    expect(leaks).toEqual([{ kind: 'iban', text: 'DE89370400440532013000', page: 1 }]);
+  });
 });

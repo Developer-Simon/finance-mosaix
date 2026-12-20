@@ -15,26 +15,32 @@ function occurrences(haystack: string, needle: string): number {
 }
 
 const EMAIL_RE = /[\p{L}0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/gu;
-const IBAN_RE = /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}\b/g;
+const WHITESPACE = /\s/g;
+
+// Kompakte Variante ohne Whitespace: fängt Wörter und Werte, die über Item-Grenzen geteilt sind.
+function compact(s: string): string {
+  return normalize(s.replace(WHITESPACE, ''));
+}
 
 export function findLeaks(pages: PageText[], opts: { names: string[]; replacements: Replacement[] }): Leak[] {
   const leaks: Leak[] = [];
   const nameWords = opts.names
     .flatMap((n) => n.split(/\s+/))
     .filter((w) => w.length >= 3)
-    .map((w) => ({ word: w, needle: normalize(w) }));
+    .map((w) => ({ word: w, needle: compact(w) }));
   const originals = opts.replacements
     .filter((r) => r.kind !== 'iban' && r.kind !== 'email' && r.original.length >= 4)
-    .map((r) => ({ original: r.original, needle: normalize(r.original) }));
-  const ibans = new Set(
-    opts.replacements.filter((r) => r.kind === 'iban').map((r) => r.original.replace(/\s+/g, '').toUpperCase()),
-  );
+    .map((r) => ({ original: r.original, needle: compact(r.original) }));
+  const ibans = opts.replacements
+    .filter((r) => r.kind === 'iban')
+    .map((r) => ({ iban: r.original.replace(WHITESPACE, '').toUpperCase() }));
 
   pages.forEach((p, idx) => {
     const page = idx + 1;
-    // Items zu einem Seitentext verbinden, damit Wörter über Item-Grenzen gefunden werden.
+    // Items ohne Trenner verbinden: so zählt jede Fundstelle genau einmal, auch über Item-Grenzen.
+    const hay = compact(p.items.map((it) => it.str).join(''));
+    // E-Mails brauchen Wortgrenzen, daher der Text mit Leerzeichen zwischen den Items.
     const text = p.items.map((it) => it.str).join(' ');
-    const hay = normalize(text);
 
     for (const { word, needle } of nameWords) {
       for (let n = occurrences(hay, needle); n > 0; n--) leaks.push({ kind: 'name', text: word, page });
@@ -45,8 +51,9 @@ export function findLeaks(pages: PageText[], opts: { names: string[]; replacemen
     for (const m of text.matchAll(EMAIL_RE)) {
       if (!m[0].toLowerCase().endsWith('@example.org')) leaks.push({ kind: 'email', text: m[0], page });
     }
-    for (const m of text.matchAll(IBAN_RE)) {
-      if (ibans.has(m[0].replace(/\s+/g, '').toUpperCase())) leaks.push({ kind: 'iban', text: m[0], page });
+    const rawHay = p.items.map((it) => it.str).join('').replace(WHITESPACE, '').toUpperCase();
+    for (const { iban } of ibans) {
+      for (let n = occurrences(rawHay, iban); n > 0; n--) leaks.push({ kind: 'iban', text: iban, page });
     }
   });
 
