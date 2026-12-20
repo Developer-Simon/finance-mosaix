@@ -38,8 +38,9 @@
 .ledger-notice-host { position: absolute; right: 36px; bottom: 40px; z-index: 20; pointer-events: none; }
 .ledger-notice { max-width: 360px; padding: 9px 14px; border-radius: 10px; color: var(--text);
   background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(20px) saturate(180%);
-  border: 1px solid var(--line-strong); box-shadow: 0 8px 24px rgba(0,0,0,.16); animation: ledger-notice-in 150ms ease both; }
-@keyframes ledger-notice-in { from { opacity: 0; } to { opacity: 1; } }
+  border: 1px solid var(--line-strong); box-shadow: 0 8px 24px rgba(0,0,0,.16); transition: opacity 150ms ease; }
+@starting-style { .ledger-notice { opacity: 0; } }
+.ledger-notice.leaving { opacity: 0; }
 
 /* ── Aufteilen-Bereich ─────────────────────────────────────────────────────
    Paralleler Bereich ohne Abdunkelung: schwebende Fläche am rechten Rand.
