@@ -13,6 +13,7 @@ import { TrendScreen } from '../reports/TrendScreen';
 import { FlowScreen } from '../reports/FlowScreen';
 import { ExportScreen } from '../export/ExportScreen';
 import { MonthPicker } from './MonthPicker';
+import { SettingsModal } from './SettingsModal';
 import { Sidebar } from './Sidebar';
 import { NAV, type ScreenId } from './nav';
 
@@ -58,6 +59,7 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
   const registerActions = useCallback((a: LedgerActions | null) => {
     actions.current = a;
   }, []);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -146,6 +148,7 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
             </div>
           )}
         </main>
+        <SettingsModal open={settingsOpen} onClose={closeSettings} bridge={window.mosaix} />
       </div>
     </ShellContext.Provider>
   );

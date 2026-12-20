@@ -18,3 +18,19 @@
 @media (prefers-reduced-transparency: reduce) {
   .modal-scrim { background: color-mix(in srgb, #000 40%, var(--bg)); backdrop-filter:none; }
 }
+
+/* Einstellungen: Karte, Abschnitte und Datenquelle */
+.settings-dialog { width: min(480px, 92vw); padding: 20px; }
+.settings-dialog h2 { margin: 0 0 12px; font-size: 18px; }
+.settings-dialog section { margin-top: 16px; }
+.settings-dialog h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.settings-row { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; min-width: 0; }
+.settings-path { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.settings-dialog fieldset { margin: 12px 0 0; padding: 0; border: 0; }
+.settings-dialog fieldset[disabled] { opacity: .5; }
+.settings-dialog legend { display: flex; gap: 8px; align-items: center; padding: 0; margin-bottom: 4px; font-size: 13px; font-weight: 600; }
+.settings-dialog fieldset label { display: grid; gap: 4px; margin-top: 8px; font-size: 13px; }
+.badge { font-size: 11px; font-weight: 500; padding: 1px 6px; border-radius: 6px; color: var(--text-2); box-shadow: 0 0 0 .5px var(--line-strong); }
+
+/* Weicher Theme-Wechsel: Überblendung der Ansicht in 200 ms */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 200ms; animation-timing-function: ease; }
