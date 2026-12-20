@@ -10,8 +10,10 @@
 .cat-name { flex: 1; min-width: 0; padding: 3px 6px; border-radius: 5px; cursor: default; }
 .cat-name:focus-visible { outline: 2px solid var(--accent); }
 .cat-input { flex: 1; min-width: 0; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background: var(--surface); color: var(--text); font: inherit; outline: none; }
-.cat-row select, .cat-card select { flex: none; padding: 3px 24px 3px 9px; border-radius: 7px; border: 1px solid var(--line-strong); background-color: var(--surface); color: var(--text); font: inherit; }
-.cat-row select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cat-row .select-menu { flex: none; }
+.cat-row .select-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.cat-card .select-list ul { margin: 0; padding: 0; border: 0; }
+.cat-children:not([data-collapsed="true"]) > ul:has(.select-list) { overflow: visible; }
 .cat-row > .btn { padding: 1px 9px 4px; line-height: 1.1; }
 .cat-row.archived .cat-name, .cat-accounts .archived { color: var(--text-2); }
 /* Vor .float (controls.css) gesetzt: die Werte hier gelten, Ein- und Ausblenden kommt von .float. */

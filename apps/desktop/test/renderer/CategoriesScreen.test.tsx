@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { LedgerApi } from '../../src/renderer/src/api/ledger';
 import { ApiError } from '../../src/renderer/src/api/client';
 import { CategoriesScreen } from '../../src/renderer/src/categories/CategoriesScreen';
-import { accounts, cats } from './fixtures';
+import { accounts, cats, GEHALT } from './fixtures';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -52,15 +52,17 @@ describe('CategoriesScreen', () => {
     expect(within(item).getAllByRole('listitem')).toHaveLength(3);
   });
 
-  test('Art auf Ausgabe stellen speichert sofort', async () => {
+  test('Art über das Auswahlmenü setzen speichert sofort und gibt den Fokus zurück', async () => {
     const user = userEvent.setup();
-    const tree = structuredClone(cats);
-    tree[0]!.children[2]!.kind = 'income';
-    const api = fakeApi({ categories: vi.fn(async () => tree) });
+    const api = fakeApi();
     render(<CategoriesScreen api={api} />);
-    const select = within(await rowOf('Bargeld')).getByRole('combobox');
-    await user.selectOptions(select, 'Ausgabe');
-    expect(api.updateCategory).toHaveBeenCalledWith(BARGELD, { kind: 'expense' });
+    const row = await rowOf('Gehalt');
+    const trigger = within(row).getByRole('button', { name: /^Art: Gehalt/ });
+    trigger.focus();
+    // Erster Pfeil öffnet das Menü auf der aktuellen Art, zweiter Pfeil springt auf „Sparen/Investment“.
+    await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+    expect(api.updateCategory).toHaveBeenCalledWith(GEHALT, { kind: 'saving' });
+    expect(document.activeElement).toBe(trigger);
   });
 
   test('Doppelklick und Enter benennt um', async () => {
