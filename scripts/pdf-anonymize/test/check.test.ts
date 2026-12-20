@@ -34,4 +34,25 @@ describe('findLeaks', () => {
     });
     expect(leaks).toEqual([{ kind: 'iban', text: 'DE89370400440532013000', page: 1 }]);
   });
+  it('meldet Wörter nicht als Teilstring erlaubter Wörter', () => {
+    const leaks = findLeaks([page('Ihre aktuellen Girokonto Kontodisposition')], {
+      names: [],
+      replacements: [{ kind: 'word', original: 'Aktuelle', replacement: 'Xyzuelle' }],
+    });
+    expect(leaks).toEqual([]);
+  });
+  it('meldet ein Wort nur als ganzes Wort', () => {
+    const leaks = findLeaks([page('Girokonto oder Giro')], {
+      names: [],
+      replacements: [{ kind: 'word', original: 'Giro', replacement: 'Xyro' }],
+    });
+    expect(leaks).toEqual([{ kind: 'original', text: 'Giro', page: 1 }]);
+  });
+  it('meldet ein Wort nicht, das nur über Item-Grenzen zusammengesetzt ist', () => {
+    const leaks = findLeaks([page('o', 'der')], {
+      names: [],
+      replacements: [{ kind: 'word', original: 'oder', replacement: 'Xyzr' }],
+    });
+    expect(leaks).toEqual([]);
+  });
 });

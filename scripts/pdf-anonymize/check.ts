@@ -29,8 +29,12 @@ export function findLeaks(pages: PageText[], opts: { names: string[]; replacemen
     .filter((w) => w.length >= 3)
     .map((w) => ({ word: w, needle: compact(w) }));
   const originals = opts.replacements
-    .filter((r) => r.kind !== 'iban' && r.kind !== 'email' && r.original.length >= 4)
+    .filter((r) => r.kind !== 'iban' && r.kind !== 'email' && r.kind !== 'word' && r.original.length >= 4)
     .map((r) => ({ original: r.original, needle: compact(r.original) }));
+  // Wort-Originale zählen nur als ganzes Wort (Tokens), nicht als Teilstring.
+  const wordOriginals = opts.replacements
+    .filter((r) => r.kind === 'word' && r.original.length >= 4)
+    .map((r) => ({ original: r.original, token: normalize(r.original) }));
   const ibans = opts.replacements
     .filter((r) => r.kind === 'iban')
     .map((r) => ({ iban: r.original.replace(WHITESPACE, '').toUpperCase() }));
@@ -47,6 +51,12 @@ export function findLeaks(pages: PageText[], opts: { names: string[]; replacemen
     }
     for (const { original, needle } of originals) {
       for (let n = occurrences(hay, needle); n > 0; n--) leaks.push({ kind: 'original', text: original, page });
+    }
+    const tokens = normalize(text).split(/[^\p{L}]+/u);
+    for (const { original, token } of wordOriginals) {
+      for (const t of tokens) {
+        if (t === token) leaks.push({ kind: 'original', text: original, page });
+      }
     }
     for (const m of text.matchAll(EMAIL_RE)) {
       if (!m[0].toLowerCase().endsWith('@example.org')) leaks.push({ kind: 'email', text: m[0], page });
