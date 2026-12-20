@@ -65,3 +65,6 @@
 @media (prefers-reduced-transparency: reduce) {
   .float { background:var(--surface); backdrop-filter:none; }
 }
+@media (prefers-contrast: more) {
+  .float { backdrop-filter:none; background:var(--surface); border:1px solid var(--line-strong); }
+}

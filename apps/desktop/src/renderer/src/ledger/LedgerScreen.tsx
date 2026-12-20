@@ -11,6 +11,7 @@ import { RowMenu } from './RowMenu';
 import { menuTargets } from './rowActions';
 import { netCents, type Lookups } from './listModel';
 import { useLedger } from './useLedger';
+import { usePresence } from '../ui/motion';
 
 type View = 'list' | 'matrix';
 interface Notice { id: number; text: string }
@@ -19,6 +20,7 @@ interface Selection { rows: number[]; amountCents: number | null }
 const VIEW_KEY = 'mosaix.ledgerView';
 const SEARCH_DEBOUNCE_MS = 200;
 const NOTICE_MS = 4000;
+const NOTICE_EXIT_MS = 150;
 
 function readView(): View {
   try {
@@ -59,6 +61,8 @@ export function LedgerScreen({ api, month, onMonthHint, registerActions }: {
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; targets: Transaction[] } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const present = usePresence(notice !== null && !leaving, NOTICE_EXIT_MS, NOTICE_EXIT_MS);
   const noticeId = useRef(0);
 
   const ledger = useLedger(api, month, q);
@@ -70,12 +74,13 @@ export function LedgerScreen({ api, month, onMonthHint, registerActions }: {
 
   const notify = useCallback((text: string) => {
     noticeId.current += 1;
+    setLeaving(false);
     setNotice({ id: noticeId.current, text });
   }, []);
 
   useEffect(() => {
     if (notice === null) return;
-    const timer = setTimeout(() => setNotice(null), NOTICE_MS);
+    const timer = setTimeout(() => setLeaving(true), NOTICE_MS);
     return () => clearTimeout(timer);
   }, [notice]);
 
@@ -206,8 +211,8 @@ export function LedgerScreen({ api, month, onMonthHint, registerActions }: {
       </div>
 
       <div role="status" className="ledger-notice-host">
-        {notice !== null && (
-          <div key={notice.id} className="ledger-notice">{notice.text}</div>
+        {present && notice !== null && (
+          <div key={notice.id} className={leaving ? 'ledger-notice leaving' : 'ledger-notice'}>{notice.text}</div>
         )}
       </div>
     </div>

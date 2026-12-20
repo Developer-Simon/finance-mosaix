@@ -3,7 +3,9 @@ import type { BookInfo } from '@mosaix/core';
 import type { Api } from '../api/client';
 import { AppShell } from '../shell/AppShell';
 import { errorText, t, useLocale } from '../i18n';
+import { Logo } from '../shell/Logo';
 import { Modal } from '../ui/Modal';
+import { Backdrop } from './Backdrop';
 import { BookSwitcher } from './BookSwitcher';
 import { CreateBookForm } from './CreateBookForm';
 import { PasswordDialog } from './PasswordDialog';
@@ -90,10 +92,14 @@ export function BookGate({ api, storage = window.localStorage }: Props) {
 
   if (phase.kind === 'welcome') {
     return (
-      <div className="welcome content">
-        <h2>{t('books.welcome.title')}</h2>
-        <p>{t('books.welcome.text')}</p>
-        <CreateBookForm api={api} onCreated={show} />
+      <div className="lockscreen welcome">
+        <Backdrop />
+        <div className="lockcard">
+          <Logo />
+          <h2>{t('books.welcome.title')}</h2>
+          <p className="hint">{t('books.welcome.text')}</p>
+          <CreateBookForm api={api} onCreated={show} />
+        </div>
       </div>
     );
   }

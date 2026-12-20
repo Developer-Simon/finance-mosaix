@@ -25,9 +25,14 @@ const DEMO_PASSWORD = 'demo-password-1';
 const SAMPLE_XLSX = path.join(root, 'packages/core/test/fixtures/SampleEN.xlsx');
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Switches the app and the page to a colour scheme. */
+async function setScheme(app, scheme) {
+  await app.evaluate(({ nativeTheme }, source) => { nativeTheme.themeSource = source; }, scheme);
+  await (await app.firstWindow()).emulateMedia({ colorScheme: scheme });
+}
+
 /** Captures the window from the main process once it has painted the current state. */
-async function shot(app, name) {
-  await wait(1200); // charts finish their entrance animation
+async function capture(app, file) {
   await app.evaluate(({ BrowserWindow }) => {
     const win = BrowserWindow.getAllWindows()[0];
     win.show();
@@ -39,7 +44,18 @@ async function shot(app, name) {
     const image = await BrowserWindow.getAllWindows()[0].webContents.capturePage();
     return image.toPNG().toString('base64');
   });
-  fs.writeFileSync(path.join(imagesDir, `${name}.png`), Buffer.from(png, 'base64'));
+  fs.writeFileSync(path.join(imagesDir, file), Buffer.from(png, 'base64'));
+}
+
+/** Writes <name>.png and <name>-dark.png; the docs show the one that matches their theme. */
+async function shot(app, name) {
+  await wait(1200); // charts finish their entrance animation
+  await capture(app, `${name}.png`);
+  await setScheme(app, 'dark');
+  await wait(800);
+  await capture(app, `${name}-dark.png`);
+  await setScheme(app, 'light');
+  await wait(300);
   console.log(`shot ${name}`);
 }
 
@@ -144,7 +160,8 @@ async function main() {
   await page.locator('.popover [role=menuitem]', { hasText: 'New budget book' }).click({ force: true });
   await page.getByLabel('Name', { exact: true }).fill('Imported');
   await page.locator('button.btn.primary', { hasText: 'Create budget book' }).click({ force: true });
-  await page.waitForSelector('.book-switcher');
+  // The dialog fades out and blocks the sidebar until it is gone.
+  await page.locator('.modal-scrim').waitFor({ state: 'detached' });
   await goTo(page, 'Excel import');
   await page.locator('.import-step input[type=file]').setInputFiles(SAMPLE_XLSX);
   await page.locator('button.btn.primary', { hasText: 'Next' }).waitFor();

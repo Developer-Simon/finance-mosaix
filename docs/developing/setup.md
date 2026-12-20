@@ -65,7 +65,7 @@ The screenshots in `docs/images/` are taken from the built desktop app. Run thes
     npm run build -w @mosaix/desktop
     node scripts/docs/screenshots.mjs
 
-`scripts/docs/tools.sh` installs Playwright at a pinned version and the Chromium build it drives, both into `.cache/docs-tools/`. It does not change `package.json`. `screenshots.mjs` needs a display, because it captures the app window from the main process. It writes the PNG files into `docs/images/`.
+`scripts/docs/tools.sh` installs Playwright at a pinned version and the Chromium build it drives, both into `.cache/docs-tools/`. It does not change `package.json`. `screenshots.mjs` needs a display, because it captures the app window from the main process. It writes the PNG files into `docs/images/`, each one twice: `name.png` in light and `name-dark.png` in dark. A page shows both with the classes `only-light` and `only-dark`, and the site displays the one that matches its theme.
 
 ## Ignored paths
 

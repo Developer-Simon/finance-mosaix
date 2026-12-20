@@ -6,7 +6,8 @@ title: "Creating Excel"
 
 Finance mosaix can write a year of the household ledger to an Excel workbook (`.xlsx`). Open **Create Excel** in the sidebar.
 
-![The export screen with the year, the content and the preview of the workbook](../images/export.png)
+![The export screen with the year, the content and the preview of the workbook](../images/export.png){: .only-light loading="lazy"}
+![The export screen with the year, the content and the preview of the workbook](../images/export-dark.png){: .only-dark loading="lazy"}
 
 ## Choosing the file
 

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { LedgerApi } from '../../src/renderer/src/api/ledger';
 import type { LedgerOp, Transaction } from '@mosaix/core';
 import { LedgerScreen } from '../../src/renderer/src/ledger/LedgerScreen';
@@ -125,6 +125,49 @@ describe('LedgerScreen', () => {
     expect(screen.getByTestId('list').getAttribute('data-focus')).toBe('0');
     fireEvent.click(screen.getByRole('button', { name: 'Buchung' }));
     expect(screen.getByTestId('list').getAttribute('data-focus')).toBe('1');
+  });
+});
+
+describe('notices fade out', () => {
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  test('a notice is marked leaving after NOTICE_MS and removed 150 ms later', async () => {
+    vi.useFakeTimers();
+    renderScreen(fakeApi());
+    fireEvent.click(screen.getByRole('button', { name: 'stub-skipped' }));
+    expect(screen.getByText('2 Zellen nicht übernommen').className).toBe('ledger-notice');
+
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(screen.getByText('2 Zellen nicht übernommen').className).toBe('ledger-notice leaving');
+
+    await act(async () => {
+      vi.advanceTimersByTime(150);
+    });
+    expect(screen.queryByText('2 Zellen nicht übernommen')).toBeNull();
+  });
+
+  test('a new notice replaces a fading one at once', async () => {
+    vi.useFakeTimers();
+    renderScreen(fakeApi());
+    fireEvent.click(screen.getByRole('button', { name: 'stub-skipped' }));
+    await act(async () => {
+      vi.advanceTimersByTime(4050);
+    });
+    expect(screen.getByText('2 Zellen nicht übernommen').className).toBe('ledger-notice leaving');
+
+    fireEvent.click(screen.getByRole('button', { name: 'stub-move' }));
+    const notices = document.querySelectorAll('.ledger-notice');
+    expect(notices.length).toBe(1);
+    expect(notices[0]?.textContent).toBe('Buchung nach Juli 2026 verschoben');
+    expect(notices[0]?.className).toBe('ledger-notice');
   });
 });
 

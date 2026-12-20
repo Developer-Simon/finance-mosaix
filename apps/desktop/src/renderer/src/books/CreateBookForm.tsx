@@ -61,18 +61,20 @@ export function CreateBookForm({ api, onCreated }: Props) {
         {t('books.encrypt')}
       </label>
       {encrypt && (
-        <>
-          <p className="hint warn">{t('books.passwordWarning')}</p>
-          <div className="field">
-            <label htmlFor={ids.pw}>{t('books.password')}</label>
-            <input id={ids.pw} type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        <div className="reveal">
+          <div>
+            <p className="hint warn">{t('books.passwordWarning')}</p>
+            <div className="field">
+              <label htmlFor={ids.pw}>{t('books.password')}</label>
+              <input id={ids.pw} type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            </div>
+            <div className="field">
+              <label htmlFor={ids.repeat}>{t('books.passwordRepeat')}</label>
+              <input id={ids.repeat} type="password" value={repeat} onChange={(e) => setRepeat(e.target.value)} />
+            </div>
+            {pwError && <p className="hint warn">{t(pwError)}</p>}
           </div>
-          <div className="field">
-            <label htmlFor={ids.repeat}>{t('books.passwordRepeat')}</label>
-            <input id={ids.repeat} type="password" value={repeat} onChange={(e) => setRepeat(e.target.value)} />
-          </div>
-          {pwError && <p className="hint warn">{t(pwError)}</p>}
-        </>
+        </div>
       )}
       {error && <p role="alert" className="hint warn">{error}</p>}
       <div className="actions">

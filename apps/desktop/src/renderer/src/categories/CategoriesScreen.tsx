@@ -7,6 +7,7 @@ import { categoryPath } from '../ledger/listModel';
 import { errorText, t, useLocale, type MessageKey } from '../i18n';
 import { Icon } from '../shell/icons';
 import { Popover } from '../ui/Popover';
+import { SelectMenu } from '../ui/SelectMenu';
 
 const KINDS: readonly CategoryKind[] = ['income', 'expense', 'saving', 'transfer'];
 
@@ -267,15 +268,12 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
         >
           <Icon name={node.kind} />
         </button>
-        <select
-          aria-label={`${t('cats.kind')}: ${node.name}`}
+        <SelectMenu<CategoryKind>
+          label={`${t('cats.kind')}: ${node.name}`}
           value={node.kind}
-          onChange={(event) => void run(() => api.updateCategory(node.id, { kind: event.target.value as CategoryKind }))}
-        >
-          {KINDS.map((kind) => (
-            <option key={kind} value={kind}>{t(KIND_LABEL[kind])}</option>
-          ))}
-        </select>
+          choices={KINDS.map((kind) => ({ value: kind, label: t(KIND_LABEL[kind]) }))}
+          onChange={(kind) => void run(() => api.updateCategory(node.id, { kind }))}
+        />
         <button
           type="button"
           className="btn cat-menu-toggle"

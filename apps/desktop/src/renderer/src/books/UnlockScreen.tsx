@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { BookInfo } from '@mosaix/core';
 import { ApiError, type Api } from '../api/client';
 import { Logo } from '../shell/Logo';
+import { Backdrop } from './Backdrop';
 import { errorText, t } from '../i18n';
 
 type Props = {
@@ -47,9 +48,7 @@ export function UnlockScreen({ api, book, others, onSwitch, onOpened }: Props) {
 
   return (
     <div className="lockscreen on">
-      <span className="lock-glow" aria-hidden="true" />
-      <span className="lock-glow" aria-hidden="true" />
-      <span className="lock-glow" aria-hidden="true" />
+      <Backdrop />
       <form className="lockcard" role="dialog" aria-label={t('unlock.title', { name: book.name })} onSubmit={submit}>
         <Logo />
         <h2>{t('unlock.title', { name: book.name })}</h2>

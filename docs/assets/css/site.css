@@ -224,6 +224,14 @@ img { max-width: 100%; height: auto; }
 .doc-body blockquote > :first-child { margin-top: 0; }
 .doc-body blockquote > :last-child { margin-bottom: 0; }
 .doc-body img { border-radius: var(--radius-sm); border: 1px solid var(--line); }
+/* Screenshots exist in both themes (name.png, name-dark.png); show the one that matches. */
+.doc-body img.only-dark { display: none; }
+:root[data-theme="dark"] .doc-body img.only-dark { display: block; }
+:root[data-theme="dark"] .doc-body img.only-light { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .doc-body img.only-dark { display: block; }
+  :root:not([data-theme="light"]) .doc-body img.only-light { display: none; }
+}
 
 code, pre { font-family: var(--mono); font-size: .88em; }
 :not(pre) > code { padding: .1em .35em; border-radius: 4px; background: var(--sunken); overflow-wrap: anywhere; }

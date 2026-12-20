@@ -34,3 +34,6 @@
 
 /* Weicher Theme-Wechsel: Überblendung der Ansicht in 200 ms */
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 200ms; animation-timing-function: ease; }
+@media (prefers-contrast: more) {
+  .modal-card { backdrop-filter:none; background:var(--surface); border:1px solid var(--line-strong); }
+}
