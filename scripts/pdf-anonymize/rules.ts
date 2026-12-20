@@ -60,9 +60,135 @@ export function shiftDates(text: string, years: number): string {
 export type Replacement = { kind: 'iban' | 'email' | 'digits' | 'code' | 'word'; original: string; replacement: string };
 export type Context = { secrets: Secrets; allow: Set<string>; log: Map<string, Replacement> };
 
-// Stub: die Gesamt-Ersetzung folgt in Task 2b.
-export function anonymizeText(text: string, _ctx: Context): string {
-  return text;
+const LETTER = 'A-Za-zÄÖÜäöüß';
+const CONSONANTS = 'bcdfghjklmnprstvwz';
+const VOWELS = 'aeiou';
+
+// Sticky-Kopie (y), damit jede Regel nur an der aktuellen Position prüft.
+function sticky(re: RegExp): RegExp {
+  return new RegExp(re.source, re.flags.replace('g', '') + 'y');
+}
+
+const IBAN_AT = sticky(
+  /(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?:[A-Z0-9]{12,30}|(?: [A-Z0-9]{4}){3,7}(?: [A-Z0-9]{1,2})?)(?![A-Za-z0-9])/,
+);
+const EMAIL_AT = sticky(/(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}(?![A-Za-z0-9])/);
+const DATE_AT = sticky(DATE_RE);
+const AMOUNT_AT = sticky(AMOUNT_RE);
+const YEAR_AT = sticky(YEAR_RE);
+const DIGITS_AT = sticky(/(?<![A-Za-z0-9])\d+(?: \d+)*(?![A-Za-z0-9])/);
+const CODE_AT = sticky(new RegExp(`(?<![${LETTER}0-9])[${LETTER}0-9]{4,}(?![${LETTER}0-9])`));
+const WORD_AT = sticky(new RegExp(`(?<![${LETTER}])[${LETTER}]+`));
+
+type Step = { out: string; len: number };
+
+function matchAt(re: RegExp, text: string, i: number): string | null {
+  re.lastIndex = i;
+  const r = re.exec(text);
+  return r ? r[0] : null;
+}
+
+function replaceWith(ctx: Context, kind: Replacement['kind'], original: string, replacement: string): Step {
+  ctx.log.set(`${kind}:${original}`, { kind, original, replacement });
+  return { out: replacement, len: original.length };
+}
+
+function fakeDigits(original: string, key: string): string {
+  const count = original.replace(/ /g, '').length;
+  const bytes = hmacBytes(key, `digits:${original}`, count);
+  let k = 0;
+  let out = '';
+  for (const ch of original) {
+    out += ch === ' ' ? ch : String((bytes[k++] ?? 0) % 10);
+  }
+  return out;
+}
+
+function fakeCode(original: string, key: string): string {
+  const bytes = hmacBytes(key, `code:${original}`, original.length);
+  let out = '';
+  for (let i = 0; i < original.length; i++) {
+    const ch = original.charAt(i);
+    const b = bytes[i] ?? 0;
+    if (/\d/.test(ch)) out += String(b % 10);
+    else if (ch !== ch.toLowerCase()) out += String.fromCharCode(65 + (b % 26));
+    else out += String.fromCharCode(97 + (b % 26));
+  }
+  return out;
+}
+
+// Gleiche Länge, nur ASCII, Konsonant-Vokal-Wechsel; Schreibweise des Originals bleibt erhalten.
+function fakeWord(original: string, key: string): string {
+  const bytes = hmacBytes(key, `word:${original.toLowerCase()}`, original.length);
+  let s = '';
+  for (let i = 0; i < original.length; i++) {
+    const b = bytes[i] ?? 0;
+    s += i % 2 === 0 ? CONSONANTS.charAt(b % CONSONANTS.length) : VOWELS.charAt(b % VOWELS.length);
+  }
+  if (original === original.toUpperCase()) return s.toUpperCase();
+  if (original.charAt(0) !== original.charAt(0).toLowerCase()) return s.charAt(0).toUpperCase() + s.slice(1);
+  return s;
+}
+
+function fakeEmailNumber(email: string, key: string): number {
+  const b = hmacBytes(key, `email:${email}`, 3);
+  return (b[0] ?? 0) * 65536 + (b[1] ?? 0) * 256 + (b[2] ?? 0);
+}
+
+function tryAt(text: string, i: number, ctx: Context): Step | null {
+  const { secrets } = ctx;
+
+  const iban = matchAt(IBAN_AT, text, i);
+  if (iban !== null) return replaceWith(ctx, 'iban', iban, fakeIban(iban, ctx));
+
+  const email = matchAt(EMAIL_AT, text, i);
+  if (email !== null) {
+    return replaceWith(ctx, 'email', email, `user${fakeEmailNumber(email, secrets.key)}@example.org`);
+  }
+
+  const date = matchAt(DATE_AT, text, i);
+  if (date !== null) return { out: shiftDates(date, secrets.yearShift), len: date.length };
+
+  const amount = matchAt(AMOUNT_AT, text, i);
+  if (amount !== null) return { out: scaleAmounts(amount, secrets.factor), len: amount.length };
+
+  const year = matchAt(YEAR_AT, text, i);
+  if (year !== null) return { out: shiftDates(year, secrets.yearShift), len: year.length };
+
+  const digits = matchAt(DIGITS_AT, text, i);
+  if (digits !== null && digits.replace(/ /g, '').length >= 4) {
+    return replaceWith(ctx, 'digits', digits, fakeDigits(digits, secrets.key));
+  }
+
+  const code = matchAt(CODE_AT, text, i);
+  if (code !== null && new RegExp(`[${LETTER}]`).test(code) && /\d/.test(code)) {
+    return replaceWith(ctx, 'code', code, fakeCode(code, secrets.key));
+  }
+
+  const word = matchAt(WORD_AT, text, i);
+  if (word !== null && word.length >= 3) {
+    if (ctx.allow.has(word.toLowerCase())) return { out: word, len: word.length };
+    return replaceWith(ctx, 'word', word, fakeWord(word, secrets.key));
+  }
+
+  return null;
+}
+
+// Ein Durchlauf von links nach rechts: jede Stelle wird höchstens einmal ersetzt.
+export function anonymizeText(text: string, ctx: Context): string {
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    const step = tryAt(text, i, ctx);
+    if (step !== null) {
+      out += step.out;
+      i += step.len;
+    } else {
+      out += text.charAt(i);
+      i++;
+    }
+  }
+  return out;
 }
 
 // Buchstaben werden zu Zahlen (A=10 … Z=35), dann mod 97.
