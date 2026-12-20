@@ -44,7 +44,10 @@ export function UnlockScreen({ api, book, onOpened }: Props) {
 
   return (
     <div className="lockscreen on">
-      <form className="lockcard" onSubmit={submit}>
+      <span className="lock-glow" aria-hidden="true" />
+      <span className="lock-glow" aria-hidden="true" />
+      <span className="lock-glow" aria-hidden="true" />
+      <form className="lockcard" role="dialog" aria-label={t('unlock.title', { name: book.name })} onSubmit={submit}>
         <Logo />
         <h2>{t('unlock.title', { name: book.name })}</h2>
         <p className="hint">{t('unlock.text')}</p>

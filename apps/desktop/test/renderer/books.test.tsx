@@ -123,3 +123,13 @@ test('Neues Buch und Passwort sind modale Dialoge, Escape schließt sie, Formula
   await user.keyboard('{Escape}');
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
+
+test('Sperrbildschirm: drei Lichtflächen hinter der Karte, die Karte ist ein Dialog', async () => {
+  const api = fakeApi({ listBooks: vi.fn().mockResolvedValue([{ id: 'tresor', name: 'Tresor', encrypted: true, open: false }]) });
+  const { container } = render(<BookGate api={api} storage={memory()} />);
+  await screen.findByText('„Tresor“ ist verschlüsselt');
+  const glows = container.querySelectorAll('.lockscreen .lock-glow');
+  expect(glows).toHaveLength(3);
+  glows.forEach((g) => expect(g.getAttribute('aria-hidden')).toBe('true'));
+  expect(screen.getByRole('dialog', { name: '„Tresor“ ist verschlüsselt' })).toBeTruthy();
+});
