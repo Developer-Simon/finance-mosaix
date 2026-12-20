@@ -7,6 +7,7 @@ import { launchServer, ServerStartError, type ChildLike, type ForkFn, type Serve
 import { checkHealth, smokeBook } from './smoke';
 import { isAllowedNavigation } from './security';
 import { createSaveFileHandler } from './save-file';
+import { applyThemeChoice, assertTrustedSender, readSettings, writeSettings } from './settings';
 import { TITLEBAR_HEIGHT, chromeColors } from './theme';
 
 const smokeMode = process.argv.includes('--smoke');
@@ -171,6 +172,24 @@ async function main(): Promise<void> {
   }
 
   const appOrigin = devUrl ? new URL(devUrl).origin : `http://127.0.0.1:${server.port}`;
+  const settingsFile = path.join(app.getPath('userData'), 'settings.json');
+  ipcMain.handle('mosaix:get-settings', (event) => {
+    assertTrustedSender(event.senderFrame?.url, appOrigin);
+    return { theme: readSettings(settingsFile).theme, dataDir: dataDir() };
+  });
+  ipcMain.handle('mosaix:set-theme', (event, theme: unknown) =>
+    applyThemeChoice(
+      {
+        senderUrl: event.senderFrame?.url,
+        appOrigin,
+        apply: (chosen) => {
+          writeSettings(settingsFile, { theme: chosen });
+          nativeTheme.themeSource = chosen;
+        },
+      },
+      theme,
+    ),
+  );
   ipcMain.handle('mosaix:save-file', (event, name: unknown, data: unknown) => {
     const senderUrl = event.senderFrame?.url;
     if (!senderUrl || !isAllowedNavigation(senderUrl, appOrigin)) {
@@ -185,5 +204,6 @@ async function main(): Promise<void> {
     return saveFile(name, data);
   });
 
+  nativeTheme.themeSource = readSettings(settingsFile).theme;
   createWindow(devUrl ?? `${appOrigin}/`, appOrigin);
 }

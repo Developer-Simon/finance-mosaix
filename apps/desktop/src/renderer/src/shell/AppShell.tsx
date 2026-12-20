@@ -13,6 +13,7 @@ import { TrendScreen } from '../reports/TrendScreen';
 import { FlowScreen } from '../reports/FlowScreen';
 import { ExportScreen } from '../export/ExportScreen';
 import { MonthPicker } from './MonthPicker';
+import { SettingsModal } from './SettingsModal';
 import { Sidebar } from './Sidebar';
 import { NAV, type ScreenId } from './nav';
 
@@ -38,6 +39,7 @@ export const ShellContext = createContext<ShellContextValue | null>(null);
 type Props = {
   bookName: string;
   bookId: string;
+  bookEncrypted: boolean;
   api: Api;
   bookSwitcher: ReactNode;
 };
@@ -47,18 +49,22 @@ const MONTH_SCREENS: ReadonlySet<ScreenId> = new Set(['overview', 'ledger', 'tre
 // Die Buchungsseite wechselt den Monat nicht selbst; ihre Meldung „Buchung nach … verschoben“ reicht.
 const keepMonth = (): void => {};
 
-export function AppShell({ bookId, api, bookSwitcher }: Props) {
+export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }: Props) {
   useLocale();
   const isMac = /Mac|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? '');
   const [active, setActive] = useState<ScreenId>('overview');
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [month, setMonth] = useState(() => currentMonth());
   const actions = useRef<LedgerActions | null>(null);
   const registerActions = useCallback((a: LedgerActions | null) => {
     actions.current = a;
   }, []);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Solange ein Dialog offen ist, gehören Kürzel ihm; auch bei Fokus auf body.
+      if (document.querySelector('[aria-modal="true"]')) return;
       const action = shortcutFor(e, isMac ? 'mac' : 'other');
       if (!action) return;
       if (action === 'prevMonth' || action === 'nextMonth') {
@@ -91,7 +97,14 @@ export function AppShell({ bookId, api, bookSwitcher }: Props) {
   return (
     <ShellContext.Provider value={ctx}>
       <div className="window">
-        <Sidebar active={active} onNavigate={setActive} bookSwitcher={bookSwitcher} />
+        <Sidebar
+          active={active}
+          onNavigate={setActive}
+          bookSwitcher={bookSwitcher}
+          bookName={bookName}
+          encrypted={bookEncrypted}
+          onSettings={() => setSettingsOpen(true)}
+        />
         <main>
           <div className="toolbar">
             <h1>{title}</h1>
@@ -137,6 +150,7 @@ export function AppShell({ bookId, api, bookSwitcher }: Props) {
             </div>
           )}
         </main>
+        <SettingsModal open={settingsOpen} onClose={closeSettings} bridge={window.mosaix} />
       </div>
     </ShellContext.Provider>
   );

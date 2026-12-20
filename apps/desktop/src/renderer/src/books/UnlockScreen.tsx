@@ -7,10 +7,13 @@ import { errorText, t } from '../i18n';
 type Props = {
   api: Api;
   book: BookInfo;
+  /** Die übrigen Bücher, damit man den Sperrbildschirm ohne Passwort verlassen kann. */
+  others: BookInfo[];
+  onSwitch: (book: BookInfo) => void;
   onOpened: (book: BookInfo) => void;
 };
 
-export function UnlockScreen({ api, book, onOpened }: Props) {
+export function UnlockScreen({ api, book, others, onSwitch, onOpened }: Props) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [password, setPassword] = useState('');
@@ -44,7 +47,10 @@ export function UnlockScreen({ api, book, onOpened }: Props) {
 
   return (
     <div className="lockscreen on">
-      <form className="lockcard" onSubmit={submit}>
+      <span className="lock-glow" aria-hidden="true" />
+      <span className="lock-glow" aria-hidden="true" />
+      <span className="lock-glow" aria-hidden="true" />
+      <form className="lockcard" role="dialog" aria-label={t('unlock.title', { name: book.name })} onSubmit={submit}>
         <Logo />
         <h2>{t('unlock.title', { name: book.name })}</h2>
         <p className="hint">{t('unlock.text')}</p>
@@ -63,6 +69,16 @@ export function UnlockScreen({ api, book, onOpened }: Props) {
           {t('unlock.open')}
         </button>
       </form>
+      {others.length > 0 && (
+        <nav className="lock-others" aria-label={t('unlock.other')}>
+          <p className="hint">{t('unlock.other')}</p>
+          {others.map((other) => (
+            <button key={other.id} type="button" className="btn" onClick={() => onSwitch(other)}>
+              {other.name}
+            </button>
+          ))}
+        </nav>
+      )}
     </div>
   );
 }

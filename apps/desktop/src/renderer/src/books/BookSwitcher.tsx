@@ -15,17 +15,20 @@ type Props = {
 export function BookSwitcher({ books, active, onSwitch, onNew, onPassword, onLock }: Props) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const bookRef = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => setOpen(false), []);
   useDismiss(open, ref, close);
 
   const pick = (fn: () => void) => () => {
+    // Auslöser fokussieren, damit der Dialog ihn beim Schließen zurückbekommt.
+    bookRef.current?.focus();
     setOpen(false);
     fn();
   };
 
   return (
     <div className="book-switcher" ref={ref}>
-      <button type="button" className="book" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+      <button ref={bookRef} type="button" className="book" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <span className="mark" />
         {active.name}
         <span className="chev">▾</span>

@@ -1,19 +1,22 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '../i18n';
-import { LanguageSwitch } from './LanguageSwitch';
 import { Icon } from './icons';
 import { Logo } from './Logo';
 import { NAV, type ScreenId } from './nav';
+import { SidebarFoot } from './SidebarFoot';
 
 type Props = {
   active: ScreenId;
   onNavigate: (id: ScreenId) => void;
   bookSwitcher: ReactNode;
+  bookName: string;
+  encrypted: boolean;
+  onSettings(): void;
 };
 
 const GROUP_LABELS = { analysis: 'nav.group.analysis', data: 'nav.group.data' } as const;
 
-export function Sidebar({ active, onNavigate, bookSwitcher }: Props) {
+export function Sidebar({ active, onNavigate, bookSwitcher, bookName, encrypted, onSettings }: Props) {
   const asideRef = useRef<HTMLElement>(null);
   const [indicator, setIndicator] = useState<{ y: number; h: number } | null>(null);
   const [animate, setAnimate] = useState(false);
@@ -67,7 +70,7 @@ export function Sidebar({ active, onNavigate, bookSwitcher }: Props) {
       {items('analysis')}
       <div className="nav-label">{t(GROUP_LABELS.data)}</div>
       {items('data')}
-      <LanguageSwitch />
+      <SidebarFoot bookName={bookName} encrypted={encrypted} onSettings={onSettings} />
     </aside>
   );
 }

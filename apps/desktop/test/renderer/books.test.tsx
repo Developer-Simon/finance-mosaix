@@ -92,3 +92,61 @@ test('Escape schließt das Buchmenü mit demselben Weg, auf dem es aufging', asy
   expect(screen.getByRole('menu').className).toContain('closing');
   await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
 });
+
+test('Neues Buch und Passwort sind modale Dialoge, Escape schließt sie, Formular ist beim Öffnen leer', async () => {
+  const user = userEvent.setup();
+  const api = fakeApi({ listBooks: vi.fn().mockResolvedValue([
+    { id: 'privat', name: 'Privat', encrypted: false, open: false },
+  ]) });
+  const storage = memory();
+  storage.setItem('mosaix.lastBook', 'privat');
+  render(<BookGate api={api} storage={storage} />);
+  await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
+
+  await user.click(document.querySelector<HTMLButtonElement>('.book-switcher .book')!);
+  await user.click(screen.getByRole('menuitem', { name: 'Neues Haushaltsbuch …' }));
+  const create = screen.getByRole('dialog', { name: 'Neues Haushaltsbuch …' });
+  expect(create.classList.contains('modal-card')).toBe(true);
+  await user.type(screen.getByLabelText('Name'), 'Entwurf');
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await user.click(document.querySelector<HTMLButtonElement>('.book-switcher .book')!);
+  await user.click(screen.getByRole('menuitem', { name: 'Neues Haushaltsbuch …' }));
+  expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('');
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+  await user.click(document.querySelector<HTMLButtonElement>('.book-switcher .book')!);
+  await user.click(screen.getByRole('menuitem', { name: 'Passwort …' }));
+  const password = screen.getByRole('dialog', { name: 'Passwort festlegen' });
+  expect(password.classList.contains('modal-card')).toBe(true);
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});
+
+test('Sperrbildschirm: drei Lichtflächen hinter der Karte, die Karte ist ein Dialog', async () => {
+  const api = fakeApi({ listBooks: vi.fn().mockResolvedValue([{ id: 'tresor', name: 'Tresor', encrypted: true, open: false }]) });
+  const { container } = render(<BookGate api={api} storage={memory()} />);
+  await screen.findByText('„Tresor“ ist verschlüsselt');
+  const glows = container.querySelectorAll('.lockscreen .lock-glow');
+  expect(glows).toHaveLength(3);
+  glows.forEach((g) => expect(g.getAttribute('aria-hidden')).toBe('true'));
+  expect(screen.getByRole('dialog', { name: '„Tresor“ ist verschlüsselt' })).toBeTruthy();
+});
+
+test('vom Sperrbildschirm führt ein Weg zu den anderen Büchern', async () => {
+  const api = fakeApi({
+    listBooks: vi.fn().mockResolvedValue([
+      { id: 'tresor', name: 'Tresor', encrypted: true, open: false },
+      { id: 'privat', name: 'Privat', encrypted: false, open: false },
+    ]),
+    openBook: vi.fn().mockResolvedValue({ id: 'privat', name: 'Privat', encrypted: false, open: true }),
+  });
+  const storage = memory();
+  storage.setItem('mosaix.lastBook', 'tresor');
+  render(<BookGate api={api} storage={storage} />);
+  await screen.findByText('„Tresor“ ist verschlüsselt');
+  await userEvent.click(screen.getByRole('button', { name: 'Privat' }));
+  await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
+  expect(api.openBook).toHaveBeenCalledWith('privat', null);
+});

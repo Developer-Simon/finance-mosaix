@@ -10,6 +10,7 @@ import './styles/controls.css';
 import './styles/import.css';
 import './styles/reports.css';
 import './styles/export.css';
+import './styles/modal.css';
 import '@glideapps/glide-data-grid/dist/index.css';
 
 async function start() {
