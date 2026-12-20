@@ -27,6 +27,12 @@ test('invalid JSON and unknown theme values fall back to the system theme', () =
   expect(readSettings(file)).toEqual({ theme: 'system' });
 });
 
+test('a failed write throws and leaves no temporary file behind', () => {
+  fs.mkdirSync(file);
+  expect(() => writeSettings(file, { theme: 'dark' })).toThrow();
+  expect(fs.readdirSync(dir)).toEqual(['settings.json']);
+});
+
 test('a written theme is read back and no temporary file is left behind', () => {
   writeSettings(file, { theme: 'dark' });
   expect(readSettings(file)).toEqual({ theme: 'dark' });

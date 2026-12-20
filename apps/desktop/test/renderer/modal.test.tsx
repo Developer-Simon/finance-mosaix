@@ -79,6 +79,46 @@ describe('Modal', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  test('ein deaktiviertes fieldset am Ende: Tab springt vom letzten aktiven Knopf zum ersten', () => {
+    function Form() {
+      return (
+        <Modal open onClose={vi.fn()} label="Testdialog">
+          <button>Erster</button>
+          <button>Letzter</button>
+          <fieldset disabled>
+            <input aria-label="Gesperrt" />
+          </fieldset>
+        </Modal>
+      );
+    }
+    render(<Form />);
+    const first = screen.getByText('Erster');
+    const last = screen.getByText('Letzter');
+    last.focus();
+    fireEvent.keyDown(last, { key: 'Tab' });
+    expect(document.activeElement).toBe(first);
+  });
+
+  test('ein deaktiviertes fieldset am Ende: Shift+Tab vom ersten zum letzten aktiven Knopf', () => {
+    function Form() {
+      return (
+        <Modal open onClose={vi.fn()} label="Testdialog">
+          <button>Erster</button>
+          <button>Letzter</button>
+          <fieldset disabled>
+            <input aria-label="Gesperrt" />
+          </fieldset>
+        </Modal>
+      );
+    }
+    render(<Form />);
+    const first = screen.getByText('Erster');
+    const last = screen.getByText('Letzter');
+    first.focus();
+    fireEvent.keyDown(first, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(last);
+  });
+
   test('Escape in einem inneren Element mit preventDefault ruft onClose nicht', () => {
     const onClose = vi.fn();
     render(<Harness onClose={onClose} inner />);

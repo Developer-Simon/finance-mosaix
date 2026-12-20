@@ -1,8 +1,9 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test } from 'vitest';
 import type { Api } from '../../src/renderer/src/api/client';
 import { AppShell } from '../../src/renderer/src/shell/AppShell';
+import { Modal } from '../../src/renderer/src/ui/Modal';
 
 const api = {
   ledger: () => ({ categories: async () => [] }),
@@ -36,6 +37,7 @@ test('Fuß zeigt Datenquelle und Schloss bei verschlüsseltem Buch', () => {
   render(<AppShell bookName="Privat" bookId="privat" bookEncrypted api={api} bookSwitcher={null} />);
   expect(screen.getByText('Lokal · Privat')).toBeTruthy();
   expect(screen.getByTitle('Verschlüsselt')).toBeTruthy();
+  expect(screen.getByRole('img', { name: 'Verschlüsselt' })).toBeTruthy();
 });
 
 test('Fuß zeigt kein Schloss bei unverschlüsseltem Buch', () => {
@@ -53,4 +55,19 @@ test('keinen DE/EN-Umschalter mehr in der Seitenleiste', () => {
 test('Zahnrad-Knopf hat das Label Einstellungen', () => {
   render(<AppShell bookName="Privat" bookId="privat" bookEncrypted={false} api={api} bookSwitcher={null} />);
   expect(screen.getByRole('button', { name: 'Einstellungen' })).toBeTruthy();
+});
+
+test('ein Monatskürzel wirkt nicht bei Fokus in einem Dialog', () => {
+  render(
+    <AppShell
+      bookName="Privat"
+      bookId="privat"
+      bookEncrypted={false}
+      api={api}
+      bookSwitcher={<Modal open onClose={() => {}} label="Testdialog"><button>Im Dialog</button></Modal>}
+    />,
+  );
+  // Gegenprobe: außerhalb des Dialogs verschiebt Alt+Pfeil den Monat (preventDefault).
+  expect(fireEvent.keyDown(screen.getByRole('button', { name: 'Übersicht' }), { key: 'ArrowLeft', altKey: true })).toBe(false);
+  expect(fireEvent.keyDown(screen.getByRole('button', { name: 'Im Dialog' }), { key: 'ArrowLeft', altKey: true })).toBe(true);
 });

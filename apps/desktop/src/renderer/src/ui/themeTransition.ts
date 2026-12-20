@@ -1,7 +1,7 @@
 import { motionAllowed } from './motion';
 
 type ViewTransitionDocument = Document & {
-  startViewTransition?: (update: () => Promise<void>) => { updateCallbackDone: Promise<void>; finished: Promise<void> };
+  startViewTransition?: (update: () => Promise<void>) => { updateCallbackDone: Promise<void>; finished: Promise<void>; ready: Promise<void> };
 };
 
 /** Wartet auf einen Wechsel des System-Schemas, höchstens 300 ms; ohne Wechsel löst es nach der Frist auf. */
@@ -36,5 +36,6 @@ export async function withThemeTransition(apply: () => Promise<void>): Promise<v
     await settled;
   });
   transition.finished.catch(() => undefined);
+  transition.ready?.catch(() => undefined);
   await transition.updateCallbackDone;
 }

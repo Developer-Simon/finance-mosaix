@@ -12,9 +12,9 @@ export function SidebarFoot({ bookName, encrypted, onSettings }: Props) {
   return (
     <div className="foot">
       <span className="dot" />
-      {t('source.local', { name: bookName })}
+      <span className="name">{t('source.local', { name: bookName })}</span>
       {encrypted && (
-        <span className="lock" title={t('source.encrypted')}>
+        <span className="lock" role="img" aria-label={t('source.encrypted')} title={t('source.encrypted')}>
           <Icon name="lock" />
         </span>
       )}

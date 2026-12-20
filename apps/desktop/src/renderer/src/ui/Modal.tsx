@@ -4,7 +4,8 @@ import { usePresence } from './motion';
 export const EXIT_MS = 200;
 const REDUCED_EXIT_MS = 150;
 
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+// :disabled statt [disabled], damit Felder in einem deaktivierten fieldset ausgeschlossen werden.
+const FOCUSABLE = 'a[href], button:not(:disabled):not([tabindex="-1"]), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
 /**
  * Modaler Dialog mit weichem Hintergrund. Schließt bei Escape und bei Klick auf den Hintergrund,

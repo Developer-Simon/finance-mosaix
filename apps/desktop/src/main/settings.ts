@@ -26,8 +26,13 @@ export function readSettings(file: string): Settings {
 
 export function writeSettings(file: string, settings: Settings): void {
   const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(settings));
-  fs.renameSync(tmp, file);
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(settings));
+    fs.renameSync(tmp, file);
+  } catch (err) {
+    fs.rmSync(tmp, { force: true });
+    throw err;
+  }
 }
 
 export function assertTrustedSender(senderUrl: string | undefined, appOrigin: string): void {

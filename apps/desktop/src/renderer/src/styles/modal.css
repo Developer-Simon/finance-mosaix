@@ -1,4 +1,4 @@
-.modal-scrim { position:fixed; inset:0; z-index:60; display:grid; place-items:center;
+.modal-scrim { position:fixed; inset:0; z-index:60; display:grid; place-items:center; -webkit-app-region: no-drag;
   background: color-mix(in srgb, #000 28%, transparent); backdrop-filter: blur(14px) saturate(140%);
   transition: opacity 200ms var(--ease-out); }
 @starting-style { .modal-scrim { opacity:0; } }

@@ -183,8 +183,8 @@ async function main(): Promise<void> {
         senderUrl: event.senderFrame?.url,
         appOrigin,
         apply: (chosen) => {
-          nativeTheme.themeSource = chosen;
           writeSettings(settingsFile, { theme: chosen });
+          nativeTheme.themeSource = chosen;
         },
       },
       theme,
