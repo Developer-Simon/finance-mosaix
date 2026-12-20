@@ -1,7 +1,8 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePresence } from './motion';
 
 export const EXIT_MS = 200;
+const REDUCED_EXIT_MS = 150;
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -16,17 +17,25 @@ export function Modal({ open, onClose, label, className = '', children }: {
   className?: string;
   children: ReactNode;
 }) {
-  const present = usePresence(open, EXIT_MS);
+  const present = usePresence(open, EXIT_MS, REDUCED_EXIT_MS);
   const cardRef = useRef<HTMLDivElement>(null);
+  // Auslöser beim Übergang auf `open` merken, noch vor dem Fokus eines autoFocus-Kindes.
+  const [wasOpen, setWasOpen] = useState(open);
+  const [trigger, setTrigger] = useState<HTMLElement | null>(() => (open ? document.activeElement as HTMLElement | null : null));
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setTrigger(document.activeElement as HTMLElement | null);
+  }
 
   useEffect(() => {
     if (!open) return;
-    const trigger = document.activeElement as HTMLElement | null;
     const card = cardRef.current;
-    const first = card?.querySelector<HTMLElement>('[autofocus]') ?? card?.querySelector<HTMLElement>(FOCUSABLE);
-    first?.focus();
+    if (card && !card.contains(document.activeElement)) {
+      const first = card.querySelector<HTMLElement>('[autofocus]') ?? card.querySelector<HTMLElement>(FOCUSABLE);
+      first?.focus();
+    }
     return () => trigger?.focus();
-  }, [open]);
+  }, [open, trigger]);
 
   useEffect(() => {
     if (!open) return;
@@ -51,8 +60,9 @@ export function Modal({ open, onClose, label, className = '', children }: {
         first.focus();
       }
     };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    // Am window, damit ein inneres Menü (SelectMenu) Escape vorher per preventDefault beanspruchen kann.
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
   if (!present) return null;
