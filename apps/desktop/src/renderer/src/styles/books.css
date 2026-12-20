@@ -28,9 +28,9 @@
 .hint.warn { color: var(--warn); }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 
-.overlay { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(0,0,0,.2); }
-.sheet { width: min(420px, 90vw); padding: 20px; border-radius: 12px; background: var(--surface); box-shadow: 0 12px 40px rgba(0,0,0,.25); }
-.sheet h2 { margin: 0 0 12px; font-size: 18px; }
+/* Karte im .modal-card (modal.css): Innenabstand und Titel wie früher im Blatt */
+.book-dialog { width: min(420px, 90vw); padding: 20px; }
+.book-dialog h2 { margin: 0 0 12px; font-size: 18px; }
 
 /* Lock screen: full-screen overlay, card with fade-in */
 .lockscreen { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: var(--bg); }

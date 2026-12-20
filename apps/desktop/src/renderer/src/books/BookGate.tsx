@@ -3,6 +3,7 @@ import type { BookInfo } from '@mosaix/core';
 import type { Api } from '../api/client';
 import { AppShell } from '../shell/AppShell';
 import { errorText, t, useLocale } from '../i18n';
+import { Modal } from '../ui/Modal';
 import { BookSwitcher } from './BookSwitcher';
 import { CreateBookForm } from './CreateBookForm';
 import { PasswordDialog } from './PasswordDialog';
@@ -22,12 +23,11 @@ type Phase =
   | { kind: 'open'; book: BookInfo }
   | { kind: 'error'; message: string };
 
-type Dialog = 'create' | 'password' | null;
-
 export function BookGate({ api, storage = window.localStorage }: Props) {
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [books, setBooks] = useState<BookInfo[]>([]);
-  const [dialog, setDialog] = useState<Dialog>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
 
   useLocale(); // re-render the whole tree below when the language changes
 
@@ -124,39 +124,35 @@ export function BookGate({ api, storage = window.localStorage }: Props) {
             books={books}
             active={active}
             onSwitch={(book) => book.id !== active.id && void enter(books.find((b) => b.id === book.id) ?? book)}
-            onNew={() => setDialog('create')}
-            onPassword={() => setDialog('password')}
+            onNew={() => setCreateOpen(true)}
+            onPassword={() => setPasswordOpen(true)}
             onLock={() => void lock()}
           />
         }
       />
-      {dialog === 'create' && (
-        <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && setDialog(null)}>
-          <div className="sheet" role="dialog" aria-modal="true">
-            <CreateBookForm
-              api={api}
-              onCreated={(book) => {
-                setDialog(null);
-                show(book);
-              }}
-            />
-            <div className="actions">
-              <button type="button" className="btn" onClick={() => setDialog(null)}>{t('common.cancel')}</button>
-            </div>
-          </div>
+      <Modal open={createOpen} onClose={() => setCreateOpen(false)} label={t('books.new')} className="book-dialog">
+        <CreateBookForm
+          api={api}
+          onCreated={(book) => {
+            setCreateOpen(false);
+            show(book);
+          }}
+        />
+        <div className="actions">
+          <button type="button" className="btn" onClick={() => setCreateOpen(false)}>{t('common.cancel')}</button>
         </div>
-      )}
-      {dialog === 'password' && (
+      </Modal>
+      <Modal open={passwordOpen} onClose={() => setPasswordOpen(false)} label={active.encrypted ? t('password.change') : t('password.set')} className="book-dialog">
         <PasswordDialog
           api={api}
           book={active}
-          onCancel={() => setDialog(null)}
+          onCancel={() => setPasswordOpen(false)}
           onDone={() => {
-            setDialog(null);
+            setPasswordOpen(false);
             void reload(active.id).catch(fail);
           }}
         />
-      )}
+      </Modal>
     </>
   );
 }
