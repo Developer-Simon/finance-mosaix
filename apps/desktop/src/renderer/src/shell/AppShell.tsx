@@ -38,6 +38,7 @@ export const ShellContext = createContext<ShellContextValue | null>(null);
 type Props = {
   bookName: string;
   bookId: string;
+  bookEncrypted: boolean;
   api: Api;
   bookSwitcher: ReactNode;
 };
@@ -47,10 +48,11 @@ const MONTH_SCREENS: ReadonlySet<ScreenId> = new Set(['overview', 'ledger', 'tre
 // Die Buchungsseite wechselt den Monat nicht selbst; ihre Meldung „Buchung nach … verschoben“ reicht.
 const keepMonth = (): void => {};
 
-export function AppShell({ bookId, api, bookSwitcher }: Props) {
+export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }: Props) {
   useLocale();
   const isMac = /Mac|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? '');
   const [active, setActive] = useState<ScreenId>('overview');
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [month, setMonth] = useState(() => currentMonth());
   const actions = useRef<LedgerActions | null>(null);
   const registerActions = useCallback((a: LedgerActions | null) => {
@@ -91,7 +93,14 @@ export function AppShell({ bookId, api, bookSwitcher }: Props) {
   return (
     <ShellContext.Provider value={ctx}>
       <div className="window">
-        <Sidebar active={active} onNavigate={setActive} bookSwitcher={bookSwitcher} />
+        <Sidebar
+          active={active}
+          onNavigate={setActive}
+          bookSwitcher={bookSwitcher}
+          bookName={bookName}
+          encrypted={bookEncrypted}
+          onSettings={() => setSettingsOpen(true)}
+        />
         <main>
           <div className="toolbar">
             <h1>{title}</h1>

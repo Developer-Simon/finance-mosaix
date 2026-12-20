@@ -22,6 +22,8 @@ const PATHS = {
   split: 'M8 14V9L3.5 4.5M8 9l4.5-4.5M3 8V4h4M13 8V4H9',
   duplicate: 'M6 6h8v8H6zM10 6V2H2v8h4',
   calendar: 'M2.5 3.5h11v10h-11zM2.5 6.5h11M5.5 2v3M10.5 2v3',
+  gear: 'M8 5.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4',
+  lock: 'M4.5 7V5a3.5 3.5 0 017 0v2M3.5 7h9v6.5h-9z',
 } as const;
 
 /** Gefüllte Icons (Übersicht aus dem Entwurf): vier abgerundete 6×6-Kacheln. */

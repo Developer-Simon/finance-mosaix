@@ -118,6 +118,7 @@ export function BookGate({ api, storage = window.localStorage }: Props) {
       <AppShell
         bookName={active.name}
         bookId={active.id}
+        bookEncrypted={active.encrypted}
         api={api}
         bookSwitcher={
           <BookSwitcher

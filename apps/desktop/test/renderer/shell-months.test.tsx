@@ -14,13 +14,13 @@ const monthOf = (locale: string, delta = 0) =>
 
 test('the month label follows the interface language', () => {
   setLocale('en');
-  render(<AppShell bookName="Privat" bookId="privat" api={api} bookSwitcher={<button>Privat</button>} />);
+  render(<AppShell bookName="Privat" bookId="privat" bookEncrypted={false} api={api} bookSwitcher={<button>Privat</button>} />);
   expect(screen.getByText(monthOf('en-US'))).toBeTruthy();
 });
 
 test('the month shortcut does nothing on screens without a month bar', async () => {
   const user = userEvent.setup();
-  render(<AppShell bookName="Privat" bookId="privat" api={api} bookSwitcher={<button>Privat</button>} />);
+  render(<AppShell bookName="Privat" bookId="privat" bookEncrypted={false} api={api} bookSwitcher={<button>Privat</button>} />);
   await user.click(screen.getByRole('button', { name: 'Kategorien' }));
   fireEvent.keyDown(window, { key: 'PageDown', ctrlKey: true });
   await user.click(screen.getByRole('button', { name: 'Übersicht' }));
@@ -29,7 +29,7 @@ test('the month shortcut does nothing on screens without a month bar', async () 
 
 test('Alt+ArrowRight wechselt auf der Übersicht in den nächsten Monat', () => {
   setLocale('de');
-  render(<AppShell bookName="Privat" bookId="privat" api={api} bookSwitcher={<button>Privat</button>} />);
+  render(<AppShell bookName="Privat" bookId="privat" bookEncrypted={false} api={api} bookSwitcher={<button>Privat</button>} />);
   fireEvent.keyDown(window, { key: 'ArrowRight', altKey: true });
   expect(screen.getByText(monthOf('de-DE', 1))).toBeTruthy();
 });
@@ -38,7 +38,7 @@ test('Alt+ArrowLeft in einem Textfeld wechselt den Monat nicht', () => {
   setLocale('de');
   render(
     <>
-      <AppShell bookName="Privat" bookId="privat" api={api} bookSwitcher={<button>Privat</button>} />
+      <AppShell bookName="Privat" bookId="privat" bookEncrypted={false} api={api} bookSwitcher={<button>Privat</button>} />
       <input aria-label="Testfeld" />
     </>,
   );
@@ -53,7 +53,7 @@ test('der Monatshinweis zeigt auf dem Mac ⌥ statt Alt', () => {
   const original = Object.getOwnPropertyDescriptor(globalThis.navigator, 'userAgent');
   Object.defineProperty(globalThis.navigator, 'userAgent', { value: 'Macintosh; Intel Mac OS X', configurable: true });
   try {
-    render(<AppShell bookName="Privat" bookId="privat" api={api} bookSwitcher={<button>Privat</button>} />);
+    render(<AppShell bookName="Privat" bookId="privat" bookEncrypted={false} api={api} bookSwitcher={<button>Privat</button>} />);
     expect(screen.getByRole('button', { name: 'Vormonat' }).getAttribute('title')).toBe('Vormonat (⌥+←)');
     expect(screen.getByRole('button', { name: 'Nächster Monat' }).getAttribute('title')).toBe('Nächster Monat (⌥+→)');
   } finally {
