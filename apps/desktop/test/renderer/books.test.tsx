@@ -133,3 +133,20 @@ test('Sperrbildschirm: drei Lichtflächen hinter der Karte, die Karte ist ein Di
   glows.forEach((g) => expect(g.getAttribute('aria-hidden')).toBe('true'));
   expect(screen.getByRole('dialog', { name: '„Tresor“ ist verschlüsselt' })).toBeTruthy();
 });
+
+test('vom Sperrbildschirm führt ein Weg zu den anderen Büchern', async () => {
+  const api = fakeApi({
+    listBooks: vi.fn().mockResolvedValue([
+      { id: 'tresor', name: 'Tresor', encrypted: true, open: false },
+      { id: 'privat', name: 'Privat', encrypted: false, open: false },
+    ]),
+    openBook: vi.fn().mockResolvedValue({ id: 'privat', name: 'Privat', encrypted: false, open: true }),
+  });
+  const storage = memory();
+  storage.setItem('mosaix.lastBook', 'tresor');
+  render(<BookGate api={api} storage={storage} />);
+  await screen.findByText('„Tresor“ ist verschlüsselt');
+  await userEvent.click(screen.getByRole('button', { name: 'Privat' }));
+  await screen.findByRole('heading', { level: 1, name: 'Übersicht' });
+  expect(api.openBook).toHaveBeenCalledWith('privat', null);
+});

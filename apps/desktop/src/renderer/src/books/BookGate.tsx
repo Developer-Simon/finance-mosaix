@@ -99,7 +99,16 @@ export function BookGate({ api, storage = window.localStorage }: Props) {
   }
 
   if (phase.kind === 'unlock') {
-    return <UnlockScreen api={api} book={phase.book} onOpened={show} />;
+    return (
+      <UnlockScreen
+        key={phase.book.id}
+        api={api}
+        book={phase.book}
+        others={books.filter((b) => b.id !== phase.book.id)}
+        onSwitch={(book) => void enter(book)}
+        onOpened={show}
+      />
+    );
   }
 
   const active = phase.book;

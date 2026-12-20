@@ -29,6 +29,7 @@ export const de = {
   'unlock.text': 'Passwort eingeben, um das Haushaltsbuch zu öffnen.',
   'unlock.open': 'Öffnen',
   'unlock.wrong': 'Falsches Passwort',
+  'unlock.other': 'Anderes Haushaltsbuch öffnen',
   'password.set': 'Passwort festlegen',
   'password.change': 'Passwort ändern',
   'password.remove': 'Verschlüsselung entfernen',

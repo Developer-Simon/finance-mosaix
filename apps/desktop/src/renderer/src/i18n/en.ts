@@ -89,6 +89,7 @@ export const en: Messages = {
   'unlock.text': 'Enter the password to open the budget book.',
   'unlock.open': 'Open',
   'unlock.wrong': 'Wrong password',
+  'unlock.other': 'Open another household book',
   'password.set': 'Set password',
   'password.change': 'Change password',
   'password.remove': 'Remove encryption',
