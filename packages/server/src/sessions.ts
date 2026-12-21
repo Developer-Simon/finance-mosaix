@@ -1,13 +1,27 @@
 import { LedgerHistory, type BookRegistry } from '@mosaix/core';
-import { ImportSessions } from './imports';
+import type { ParsedWorkbook } from '@mosaix/core/import';
+import type { StatementFile } from '@mosaix/core/statements';
+import { EXCEL_SESSION, ImportSessions } from './imports';
+
+/** Excel-Import: Blatt und Arbeitsmappe, wie beim Hochladen geprüft. */
+export interface ExcelImport { fileName: string; data: Uint8Array; workbook: ParsedWorkbook }
+/** Kontoauszug-Import: die angenommenen PDFs in Reihenfolge des Hochladens. */
+export interface StatementImport { files: StatementFile[] }
+
+const STATEMENT_SESSION = { lifetimeMs: 8 * 60 * 60 * 1000, maxPerBook: 1, sliding: true };
 
 /** Hält pro offenem Buch die Undo-/Redo-Historie. */
 export class BookSessions {
   private readonly histories = new Map<string, LedgerHistory>();
   /** Excel-Importe; werden mit dem Buch verworfen. */
-  readonly imports = new ImportSessions();
+  readonly imports: ImportSessions<ExcelImport>;
+  /** Kontoauszug-Importe; eine Sitzung je Buch, werden mit dem Buch verworfen. */
+  readonly statements: ImportSessions<StatementImport>;
 
-  constructor(private readonly registry: BookRegistry) {}
+  constructor(private readonly registry: BookRegistry, now: () => number = Date.now) {
+    this.imports = new ImportSessions<ExcelImport>(now, EXCEL_SESSION);
+    this.statements = new ImportSessions<StatementImport>(now, STATEMENT_SESSION);
+  }
 
   /** Legt die Historie bei Bedarf an; wirft BookNotOpenError, wenn das Buch zu ist. */
   history(bookId: string): LedgerHistory {
@@ -21,5 +35,6 @@ export class BookSessions {
   drop(bookId: string): void {
     this.histories.delete(bookId);
     this.imports.dropBook(bookId);
+    this.statements.dropBook(bookId);
   }
 }

@@ -2222,6 +2222,575 @@
             ]
           }
         }
+      },
+      "StatementRejection": {
+        "type": "object",
+        "required": [
+          "reason",
+          "page",
+          "line"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "not_pdf",
+              "damaged",
+              "encrypted",
+              "no_text",
+              "unsupported",
+              "truncated",
+              "balance_mismatch",
+              "unreadable_line"
+            ]
+          },
+          "page": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "line": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "StatementFileResult": {
+        "type": "object",
+        "required": [
+          "fileName",
+          "accepted",
+          "accounts",
+          "rejection"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "fileName": {
+            "type": "string"
+          },
+          "accepted": {
+            "type": "boolean"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "iban",
+                "name",
+                "from",
+                "to",
+                "lines"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "iban": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                },
+                "lines": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "rejection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StatementRejection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "StatementAccountProposal": {
+        "type": "object",
+        "required": [
+          "iban",
+          "name",
+          "institution",
+          "kind",
+          "bankAccountId",
+          "bank",
+          "account",
+          "withoutIban",
+          "settled"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "iban": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "institution": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "giro",
+              "savings",
+              "broker_cash"
+            ]
+          },
+          "bankAccountId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "bank": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "bankAccountId": {
+                "type": "integer"
+              },
+              "create": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "account": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "withoutIban": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "accountId"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "accountId": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "settled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StatementRow": {
+        "type": "object",
+        "required": [
+          "key",
+          "previous",
+          "sourceId",
+          "bookingDate",
+          "valueDate",
+          "cents",
+          "counterparty",
+          "counterpartyIban",
+          "operation",
+          "purpose",
+          "rawText",
+          "text",
+          "ownTransfer",
+          "candidates",
+          "partners",
+          "booking",
+          "partner",
+          "open"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "deleted",
+                  "skipped"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sourceId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "bookingDate": {
+            "type": "string"
+          },
+          "valueDate": {
+            "type": "string"
+          },
+          "cents": {
+            "type": "integer"
+          },
+          "counterparty": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "counterpartyIban": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "operation": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "rawText": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "ownTransfer": {
+            "type": "boolean"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "transactionId",
+                "date",
+                "text",
+                "excelNr"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "transactionId": {
+                  "type": "integer"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "excelNr": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "partners": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "key",
+                "iban",
+                "date",
+                "text"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "iban": {
+                  "type": "string"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "booking": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "new",
+                  "skip"
+                ]
+              },
+              {
+                "type": "object",
+                "required": [
+                  "link"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "link": {
+                    "type": "integer"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "partner": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "open": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "booking",
+                "partner"
+              ]
+            }
+          }
+        }
+      },
+      "StatementPlan": {
+        "type": "object",
+        "required": [
+          "statements",
+          "omitted",
+          "transferCategoryId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "statements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "iban",
+                "name",
+                "fileName",
+                "from",
+                "to",
+                "account",
+                "rows",
+                "duplicates",
+                "gaps",
+                "stands"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "iban": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "fileName": {
+                  "type": "string"
+                },
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                },
+                "account": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                },
+                "rows": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StatementRow"
+                  }
+                },
+                "duplicates": {
+                  "type": "integer"
+                },
+                "gaps": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "side",
+                      "date",
+                      "expectedCents",
+                      "actualCents"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "side": {
+                        "type": "string",
+                        "enum": [
+                          "before",
+                          "after"
+                        ]
+                      },
+                      "date": {
+                        "type": "string"
+                      },
+                      "expectedCents": {
+                        "type": "integer"
+                      },
+                      "actualCents": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                },
+                "stands": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "month",
+                      "cents",
+                      "conflict"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "month": {
+                        "type": "string"
+                      },
+                      "cents": {
+                        "type": "integer"
+                      },
+                      "conflict": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "omitted": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "transferCategoryId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "StatementCommitResult": {
+        "type": "object",
+        "required": [
+          "created",
+          "linked",
+          "skipped",
+          "pairs",
+          "balances",
+          "conflicts",
+          "needsSplit",
+          "month",
+          "backupFile",
+          "canUndo",
+          "canRedo"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "type": "integer"
+          },
+          "linked": {
+            "type": "integer"
+          },
+          "skipped": {
+            "type": "integer"
+          },
+          "pairs": {
+            "type": "integer"
+          },
+          "balances": {
+            "type": "integer"
+          },
+          "conflicts": {
+            "type": "integer"
+          },
+          "needsSplit": {
+            "type": "boolean"
+          },
+          "month": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "backupFile": {
+            "type": "string"
+          },
+          "canUndo": {
+            "type": "boolean"
+          },
+          "canRedo": {
+            "type": "boolean"
+          }
+        }
       }
     }
   },
@@ -5494,6 +6063,807 @@
         "summary": "Verwirft eine Import-Sitzung ohne Übernahme.",
         "tags": [
           "imports"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "importId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Sitzung verworfen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Sitzung verworfen"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/statement-imports": {
+      "post": {
+        "operationId": "startStatementImport",
+        "summary": "Legt eine Kontoauszug-Sitzung an. Eine offene Sitzung je Buch; eine ältere wird verworfen.",
+        "tags": [
+          "statements"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Die neue Sitzung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Die neue Sitzung",
+                  "type": "object",
+                  "required": [
+                    "importId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "importId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/statement-imports/{importId}/files": {
+      "post": {
+        "operationId": "uploadStatementFile",
+        "summary": "Prüft einen Kontoauszug (PDF, höchstens 20 MB) und nimmt ihn in die Sitzung auf, wenn er gelesen werden kann.",
+        "tags": [
+          "statements"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "importId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "in": "header",
+            "name": "x-file-name",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ergebnis der Prüfung dieser Datei",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementFileResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/statement-imports/{importId}/files/{index}": {
+      "delete": {
+        "operationId": "deleteStatementFile",
+        "summary": "Entfernt eine angenommene Datei aus der Sitzung. Der Index zählt nur angenommene Dateien.",
+        "tags": [
+          "statements"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "importId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "in": "path",
+            "name": "index",
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Datei entfernt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Datei entfernt"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/statement-imports/{importId}/accounts": {
+      "get": {
+        "operationId": "getStatementAccounts",
+        "summary": "Schlägt zu jeder IBAN der angenommenen Auszüge ein Bank- und ein Buchungskonto vor.",
+        "tags": [
+          "statements"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "importId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Vorschläge je IBAN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Vorschläge je IBAN",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StatementAccountProposal"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/statement-imports/{importId}/preview": {
+      "post": {
+        "operationId": "previewStatementImport",
+        "summary": "Gleicht die Auszüge mit den Buchungen des Buches ab, ohne etwas zu schreiben.",
+        "tags": [
+          "statements"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "accounts"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "accounts": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "required": [
+                        "bank",
+                        "account"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "bank": {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "bankAccountId"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "bankAccountId": {
+                                  "type": "integer"
+                                }
+                              }
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "create"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "create": {
+                                  "type": "object",
+                                  "required": [
+                                    "name"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "name": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        "account": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "string",
+                              "pattern": "^new:"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "importId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Abgleich je Auszug",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementPlan"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/statement-imports/{importId}/commit": {
+      "post": {
+        "operationId": "commitStatementImport",
+        "summary": "Übernimmt die Auszüge als einen Undo-Schritt. Die Sitzung wird danach verworfen.",
+        "tags": [
+          "statements"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "accounts",
+                  "decisions"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "accounts": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "required": [
+                        "bank",
+                        "account"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "bank": {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "bankAccountId"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "bankAccountId": {
+                                  "type": "integer"
+                                }
+                              }
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "create"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "create": {
+                                  "type": "object",
+                                  "required": [
+                                    "name"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "name": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        "account": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "string",
+                              "pattern": "^new:"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "decisions": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "booking": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "new",
+                                "skip"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "link"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "link": {
+                                  "type": "integer"
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        "partner": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "categoryId": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "importId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ergebnis der Übernahme",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementCommitResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/statement-imports/{importId}": {
+      "delete": {
+        "operationId": "deleteStatementImport",
+        "summary": "Verwirft eine Kontoauszug-Sitzung ohne Übernahme.",
+        "tags": [
+          "statements"
         ],
         "parameters": [
           {

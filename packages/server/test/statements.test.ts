@@ -1,0 +1,154 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { FastifyInstance } from 'fastify';
+import { BookRegistry } from '@mosaix/core';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { buildServer } from '../src/app';
+
+const TOKEN = 'a'.repeat(64);
+const HOUR = 60 * 60 * 1000;
+let dataDir: string;
+beforeEach(() => { dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mosaix-statements-')); });
+afterEach(() => { vi.restoreAllMocks(); });
+
+const make = (extra = {}) => buildServer({ registry: new BookRegistry(dataDir), token: TOKEN, version: '0.0.0-test', ...extra });
+const auth = { authorization: `Bearer ${TOKEN}`, host: '127.0.0.1:1234' };
+const req = (app: FastifyInstance, method: string, url: string, payload?: object) => app.inject({ method: method as 'GET', url, headers: auth, payload });
+const book = async (app: FastifyInstance) => (await req(app, 'POST', '/api/books', { name: 'Privat', password: null })).json().id;
+
+const FIXTURES = path.join(__dirname, '../../core/test/fixtures/statements/comdirect');
+const pdf = (name: string) => fs.readFileSync(path.join(FIXTURES, name));
+const start = async (app: FastifyInstance, id: string) => (await req(app, 'POST', `/api/books/${id}/statement-imports`)).json().importId as string;
+const upload = (app: FastifyInstance, id: string, importId: string, body: Buffer, name: string) => app.inject({
+  method: 'POST', url: `/api/books/${id}/statement-imports/${importId}/files`, payload: body,
+  headers: { ...auth, 'content-type': 'application/octet-stream', 'x-file-name': encodeURIComponent(name) },
+});
+
+// Buchungskonto je unbekannter IBAN: der Vorschlag oder ein neues Konto „Girokonto“.
+async function choicesFor(app: FastifyInstance, id: string, importId: string) {
+  const proposals = (await req(app, 'GET', `/api/books/${id}/statement-imports/${importId}/accounts`)).json() as {
+    iban: string; bank: object; account: number | string | null; settled: boolean;
+  }[];
+  const accounts: Record<string, { bank: object; account: number | string }> = {};
+  for (const p of proposals) {
+    if (!p.settled) accounts[p.iban] = { bank: p.bank, account: p.account ?? 'new:Girokonto' };
+  }
+  return accounts;
+}
+
+test('upload, map, preview, commit and undo over HTTP', async () => {
+  const app = await make();
+  const id = await book(app);
+  const importId = await start(app, id);
+  const up = await upload(app, id, importId, pdf('finanzreport-2025-03-ok.pdf'), 'maerz.pdf');
+  expect(up.statusCode).toBe(200);
+  expect(up.json()).toMatchObject({ fileName: 'maerz.pdf', accepted: true, rejection: null });
+  const accounts = await choicesFor(app, id, importId);
+  const prev = await req(app, 'POST', `/api/books/${id}/statement-imports/${importId}/preview`, { accounts });
+  expect(prev.statusCode, prev.body).toBe(200);
+  const plan = prev.json();
+  // Ein Auszug mit zwei Konten: je Konto ein Abgleich.
+  expect(plan.statements).toHaveLength(2);
+  const decisions: Record<string, object> = {};
+  for (const row of plan.statements[0].rows) {
+    decisions[row.key] = { booking: row.booking ?? 'new', ...(row.open.includes('partner') ? { partner: null } : {}) };
+  }
+  const done = await req(app, 'POST', `/api/books/${id}/statement-imports/${importId}/commit`, { accounts, decisions });
+  expect(done.statusCode).toBe(200);
+  const created = done.json().created as number;
+  expect(created).toBeGreaterThan(0);
+  expect((await req(app, 'GET', `/api/books/${id}/transactions?month=2025-03`)).json()).toHaveLength(created);
+  expect((await req(app, 'POST', `/api/books/${id}/undo`)).statusCode).toBe(200);
+  expect((await req(app, 'GET', `/api/books/${id}/transactions?month=2025-03`)).json()).toHaveLength(0);
+});
+
+test('a rejected file does not stop the others', async () => {
+  const app = await make();
+  const id = await book(app);
+  const importId = await start(app, id);
+  const bad = await upload(app, id, importId, pdf('finanzreport-2025-03-balance-error.pdf'), 'fehler.pdf');
+  expect(bad.statusCode).toBe(200);
+  expect(bad.json()).toMatchObject({ fileName: 'fehler.pdf', accepted: false, accounts: [], rejection: { reason: 'balance_mismatch' } });
+  const good = await upload(app, id, importId, pdf('finanzreport-2025-04-ok.pdf'), 'april.pdf');
+  expect(good.json()).toMatchObject({ accepted: true, rejection: null });
+  // Nur die angenommene Datei zählt für den Index.
+  expect((await app.inject({ method: 'DELETE', url: `/api/books/${id}/statement-imports/${importId}/files/1`, headers: auth })).statusCode).toBe(404);
+  expect((await app.inject({ method: 'DELETE', url: `/api/books/${id}/statement-imports/${importId}/files/0`, headers: auth })).statusCode).toBe(204);
+});
+
+test('the same file twice is one file', async () => {
+  const app = await make();
+  const id = await book(app);
+  const importId = await start(app, id);
+  const first = await upload(app, id, importId, pdf('finanzreport-2025-03-ok.pdf'), 'maerz.pdf');
+  const second = await upload(app, id, importId, pdf('finanzreport-2025-03-ok.pdf'), 'maerz-kopie.pdf');
+  expect(second.statusCode).toBe(200);
+  expect(second.json()).toEqual(first.json());
+  const accounts = await choicesFor(app, id, importId);
+  const plan = (await req(app, 'POST', `/api/books/${id}/statement-imports/${importId}/preview`, { accounts })).json();
+  expect(plan.statements).toHaveLength(2);
+  // Ein Index bleibt übrig, der zweite gibt es nicht.
+  expect((await app.inject({ method: 'DELETE', url: `/api/books/${id}/statement-imports/${importId}/files/1`, headers: auth })).statusCode).toBe(404);
+});
+
+test('rejections and server output carry no document content', async () => {
+  const app = await make();
+  const id = await book(app);
+  const importId = await start(app, id);
+  const logs: unknown[][] = [];
+  for (const method of ['log', 'info', 'warn', 'error'] as const) {
+    vi.spyOn(console, method).mockImplementation((...args: unknown[]) => { logs.push(args); });
+  }
+  const good = (await upload(app, id, importId, pdf('finanzreport-2025-03-ok.pdf'), 'maerz.pdf')).json();
+  const iban: string = good.accounts[0].iban;
+  const name: string = good.accounts[0].name;
+  const bad = await upload(app, id, importId, pdf('finanzreport-2025-03-balance-error.pdf'), 'fehler.pdf');
+  const rejected = await upload(app, id, importId, Buffer.from('kein pdf'), 'text.txt');
+  for (const res of [bad, rejected]) {
+    expect(res.body).not.toContain(iban);
+    expect(res.body).not.toContain(name);
+    expect(Object.keys(res.json()).sort()).toEqual(['accepted', 'accounts', 'fileName', 'rejection']);
+  }
+  expect(rejected.json().rejection).toEqual({ reason: 'not_pdf', page: null, line: null });
+  expect(JSON.stringify(logs)).not.toContain(iban);
+  expect(JSON.stringify(logs)).not.toContain(name);
+});
+
+test('a review of seven hours still commits, nine idle hours do not', async () => {
+  let now = 0;
+  const app = await make({ now: () => now });
+  const id = await book(app);
+  const importId = await start(app, id);
+  await upload(app, id, importId, pdf('finanzreport-2025-03-ok.pdf'), 'maerz.pdf');
+  now = 7 * HOUR;
+  const accounts = await choicesFor(app, id, importId);
+  expect((await req(app, 'POST', `/api/books/${id}/statement-imports/${importId}/preview`, { accounts })).statusCode).toBe(200);
+  // Neun Stunden ohne Zugriff seit der letzten Anfrage.
+  now = 7 * HOUR + 9 * HOUR;
+  expect((await req(app, 'POST', `/api/books/${id}/statement-imports/${importId}/preview`, { accounts })).json().error).toBe('import_not_found');
+});
+
+test('closing the book drops the statement session', async () => {
+  const app = await make();
+  const id = await book(app);
+  const importId = await start(app, id);
+  expect((await req(app, 'POST', `/api/books/${id}/close`)).statusCode).toBe(204);
+  await req(app, 'POST', `/api/books/${id}/open`, { password: null });
+  expect((await upload(app, id, importId, pdf('finanzreport-2025-03-ok.pdf'), 'maerz.pdf')).json().error).toBe('import_not_found');
+});
+
+test('missing account choice 409, unknown session 404, bad body 400', async () => {
+  const app = await make();
+  const id = await book(app);
+  const importId = await start(app, id);
+  await upload(app, id, importId, pdf('finanzreport-2025-03-ok.pdf'), 'maerz.pdf');
+  const missing = await req(app, 'POST', `/api/books/${id}/statement-imports/${importId}/preview`, { accounts: {} });
+  expect(missing.statusCode).toBe(409);
+  expect(missing.json().error).toBe('unresolved_conflicts');
+  const unknown = await req(app, 'GET', `/api/books/${id}/statement-imports/00000000-0000-0000-0000-000000000000/accounts`);
+  expect(unknown.statusCode).toBe(404);
+  expect(unknown.json().error).toBe('import_not_found');
+  const bad = await req(app, 'POST', `/api/books/${id}/statement-imports/${importId}/preview`, { konto: {} });
+  expect(bad.statusCode).toBe(400);
+});

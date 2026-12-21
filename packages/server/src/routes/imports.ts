@@ -102,7 +102,7 @@ export const importRoutes: FastifyPluginAsync<ImportRoutesOptions> = async (app,
       }
       const data = request.body;
       const workbook = await parseWorkbook(data);
-      const importId = sessions.imports.create(bookId, fileName, data, workbook);
+      const importId = sessions.imports.create(bookId, { fileName, data, workbook });
       return reply.status(201).send({
         importId,
         fileName,

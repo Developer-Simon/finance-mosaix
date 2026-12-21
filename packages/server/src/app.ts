@@ -11,6 +11,7 @@ import { booksRoutes } from './routes/books';
 import { ledgerRoutes } from './routes/ledger';
 import { balanceRoutes } from './routes/balances';
 import { importRoutes } from './routes/imports';
+import { statementRoutes } from './routes/statements';
 import { exportRoutes } from './routes/exports';
 import { reportRoutes } from './routes/reports';
 import { BookSessions } from './sessions';
@@ -22,6 +23,8 @@ export interface ServerOptions {
   staticDir?: string;
   devOrigin?: string;
   allowedHostnames?: string[];
+  /** Uhr für die Sitzungen; in Tests einspeisbar. */
+  now?: () => number;
 }
 
 export async function buildServer(opts: ServerOptions): Promise<FastifyInstance> {
@@ -81,11 +84,12 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
       },
     },
   }, async () => ({ ok: true, version: opts.version }));
-  const sessions = new BookSessions(opts.registry);
+  const sessions = new BookSessions(opts.registry, opts.now);
   await app.register(booksRoutes, { registry: opts.registry, sessions });
   await app.register(ledgerRoutes, { registry: opts.registry, sessions });
   await app.register(balanceRoutes, { registry: opts.registry, sessions });
   await app.register(importRoutes, { registry: opts.registry, sessions });
+  await app.register(statementRoutes, { registry: opts.registry, sessions });
   await app.register(reportRoutes, { registry: opts.registry });
   await app.register(exportRoutes, { registry: opts.registry });
 
