@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL('../../../packages/core/test/fixtures/stateme
 describe('committete Fixtures', () => {
   it('stimmen mit den Generatoren überein (PDF, items.json, layout.txt)', async () => {
     const all = await allFixtures();
-    expect(all.length).toBe(13);
+    expect(all.length).toBe(14);
     for (const { path, fixture } of all) {
       const pdf = await readFile(`${root}${path}.pdf`);
       expect(Buffer.from(fixture.pdf).equals(pdf), `${path}.pdf`).toBe(true);

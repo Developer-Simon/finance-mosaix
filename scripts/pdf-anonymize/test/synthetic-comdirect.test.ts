@@ -3,7 +3,7 @@ import { computeOverrides } from '@mosaix/anonymize/amounts';
 import { groupLines } from '@mosaix/anonymize/lines';
 import { findProfile } from '@mosaix/anonymize/profiles/index';
 import { formatCents, type Fixture } from '../synthetic/core.ts';
-import { buildComdirect, COMDIRECT_APRIL, COMDIRECT_MARCH } from '../synthetic/comdirect.ts';
+import { buildComdirect, COMDIRECT_APRIL, COMDIRECT_MARCH, COMDIRECT_MAY } from '../synthetic/comdirect.ts';
 
 const linesOf = (f: Fixture) => f.pages.flatMap((p, i) => groupLines(p, i + 1));
 const KEY = 'ab'.repeat(32);
@@ -17,7 +17,7 @@ describe('comdirect-Fixture', () => {
     expect(f.layout.match(/Buchungstag/g)).toHaveLength(3); // Girokonto, Fortsetzung, Tagesgeld
   });
   it('wird vom Profil erkannt, die Salden gehen auf', async () => {
-    for (const which of ['march', 'april'] as const) {
+    for (const which of ['march', 'april', 'may'] as const) {
       const lines = linesOf(await buildComdirect(which, 'ok'));
       const profile = findProfile(lines);
       expect(profile?.id).toBe('comdirect');
@@ -29,6 +29,13 @@ describe('comdirect-Fixture', () => {
     const plan = findProfile(lines)!.plan(lines);
     expect(plan.sections[0]!.opening.cents).toBe(COMDIRECT_MARCH.closingCents);
     expect(COMDIRECT_APRIL.openingCents).toBe(COMDIRECT_MARCH.closingCents);
+  });
+  it('Mai beginnt mit dem Endsaldo von April, Endsaldo Giro 499.840 Cent', async () => {
+    const lines = linesOf(await buildComdirect('may', 'ok'));
+    const plan = findProfile(lines)!.plan(lines);
+    expect(plan.sections[0]!.opening.cents).toBe(COMDIRECT_APRIL.closingCents);
+    expect(COMDIRECT_MAY.openingCents).toBe(COMDIRECT_APRIL.closingCents);
+    expect(COMDIRECT_MAY.closingCents).toBe(499840);
   });
   it('Girokonto: Endsaldo = Anfang + Umsätze, im PDF gedruckt', async () => {
     const f = await buildComdirect('march', 'ok');

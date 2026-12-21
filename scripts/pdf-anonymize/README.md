@@ -62,6 +62,7 @@ node scripts/pdf-anonymize/synthetic/make-fixtures.ts [--out <ordner>] [--name "
 - `--out`: Ausgabeordner, Standard `packages/core/test/fixtures/statements`. Der Ordner muss nicht git-ignoriert sein, die Fixtures werden committet.
 - `--name`: prüft die erzeugten Seiten mit dem Leak-Check auf diesen Namen (kann mehrfach angegeben werden). Bei einem Fund Exit-Code `2` und es wird nichts geschrieben.
 - Pro Fixture entstehen `<pfad>.pdf`, `<pfad>.items.json` und `<pfad>.layout.txt`. Der Lauf ist deterministisch: zweimal ausgeführt ändert sich kein Byte.
+- Insgesamt 14 Fixtures: comdirect März (`ok`, `truncated`, `balance-error`), comdirect April und Mai (`ok`), Trade Republic und Scalable je drei Varianten pro Dokumenttyp.
 
 Varianten:
 

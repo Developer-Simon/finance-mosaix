@@ -1,6 +1,6 @@
 import { Canvas, dmy, formatCents, groupIban, makeIban, printed, renderFixture, type Fixture, type Variant } from './core.ts';
 
-export type Txn = { date: string; kind: 'Lastschrift' | 'Überweisung' | 'Übertrag'; party: string; text: string; cents: number; ref: string };
+export type Txn = { date: string; kind: 'Lastschrift' | 'Überweisung' | 'Übertrag'; party: string; text: string; cents: number; ref: string; iban?: string };
 export type Statement = { nr: number; stand: string; openingDate: string; openingCents: number; txns: Txn[]; closingCents: number };
 
 // Endsaldo aus Anfang und Umsätzen, nie von Hand eingetragen.
@@ -55,10 +55,39 @@ const DEPOT_CENTS = 300000;
 const GIRO_IBAN = makeIban('37040044', '0532013000');
 const TAGESGELD_IBAN = makeIban('37040044', '0532013001');
 
+export const COMDIRECT_MAY: Statement = withClosing({
+  nr: 5,
+  stand: '2025-06-01',
+  openingDate: '2025-05-01',
+  openingCents: COMDIRECT_APRIL.closingCents,
+  txns: [
+    { date: '2025-05-05', kind: 'Überweisung', party: 'Beispiel GmbH', text: 'Gehalt 05/2025', cents: 210000, ref: 'TEST000301' },
+    { date: '2025-05-08', kind: 'Lastschrift', party: 'Bäckerei Beispiel', text: 'Kartenzahlung 3,20 EUR', cents: -320, ref: 'TEST000302' },
+    { date: '2025-05-08', kind: 'Lastschrift', party: 'Bäckerei Beispiel', text: 'Kartenzahlung 3,20 EUR', cents: -320, ref: 'TEST000302' },
+    { date: '2025-05-20', kind: 'Übertrag', party: 'Erika Mustermann', text: 'Sparen', cents: -50000, ref: 'TEST000303', iban: TAGESGELD_IBAN },
+  ],
+});
+
+const TAGESGELD_MAY: Statement = withClosing({
+  nr: 5,
+  stand: '2025-06-01',
+  openingDate: '2025-05-01',
+  openingCents: TAGESGELD_APRIL.closingCents,
+  txns: [
+    { date: '2025-05-21', kind: 'Übertrag', party: 'Erika Mustermann', text: 'Sparen', cents: 50000, ref: 'TEST000304', iban: GIRO_IBAN },
+    { date: '2025-05-31', kind: 'Überweisung', party: 'Beispiel Bank', text: 'Zinsgutschrift 05/2025', cents: 410, ref: 'TEST000305' },
+  ],
+});
+
 // Fantasie-IBAN je Partei, deterministisch aus dem Namen.
 function partyIban(party: string): string {
   const account = [...party].reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) % 10_000_000_000, 7);
   return makeIban('50010517', String(account).padStart(10, '0'));
+}
+
+// Fester Wert aus dem Umsatz, sonst die Fantasie-IBAN der Partei.
+function txnIban(t: Txn): string {
+  return t.iban ?? partyIban(t.party);
 }
 
 function pageHead(c: Canvas, s: Statement, page: number): void {
@@ -145,7 +174,7 @@ function txn(c: Canvas, t: Txn, shown: number): void {
   c.down(11);
   c.words(60, dmy(t.date));
   c.words(120, t.cents < 0 ? 'Belastung' : 'Gutschrift');
-  c.words(190, groupIban(partyIban(t.party)));
+  c.words(190, groupIban(txnIban(t)));
   c.words(310, 'End-to-End-Ref.:');
   c.down(11);
   c.words(120, t.ref);
@@ -168,9 +197,14 @@ function tagesgeldSection(c: Canvas, tg: Statement): void {
   saldoLine(c, 'Neuer Saldo', tg.stand, tg.closingCents);
 }
 
-export async function buildComdirect(which: 'march' | 'april', variant: Variant): Promise<Fixture> {
-  const s = which === 'march' ? COMDIRECT_MARCH : COMDIRECT_APRIL;
-  const tg = which === 'march' ? TAGESGELD_MARCH : TAGESGELD_APRIL;
+const MONTHS = {
+  march: { s: COMDIRECT_MARCH, tg: TAGESGELD_MARCH },
+  april: { s: COMDIRECT_APRIL, tg: TAGESGELD_APRIL },
+  may: { s: COMDIRECT_MAY, tg: TAGESGELD_MAY },
+} as const;
+
+export async function buildComdirect(which: keyof typeof MONTHS, variant: Variant): Promise<Fixture> {
+  const { s, tg } = MONTHS[which];
   const c = await Canvas.create();
 
   letter(c, s);
