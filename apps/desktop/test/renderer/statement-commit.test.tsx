@@ -20,8 +20,11 @@ const ROW: StatementRow = {
   previous: null,
   sourceId: null,
   text: 'Bäckerei',
+  party: 'BAECKEREI',
+  suggestion: { text: 'Bäckerei', textSource: null, categoryId: null, categorySource: null },
   ownTransfer: false,
   candidates: [],
+  containedIn: null,
   partners: [],
   booking: 'new',
   partner: null,
@@ -70,6 +73,16 @@ describe('statement commit', () => {
 
     expect(commit).toHaveBeenCalledWith('imp-1', { accounts: {}, decisions: { a: { booking: 'skip' } } });
     expect(await screen.findByText(t('statements.commit.done'))).toBeTruthy();
+  });
+
+  test('commits the shown text and category', async () => {
+    const user = userEvent.setup();
+    const commit = vi.fn(async () => RESULT);
+    rendered(commit, {});
+
+    await user.click(screen.getByRole('button', { name: t('statements.commit.go') }));
+
+    expect(commit).toHaveBeenCalledWith('imp-1', { accounts: {}, decisions: { a: { text: 'Bäckerei', categoryId: null } } });
   });
 
   test('an error keeps the decisions', async () => {

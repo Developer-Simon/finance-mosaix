@@ -7,6 +7,8 @@ import { categoryPath } from '../ledger/listModel';
 import { errorText, t, useLocale, type MessageKey } from '../i18n';
 import { Icon } from '../shell/icons';
 import { Popover } from '../ui/Popover';
+import { RulesSection } from './RulesSection';
+import { Segmented } from '../ui/Segmented';
 import { SelectMenu } from '../ui/SelectMenu';
 
 const KINDS: readonly CategoryKind[] = ['income', 'expense', 'saving', 'transfer'];
@@ -148,6 +150,8 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
   const [mergeFor, setMergeFor] = useState<{ id: number; anchor: Anchor; open: boolean } | null>(null);
   const [addingChildOf, setAddingChildOf] = useState<number | null>(null);
   const [addingTop, setAddingTop] = useState(false);
+  const [view, setView] = useState<'tree' | 'rules'>('tree');
+  const [ruleCount, setRuleCount] = useState(0);
   /** Gemerkte Kategorie für Umbuchungen zwischen eigenen Konten. */
   const [transferId, setTransferId] = useState<number | null>(null);
 
@@ -348,17 +352,26 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
   return (
     <div className="categories">
       <header className="cats-head">
-        <span className="dlg-badge" aria-hidden="true"><Icon name="categories" /></span>
-        <div className="cats-title">
-          <h2>{t('cats.title')}</h2>
-          <p>{t('cats.subtitle')}</p>
-        </div>
-        {!addingTop && (
+        <Segmented<'tree' | 'rules'>
+          label={t('cats.view')}
+          value={view}
+          choices={[
+            { value: 'tree', label: t('cats.title') },
+            { value: 'rules', label: ruleCount > 0 ? `${t('rules.title')} (${ruleCount})` : t('rules.title') },
+          ]}
+          onChange={setView}
+        />
+        {view === 'tree' && !addingTop && (
           <button type="button" className="btn primary with-icon" onClick={() => setAddingTop(true)}>
             <Icon name="plus" />{t('cats.addTop')}
           </button>
         )}
       </header>
+
+      {error !== null && <p role="alert" className="cat-error">{error}</p>}
+
+      <div id="cats-panel-tree" className="cats-panel" hidden={view !== 'tree'}>
+      <p className="cats-subtitle">{t('cats.subtitle')}</p>
 
       <ul className="cats-kinds" aria-hidden="true">
         {kindCounts.map(({ kind, count }) => (
@@ -367,8 +380,6 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
           </li>
         ))}
       </ul>
-
-      {error !== null && <p role="alert" className="cat-error">{error}</p>}
 
       {addingTop && (
         <div className="cat-add-top">
@@ -416,6 +427,11 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
         ))}
       </ul>
       <p className="cat-hint">{t('cats.kindHint')}</p>
+      </div>
+
+      <div id="cats-panel-rules" className="cats-panel" hidden={view !== 'rules'}>
+        <RulesSection api={api} tree={tree} onCount={setRuleCount} />
+      </div>
     </div>
   );
 }

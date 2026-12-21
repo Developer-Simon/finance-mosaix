@@ -53,6 +53,61 @@ const candidateQuery = `
      AND NOT EXISTS (SELECT 1 FROM statement_sources s WHERE s.transaction_id = t.id)
    ORDER BY t.date, t.id`;
 
+interface SplitLine extends BookingCandidate { cents: number }
+
+// Teilzeilen aller aufgeteilten, noch nicht verknüpften Buchungen eines Kontos und Monats.
+const splitQuery = `
+  SELECT t.id AS transactionId, t.date AS date, t.text AS text, i.excel_nr AS excelNr, l.amount_cents AS cents
+    FROM transactions t
+    JOIN transaction_lines l ON l.transaction_id = t.id AND l.amount_cents <> 0
+    LEFT JOIN import_sources i ON i.transaction_id = t.id
+   WHERE t.account_id = ?
+     AND substr(t.date, 1, 7) = ?
+     AND t.is_correction = 0
+     AND NOT EXISTS (SELECT 1 FROM statement_sources s WHERE s.transaction_id = t.id)
+   ORDER BY t.date, t.id, l.position`;
+
+/**
+ * Umsätze, die nur als Teilzeilen gebucht sind (z. B. Verkauf +10 und Kauf -10 in einer Excel-Zeile):
+ * Eine Buchung gilt, wenn jede ihrer Teilzeilen genau einen offenen Umsatz mit gleichem Betrag hat und
+ * keiner dieser Umsätze auch zu einer anderen Buchung passt. Die Umsätze werden dann nicht neu gebucht.
+ */
+function matchSplitLines(db: Db, rows: { row: StatementRow; accountId: number | null }[]): void {
+  const query = db.prepare(splitQuery);
+  const groups = new Map<string, StatementRow[]>();
+  for (const { row, accountId } of rows) {
+    if (row.previous !== null || accountId === null || row.candidates.length > 0) continue;
+    const key = `${accountId}|${row.bookingDate.slice(0, 7)}`;
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+
+  for (const [key, open] of groups) {
+    const [accountId, month] = key.split('|') as [string, string];
+    const bookings = new Map<number, SplitLine[]>();
+    for (const line of query.all(Number(accountId), month) as SplitLine[]) {
+      bookings.set(line.transactionId, [...(bookings.get(line.transactionId) ?? []), line]);
+    }
+    const fits: { booking: SplitLine; rows: StatementRow[] }[] = [];
+    for (const lines of bookings.values()) {
+      if (lines.length < 2) continue;
+      const amounts = lines.map((l) => l.cents);
+      // Je Betrag müssen genau so viele Umsätze offen sein, wie die Buchung Teilzeilen hat.
+      const covered = open.filter((row) => amounts.includes(row.cents));
+      const complete = [...new Set(amounts)].every((cents) =>
+        covered.filter((row) => row.cents === cents).length === amounts.filter((a) => a === cents).length);
+      if (complete) fits.push({ booking: lines[0]!, rows: covered });
+    }
+    for (const fit of fits) {
+      if (fits.some((other) => other !== fit && other.rows.some((row) => fit.rows.includes(row)))) continue;
+      const { transactionId, date, text, excelNr } = fit.booking;
+      for (const row of fit.rows) {
+        row.booking = 'skip';
+        row.containedIn = { transactionId, date, text, excelNr };
+      }
+    }
+  }
+}
+
 /** Füllt candidates, booking und open je Zeile. Zeilen mit previous bleiben unberührt. */
 export function matchBookings(db: Db, rows: { row: StatementRow; accountId: number | null }[]): void {
   const query = db.prepare(candidateQuery);
@@ -79,6 +134,7 @@ export function matchBookings(db: Db, rows: { row: StatementRow; accountId: numb
       row.open = ['booking'];
     }
   }
+  matchSplitLines(db, rows);
 }
 
 // Seite eines möglichen Übertrags: Zeile der Sitzung oder gespeicherte Zeile mit Buchung.
@@ -87,7 +143,7 @@ interface Side { key: string; iban: string; date: string; cents: number; text: s
 /** Setzt partners, partner, ownTransfer und open. Gegenseitige Paare nur, wenn der Partner eindeutig ist. */
 export function matchTransfers(db: Db, statements: PlannedStatement[], ownIbans: ReadonlySet<string>): void {
   const sessionSides: (Side & { row: StatementRow })[] = statements.flatMap((st) => st.rows
-    .filter((row) => row.previous === null)
+    .filter((row) => row.previous === null && row.containedIn === null)
     .map((row) => ({
       key: row.key, iban: st.iban, date: row.bookingDate, cents: row.cents, text: row.text,
       counterpartyIban: cleanIban(row.counterpartyIban), row,

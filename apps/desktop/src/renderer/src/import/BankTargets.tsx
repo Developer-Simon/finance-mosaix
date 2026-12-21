@@ -15,9 +15,19 @@ function kindOf(target: BankTarget): BankKind {
   return 'existing';
 }
 
-/** Kleinschreibung ohne Akzente, Satzzeichen und Leerraum, damit „Giro-Konto“ und „giro konto“ gleich sind. */
+// Übliche Kürzel in Excel-Tabellen; gelten nur als ganzes Wort.
+const SHORT_NAMES: Record<string, string> = { tr: 'trade republic', sc: 'scalable capital' };
+
+/**
+ * Kleinschreibung ohne Akzente und Satzzeichen, damit „Giro-Konto“ und „giro konto“ gleich sind.
+ * „TradeRepublic“ wird an der Binnengroßschreibung getrennt, Kürzel wie „TR“ werden ausgeschrieben.
+ */
 function fold(text: string): string {
-  return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/(\p{Ll})(?=\p{Lu})/gu, '$1 ')
+    .toLowerCase().split(/[^a-z0-9]+/).filter((w) => w !== '')
+    .map((w) => SHORT_NAMES[w] ?? w)
+    .join(' ');
 }
 
 /** Name hinter einer Buchungskonto-Auswahl: bei „new:X“ der Name X, sonst die Beschriftung. */
@@ -25,13 +35,15 @@ function optionName(option: BookingOption): string {
   return option.value.startsWith('new:') ? option.value.slice(4) : option.label;
 }
 
-/** Ähnlichkeit zweier Namen: 3 gleich, 2 einer enthält den anderen, 1 gemeinsames Wort ab vier Zeichen, sonst 0. */
+/** Ähnlichkeit zweier Namen: 4 wörtlich gleich, 3 gleich nach Angleichung, 2 einer enthält den anderen, 1 gemeinsames Wort ab vier Zeichen, sonst 0. */
 function similarity(a: string, b: string): number {
   const x = fold(a);
   const y = fold(b);
   if (x === '' || y === '') return 0;
-  if (x === y) return 3;
-  if (Math.min(x.length, y.length) >= 3 && (x.includes(y) || y.includes(x))) return 2;
+  // Ohne Leerzeichen verglichen, damit die Schreibweise in einem oder zwei Wörtern keine Rolle spielt.
+  const [p, q] = [x.replaceAll(' ', ''), y.replaceAll(' ', '')];
+  if (p === q) return a.trim().toLowerCase() === b.trim().toLowerCase() ? 4 : 3;
+  if (Math.min(p.length, q.length) >= 3 && (p.includes(q) || q.includes(p))) return 2;
   const words = new Set(x.split(' ').filter((w) => w.length >= 4));
   return y.split(' ').some((w) => words.has(w)) ? 1 : 0;
 }

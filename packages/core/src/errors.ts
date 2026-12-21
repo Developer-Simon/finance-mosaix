@@ -5,7 +5,8 @@ export type MosaixErrorCode =
   | 'not_found' | 'duplicate_name' | 'invalid_transaction' | 'invalid_amount'
   | 'invalid_category' | 'invalid_name' | 'invalid_link' | 'category_in_use' | 'account_in_use' | 'nothing_to_undo'
   | 'invalid_file' | 'unresolved_conflicts' | 'import_not_found' | 'invalid_period'
-  | 'bank_account_in_use' | 'bank_accounts_differ' | 'invalid_iban' | 'balances_incomplete' | 'nothing_to_correct';
+  | 'bank_account_in_use' | 'bank_accounts_differ' | 'invalid_iban' | 'balances_incomplete' | 'nothing_to_correct'
+  | 'invalid_rule';
 
 export class MosaixError extends Error {
   constructor(readonly code: MosaixErrorCode, message: string) {
@@ -104,6 +105,10 @@ export class BalancesIncompleteError extends MosaixError {
 
 export class NothingToCorrectError extends MosaixError {
   constructor(message = 'There is no difference to correct.') { super('nothing_to_correct', message); }
+}
+
+export class InvalidRuleError extends MosaixError {
+  constructor(message = 'The suggestion rule is invalid.') { super('invalid_rule', message); }
 }
 
 export class NothingToUndoError extends MosaixError {

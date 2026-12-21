@@ -8,6 +8,7 @@ import { t } from '../i18n';
 import { CategoryPill } from '../ui/CategoryPill';
 import { SelectMenu, type MenuChoice } from '../ui/SelectMenu';
 import { effective } from './rowsModel';
+import { suggestionLabel } from './suggestionLabel';
 
 /** Wert der Buchungswahl im Auswahlmenü: „new“, „skip“, „link:<Id>“ oder „“ (offen). */
 function bookingValue(booking: BookingChoice | null): string {
@@ -42,7 +43,15 @@ export function StatementRowLine({ plan, row, decision, takenLinks, categories, 
 
   const bookingChoices: MenuChoice<string>[] = [
     { value: 'new', label: t('statements.row.new') },
-    { value: 'skip', label: t('statements.row.skip') },
+    // Teilzeile einer Buchung: intern wie überspringen, benannt nach der Buchung.
+    {
+      value: 'skip',
+      label: row.containedIn === null
+        ? t('statements.row.skip')
+        : row.containedIn.excelNr !== null
+          ? t('statements.row.contained', { nr: row.containedIn.excelNr, text: row.containedIn.text })
+          : t('statements.row.containedDate', { date: row.containedIn.date, text: row.containedIn.text }),
+    },
     ...row.candidates
       .filter((c) => {
         const owner = takenLinks.get(c.transactionId);
@@ -70,17 +79,24 @@ export function StatementRowLine({ plan, row, decision, takenLinks, categories, 
   ];
   if (partnerOpen) partnerChoices.unshift({ value: '', label: t('statements.row.transferOpen') });
 
-  const categoryLabel = eff.categoryId === null ? t('statements.review.noCategory') : categoryPath(eff.categoryId, categories);
+  // Ein Übertrag ohne eigene Wahl bekommt „Eigene Konten“ statt „Ohne Kategorie“; der Server setzt sie.
+  const categoryLabel = eff.categoryId !== null
+    ? categoryPath(eff.categoryId, categories)
+    : t(eff.transfer ? 'statements.row.ownAccounts' : 'statements.review.noCategory');
+  const source = isNew ? suggestionLabel(eff) : null;
+  // Vorgang und Verwendungszweck helfen beim Eintragen von Hand; die ganze Auszugszeile, wenn beide nichts ergänzen.
+  const details = [row.operation, row.purpose].filter((part) => part !== '' && part !== row.text).join(' · ') || row.rawText;
 
   return (
     <li className={`statement-row${eff.open ? ' is-open' : ''}`}>
       <div className="statement-row-main">
         <span className="statement-period">{row.bookingDate}</span>
-        <span className="statement-row-text">{eff.text}</span>
+        <span className="statement-row-text">{row.text}</span>
         <span className={row.cents > 0 ? 'statement-row-amount in' : 'statement-row-amount'}>{formatCents(row.cents)}</span>
         {row.previous === 'deleted' && <span className="chip none">{t('statements.row.deleted')}</span>}
         {row.previous === 'skipped' && <span className="chip none">{t('statements.row.skipped')}</span>}
       </div>
+      {details !== row.text && <p className="statement-row-details">{details}</p>}
       <div className="statement-row-controls">
         <SelectMenu
           label={t('statements.row.column.booking')}
@@ -124,8 +140,9 @@ export function StatementRowLine({ plan, row, decision, takenLinks, categories, 
               onPick={(id) => onDecide({ categoryId: id })}
               onNone={() => onDecide({ categoryId: null })}
             >
-              <CategoryPill categoryId={eff.categoryId} label={categoryLabel} tree={categories} missing={eff.categoryId === null} />
+              <CategoryPill categoryId={eff.categoryId} label={categoryLabel} tree={categories} missing={eff.categoryId === null && !eff.transfer} />
             </CategoryPicker>
+            {source !== null && <span className="statement-source">{source}</span>}
             {edited && partyCount > 0 && (
               <button type="button" className="btn" onClick={onApplyParty}>
                 {t('statements.review.applyParty', { n: partyCount, party: row.text })}

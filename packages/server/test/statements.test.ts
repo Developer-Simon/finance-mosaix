@@ -261,3 +261,23 @@ test('accepting with a missing IBAN is rejected', async () => {
   });
   expect(foreign.statusCode).toBe(400);
 });
+
+test('preview returns suggestions with their source', async () => {
+  const app = await make();
+  const id = await book(app);
+  const importId = await start(app, id);
+  await upload(app, id, importId, pdf('finanzreport-2025-03-ok.pdf'), 'maerz.pdf');
+  const accounts = await choicesFor(app, id, importId);
+  const prev = await req(app, 'POST', `/api/books/${id}/statement-imports/${importId}/preview`, { accounts });
+  expect(prev.statusCode, prev.body).toBe(200);
+  const rows = (prev.json().statements as { rows: { text: string; party: string; suggestion: object }[] }[]).flatMap((st) => st.rows);
+  // Ohne Vorlage: der Text ist die lesbare Gegenpartei, die Kategorie kommt aus einem Schlüsselwort.
+  const bakery = rows.find((row) => row.text.includes('Bäckerei'))!;
+  expect(bakery.party).not.toBe('');
+  expect(bakery.suggestion).toMatchObject({
+    text: bakery.text,
+    textSource: null,
+    categorySource: { kind: 'keyword', word: 'BAECKEREI' },
+  });
+  expect(typeof (bakery.suggestion as { categoryId: unknown }).categoryId).toBe('number');
+});

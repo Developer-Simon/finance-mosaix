@@ -1018,12 +1018,39 @@ const statementCandidate = {
   },
 } as const;
 
+// Herkunft eines Vorschlags; count, text und word nur bei den Stufen, die sie liefern.
+const suggestionSource = {
+  $id: 'SuggestionSource',
+  type: 'object',
+  required: ['kind'],
+  additionalProperties: false,
+  properties: {
+    kind: { type: 'string', enum: ['rule', 'learned', 'excel', 'booking', 'keyword'] },
+    count: { type: 'integer' },
+    text: { type: 'string' },
+    word: { type: 'string' },
+  },
+} as const;
+
+const suggestion = {
+  $id: 'Suggestion',
+  type: 'object',
+  required: ['text', 'textSource', 'categoryId', 'categorySource'],
+  additionalProperties: false,
+  properties: {
+    text: { type: 'string' },
+    textSource: { anyOf: [{ $ref: 'SuggestionSource#' }, { type: 'null' }] },
+    categoryId: nullableInt,
+    categorySource: { anyOf: [{ $ref: 'SuggestionSource#' }, { type: 'null' }] },
+  },
+} as const;
+
 const statementRow = {
   $id: 'StatementRow',
   type: 'object',
   required: [
     'key', 'previous', 'sourceId', 'bookingDate', 'valueDate', 'cents', 'counterparty', 'counterpartyIban',
-    'operation', 'purpose', 'rawText', 'text', 'ownTransfer', 'candidates', 'partners', 'booking', 'partner', 'open',
+    'operation', 'purpose', 'rawText', 'text', 'party', 'suggestion', 'ownTransfer', 'candidates', 'containedIn', 'partners', 'booking', 'partner', 'open',
   ],
   additionalProperties: false,
   properties: {
@@ -1039,8 +1066,11 @@ const statementRow = {
     purpose: { type: 'string' },
     rawText: { type: 'string' },
     text: { type: 'string' },
+    party: { type: 'string' },
+    suggestion: { $ref: 'Suggestion#' },
     ownTransfer: { type: 'boolean' },
     candidates: { type: 'array', items: statementCandidate },
+    containedIn: { anyOf: [statementCandidate, { type: 'null' }] },
     partners: {
       type: 'array',
       items: {
@@ -1142,6 +1172,69 @@ const statementCommitResult = {
   },
 } as const;
 
+// Eine feste Regel oder eine abgeschaltete Gegenpartei; die Prüfung der Werte macht der Kern (400 invalid_rule).
+const ruleInput = {
+  $id: 'RuleInput',
+  type: 'object',
+  required: ['kind', 'pattern', 'text', 'categoryId'],
+  additionalProperties: false,
+  properties: {
+    kind: { type: 'string', enum: ['exact', 'contains'] },
+    pattern: { type: 'string' },
+    text: nullableString,
+    categoryId: nullableInt,
+  },
+} as const;
+
+const suggestionRule = {
+  $id: 'SuggestionRule',
+  type: 'object',
+  required: ['id', 'kind', 'pattern', 'text', 'categoryId'],
+  additionalProperties: false,
+  properties: {
+    id: { type: 'integer' },
+    kind: { type: 'string', enum: ['exact', 'contains'] },
+    pattern: { type: 'string' },
+    text: nullableString,
+    categoryId: nullableInt,
+  },
+} as const;
+
+// Aus den Buchungen gelernte Gegenpartei; key ist der Gegenparteischlüssel.
+const learnedEntry = {
+  $id: 'LearnedEntry',
+  type: 'object',
+  required: ['key', 'text', 'categoryId', 'mixed', 'count'],
+  additionalProperties: false,
+  properties: {
+    key: { type: 'string' },
+    text: nullableString,
+    categoryId: nullableInt,
+    mixed: { type: 'boolean' },
+    count: { type: 'integer' },
+  },
+} as const;
+
+const ruleOverview = {
+  $id: 'RuleOverview',
+  type: 'object',
+  required: ['rules', 'learned', 'disabled'],
+  additionalProperties: false,
+  properties: {
+    rules: { type: 'array', items: { $ref: 'SuggestionRule#' } },
+    learned: { type: 'array', items: { $ref: 'LearnedEntry#' } },
+    disabled: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['id', 'key'],
+        additionalProperties: false,
+        properties: { id: { type: 'integer' }, key: { type: 'string' } },
+      },
+    },
+  },
+} as const;
+
 export const SCHEMAS = [
   error, bookInfo, account, category, categoryNode, line, transaction, ledgerOp, batchResult, historyState,
   categoryKeySchema, accountKeySchema, sheetIssue, categoryTarget, accountTarget, columnProposal, accountProposal,
@@ -1150,7 +1243,8 @@ export const SCHEMAS = [
   totals, monthTotals, breakdownGroup, overviewReport, trendPoint, trendReport, cashFlow, dataMonths,
   exportWarning, exportSummarySchema,
   bankAccount, balanceSummary, bankRow, balanceCorrection, balanceGroup, pendingCorrection, balanceReport, splitProposal, mergePreview, transferCategory,
-  statementRejection, statementFileResult, statementAccountProposal, statementRow, statementPlan, statementCommitResult,
+  statementRejection, statementFileResult, statementAccountProposal, suggestionSource, suggestion, statementRow, statementPlan, statementCommitResult,
+  ruleInput, suggestionRule, learnedEntry, ruleOverview,
 ] as const;
 
 export function registerSchemas(app: FastifyInstance): void {

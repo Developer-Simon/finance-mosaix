@@ -6,9 +6,13 @@ import { rememberedCategoryId, TRANSFER_CATEGORY } from '../ledger/metaCategory.
 import { matchBookings, matchTransfers } from './match.ts';
 import { fingerprintOf } from './store.ts';
 import type { StatementAccount, StatementLine } from './types.ts';
+import { partyKey } from '../suggestions/keywords.ts';
+import type { Suggestion } from '../suggestions/types.ts';
 
 export type BookingChoice = 'new' | 'skip' | { link: number };
 export interface BookingCandidate { transactionId: number; date: string; text: string; excelNr: number | null }
+/** Buchung, deren Teilzeilen zusammen mit anderen Umsätzen genau diesem Umsatz und den übrigen entsprechen. */
+export type ContainingBooking = BookingCandidate;
 export interface PartnerCandidate { key: string; iban: string; date: string; text: string }
 
 // Eine Zeile der Vorschau. key = `${iban}|${fingerprint}|${occurrence}`.
@@ -17,8 +21,11 @@ export interface StatementRow extends StatementLine {
   previous: 'deleted' | 'skipped' | null;             // gespeichert, aber ohne Buchung
   sourceId: number | null;
   text: string;                                       // Gegenpartei, sonst Vorgang
+  party: string;                                      // partyKey der Zeile, '' möglich
+  suggestion: Suggestion;                             // Vorschlag; ohne attachSuggestions nur der Rohtext
   ownTransfer: boolean;
   candidates: BookingCandidate[];
+  containedIn: ContainingBooking | null;              // Teilzeile einer Buchung: vorausgewählt als skip
   partners: PartnerCandidate[];
   booking: BookingChoice | null;
   partner: string | null;
@@ -132,8 +139,11 @@ export function planStatements(db: Db, allFiles: StatementFile[], allChoices: Ac
         previous,
         sourceId: stored?.id ?? null,
         text: line.counterparty ? line.counterparty : line.operation,
+        party: partyKey({ counterparty: line.counterparty, operation: line.operation }),
+        suggestion: { text: line.counterparty ? line.counterparty : line.operation, textSource: null, categoryId: null, categorySource: null },
         ownTransfer: false,
         candidates: [],
+        containedIn: null,
         partners: [],
         booking: previous ? 'skip' : 'new',
         partner: null,

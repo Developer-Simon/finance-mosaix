@@ -8,6 +8,7 @@ import type {
   NewAccountInput,
   Transaction,
 } from '@mosaix/core';
+import type { RuleInput, RuleOverview, SuggestionRule } from '@mosaix/core/suggestions';
 
 export interface HistoryState { canUndo: boolean; canRedo: boolean }
 
@@ -34,6 +35,11 @@ export interface LedgerApi {
   history(): Promise<HistoryState>;
   transferCategory(): Promise<TransferCategory>;
   setTransferCategory(categoryId: number): Promise<TransferCategory>;
+  suggestionRules(): Promise<RuleOverview>;
+  createSuggestionRule(input: RuleInput): Promise<SuggestionRule>;
+  updateSuggestionRule(id: number, input: RuleInput): Promise<SuggestionRule>;
+  deleteSuggestionRule(id: number): Promise<void>;
+  disableSuggestions(key: string): Promise<{ id: number; key: string }>;
 }
 
 export function createLedgerApi(request: Request, bookId: string): LedgerApi {
@@ -71,5 +77,12 @@ export function createLedgerApi(request: Request, bookId: string): LedgerApi {
     history: () => request('GET', `${base}/history`),
     transferCategory: () => request('GET', `${base}/transfer-category`),
     setTransferCategory: (categoryId) => request('PUT', `${base}/transfer-category`, { categoryId }),
+    suggestionRules: () => request('GET', `${base}/suggestion-rules`),
+    createSuggestionRule: (input) => request('POST', `${base}/suggestion-rules`, input),
+    updateSuggestionRule: (id, input) => request('PUT', `${base}/suggestion-rules/${id}`, input),
+    deleteSuggestionRule: async (id) => {
+      await request<unknown>('DELETE', `${base}/suggestion-rules/${id}`);
+    },
+    disableSuggestions: (key) => request('POST', `${base}/suggestion-rules/disabled`, { key }),
   };
 }

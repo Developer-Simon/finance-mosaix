@@ -232,6 +232,13 @@
 .statement-row-amount.in { color: var(--income); }
 .statement-row-controls { min-width: 0; }
 
+/* Quelle des Vorschlags neben der Kategorie: klein und gedämpft */
+.statement-source {
+  font-size: 0.85em;
+  color: var(--muted, inherit);
+  white-space: nowrap;
+}
+
 /* Kategorie-Auswahl hängt am Fenster: keine Scrollleiste, keine verschobene Tabelle */
 .category-picker { position: relative; }
 .category-trigger { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; padding: 3px 6px; border-radius: 8px; cursor: default;
@@ -289,3 +296,6 @@
 }
 @keyframes draft-fade { from { opacity: 0; } to { opacity: 1; } }
 @media (max-width: 520px) { .draft-account { grid-template-columns: 1fr; } }
+
+/* Vorgang und Verwendungszweck: vollständig lesbar und markierbar */
+.statement-row-details { margin: 0; font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; user-select: text; }

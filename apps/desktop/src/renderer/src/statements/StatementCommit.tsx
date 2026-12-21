@@ -3,7 +3,7 @@ import type { AccountChoices, StatementCommitResult, StatementPlan } from '@mosa
 import { errorText, t } from '../i18n';
 import type { ScreenId } from '../shell/nav';
 import type { StatementsApi } from '../api/statements';
-import { effective, type Decisions } from './rowsModel';
+import { effective, toCommitDecisions, type Decisions } from './rowsModel';
 
 /** Zählt, was beim Übernehmen geschieht: neu, verknüpft, übersprungen, Überträge (je Paar eine), Kontostände. */
 function summarize(plan: StatementPlan, decisions: Decisions) {
@@ -36,8 +36,9 @@ export function StatementCommit({ api, importId, plan, decisions, accounts, onBa
     setBusy(true);
     setError(null);
     try {
-      // Die Entscheidungen enthalten nur Änderungen; Vorgaben der Vorschau bleiben serverseitig.
-      setResult(await api.commit(importId, { accounts, decisions }));
+      // Neue Zeilen schicken Text und Kategorie so, wie sie angezeigt sind. Übertrag ohne eigene Kategorie
+      // bleibt leer, der Server setzt dann „Eigene Konten“. Andere Entscheidungen bleiben unverändert.
+      setResult(await api.commit(importId, { accounts, decisions: toCommitDecisions(plan, decisions) }));
     } catch (err) {
       setError(errorText(err));
     } finally {

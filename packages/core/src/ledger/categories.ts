@@ -83,6 +83,7 @@ export function mergeCategory(db: Db, sourceId: number, targetId: number): void 
   db.transaction(() => {
     db.prepare('UPDATE transaction_lines SET category_id = ? WHERE category_id = ?').run(targetId, sourceId);
     db.prepare('UPDATE category_mappings SET category_id = ? WHERE category_id = ?').run(targetId, sourceId);
+    db.prepare('UPDATE suggestion_rules SET category_id = ? WHERE category_id = ?').run(targetId, sourceId);
     db.prepare('DELETE FROM categories WHERE id = ?').run(sourceId);
   })();
 }
@@ -92,7 +93,12 @@ export function deleteCategory(db: Db, id: number): void {
   const children = (db.prepare('SELECT count(*) AS n FROM categories WHERE parent_id = ?').get(id) as { n: number }).n;
   const used = (db.prepare('SELECT count(*) AS n FROM transaction_lines WHERE category_id = ?').get(id) as { n: number }).n;
   if (children > 0 || used > 0) throw new CategoryInUseError('The category is still in use.');
-  db.prepare('DELETE FROM categories WHERE id = ?').run(id);
+  // Regeln ohne Text verlieren mit der Kategorie ihren Sinn und fallen weg; mit Text bleiben sie ohne Kategorie.
+  db.transaction(() => {
+    db.prepare('DELETE FROM suggestion_rules WHERE category_id = ? AND text IS NULL').run(id);
+    db.prepare('UPDATE suggestion_rules SET category_id = NULL WHERE category_id = ?').run(id);
+    db.prepare('DELETE FROM categories WHERE id = ?').run(id);
+  })();
 }
 
 export function categoryKindOf(db: Db, id: number): CategoryKind {

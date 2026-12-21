@@ -1,4 +1,5 @@
 import type { BookingChoice, RowDecision, StatementPlan, StatementRow } from '@mosaix/core/statements';
+import type { SuggestionSource } from '@mosaix/core/suggestions';
 
 // Entscheidungen je Zeilenschlüssel. Fehlender Eintrag = Vorgabe aus der Vorschau.
 export type Decisions = Record<string, RowDecision>;
@@ -6,8 +7,14 @@ export type Decisions = Record<string, RowDecision>;
 export interface EffectiveRow {
   booking: BookingChoice | null;
   partner: string | null;
+  /** Übertrag: Gegenseite gewählt oder Zeile ist ein eigener Übertrag ohne Wahl. */
+  transfer: boolean;
   text: string;
+  /** Quelle des Textes; null, sobald der Text entschieden ist. */
+  textSource: SuggestionSource | null;
   categoryId: number | null;
+  /** Quelle der Kategorie; null, sobald sie entschieden ist oder ein Übertrag gilt. */
+  categorySource: SuggestionSource | null;
   open: boolean;
 }
 
@@ -19,7 +26,19 @@ export function effective(row: StatementRow, decision: RowDecision | undefined):
   const open = row.open.some((kind) => kind === 'booking'
     ? booking === null
     : partner === null && decision?.partner === undefined);
-  return { booking, partner, text: decision?.text ?? row.text, categoryId: decision?.categoryId ?? null, open };
+  const transfer = partner !== null || (row.ownTransfer && decision?.partner === undefined);
+  const text = decision?.text;
+  const categoryId = decision?.categoryId;
+  return {
+    booking,
+    partner,
+    transfer,
+    text: text !== undefined ? text : row.suggestion.text,
+    textSource: text !== undefined ? null : row.suggestion.textSource,
+    categoryId: categoryId !== undefined ? categoryId : (transfer ? null : row.suggestion.categoryId),
+    categorySource: categoryId !== undefined || transfer ? null : row.suggestion.categorySource,
+    open,
+  };
 }
 
 function allRows(plan: StatementPlan): StatementRow[] {
@@ -82,26 +101,49 @@ export function decide(plan: StatementPlan, decisions: Decisions, key: string, p
   return next;
 }
 
-// Andere Zeilen, die neu gebucht werden und dieselbe Gegenpartei haben (ohne Groß/Kleinschreibung).
+// Schlüssel für die Gleichheit einer Gegenpartei; ohne Schlüssel der Text (Gegenpartei oder Vorgang).
+function partyOf(row: StatementRow): string {
+  return row.party !== '' ? row.party : row.text.toLowerCase();
+}
+
+// Andere Zeilen, die neu gebucht werden und dieselbe Gegenpartei haben. Übertragszeilen zählen nicht mit.
 export function sameParty(plan: StatementPlan, decisions: Decisions, key: string): string[] {
   const row = findRow(plan, key);
   if (!row) return [];
-  const party = row.text.toLowerCase();
+  const party = partyOf(row);
   return allRows(plan)
     .filter((other) => other.key !== key
-      && other.text.toLowerCase() === party
+      && partyOf(other) === party
+      && !effective(other, decisions[other.key]).transfer
       && effective(other, decisions[other.key]).booking === 'new')
     .map((other) => other.key);
 }
 
 // Übernimmt Text und Kategorie der Zeile auf gleiche Gegenparteien, die neu gebucht werden.
+// Die Kategorie eines Übertrags ohne eigene Wahl wird nicht übertragen.
 export function applyToSameParty(plan: StatementPlan, decisions: Decisions, key: string): Decisions {
   const row = findRow(plan, key);
   if (!row) return { ...decisions };
   const source = effective(row, decisions[key]);
+  const copyCategory = !source.transfer || decisions[key]?.categoryId !== undefined;
   const next: Decisions = { ...decisions };
   for (const other of sameParty(plan, decisions, key)) {
-    next[other] = { ...next[other], text: source.text, categoryId: source.categoryId };
+    next[other] = { ...next[other], text: source.text, ...(copyCategory ? { categoryId: source.categoryId } : {}) };
+  }
+  return next;
+}
+
+// Anfrage an die Übernahme: Für jede neu gebuchte Zeile stehen Text und Kategorie ausdrücklich
+// in der Entscheidung, so wie sie angezeigt werden. Ausnahme: Übertrag ohne eigene Kategorie,
+// dort setzt der Server „Eigene Konten“. Alle übrigen Entscheidungen bleiben gleich.
+export function toCommitDecisions(plan: StatementPlan, decisions: Decisions): Decisions {
+  const next: Decisions = { ...decisions };
+  for (const row of allRows(plan)) {
+    const decision = decisions[row.key];
+    const eff = effective(row, decision);
+    if (eff.booking !== 'new') continue;
+    const keepCategory = !eff.transfer || decision?.categoryId !== undefined;
+    next[row.key] = { ...decision, text: eff.text, ...(keepCategory ? { categoryId: eff.categoryId } : {}) };
   }
   return next;
 }
