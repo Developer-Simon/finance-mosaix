@@ -14,9 +14,9 @@ interface Props {
   onAnother(): void;
 }
 
-/** Zählt die Aktionen: Entscheidung, sonst Standardaktion der Zeile. */
+/** Zählt die Aktionen: Entscheidung, sonst Standardaktion der Zeile. Kontostände zählen getrennt. */
 function tally(diffs: SheetDiff[], decisions: Record<string, DiffAction>) {
-  const counts = { added: 0, updated: 0, deleted: 0, ignored: 0 };
+  const counts = { added: 0, updated: 0, deleted: 0, ignored: 0, balances: 0 };
   for (const diff of diffs) {
     for (const row of diff.rows) {
       const action = decisions[row.key] ?? row.defaultAction;
@@ -24,6 +24,11 @@ function tally(diffs: SheetDiff[], decisions: Record<string, DiffAction>) {
       else if (action === 'take_excel' && row.status !== 'unchanged') counts.updated++;
       else if (action === 'delete') counts.deleted++;
       else if (action === 'ignore') counts.ignored++;
+    }
+    for (const balance of diff.balances) {
+      const action = decisions[balance.key] ?? balance.defaultAction;
+      if (balance.status === 'unchanged') continue;
+      if (action === 'add' || action === 'take_excel') counts.balances++;
     }
   }
   return counts;
@@ -35,7 +40,7 @@ export function CommitStep({ api, session, body, diffs, decisions, bookId, onNav
   const [done, setDone] = useState<CommitResult | null>(null);
 
   const counts = tally(diffs, decisions);
-  const changes = counts.added + counts.updated + counts.deleted;
+  const changes = counts.added + counts.updated + counts.deleted + counts.balances;
 
   async function onCommit() {
     setBusy(true);
@@ -73,7 +78,10 @@ export function CommitStep({ api, session, body, diffs, decisions, bookId, onNav
 
   return (
     <div className="commit">
-      <p>{t('import.summary', { a: counts.added, b: counts.updated, c: counts.deleted, d: counts.ignored })}</p>
+      <p>
+        {t('import.summary', { a: counts.added, b: counts.updated, c: counts.deleted, d: counts.ignored })}
+        {counts.balances > 0 && ` · ${t('import.summary.balances', { n: counts.balances })}`}
+      </p>
       <p className="hint">{t('import.commitNote')}</p>
       {error && <p className="import-error" role="alert">{error}</p>}
       <button type="button" className="btn primary" disabled={busy} onClick={() => void onCommit()}>

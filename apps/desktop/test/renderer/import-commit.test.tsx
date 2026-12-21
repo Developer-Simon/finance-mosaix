@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import type { CanonRow, CommitBody, CommitResult, DiffAction, DiffRow, ImportSession, ImportsApi, SheetDiff } from '../../src/renderer/src/api/imports';
+import type { BalanceDiffRow, CanonRow, CommitBody, CommitResult, DiffAction, DiffRow, ImportSession, ImportsApi, SheetDiff } from '../../src/renderer/src/api/imports';
 import { CommitStep } from '../../src/renderer/src/import/CommitStep';
 import { accounts, cats } from './fixtures';
 
@@ -98,6 +98,14 @@ function renderCommit(commit = vi.fn().mockResolvedValue(result)) {
   return { commit, onNavigate, onAnother };
 }
 
+function balance(key: string, status: BalanceDiffRow['status'], defaultAction: DiffAction | null): BalanceDiffRow {
+  return {
+    key, name: 'Kasse', bankAccountId: 1, status,
+    excel: { cents: 100, expression: null }, app: null, base: null,
+    defaultAction, allowed: defaultAction === null ? ['take_excel', 'keep_app'] : [defaultAction],
+  };
+}
+
 describe('CommitStep', () => {
   beforeEach(() => {
     globalThis.localStorage?.clear();
@@ -108,6 +116,31 @@ describe('CommitStep', () => {
     expect(screen.getByText('1 neu · 1 aktualisiert · 0 gelöscht · 1 ignoriert')).toBeTruthy();
     expect(screen.getByRole('button', { name: '2 Änderungen übernehmen' })).toBeTruthy();
     expect(screen.getByText(/Vor der Übernahme wird eine Sicherung angelegt/)).toBeTruthy();
+  });
+
+  test('the summary counts balances', () => {
+    const withBalances: SheetDiff[] = [
+      { ...diffs[0]!, balances: [
+        balance('balance:2026-06#kasse', 'new', 'add'),
+        balance('balance:2026-06#konto', 'excel_changed', 'take_excel'),
+        balance('balance:2026-06#spar', 'conflict', null),
+      ] },
+    ];
+    const api = { commit: vi.fn() } as unknown as ImportsApi;
+    render(
+      <CommitStep
+        api={api}
+        session={session}
+        body={body}
+        diffs={withBalances}
+        decisions={{ ...decisions, 'balance:2026-06#spar': 'keep_app' }}
+        bookId="book-1"
+        onNavigate={vi.fn()}
+        onAnother={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('1 neu · 1 aktualisiert · 0 gelöscht · 1 ignoriert · 2 Kontostände')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '4 Änderungen übernehmen' })).toBeTruthy();
   });
 
   test('nach dem Commit erscheinen Erfolgsmeldung, Merker und Navigation zu den Buchungen', async () => {

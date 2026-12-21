@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
-import type { CanonRow, DiffAction, DiffRow, SheetDiff } from '../../src/renderer/src/api/imports';
+import type { BalanceDiffRow, CanonRow, DiffAction, DiffRow, SheetDiff } from '../../src/renderer/src/api/imports';
 import { ReviewStep } from '../../src/renderer/src/import/ReviewStep';
 import { accounts, cats } from './fixtures';
 
@@ -131,4 +131,63 @@ describe('ReviewStep: Abgleich', () => {
     expect(props.onDecideMany).toHaveBeenCalledWith({ 'b#1': 'add', 'b#2': 'add' });
     expect(screen.getByText('1 Zeilen erlauben diese Aktion nicht.')).toBeTruthy();
   });
+
+  test('review lists changed balances and counts their open conflicts', async () => {
+    const user = userEvent.setup();
+    const kasse = balance({
+      key: 'balance:2026-06#kasse', status: 'conflict',
+      excel: { cents: 100000, expression: null }, app: { cents: 90000, expression: null },
+      base: { cents: 95000, expression: null }, defaultAction: null, allowed: ['take_excel', 'keep_app'],
+    });
+    const konto = balance({ key: 'balance:2026-06#konto', name: 'Konto', status: 'unchanged', defaultAction: 'take_excel', allowed: ['take_excel'] });
+    const balanceDiff: SheetDiff = {
+      ...diff,
+      rows: [],
+      counts: { ...diff.counts, new: 0, unchanged: 0, excel_changed: 0, app_changed: 0, conflict: 0 },
+      balances: [kasse, konto],
+    };
+    const { props, rerender } = renderReview({ diffs: [balanceDiff] });
+
+    expect(screen.getByText('Kontostände')).toBeTruthy();
+    expect(screen.getAllByText('Kasse').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Konto')).toBeNull();
+    expect(screen.getByText('1 Konflikte offen – bitte für jede Zeile wählen')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Weiter' }) as HTMLButtonElement).disabled).toBe(true);
+
+    await user.click(screen.getByRole('button', { name: 'Kasse: Bitte wählen' }));
+    await user.click(screen.getByRole('option', { name: 'App behalten' }));
+    expect(props.onDecide).toHaveBeenCalledWith('balance:2026-06#kasse', 'keep_app');
+
+    rerender(<ReviewStep {...props} decisions={{ 'balance:2026-06#kasse': 'keep_app' }} />);
+    expect((screen.getByRole('button', { name: 'Weiter' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  test('a correction conflict offers its own two labels', async () => {
+    const user = userEvent.setup();
+    const correction = row({
+      key: '2026-06#7', excelNr: 7, status: 'conflict', correction: true, base: null,
+      excel: canon('Lohn', 100), app: canon('Lohn alt', 100),
+      defaultAction: null, allowed: ['take_excel', 'add'],
+    });
+    const { props } = renderReview({ diffs: [{ ...diff, rows: [correction] }] });
+
+    expect(document.querySelector('.old')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Lohn: Bitte wählen' }));
+    expect(screen.getByRole('option', { name: 'Das ist meine Korrektur' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'Neue Buchung' })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: 'Excel übernehmen' })).toBeNull();
+
+    await user.click(screen.getByRole('option', { name: 'Neue Buchung' }));
+    expect(props.onDecide).toHaveBeenCalledWith('2026-06#7', 'add');
+  });
 });
+
+function balance(over: Partial<BalanceDiffRow> & Pick<BalanceDiffRow, 'key' | 'status'>): BalanceDiffRow {
+  return {
+    name: 'Kasse', bankAccountId: 1,
+    excel: { cents: 100000, expression: null }, app: null, base: null,
+    defaultAction: null, allowed: [],
+    ...over,
+  };
+}
+

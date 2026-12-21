@@ -1,0 +1,91 @@
+import { Fragment } from 'react';
+import { formatCents } from '@mosaix/core/money';
+import type { BalanceDiffRow, DiffAction, DiffStatus } from '../api/imports';
+import { t } from '../i18n';
+import { SelectMenu, type MenuChoice } from '../ui/SelectMenu';
+import { ROW_CLASS, STATUS_KEYS, actionLabel } from './labels';
+
+interface Props {
+  balances: BalanceDiffRow[];
+  decisions: Record<string, DiffAction>;
+  onDecide(key: string, action: DiffAction): void;
+}
+
+/** Alter Wert durchgestrichen vor dem neuen; ohne alten Wert (base null) nur der neue. */
+export function changedValue(now: string, before: string | undefined) {
+  if (before === undefined || before === now) return now;
+  return (
+    <>
+      <span className="old">{before}</span> <span>{now}</span>
+    </>
+  );
+}
+
+const amountOf = (value: { cents: number } | null): string => (value === null ? '' : formatCents(value.cents));
+
+/** Abschnitt „Kontostände“: nur Stände mit Status ≠ unchanged, mit Auswahl wie bei den Buchungen. */
+export function BalanceReview({ balances, decisions, onDecide }: Props) {
+  const visible = balances.filter((b) => b.status !== 'unchanged');
+  if (visible.length === 0) return null;
+
+  return (
+    <section className="balance-review">
+      <h3>{t('import.balances.title')}</h3>
+      <table className="import-table review-table">
+        <thead>
+          <tr>
+            <th className="mark">{t('import.col.mark')}</th>
+            <th>{t('import.balances.account')}</th>
+            <th className="amount">{t('import.col.amount')}</th>
+            <th className="act" />
+          </tr>
+        </thead>
+        <tbody>
+          {visible.map((b) => {
+            const status = b.status as Exclude<DiffStatus, 'unchanged'>;
+            const shown = status === 'app_changed' ? b.app : (b.excel ?? b.app);
+            const old = (status === 'excel_changed' || status === 'conflict') && b.base !== null ? amountOf(b.base) : undefined;
+
+            const choices: MenuChoice<DiffAction | ''>[] = [];
+            if (b.defaultAction === null) choices.push({ value: '', label: t('import.action.choose') });
+            for (const action of b.allowed) choices.push({ value: action, label: actionLabel(action, false) });
+
+            return (
+              <Fragment key={b.key}>
+                <tr className={ROW_CLASS[status]}>
+                  <td className="mark cut">
+                    <span className={`review-mark ${status}`}>{t(STATUS_KEYS[status])}</span>
+                  </td>
+                  <td className="cut">{b.name}</td>
+                  <td className="review-amount cut">{changedValue(amountOf(shown), old)}</td>
+                  <td className="act">
+                    {b.allowed.length > 0 && (
+                      <div className="review-action">
+                        <SelectMenu
+                          label={b.name}
+                          value={decisions[b.key] ?? b.defaultAction ?? ''}
+                          choices={choices}
+                          onChange={(action) => {
+                            if (action !== '') onDecide(b.key, action);
+                          }}
+                        />
+                      </div>
+                    )}
+                  </td>
+                </tr>
+                {status === 'conflict' && (
+                  <tr className="review-sub">
+                    <td colSpan={4} className="cut">
+                      <div>{t('import.excel', { value: amountOf(b.excel) })}</div>
+                      <div>{t('import.app', { value: amountOf(b.app) })}</div>
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+  );
+}

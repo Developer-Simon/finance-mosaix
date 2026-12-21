@@ -20,11 +20,11 @@ const STEP_INDEX: Record<Step, number> = { file: 0, sheets: 1, review: 2, commit
 
 const EMPTY_MAPPING: Mapping = { sheets: {}, columns: {}, accounts: {}, bankAccounts: {} };
 
-/** Vorbelegte Entscheidungen: jede Zeile mit Standardaktion; Konflikte bleiben offen. */
+/** Vorbelegte Entscheidungen: jede Buchung und jeder Kontostand mit Standardaktion; Konflikte bleiben offen. */
 function defaultDecisions(diffs: SheetDiff[]): Record<string, DiffAction> {
   const out: Record<string, DiffAction> = {};
   for (const diff of diffs) {
-    for (const row of diff.rows) {
+    for (const row of [...diff.rows, ...diff.balances]) {
       if (row.defaultAction !== null) out[row.key] = row.defaultAction;
     }
   }

@@ -128,3 +128,6 @@
 
 /* Karte Bankkonten: Buchungskonto ohne Zuordnung */
 .import-bank-none { color: var(--text-3); }
+
+.balance-review { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.balance-review h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-2); }
