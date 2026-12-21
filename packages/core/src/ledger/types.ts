@@ -20,9 +20,13 @@ export interface TransactionInput {
   totalCents?: number | null; lines: LineInput[]; isCorrection?: boolean;
 }
 export interface BalanceValue { cents: number; expression: string | null }
+/** Herkunft eines Standes. */
+export type BalanceSource = 'manual' | 'excel' | 'statement';
+/** Auszugswert eines Standes. decided: der Auszugswert ist übernommen oder bewusst behalten. */
+export interface StatementBalance { cents: number; decided: boolean }
 /** Operationen auf Kontostände und Eröffnungen. Sie schreiben über store.ts, nicht über Buchungen. */
 export type StateOp =
-  | { type: 'setBalance'; bankAccountId: number; month: string; value: BalanceValue | null; source: 'manual' | 'excel'; excel?: BalanceValue | null }
+  | { type: 'setBalance'; bankAccountId: number; month: string; value: BalanceValue | null; source: BalanceSource; excel?: BalanceValue | null; statement?: StatementBalance }
   | { type: 'setSplit'; month: string; amounts: { accountId: number; cents: number }[] }
   | { type: 'setOpeningTotal'; month: string; cents: number; accountId: number };
 // Buchung im Batch: create = Index unter den create-Operationen des Batches.

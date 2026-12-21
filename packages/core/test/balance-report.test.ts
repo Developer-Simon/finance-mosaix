@@ -8,6 +8,8 @@ import { seedDefaults } from '../src/ledger/defaults';
 import { createAccount } from '../src/ledger/accounts';
 import { createBankAccount, updateBankAccount } from '../src/balances';
 import { balanceReport, balanceSummary, expectedBankAccounts } from '../src/balances/report';
+import { applySplit } from '../src/balances/actions';
+import { LedgerHistory } from '../src/ledger/history';
 
 const freshDb = (): Db => {
   const db = openDatabase(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mosaix-report-')), 'b.db'), null);
@@ -135,4 +137,27 @@ test('an open correction shows in its group without an Excel import', () => {
   const report = balanceReport(db, '2026-06');
   expect(report.pending).toEqual([]);
   expect(report.groups[0]!.correction).toMatchObject({ transactionId: id, cents: -300, text: 'Ausgleich' });
+});
+
+test('needsSplit after a new savings account, gone after splitting again', () => {
+  const db = freshDb();
+  const history = new LedgerHistory(db);
+  const second = createAccount(db, 'Zweit').id;
+  const giro = createBankAccount(db, { name: 'Giro', accountId: BANK }).id;
+  const tagesgeld = createBankAccount(db, { name: 'Tagesgeld', accountId: second }).id;
+  stand(db, giro, '2026-01', 5000);
+  stand(db, tagesgeld, '2026-01', 3000);
+  stand(db, giro, '2026-06', 5000);
+  stand(db, tagesgeld, '2026-06', 3000);
+  applySplit(db, history, '2026-01');
+  expect(balanceReport(db, '2026-06')).toMatchObject({ splitMonth: '2026-01', canSplit: true, needsSplit: false });
+
+  // Ein neues Sparkonto mit Bankkonto hat noch keine Zeile in der Aufteilung.
+  const savings = createAccount(db, 'Sparkonto').id;
+  const sparbuch = createBankAccount(db, { name: 'Sparbuch', accountId: savings }).id;
+  stand(db, sparbuch, '2026-06', 8000);
+  expect(balanceReport(db, '2026-06')).toMatchObject({ canSplit: true, needsSplit: true });
+
+  applySplit(db, history, '2026-06');
+  expect(balanceReport(db, '2026-06')).toMatchObject({ needsSplit: false });
 });

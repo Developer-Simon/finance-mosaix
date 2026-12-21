@@ -5,7 +5,7 @@ import { createAccount } from '../ledger/accounts';
 import { createCategory, listCategories } from '../ledger/categories';
 import type { LedgerHistory } from '../ledger/history';
 import { getTransaction } from '../ledger/transactions';
-import type { Transaction, LedgerOp, LineInput, TransactionInput, StateOp } from '../ledger/types';
+import type { BalanceSource, Transaction, LedgerOp, LineInput, TransactionInput, StateOp } from '../ledger/types';
 import { canonFromSheetRow, canonKey } from './canon';
 import type { CanonLine, CanonRow, CategoryKey, MappingContext } from './canon';
 import { proposeAccounts, proposeColumns, saveColumnMappings } from './mapping';
@@ -320,7 +320,7 @@ export function commitImport(db: Db, history: LedgerHistory, backup: () => strin
       case 'keep_app': {
         // Nur der Excel-Zustand ändert sich; der Wert in der App bleibt samt Herkunft.
         const source = (db.prepare('SELECT source FROM balance_checks WHERE bank_account_id = ? AND month = ?')
-          .get(bankAccountId, month) as { source: 'manual' | 'excel' } | undefined)?.source ?? 'manual';
+          .get(bankAccountId, month) as { source: BalanceSource } | undefined)?.source ?? 'manual';
         stateOps.push({ type: 'setBalance', bankAccountId, month, value: row.app, source, excel: row.excel });
         break;
       }

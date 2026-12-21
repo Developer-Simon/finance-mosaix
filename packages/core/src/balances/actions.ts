@@ -3,7 +3,7 @@ import { BalancesIncompleteError, InvalidAmountError, NotFoundError, NothingToCo
 import type { LedgerHistory } from '../ledger/history';
 import { createCategory } from '../ledger/categories';
 import { getTransaction } from '../ledger/transactions';
-import type { BalanceValue, LineInput, TransactionInput } from '../ledger/types';
+import type { BalanceSource, BalanceValue, LineInput, StateOp, TransactionInput } from '../ledger/types';
 import { AmountParseError, parseAmountInput } from '../money';
 import { balanceMonths, pendingCorrections } from './chain';
 import { balanceReport } from './report';
@@ -62,6 +62,67 @@ export function setBalance(db: Db, history: LedgerHistory, bankAccountId: number
     }
   }
   history.apply([{ type: 'setBalance', bankAccountId, month, value, source: 'manual' }]);
+}
+
+interface StandRow {
+  amount_cents: number | null;
+  expression: string | null;
+  source: BalanceSource;
+  statement_cents: number | null;
+  statement_decided_cents: number | null;
+}
+
+/**
+ * Operation für einen Auszugsstand. op null: dieser Auszugswert ist schon entschieden. Sonst wird der Stand gesetzt,
+ * oder bei Abweichung bleibt er stehen und der Auszugswert wird als offen vorgemerkt (conflict).
+ */
+export function statementBalanceOp(
+  db: Db, bankAccountId: number, month: string, cents: number,
+): { op: StateOp | null; conflict: boolean } {
+  const row = db.prepare(
+    `SELECT amount_cents, expression, source, statement_cents, statement_decided_cents
+       FROM balance_checks WHERE bank_account_id = ? AND month = ?`,
+  ).get(bankAccountId, month) as StandRow | undefined;
+  if (row?.statement_decided_cents === cents) return { op: null, conflict: false };
+
+  const statement = { cents, decided: true };
+  if (!row || row.amount_cents === null) {
+    return {
+      op: { type: 'setBalance', bankAccountId, month, value: { cents, expression: null }, source: 'statement', statement },
+      conflict: false,
+    };
+  }
+  const value = { cents: row.amount_cents, expression: row.expression };
+  if (row.amount_cents === cents) {
+    return { op: { type: 'setBalance', bankAccountId, month, value, source: row.source, statement }, conflict: false };
+  }
+  return {
+    op: { type: 'setBalance', bankAccountId, month, value, source: row.source, statement: { cents, decided: false } },
+    conflict: true,
+  };
+}
+
+/**
+ * Entscheidet eine offene Abweichung zum Auszugswert: take übernimmt den Auszugswert, sonst bleibt der Stand der App.
+ * Ohne offene Abweichung gibt es nichts zu entscheiden.
+ */
+export function decideStatementBalance(db: Db, history: LedgerHistory, bankAccountId: number, month: string, take: boolean): void {
+  const row = db.prepare(
+    `SELECT amount_cents, expression, source, statement_cents, statement_decided_cents
+       FROM balance_checks WHERE bank_account_id = ? AND month = ?`,
+  ).get(bankAccountId, month) as StandRow | undefined;
+  const open = row && row.amount_cents !== null && row.statement_cents !== null
+    && row.statement_cents !== row.amount_cents && row.statement_cents !== row.statement_decided_cents;
+  if (!row || !open) throw new NotFoundError('Keine offene Abweichung zum Auszugswert.');
+
+  const statement = { cents: row.statement_cents!, decided: true };
+  if (take) {
+    history.apply([{ type: 'setBalance', bankAccountId, month, value: { cents: statement.cents, expression: null }, source: 'statement', statement }]);
+    return;
+  }
+  history.apply([{
+    type: 'setBalance', bankAccountId, month, value: { cents: row.amount_cents!, expression: row.expression }, source: row.source, statement,
+  }]);
 }
 
 /**
