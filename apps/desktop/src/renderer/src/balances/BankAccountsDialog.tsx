@@ -24,7 +24,7 @@ export interface BankAccountsDialogProps {
 const NO_LEDGER_ACCOUNT = 0;
 
 /** Auswahl der Art; als Funktion, damit die Beschriftung der aktiven Sprache folgt. */
-function kindChoices(): MenuChoice<BankAccountKind>[] {
+export function kindChoices(): MenuChoice<BankAccountKind>[] {
   return [
     { value: 'giro', label: t('balances.kind.giro'), icon: KIND_ICON.giro },
     { value: 'savings', label: t('balances.kind.savings'), icon: KIND_ICON.savings },

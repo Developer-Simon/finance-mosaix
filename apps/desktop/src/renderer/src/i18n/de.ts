@@ -331,6 +331,7 @@ export const de = {
   'statements.accounts.hint': 'Zu jeder IBAN ein Bankkonto und ein Buchungskonto wählen.',
   'statements.accounts.bank': 'Bankkonto',
   'statements.accounts.choose': 'Auswahl …',
+  'statements.accounts.kindChoose': 'Art wählen',
   'statements.accounts.locked': 'Durch das Bankkonto festgelegt',
   'statements.step.files': 'Dateien',
   'statements.step.accounts': 'Konten',

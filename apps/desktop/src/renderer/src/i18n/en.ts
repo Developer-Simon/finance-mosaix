@@ -333,6 +333,7 @@ export const en: Messages = {
   'statements.accounts.hint': 'Choose a bank account and a booking account for each IBAN.',
   'statements.accounts.bank': 'Bank account',
   'statements.accounts.choose': 'Choose …',
+  'statements.accounts.kindChoose': 'Choose type',
   'statements.accounts.locked': 'Set by the bank account',
   'statements.step.files': 'Files',
   'statements.step.accounts': 'Accounts',
