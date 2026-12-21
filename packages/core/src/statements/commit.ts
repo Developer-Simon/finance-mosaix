@@ -9,7 +9,7 @@ import type { LedgerHistory } from '../ledger/history';
 import { rememberedCategory, TRANSFER_CATEGORY } from '../ledger/metaCategory';
 import { getTransaction } from '../ledger/transactions';
 import type { BookingRef, LedgerOp, SourceRef, StateOp, StatementInput, StatementLineInput } from '../ledger/types';
-import { proposeStatementAccounts, type AccountChoices, type LedgerTarget, type StatementFile } from './accounts.ts';
+import { dropIgnored, proposeStatementAccounts, type AccountChoices, type ResolvedChoices, type LedgerTarget, type StatementFile } from './accounts.ts';
 import { monthStands, planStatements, type BookingChoice, type StatementRow } from './plan.ts';
 
 export interface RowDecision { booking?: BookingChoice; partner?: string | null; text?: string; categoryId?: number | null }
@@ -27,7 +27,11 @@ const SOURCE_PREFIX = 'source:';
  * Übernimmt die Auszüge samt Entscheidungen als ein Undo-Schritt. Alle Entscheidungen werden vor der Sicherung
  * geprüft; jede Ablehnung wirft UnresolvedConflictsError, bevor etwas geschrieben wird.
  */
-export function commitStatements(db: Db, history: LedgerHistory, backup: () => string, req: StatementCommitRequest): StatementCommitResult {
+export function commitStatements(db: Db, history: LedgerHistory, backup: () => string, request: StatementCommitRequest): StatementCommitResult {
+  // Ignorierte Konten gehören nicht zum Import: weder Plan noch Konten noch Dateien sehen sie.
+  const dropped = dropIgnored(request.files, request.accounts);
+  const req: { files: StatementFile[]; accounts: ResolvedChoices; decisions: Record<string, RowDecision> } =
+    { files: dropped.files, accounts: dropped.choices, decisions: request.decisions };
   // 1. Plan neu berechnen und Entscheidungen prüfen.
   const plan = planStatements(db, req.files, req.accounts);
   const rows = plan.statements.flatMap((st) => st.rows.map((row) => ({ st, row })));

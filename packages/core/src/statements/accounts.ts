@@ -19,8 +19,23 @@ export interface StatementAccountProposal {
   withoutIban: { id: number; name: string; accountId: number | null }[];
   settled: boolean;                                   // bekannt und zugeordnet
 }
+/** Das Konto mit dieser IBAN wird nicht übernommen (z. B. ein Tagesgeldkonto im selben Auszug). */
+export interface AccountIgnore { ignore: true }
 // Schlüssel ist die IBAN. Settled Konten brauchen keinen Eintrag.
-export type AccountChoices = Record<string, AccountChoice>;
+export type AccountChoices = Record<string, AccountChoice | AccountIgnore>;
+export type ResolvedChoices = Record<string, AccountChoice>;
+
+/** Entfernt ignorierte Konten aus den Auszügen (Dateien ohne Rest entfallen) und aus der Auswahl. */
+export function dropIgnored(files: StatementFile[], choices: AccountChoices): { files: StatementFile[]; choices: ResolvedChoices } {
+  const ignored = new Set(Object.entries(choices).filter(([, c]) => 'ignore' in c).map(([iban]) => iban));
+  const kept: ResolvedChoices = {};
+  for (const [iban, choice] of Object.entries(choices)) if (!('ignore' in choice)) kept[iban] = choice;
+  if (ignored.size === 0) return { files, choices: kept };
+  const rest = files
+    .map((file) => ({ ...file, statement: { ...file.statement, accounts: file.statement.accounts.filter((a) => !ignored.has(a.iban)) } }))
+    .filter((file) => file.statement.accounts.length > 0);
+  return { files: rest, choices: kept };
+}
 
 // Auszugskonten in der Reihenfolge von from, bei Gleichstand nach IBAN.
 function accountsInOrder(files: StatementFile[]): StatementAccount[] {
@@ -87,7 +102,7 @@ export function proposeStatementAccounts(db: Db, files: StatementFile[]): Statem
 }
 
 /** Prüft die Auswahl gegen die Vorschläge. Fehlt eine nötige Auswahl, gibt es UnresolvedConflictsError. */
-export function assertAccountChoices(db: Db, files: StatementFile[], choices: AccountChoices): void {
+export function assertAccountChoices(db: Db, files: StatementFile[], choices: ResolvedChoices): void {
   const proposals = proposeStatementAccounts(db, files);
   const banks = listBankAccounts(db);
   const ledger = listAccounts(db);

@@ -1,6 +1,6 @@
 import type { Db } from '../db/database';
 import { statementBalanceOp } from '../balances/actions.ts';
-import { assertAccountChoices, proposeStatementAccounts, type AccountChoices, type LedgerTarget, type StatementFile } from './accounts.ts';
+import { assertAccountChoices, proposeStatementAccounts, dropIgnored, type AccountChoices, type LedgerTarget, type StatementFile } from './accounts.ts';
 import { listBankAccounts } from '../balances/bankAccounts.ts';
 import { rememberedCategoryId, TRANSFER_CATEGORY } from '../ledger/metaCategory.ts';
 import { matchBookings, matchTransfers } from './match.ts';
@@ -79,7 +79,8 @@ function compareStatements(a: { file: StatementFile; acc: StatementAccount }, b:
 }
 
 /** Plant die Auszüge: Zeilen mit Duplikaten, Lücken und Monatsständen. Wirft bei fehlender oder ungültiger Zuordnung. */
-export function planStatements(db: Db, files: StatementFile[], choices: AccountChoices): StatementPlan {
+export function planStatements(db: Db, allFiles: StatementFile[], allChoices: AccountChoices): StatementPlan {
+  const { files, choices } = dropIgnored(allFiles, allChoices);
   assertAccountChoices(db, files, choices);
   const proposals = proposeStatementAccounts(db, files);
   const byIban = new Map(proposals.map((p) => [p.iban, p]));

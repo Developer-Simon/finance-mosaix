@@ -47,6 +47,19 @@ function storeStatement(db: ReturnType<typeof freshDb>, bankAccountId: number, f
 }
 
 describe('Auszüge planen', () => {
+  test('an ignored account is left out of the plan and needs no other choice', async () => {
+    const db = freshDb();
+    const files = [await fixtureFile('finanzreport-2025-03-ok.pdf')];
+    const proposals = proposeStatementAccounts(db, files);
+    expect(proposals.length).toBe(2);
+    const [keep, drop] = proposals;
+    const plan = planStatements(db, files, {
+      [keep!.iban]: { bank: keep!.bank, account: keep!.account ?? 'new:Bank' },
+      [drop!.iban]: { ignore: true },
+    });
+    expect(plan.statements.map((s) => s.iban)).toEqual([keep!.iban]);
+  });
+
   test('March is all new, months and savings included', async () => {
     const db = freshDb();
     const files = [await fixtureFile('finanzreport-2025-03-ok.pdf')];

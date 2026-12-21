@@ -43,6 +43,9 @@ const uploadHeaders = {
 const accountChoices = {
   type: 'object',
   additionalProperties: {
+    anyOf: [
+      { type: 'object', required: ['ignore'], additionalProperties: false, properties: { ignore: { type: 'boolean', enum: [true] } } },
+      {
     type: 'object',
     required: ['bank', 'account'],
     additionalProperties: false,
@@ -73,6 +76,8 @@ const accountChoices = {
       // anyOf statt oneOf: Fastify koerziert Typen, oneOf würde eine Zahl als Text übernehmen.
       account: { anyOf: [{ type: 'integer' }, { type: 'string', pattern: '^new:' }] },
     },
+      },
+    ],
   },
 } as const;
 

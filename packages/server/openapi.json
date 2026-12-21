@@ -7048,63 +7048,82 @@
                   "accounts": {
                     "type": "object",
                     "additionalProperties": {
-                      "type": "object",
-                      "required": [
-                        "bank",
-                        "account"
-                      ],
-                      "additionalProperties": false,
-                      "properties": {
-                        "bank": {
-                          "oneOf": [
-                            {
-                              "type": "object",
-                              "required": [
-                                "bankAccountId"
-                              ],
-                              "additionalProperties": false,
-                              "properties": {
-                                "bankAccountId": {
-                                  "type": "integer"
-                                }
-                              }
-                            },
-                            {
-                              "type": "object",
-                              "required": [
-                                "create"
-                              ],
-                              "additionalProperties": false,
-                              "properties": {
-                                "create": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "ignore"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "ignore": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            }
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "bank",
+                            "account"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "bank": {
+                              "oneOf": [
+                                {
                                   "type": "object",
                                   "required": [
-                                    "name"
+                                    "bankAccountId"
                                   ],
                                   "additionalProperties": false,
                                   "properties": {
-                                    "name": {
-                                      "type": "string",
-                                      "minLength": 1
+                                    "bankAccountId": {
+                                      "type": "integer"
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "create"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "create": {
+                                      "type": "object",
+                                      "required": [
+                                        "name"
+                                      ],
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "name": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        }
+                                      }
                                     }
                                   }
                                 }
-                              }
-                            }
-                          ]
-                        },
-                        "account": {
-                          "anyOf": [
-                            {
-                              "type": "integer"
+                              ]
                             },
-                            {
-                              "type": "string",
-                              "pattern": "^new:"
+                            "account": {
+                              "anyOf": [
+                                {
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "string",
+                                  "pattern": "^new:"
+                                }
+                              ]
                             }
-                          ]
+                          }
                         }
-                      }
+                      ]
                     }
                   }
                 }
@@ -7216,63 +7235,82 @@
                   "accounts": {
                     "type": "object",
                     "additionalProperties": {
-                      "type": "object",
-                      "required": [
-                        "bank",
-                        "account"
-                      ],
-                      "additionalProperties": false,
-                      "properties": {
-                        "bank": {
-                          "oneOf": [
-                            {
-                              "type": "object",
-                              "required": [
-                                "bankAccountId"
-                              ],
-                              "additionalProperties": false,
-                              "properties": {
-                                "bankAccountId": {
-                                  "type": "integer"
-                                }
-                              }
-                            },
-                            {
-                              "type": "object",
-                              "required": [
-                                "create"
-                              ],
-                              "additionalProperties": false,
-                              "properties": {
-                                "create": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "ignore"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "ignore": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            }
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "bank",
+                            "account"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "bank": {
+                              "oneOf": [
+                                {
                                   "type": "object",
                                   "required": [
-                                    "name"
+                                    "bankAccountId"
                                   ],
                                   "additionalProperties": false,
                                   "properties": {
-                                    "name": {
-                                      "type": "string",
-                                      "minLength": 1
+                                    "bankAccountId": {
+                                      "type": "integer"
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "create"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "create": {
+                                      "type": "object",
+                                      "required": [
+                                        "name"
+                                      ],
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "name": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        }
+                                      }
                                     }
                                   }
                                 }
-                              }
-                            }
-                          ]
-                        },
-                        "account": {
-                          "anyOf": [
-                            {
-                              "type": "integer"
+                              ]
                             },
-                            {
-                              "type": "string",
-                              "pattern": "^new:"
+                            "account": {
+                              "anyOf": [
+                                {
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "string",
+                                  "pattern": "^new:"
+                                }
+                              ]
                             }
-                          ]
+                          }
                         }
-                      }
+                      ]
                     }
                   },
                   "decisions": {
