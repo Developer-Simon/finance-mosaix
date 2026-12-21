@@ -1,0 +1,30 @@
+            comdirect
+            comdirect   Beispielweg   1   12345   Musterstadt
+            Erika   Mustermann
+            Musterstraße   12
+            12345   Musterstadt
+            Kundennummer:   123   4567890
+            Finanzreport   Nr.   3   per   01.04.2025                                                   01.04.2025
+            Anbei   erhalten   Sie   Ihren   Finanzreport   mit   allen   Umsätzen   dieses   Zeitraums.
+            Bitte   bewahren   Sie   diesen   Report   sorgfältig   auf.
+           Finanzreport   Nr.   3   per   01.04.2025   -   Seite   2
+           Kundennummer   123   4567890
+            Kontoübersicht
+            Ihre   aktuellen   Salden               IBAN                                               Saldo in EUR
+            Girokonto                               DE89   3704   0044   0532   0130   00                 +2.173,30
+            Tagesgeld PLUS-Konto                    DE62   3704   0044   0532   0130   01                 +5.004,10
+            Depot                                                                                         +3.000,00
+            Gesamtsaldo   01.04.2025                                                                     +10.177,40
+            Girokonto                                                               Dispositionskredit   0   EUR
+            Buchungstag   Vorgang     Auftraggeber/Empfänger   Buchungstext                             Ausgang
+            Valuta      Referenz      IBAN/BIC                                                          Eingang
+            Alter   Saldo   01.03.2025                                                                    +1.000,00
+            03.03.2025   Lastschrift   Stadtwerke   Musterhaus   Abschlag   03/2025                         -64,30
+            03.03.2025   Belastung    DE58   5001   0517   9351   3680   56 End-to-End-Ref.:
+                        TEST000101                            NOTPROVIDED
+            05.03.2025   Überweisung   Beispiel   GmbH        Gehalt   03/2025                            +2.100,00
+            05.03.2025   Gutschrift   DE59   5001   0517   0760   2023   92 End-to-End-Ref.:
+                        TEST000102                            NOTPROVIDED
+            12.03.2025   Lastschrift   Bäckerei   Beispiel    Kartenzahlung   12,40   EUR                   -12,40
+            12.03.2025   Belastung    DE22   5001   0517   0755   6736   43 End-to-End-Ref.:
+                        TEST000103                            NOTPROVIDED

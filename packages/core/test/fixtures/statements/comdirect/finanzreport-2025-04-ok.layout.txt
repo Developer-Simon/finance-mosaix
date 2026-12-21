@@ -1,0 +1,45 @@
+            comdirect
+            comdirect   Beispielweg   1   12345   Musterstadt
+            Erika   Mustermann
+            Musterstraße   12
+            12345   Musterstadt
+            Kundennummer:   123   4567890
+            Finanzreport   Nr.   4   per   01.05.2025                                                   01.05.2025
+            Anbei   erhalten   Sie   Ihren   Finanzreport   mit   allen   Umsätzen   dieses   Zeitraums.
+            Bitte   bewahren   Sie   diesen   Report   sorgfältig   auf.
+           Finanzreport   Nr.   4   per   01.05.2025   -   Seite   2
+           Kundennummer   123   4567890
+            Kontoübersicht
+            Ihre   aktuellen   Salden               IBAN                                               Saldo in EUR
+            Girokonto                               DE89   3704   0044   0532   0130   00                 +3.404,80
+            Tagesgeld PLUS-Konto                    DE62   3704   0044   0532   0130   01                 +5.004,10
+            Depot                                                                                         +3.000,00
+            Gesamtsaldo   01.05.2025                                                                     +11.408,90
+            Girokonto                                                               Dispositionskredit   0   EUR
+            Buchungstag   Vorgang     Auftraggeber/Empfänger   Buchungstext                             Ausgang
+            Valuta      Referenz      IBAN/BIC                                                          Eingang
+            Alter   Saldo   01.04.2025                                                                    +2.173,30
+            02.04.2025   Überweisung   Beispiel   GmbH        Gehalt   04/2025                            +2.100,00
+            02.04.2025   Gutschrift   DE59   5001   0517   0760   2023   92 End-to-End-Ref.:
+                        TEST000201                            NOTPROVIDED
+            04.04.2025   Überweisung   Beispiel   Verwaltung   Miete   04/2025                              -850,00
+            04.04.2025   Belastung    DE76   5001   0517   7203   9538   93 End-to-End-Ref.:
+                        TEST000202                            NOTPROVIDED
+            15.04.2025   Lastschrift   Bäckerei   Beispiel    Kartenzahlung   18,50   EUR                   -18,50
+            15.04.2025   Belastung    DE22   5001   0517   0755   6736   43 End-to-End-Ref.:
+                        TEST000203                            NOTPROVIDED
+           Finanzreport   Nr.   4   per   01.05.2025   -   Seite   3
+           Kundennummer   123   4567890
+            Buchungstag   Vorgang     Auftraggeber/Empfänger   Buchungstext                             Ausgang
+            Valuta      Referenz      IBAN/BIC                                                          Eingang
+            Neuer   Saldo   01.05.2025                                                                    +3.404,80
+            Tagesgeld PLUS-Konto
+            Buchungstag   Vorgang     Auftraggeber/Empfänger   Buchungstext                             Ausgang
+            Valuta      Referenz      IBAN/BIC                                                          Eingang
+            Alter   Saldo   01.04.2025                                                                    +5.004,10
+            Neuer   Saldo   01.05.2025                                                                    +5.004,10
+           Finanzreport   Nr.   4   per   01.05.2025   -   Seite   4
+           Kundennummer   123   4567890
+            Hinweise
+            Dieser   Finanzreport   ist   ein   erfundenes   Beispiel   ohne   echte   Daten.
+            Beträge   sind   in   Euro   angegeben,   Umsätze   erscheinen   in   der   Reihenfolge   ihrer   Verbuchung.

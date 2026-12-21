@@ -1,0 +1,3 @@
+
+# Synthetic statement fixtures are compared byte for byte with the generator output (drift test), so no EOL conversion on checkout.
+packages/core/test/fixtures/statements/** -text

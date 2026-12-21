@@ -1,0 +1,45 @@
+               TRADE REPUBLIC BANK
+               Beispielallee   1   12345   MUSTERSTADT
+               ERIKA   MUSTERMANN                                          DATUM
+               Musterstraße   12                                           01   Mär.   2025   -   31   Mär.   2025
+               12345   Musterstadt                                         IBAN     DE21123456780000012345
+                                                                           BIC      TESTDEFFXXX
+               KONTOÜBERSICHT
+               PRODUKT       ANFANGSSALDO      ZAHLUNGSEINGANG      ZAHLUNGSAUSGANG               ENDSALDO
+               Verrechnungskonto78.300,09 €    1.083.005,30 €       683,03 €                      1.160.622,36 €
+               UMSATZÜBERSICHT
+               DATUM TYP         BESCHREIBUNG                     ZAHLUNGSEINGANGZAHLUNGSAUSGANG             SALDO
+               03
+               Mär.   Lastschrift   Stadtwerke Musterhaus                                64,30 €    78.235,79 €
+               2025
+               05
+               Mär.   Kartentransaktion Bäckerei Beispiel                                12,40 €    78.223,39 €
+               2025
+               07
+               Mär.   Überweisung   Beispiel GmbH Gehalt                   2.100,00 €               80.323,39 €
+               2025
+               09
+               Mär.   Kartentransaktion Markt Beispiel                                   38,75 €    80.284,64 €
+               2025
+               10
+               Mär.   Zinsen     Zinsgutschrift                                4,10 €               80.288,74 €
+               2025
+               TRADE REPUBLIC BANK
+               Beispielallee   1   12345   MUSTERSTADT
+               DATUM TYP         BESCHREIBUNG                     ZAHLUNGSEINGANGZAHLUNGSAUSGANG             SALDO
+               11
+               Mär.   Lastschrift   Streaming Musterdienst                               15,99 €    80.272,75 €
+               2025
+               12
+               Mär.   Kartentransaktion Tankstelle Muster                                24,50 €    80.248,25 €
+                                 Sonnenweg 4
+               2025
+               14
+               Mär.   Überweisung   Erstattung Beispielversicherung          900,00 €               81.148,25 €
+               2025
+               15
+               Mär.   Kartentransaktion Kiosk Muster                                      8,90 €    81.139,35 €
+               2025
+               17
+               Mär.   Überweisung   Rückzahlung Depot                   1.080.000,00 €           1.161.139,35 €
+               2025

@@ -1,0 +1,17 @@
+              Scalable Capital Bank • Beispielallee 1, 12345 Musterstadt
+              Erika Mustermann                                                           Datum 01.04.2025
+              Musterstraße 12                                                            Seite 1 / 2
+              12345 Musterstadt
+              Kontoauszug
+              Zeitraum 01.03.2025 - 31.03.2025
+              Auszug Nr.            5520001987
+              Verrechnungskonto     DE81100200300000054321
+              Kontostand am 01.03.2025   101.414,79 EUR
+              Kontostand am 31.03.2025   1.600.456,61 EUR
+              Buchung      Wertstellung   Beschreibung                                              Betrag
+              01.03.2025   28.02.2025   Einzahlung   Beispielbank   Umbuchung                 +1.500.000,00 EUR
+              01.03.2025   28.02.2025   Überweisung   Musterkonto   Miete                        -1.200,00 EUR
+              01.03.2025   28.02.2025   Zinsgutschrift   Tagesgeld                                +216,72 EUR
+              01.03.2025   28.02.2025   Kontoführung   Muster                                        -4,90 EUR
+              01.03.2025   28.02.2025   Überweisung   Beispiel   Sparen                            +30,00 EUR
+              Scalable Capital Bank • Beispielallee 1, 12345 Musterstadt                             Seite 1 / 2

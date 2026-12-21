@@ -1,0 +1,12 @@
+{
+  "name": "pdf-anonymize",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "anonymize": "node cli.ts"
+  },
+  "dependencies": {
+    "pdfjs-dist": "6.5.438",
+    "pdf-lib": "1.17.1"
+  }
+}
