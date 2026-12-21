@@ -73,14 +73,32 @@ The table lists every route by group. The tables are generated from `packages/se
 | `POST` | `/api/books/{id}/redo` | `redo` | Redo the last undone change |
 | `GET` | `/api/books/{id}/history` | `getHistory` | Report whether undo and redo are currently possible |
 
+### Bank accounts and balances
+
+| Method | Path | Operation | Purpose |
+|---|---|---|---|
+| `GET` | `/api/books/{id}/bank-accounts` | `listBankAccounts` | List all bank accounts of the book, including archived ones |
+| `POST` | `/api/books/{id}/bank-accounts` | `createBankAccount` | Create a bank account, optionally linked to a booking account |
+| `PATCH` | `/api/books/{id}/bank-accounts/{bankAccountId}` | `updateBankAccount` | Change a bank account, reorder it or archive it |
+| `DELETE` | `/api/books/{id}/bank-accounts/{bankAccountId}` | `deleteBankAccount` | Delete a bank account that has no balance checks |
+| `GET` | `/api/books/{id}/balances?month=YYYY-MM` | `getBalanceReport` | Balances of a month per booking account, compared with the bookings |
+| `PUT` | `/api/books/{id}/balances/{month}/{bankAccountId}` | `setBalance` | Set the balance of a bank account in a month; an empty input deletes it |
+| `GET` | `/api/books/{id}/balances/{month}/split` | `getSplitProposal` | Propose how the month's total is divided among the booking accounts |
+| `PUT` | `/api/books/{id}/balances/{month}/split` | `applySplit` | Apply the split proposal of a month |
+| `POST` | `/api/books/{id}/balances/{month}/correction` | `applyCorrection` | Close the difference of a booking account in a month with a correction on the last day of the month |
+
+The balance routes that change data return the history state (`canUndo`, `canRedo`), so the app can update its undo buttons.
+
 ### Excel import
 
 | Method | Path | Operation | Purpose |
 |---|---|---|---|
-| `POST` | `/api/books/{id}/imports` | `uploadImport` | Upload an Excel file (.xlsx, up to 25 MB) and start an import session |
-| `POST` | `/api/books/{id}/imports/{importId}/preview` | `previewImport` | Compare the chosen sheets with the bookings, without writing anything |
-| `POST` | `/api/books/{id}/imports/{importId}/commit` | `commitImport` | Apply the Excel import as one undo step; the session is discarded |
+| `POST` | `/api/books/{id}/imports` | `uploadImport` | Upload an Excel file (.xlsx, up to 25 MB), start an import session and propose columns, accounts and bank accounts |
+| `POST` | `/api/books/{id}/imports/{importId}/preview` | `previewImport` | Compare the chosen sheets with the bookings and balances, without writing anything |
+| `POST` | `/api/books/{id}/imports/{importId}/commit` | `commitImport` | Apply the Excel import, including balances and bank accounts, as one undo step; the session is discarded |
 | `DELETE` | `/api/books/{id}/imports/{importId}` | `deleteImport` | Discard an import session without applying it |
+
+The preview and commit bodies take `sheets`, `columns` and `accounts`, and the optional `bankAccounts`. `bankAccounts` maps the name of a balance block in a sheet to one of three targets: `{ bankAccountId }` for an existing bank account, `{ create: { name, account } }` for a new one, or `{ skip: true }`. The commit body also needs `decisions`, which gives one action per difference row (`add`, `skip`, `ignore`, `take_excel`, `keep_app`, `keep` or `delete`).
 
 ### Reports
 

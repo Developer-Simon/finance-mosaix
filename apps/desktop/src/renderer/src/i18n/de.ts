@@ -231,6 +231,7 @@ export const de = {
   'overview.empty': 'Noch keine Buchungen in diesem Monat.',
   'overview.chart': 'Einnahmen und Ausgaben pro Monat',
   'overview.breakdown': 'Ausgaben nach Kategorie',
+  'overview.balanceDiff': 'Kontostand-Differenz',
   'flow.unit.label': 'Zeitraum',
   'flow.unit.month': 'Monat',
   'flow.unit.quarter': 'Quartal',

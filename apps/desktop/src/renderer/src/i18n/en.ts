@@ -233,6 +233,7 @@ export const en: Messages = {
   'overview.empty': 'No bookings in this month yet.',
   'overview.chart': 'Income and expenses per month',
   'overview.breakdown': 'Expenses by category',
+  'overview.balanceDiff': 'Balance difference',
   'flow.unit.label': 'Period',
   'flow.unit.month': 'Month',
   'flow.unit.quarter': 'Quarter',
