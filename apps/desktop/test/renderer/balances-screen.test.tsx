@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { BalanceReport } from '@mosaix/core';
+import type { BalanceGroup, BalanceReport, BankRow } from '@mosaix/core';
 import { describe, expect, test, vi } from 'vitest';
 import type { BalancesApi } from '../../src/renderer/src/api/balances';
 import { ApiError } from '../../src/renderer/src/api/client';
@@ -272,5 +272,103 @@ describe('Kontostände: Auszug und Hinweise', () => {
     const hint = (await screen.findByText('Ein Buchungskonto fehlt in der Aufteilung des Anfangskapitals.')).closest('li') as HTMLElement;
     await user.click(within(hint).getByRole('button', { name: 'Neu aufteilen' }));
     expect(await screen.findByRole('dialog')).toBeTruthy();
+  });
+});
+
+describe('Kontostände: Ein Bankkonto je Konto', () => {
+  /** Gruppe mit genau einem Bankkonto (Name „Girokonto“, Kontoname „Giro“). */
+  function singleGroup(row: Partial<BankRow> = {}, name = 'Giro'): BalanceGroup {
+    return {
+      ...report('2026-06').groups[0]!,
+      name,
+      rows: [{ ...GIRO_ROWS[0]!, cents: 173456, statementCents: null, ...row }],
+      recorded: 1,
+      expected: 1,
+    };
+  }
+
+  test('an account with one bank account is one row with input, source and difference', async () => {
+    renderScreen(fakeBalances([{ groups: [singleGroup({ name: 'Giro' }, 'Giro')] }]));
+    const table = await screen.findByRole('table');
+    const line = table.querySelector('tr.balances-single') as HTMLElement;
+    expect(line).toBeTruthy();
+    expect(within(line).getByRole('button', { name: 'Giro' })).toBeTruthy();
+    expect(within(line).getByText('1.734,56 €')).toBeTruthy();
+    expect(within(line).getByText('Excel')).toBeTruthy();
+    expect(within(line).getByText('1.700,00 €')).toBeTruthy();
+    expect(within(line).getByText('34,56 €')).toBeTruthy();
+    expect(within(line).getByRole('button', { name: 'Abgleichen' })).toBeTruthy();
+  });
+
+  test('a differing bank name stands below the account name, an equal one does not', async () => {
+    const { unmount } = renderScreen(fakeBalances([{ groups: [singleGroup({ name: 'Girokonto' }, 'Giro')] }]));
+    const table = await screen.findByRole('table');
+    const differing = table.querySelector('tr.balances-single') as HTMLElement;
+    expect(differing.querySelector('small.balances-bankname')?.textContent).toBe('Girokonto');
+    unmount();
+
+    renderScreen(fakeBalances([{ groups: [singleGroup({ name: 'giro' }, 'Giro')] }]));
+    const equal = (await screen.findByRole('table')).querySelector('tr.balances-single') as HTMLElement;
+    expect(equal.querySelector('small.balances-bankname')).toBeNull();
+  });
+
+  test('entering a balance in the single row saves it for the bank account', async () => {
+    const user = userEvent.setup();
+    const api = fakeBalances([{ groups: [singleGroup({ name: 'Giro' }, 'Giro')] }]);
+    renderScreen(api);
+    await user.click(await screen.findByRole('button', { name: 'Giro' }));
+    const input = screen.getByRole('textbox', { name: 'Giro' });
+    await user.clear(input);
+    await user.type(input, '100+50{Enter}');
+    await waitFor(() => expect(api.setBalance).toHaveBeenCalledWith('2026-06', 1, '100+50'));
+  });
+
+  test('a statement difference in the single row offers take and keep', async () => {
+    const user = userEvent.setup();
+    const base = fakeBalances([{
+      groups: [singleGroup({ statementCents: 170000, source: 'statement' as const }, 'Giro')],
+    }]);
+    const api = Object.assign(base, {
+      decideStatement: vi.fn(async () => ({ canUndo: true, canRedo: false })),
+    });
+    renderScreen(api);
+    expect(await screen.findByText('Laut Auszug 1.700,00 €')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Behalten' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Übernehmen' }));
+    expect(api.decideStatement).toHaveBeenCalledWith('2026-06', 1, true);
+  });
+
+  test('reconcile opens the correction for the account of the single row', async () => {
+    const user = userEvent.setup();
+    const api = Object.assign(fakeBalances([{ groups: [singleGroup({ name: 'Giro' }, 'Giro')] }]), {
+      correct: vi.fn(async () => ({ canUndo: true, canRedo: false })),
+      bankAccounts: vi.fn(async () => []),
+    }) as BalancesApi;
+    const ledger = Object.assign(fakeLedger(), {
+      accounts: vi.fn(async () => [{ id: 1, name: 'Giro', archived: false }]),
+      categories: vi.fn(async () => []),
+    }) as unknown as LedgerApi;
+    render(
+      <BalancesScreen api={api} ledger={ledger} month="2026-06" registerActions={vi.fn()} onOpenLedger={() => {}} />,
+    );
+    await user.click(await screen.findByRole('button', { name: 'Abgleichen' }));
+    expect(await screen.findByRole('dialog', { name: 'Abgleichen' })).toBeTruthy();
+  });
+
+  test('the same account shows one row in one month and a group in the next', async () => {
+    const api = fakeBalances([{ groups: [singleGroup({ name: 'Giro' }, 'Giro')] }, {}]);
+    const ledger = fakeLedger();
+    const view = render(
+      <BalancesScreen api={api} ledger={ledger} month="2026-06" registerActions={vi.fn()} onOpenLedger={() => {}} />,
+    );
+    const table = await screen.findByRole('table');
+    expect(table.querySelectorAll('tr.balances-single').length).toBe(1);
+
+    view.rerender(
+      <BalancesScreen api={api} ledger={ledger} month="2026-07" registerActions={vi.fn()} onOpenLedger={() => {}} />,
+    );
+    await waitFor(() => expect(table.querySelector('tr.balances-single')).toBeNull());
+    expect(table.querySelector('tr.balances-group')?.textContent).toContain('Giro');
+    expect(within(table).getByText('Tagesgeld')).toBeTruthy();
   });
 });

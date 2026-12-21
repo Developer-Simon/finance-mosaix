@@ -48,6 +48,8 @@
 .balances-group th, .balances-group td { padding-top: 12px; padding-bottom: 12px; font-weight: 600; background: color-mix(in srgb, var(--line) 40%, transparent); }
 .balances-group th { font-size: 14px; }
 .balances-group .num { white-space: nowrap; }
+/* Bankname unter dem Kontonamen, wenn er vom Kontonamen abweicht */
+.balances-bankname { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--text-2); }
 .balances-row td { height: 38px; }
 .balances-row td:first-child { padding-left: 28px; color: var(--text-2); }
 .balances-row + .balances-row td { border-top: 1px solid var(--line); }

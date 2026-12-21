@@ -245,35 +245,58 @@ export function BalancesScreen({ bookId = '', api, ledger, month, registerAction
               <th scope="col" className="num">{t('balances.col.diff')}</th>
             </tr>
           </thead>
-          {shown.groups.map((group, index) => (
-            <tbody key={group.accountId}>
-              <tr className="balances-group" style={{ '--i': index } as CSSProperties}>
-                <th scope="rowgroup">{group.name}</th>
-                <td className="num">{formatEuro(group.bankCents)}</td>
-                <td />
-                <td className="num">{group.bookedCents === null ? NO_VALUE : formatEuro(group.bookedCents)}</td>
-                <td className="num">
-                  <DiffPill diffCents={group.diffCents} recorded={group.recorded} expected={group.expected} />
-                  {group.diffCents !== null && group.diffCents !== 0 && (
-                    <button type="button" className="btn with-icon balances-reconcile" onClick={() => setDialog({ kind: 'correction', accountId: group.accountId })}>
-                      <Icon name="wand" />{t('balances.reconcile')}
-                    </button>
-                  )}
-                </td>
-              </tr>
-              {group.rows.length === 0 && (
-                <tr><td colSpan={5} className="balances-none">{t('balances.noAccount')}</td></tr>
-              )}
-              {group.rows.map((row) => (
-                <BankRowLine
-                  key={row.bankAccountId}
-                  row={row}
-                  onSave={(input) => setBalance(row.bankAccountId, input)}
-                  onDecide={(take) => void decideStatement(row.bankAccountId, take)}
-                />
-              ))}
-            </tbody>
-          ))}
+          {shown.groups.map((group, index) => {
+            // Hat ein Konto genau ein Bankkonto, steht es in einer Zeile; sonst als Gruppe mit Unterzeilen.
+            const only = group.rows.length === 1 ? group.rows[0] : undefined;
+            const reconcile = () => setDialog({ kind: 'correction', accountId: group.accountId });
+            if (only !== undefined) {
+              return (
+                <tbody key={group.accountId}>
+                  <tr className="balances-group balances-single" style={{ '--i': index } as CSSProperties}>
+                    <th scope="rowgroup">
+                      {group.name}
+                      {only.name.toLowerCase() !== group.name.toLowerCase() && (
+                        <small className="balances-bankname">{only.name}</small>
+                      )}
+                    </th>
+                    <td className="num">
+                      <BankAmount
+                        label={group.name}
+                        row={only}
+                        onSave={(input) => setBalance(only.bankAccountId, input)}
+                        onDecide={(take) => void decideStatement(only.bankAccountId, take)}
+                      />
+                    </td>
+                    <td><SourceBadge source={only.source} /></td>
+                    <td className="num">{group.bookedCents === null ? NO_VALUE : formatEuro(group.bookedCents)}</td>
+                    <td className="num"><DiffCell group={group} onReconcile={reconcile} /></td>
+                  </tr>
+                </tbody>
+              );
+            }
+            return (
+              <tbody key={group.accountId}>
+                <tr className="balances-group" style={{ '--i': index } as CSSProperties}>
+                  <th scope="rowgroup">{group.name}</th>
+                  <td className="num">{formatEuro(group.bankCents)}</td>
+                  <td />
+                  <td className="num">{group.bookedCents === null ? NO_VALUE : formatEuro(group.bookedCents)}</td>
+                  <td className="num"><DiffCell group={group} onReconcile={reconcile} /></td>
+                </tr>
+                {group.rows.length === 0 && (
+                  <tr><td colSpan={5} className="balances-none">{t('balances.noAccount')}</td></tr>
+                )}
+                {group.rows.map((row) => (
+                  <BankRowLine
+                    key={row.bankAccountId}
+                    row={row}
+                    onSave={(input) => setBalance(row.bankAccountId, input)}
+                    onDecide={(take) => void decideStatement(row.bankAccountId, take)}
+                  />
+                ))}
+              </tbody>
+            );
+          })}
           {shown.unassigned.length > 0 && (
             <tbody>
               <tr className="balances-group">
@@ -325,6 +348,51 @@ export function BalancesScreen({ bookId = '', api, ledger, month, registerAction
   );
 }
 
+/** Quelle des Bankstands als Abzeichen; ohne Quelle leer. */
+function SourceBadge({ source }: { source: BankRow['source'] }) {
+  if (source === null) return null;
+  return <span className={`source-badge ${source}`}>{sourceLabel(source)}</span>;
+}
+
+/** Differenzspalte eines Kontos: Pille und, bei offener Differenz, „Abgleichen“. */
+function DiffCell({ group, onReconcile }: {
+  group: BalanceReport['groups'][number];
+  onReconcile(): void;
+}) {
+  return (
+    <>
+      <DiffPill diffCents={group.diffCents} recorded={group.recorded} expected={group.expected} />
+      {group.diffCents !== null && group.diffCents !== 0 && (
+        <button type="button" className="btn with-icon balances-reconcile" onClick={onReconcile}>
+          <Icon name="wand" />{t('balances.reconcile')}
+        </button>
+      )}
+    </>
+  );
+}
+
+/** Bankbetrag: Zelle zum Eingeben und, bei abweichendem Auszug, die Auszugsauswahl. */
+function BankAmount({ label, row, onSave, onDecide }: {
+  /** Bezeichnung für die Eingabe, z. B. der Kontoname bei einer Einzelzeile. */
+  label: string;
+  row: BankRow;
+  onSave(input: string): Promise<void>;
+  onDecide(take: boolean): void;
+}) {
+  return (
+    <>
+      <BalanceCell label={label} cents={row.cents} expression={row.expression} onSave={onSave} />
+      {row.statementCents !== null && (
+        <div className="balances-statement">
+          <span>{t('balances.statement.amount', { amount: formatEuro(row.statementCents) })}</span>
+          <button type="button" className="btn" onClick={() => onDecide(true)}>{t('balances.statement.take')}</button>
+          <button type="button" className="btn" onClick={() => onDecide(false)}>{t('balances.statement.keep')}</button>
+        </div>
+      )}
+    </>
+  );
+}
+
 function BankRowLine({ row, onSave, onDecide }: {
   row: BankRow;
   onSave(input: string): Promise<void>;
@@ -334,16 +402,9 @@ function BankRowLine({ row, onSave, onDecide }: {
     <tr className="balances-row">
       <td>{row.name}</td>
       <td className="num">
-        <BalanceCell label={row.name} cents={row.cents} expression={row.expression} onSave={onSave} />
-        {row.statementCents !== null && (
-          <div className="balances-statement">
-            <span>{t('balances.statement.amount', { amount: formatEuro(row.statementCents) })}</span>
-            <button type="button" className="btn" onClick={() => onDecide(true)}>{t('balances.statement.take')}</button>
-            <button type="button" className="btn" onClick={() => onDecide(false)}>{t('balances.statement.keep')}</button>
-          </div>
-        )}
+        <BankAmount label={row.name} row={row} onSave={onSave} onDecide={onDecide} />
       </td>
-      <td>{row.source !== null && <span className={`source-badge ${row.source}`}>{sourceLabel(row.source)}</span>}</td>
+      <td><SourceBadge source={row.source} /></td>
       <td />
       <td />
     </tr>
