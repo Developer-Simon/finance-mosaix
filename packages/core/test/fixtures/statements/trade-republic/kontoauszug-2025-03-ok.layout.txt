@@ -1,0 +1,87 @@
+               TRADE REPUBLIC BANK
+               Beispielallee   1   12345   MUSTERSTADT
+               ERIKA   MUSTERMANN                                          DATUM
+               Musterstraße   12                                           01   Mär.   2025   -   31   Mär.   2025
+               12345   Musterstadt                                         IBAN     DE21123456780000012345
+                                                                           BIC      TESTDEFFXXX
+               KONTOÜBERSICHT
+               PRODUKT       ANFANGSSALDO      ZAHLUNGSEINGANG      ZAHLUNGSAUSGANG               ENDSALDO
+               Verrechnungskonto78.300,09 €    1.083.005,30 €       683,03 €                      1.160.622,36 €
+               UMSATZÜBERSICHT
+               DATUM TYP         BESCHREIBUNG                     ZAHLUNGSEINGANGZAHLUNGSAUSGANG             SALDO
+               03
+               Mär.   Lastschrift   Stadtwerke Musterhaus                                64,30 €    78.235,79 €
+               2025
+               05
+               Mär.   Kartentransaktion Bäckerei Beispiel                                12,40 €    78.223,39 €
+               2025
+               07
+               Mär.   Überweisung   Beispiel GmbH Gehalt                   2.100,00 €               80.323,39 €
+               2025
+               09
+               Mär.   Kartentransaktion Markt Beispiel                                   38,75 €    80.284,64 €
+               2025
+               10
+               Mär.   Zinsen     Zinsgutschrift                                4,10 €               80.288,74 €
+               2025
+               TRADE REPUBLIC BANK
+               Beispielallee   1   12345   MUSTERSTADT
+               DATUM TYP         BESCHREIBUNG                     ZAHLUNGSEINGANGZAHLUNGSAUSGANG             SALDO
+               11
+               Mär.   Lastschrift   Streaming Musterdienst                               15,99 €    80.272,75 €
+               2025
+               12
+               Mär.   Kartentransaktion Tankstelle Muster                                24,50 €    80.248,25 €
+                                 Sonnenweg 4
+               2025
+               14
+               Mär.   Überweisung   Erstattung Beispielversicherung          900,00 €               81.148,25 €
+               2025
+               15
+               Mär.   Kartentransaktion Kiosk Muster                                      8,90 €    81.139,35 €
+               2025
+               17
+               Mär.   Überweisung   Rückzahlung Depot                   1.080.000,00 €           1.161.139,35 €
+               2025
+               TRADE REPUBLIC BANK
+               Beispielallee   1   12345   MUSTERSTADT
+               DATUM TYP         BESCHREIBUNG                     ZAHLUNGSEINGANGZAHLUNGSAUSGANG             SALDO
+               18
+               Mär.   Lastschrift   Fitnessstudio Muster                                 49,99 €   1.161.089,36 €
+               2025
+               20
+               Mär.   Kartentransaktion Drogerie Beispiel                                18,20 €   1.161.071,16 €
+               2025
+               24
+               Mär.   Überweisung   Beispiel Verwaltung Miete                           450,00 €   1.160.621,16 €
+               2025
+               28
+               Mär.   Zinsen     Zinsgutschrift Tagesgeld                      1,20 €            1.160.622,36 €
+               2025
+               Beispielbank   Verwahrung GmbH,   Musterweg   9,   10000   Beispielstadt
+               Erstellt   am   2025-04-01   08:00:00   Europe/Berlin                     Seite 1 von 5
+               TRADE REPUBLIC BANK
+               Beispielallee   1   12345   MUSTERSTADT
+               WERTPAPIERE
+               DATUM TYP         BESCHREIBUNG                       ANZAHL       KURS                BETRAG
+               02 Mär. 2025 Sparplan   Beispiel Welt ETF              2,500     12,34 €                30,85 €
+                                 ISIN: XX0000000001
+               05 Mär. 2025 Sparplan   Muster Global ETF              1,200     56,78 €                68,14 €
+                                 ISIN: XX0000000002
+               09 Mär. 2025 Sparplan   Beispiel Europa ETF            3,100     23,45 €                72,70 €
+                                 ISIN: XX0000000003
+               13 Mär. 2025 Sparplan   Muster Tech ETF                0,800     98,76 €                79,01 €
+                                 ISIN: XX0000000004
+               17 Mär. 2025 Sparplan   Beispiel Welt ETF              1,750     12,50 €                21,88 €
+                                 ISIN: XX0000000001
+               21 Mär. 2025 Sparplan   Muster Global ETF              0,950     56,90 €                54,06 €
+                                 ISIN: XX0000000002
+               Beispielbank   Verwahrung GmbH,   Musterweg   9,   10000   Beispielstadt
+               Erstellt   am   2025-04-01   08:00:00   Europe/Berlin                     Seite 4 von 5
+               TRADE REPUBLIC BANK
+               Beispielallee   1   12345   MUSTERSTADT
+               HINWEISE   ZUM   KONTOAUSZUG
+               Dieser   Kontoauszug   ist   ein   erfundenes   Beispiel   ohne   echte   Daten.
+               Alle   Beträge   sind   in   Euro   angegeben,   Umsätze   erscheinen   in   der   Reihenfolge   ihrer   Verbuchung.
+               Beispielbank   Verwahrung GmbH,   Musterweg   9,   10000   Beispielstadt
+               Erstellt   am   2025-04-01   08:00:00   Europe/Berlin                     Seite 5 von 5

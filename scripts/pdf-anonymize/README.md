@@ -50,3 +50,35 @@ Synthetische Beispiele erzeugt `node scripts/pdf-anonymize/make-sample.ts` unter
 5. Freigegebene Dateien (PDF, `items.json`, `layout.txt`) nach `packages/core/test/fixtures/statements/<bank>/` kopieren.
 
 **Niemals Dateien aus `private/` weitergeben oder committen.** Auch Berichte und `secrets.json` gehören nicht ins Repo.
+
+## Synthetische Fixtures
+
+Die committeten Testfixtures unter `packages/core/test/fixtures/statements/` (`comdirect/`, `trade-republic/`, `scalable/`) stammen **nicht** aus echten Auszügen. Sie werden vollständig aus erfundenen Daten erzeugt (`synthetic/*.ts`), mit Platzhaltern wie „Beispiel GmbH“, „Erika Mustermann“ und Testreferenzen `TEST…`.
+
+Neu erzeugen, vom Repo-Root aus:
+
+```bash
+node scripts/pdf-anonymize/synthetic/make-fixtures.ts [--out <ordner>] [--name "<Name>"]...
+```
+
+- `--out`: Ausgabeordner, Standard `packages/core/test/fixtures/statements`. Der Ordner muss nicht git-ignoriert sein, die Fixtures werden committet.
+- `--name`: prüft die erzeugten Seiten mit dem Leak-Check auf diesen Namen (kann mehrfach angegeben werden). Bei einem Fund Exit-Code `2` und es wird nichts geschrieben.
+- Pro Fixture entstehen `<pfad>.pdf`, `<pfad>.items.json` und `<pfad>.layout.txt`. Der Lauf ist deterministisch: zweimal ausgeführt ändert sich kein Byte.
+
+Varianten:
+
+- `ok`: vollständiger Auszug, Saldenkette geht auf.
+- `truncated`: nur Seite 1, die Zusammenfassung auf Seite 2 fehlt. Negativfall.
+- `balance-error`: ein Umsatz weicht um 0,01 € vom Sollwert ab, die Saldenkette geht nicht auf. Negativfall.
+
+Die Negativfälle sind für Parser-Tests gedacht: Sie zeigen, wie ein Parser mit abgeschnittenen Auszügen und Saldenfehlern umgeht.
+
+Die Drift-Prüfung `scripts/pdf-anonymize/test/fixtures-drift.test.ts` schlägt fehl, wenn die committeten Dateien nicht mehr zu den Generatoren passen. Nach einer Änderung an den Generatoren also `make-fixtures.ts` erneut laufen lassen und die Dateien mit committen.
+
+Eigene Namen lokal prüfen, bevor etwas committet wird:
+
+```bash
+node scripts/pdf-anonymize/synthetic/make-fixtures.ts --name "Max Zufall"; echo "exit=$?"
+```
+
+Ein Lauf mit `exit=0` heißt, dass dieser Name in keiner Fixture vorkommt.
