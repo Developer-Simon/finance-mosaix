@@ -1,7 +1,7 @@
 import type { PageText, TextItem } from './types.ts';
 
 // Zeilen: Items, deren y höchstens fontSize/2 vom Anker der Zeile abweicht. Zeilen y-absteigend.
-function groupRows(items: TextItem[]): TextItem[][] {
+export function groupRows(items: TextItem[]): TextItem[][] {
   const sorted = [...items].sort((a, b) => b.y - a.y);
   const rows: { anchorY: number; items: TextItem[] }[] = [];
   for (const item of sorted) {
