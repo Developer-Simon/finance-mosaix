@@ -100,6 +100,27 @@ const DEPOT: StatementAccountProposal = {
   settled: false,
 };
 
+/** Neues Bankkonto, dessen Art der Auszug nicht erkennen lässt. */
+const OPEN_KIND: StatementAccountProposal = {
+  iban: 'DE44',
+  name: 'Konto',
+  institution: 'Bank',
+  kind: null,
+  bankAccountId: null,
+  bank: { create: { name: 'Bank Konto', kind: null } },
+  account: null,
+  accountByKind: { giro: 3, savings: 'new:Tagesgeld', broker_cash: null },
+  withoutIban: [],
+  settled: false,
+};
+
+/** Bekanntes Bankkonto über die IBAN, das noch kein Buchungskonto hat. */
+const KNOWN_BANK: StatementAccountProposal = {
+  ...GIRO,
+  bankAccountId: 1,
+  bank: { bankAccountId: 1 },
+};
+
 describe('StatementImport: Konten-Schritt', () => {
   test('settled accounts skip the mapping step', async () => {
     const user = userEvent.setup();
@@ -174,7 +195,7 @@ describe('StatementImport: Konten-Schritt', () => {
     await user.click(screen.getByRole('button', { name: t('import.next') }));
 
     await vi.waitFor(() => expect(api.preview).toHaveBeenCalledWith('imp-1', {
-      DE22: { bank: { create: { name: 'Bank Girokonto' } }, account: 'new:Bank Girokonto' },
+      DE22: { bank: { create: { name: 'Bank Girokonto', kind: 'giro' } }, account: 'new:Bank Girokonto' },
     }));
   });
 
@@ -194,8 +215,90 @@ describe('StatementImport: Konten-Schritt', () => {
     await user.click(within(savings).getByRole('button', { name: t('statements.accounts.take') }));
     await user.click(screen.getByRole('button', { name: t('import.next') }));
     await vi.waitFor(() => expect(api.preview).toHaveBeenCalledWith('imp-1', {
-      DE11: { bank: { create: { name: 'Bank Tagesgeld' } }, account: 'new:Tagesgeld' },
+      DE11: { bank: { create: { name: 'Bank Tagesgeld', kind: 'savings' } }, account: 'new:Tagesgeld' },
       DE22: { ignore: true },
+    }));
+  });
+
+  test('the detected kind is preset and sent with the choice', async () => {
+    const user = userEvent.setup();
+    const api = rendered([GIRO]);
+
+    await uploadAndNext(user);
+
+    const giro = rowOf('DE22');
+    expect(within(giro).getByRole('button', { name: 'Art: Girokonto' })).toBeTruthy();
+
+    await user.click(within(giro).getByRole('button', { name: /^Buchungskonto:/ }));
+    await user.click(screen.getByRole('option', { name: 'Giro' }));
+    await user.click(screen.getByRole('button', { name: t('import.next') }));
+
+    await vi.waitFor(() => expect(api.preview).toHaveBeenCalledWith('imp-1', {
+      DE22: { bank: { create: { name: 'Bank Girokonto', kind: 'giro' } }, account: 3 },
+    }));
+  });
+
+  test('an open kind blocks Next until chosen', async () => {
+    const user = userEvent.setup();
+    const api = rendered([OPEN_KIND]);
+
+    await uploadAndNext(user);
+
+    const row = rowOf('DE44');
+    expect(within(row).getByRole('button', { name: `Art: ${t('statements.accounts.kindChoose')}` })).toBeTruthy();
+    const next = () => screen.getByRole('button', { name: t('import.next') }) as HTMLButtonElement;
+
+    await user.click(within(row).getByRole('button', { name: /^Buchungskonto:/ }));
+    await user.click(screen.getByRole('option', { name: 'Giro' }));
+    expect(next().disabled).toBe(true);
+
+    await user.click(within(row).getByRole('button', { name: /^Art:/ }));
+    await user.click(screen.getByRole('option', { name: 'Girokonto' }));
+    expect(next().disabled).toBe(false);
+
+    await user.click(next());
+    await vi.waitFor(() => expect(api.preview).toHaveBeenCalledWith('imp-1', {
+      DE44: { bank: { create: { name: 'Bank Konto', kind: 'giro' } }, account: 3 },
+    }));
+  });
+
+  test('changing the kind moves the ledger account, a manual choice stays', async () => {
+    const user = userEvent.setup();
+    rendered([OPEN_KIND]);
+
+    await uploadAndNext(user);
+
+    const row = rowOf('DE44');
+    await user.click(within(row).getByRole('button', { name: /^Art:/ }));
+    await user.click(screen.getByRole('option', { name: 'Girokonto' }));
+    expect(within(row).getByRole('button', { name: 'Buchungskonto: Giro' })).toBeTruthy();
+
+    await user.click(within(row).getByRole('button', { name: /^Art:/ }));
+    await user.click(screen.getByRole('option', { name: 'Tagesgeld' }));
+    expect(within(row).getByRole('button', { name: 'Buchungskonto: Neu anlegen als …' })).toBeTruthy();
+
+    await user.click(within(row).getByRole('button', { name: /^Buchungskonto:/ }));
+    await user.click(screen.getByRole('option', { name: 'Verrechnung' }));
+    await user.click(within(row).getByRole('button', { name: /^Art:/ }));
+    await user.click(screen.getByRole('option', { name: 'Verrechnungskonto' }));
+    expect(within(row).getByRole('button', { name: 'Buchungskonto: Verrechnung' })).toBeTruthy();
+  });
+
+  test('an existing bank account shows no kind', async () => {
+    const user = userEvent.setup();
+    const api = rendered([KNOWN_BANK]);
+
+    await uploadAndNext(user);
+
+    const row = rowOf('DE22');
+    expect(within(row).queryByRole('button', { name: /^Art:/ })).toBeNull();
+
+    await user.click(within(row).getByRole('button', { name: /^Buchungskonto:/ }));
+    await user.click(screen.getByRole('option', { name: 'Giro' }));
+    await user.click(screen.getByRole('button', { name: t('import.next') }));
+
+    await vi.waitFor(() => expect(api.preview).toHaveBeenCalledWith('imp-1', {
+      DE22: { bank: { bankAccountId: 1 }, account: 3 },
     }));
   });
 });
