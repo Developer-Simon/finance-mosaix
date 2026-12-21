@@ -8,7 +8,7 @@ import { Icon } from '../shell/icons';
 import { AnimatedNumber } from '../ui/AnimatedNumber';
 import { BalanceCell } from './BalanceCell';
 import { pendingHints } from './bankHints';
-import { BankAccountsDialog } from './BankAccountsDialog';
+import { AccountsDialog } from '../accounts/AccountsDialog';
 import { CorrectionDialog } from './CorrectionDialog';
 import { SplitDialog } from './SplitDialog';
 import { useBalances } from './useBalances';
@@ -219,7 +219,7 @@ export function BalancesScreen({ bookId = '', api, ledger, month, registerAction
           {shown.splitMonth !== null && (
             <button type="button" className="btn with-icon" disabled={!shown.canSplit} onClick={() => setDialog({ kind: 'split' })}><Icon name="split" />{t('balances.split.redo')}</button>
           )}
-          <button type="button" className="btn with-icon" onClick={() => setDialog({ kind: 'accounts' })}><Icon name="bank" />{t('balances.accounts.manage')}{hints > 0 && <i className="notify-dot" title={t('balances.accounts.fillIn')} />}</button>
+          <button type="button" className="btn with-icon" onClick={() => setDialog({ kind: 'accounts' })}><Icon name="bank" />{t('accounts.manage')}{hints > 0 && <i className="notify-dot" title={t('balances.accounts.fillIn')} />}</button>
           <button type="button" className="btn with-icon" onClick={onOpenLedger}><Icon name="ledger" />{t('balances.openLedger')}</button>
         </div>
       </div>
@@ -308,7 +308,7 @@ export function BalancesScreen({ bookId = '', api, ledger, month, registerAction
         <SplitDialog api={api} month={month} onClose={close} onChanged={changed} />
       )}
       {dialog?.kind === 'accounts' && (
-        <BankAccountsDialog bookId={bookId} api={api} ledger={ledger} onClose={() => { close(); refreshHints(); }} onChanged={() => { changed(); refreshHints(); }} />
+        <AccountsDialog bookId={bookId} ledger={ledger} balances={api} onClose={() => { close(); refreshHints(); }} onChanged={() => { changed(); refreshHints(); }} />
       )}
       {openCorrection !== undefined && (
         <CorrectionDialog

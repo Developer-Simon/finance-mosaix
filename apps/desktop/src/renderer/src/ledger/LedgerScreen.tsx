@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatCents } from '@mosaix/core/money';
 import type { BatchResult, LedgerOp, Transaction } from '@mosaix/core';
+import type { BalancesApi } from '../api/balances';
 import type { LedgerApi } from '../api/ledger';
 import { getLocale, t, useLocale } from '../i18n';
 import { ListGrid } from './ListGrid';
@@ -8,7 +9,7 @@ import { MatrixGrid } from './MatrixGrid';
 import { Icon } from '../shell/icons';
 import { SplitPanel } from './SplitPanel';
 import { RowMenu } from './RowMenu';
-import { AccountsDialog } from './AccountsDialog';
+import { AccountsDialog } from '../accounts/AccountsDialog';
 import { menuTargets } from './rowActions';
 import { netCents, type Lookups } from './listModel';
 import { useLedger } from './useLedger';
@@ -45,8 +46,12 @@ function monthName(month: string): string {
   return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(new Date(year, mon - 1, 1));
 }
 
-export function LedgerScreen({ api, month, onMonthHint, registerActions }: {
+export function LedgerScreen({ api, bookId, balances, month, onMonthHint, registerActions }: {
   api: LedgerApi;
+  /** Buch für die gemerkten Hinweise zu Bankkonten. */
+  bookId: string;
+  /** Erzeugt die Kontostand-API erst beim Öffnen des Dialogs „Konten“. */
+  balances(): BalancesApi;
   month: string;
   onMonthHint(month: string): void;
   registerActions?(actions: { undo(): void; redo(): void } | null): void;
@@ -216,7 +221,13 @@ export function LedgerScreen({ api, month, onMonthHint, registerActions }: {
       </div>
 
       {accountsOpen && (
-        <AccountsDialog api={api} onClose={() => setAccountsOpen(false)} onChanged={() => void ledger.reload()} />
+        <AccountsDialog
+          bookId={bookId}
+          ledger={api}
+          balances={balances()}
+          onClose={() => setAccountsOpen(false)}
+          onChanged={() => void ledger.reload()}
+        />
       )}
 
       <div role="status" className="ledger-notice-host">

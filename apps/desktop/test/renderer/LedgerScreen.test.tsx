@@ -1,5 +1,6 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { BalancesApi } from '../../src/renderer/src/api/balances';
 import type { LedgerApi } from '../../src/renderer/src/api/ledger';
 import type { LedgerOp, Transaction } from '@mosaix/core';
 import { LedgerScreen } from '../../src/renderer/src/ledger/LedgerScreen';
@@ -49,13 +50,25 @@ function fakeApi(over: { canUndo?: boolean } = {}) {
     history: vi.fn().mockResolvedValue(history),
     transactions: vi.fn().mockResolvedValue(txs),
     batch: vi.fn().mockResolvedValue({ created: [], updated: [1], deleted: [], canUndo: true, canRedo: false }),
+    createAccount: vi.fn(async (input: { name: string }) => ({ id: 9, name: input.name, archived: false })),
     undo: vi.fn(), redo: vi.fn(),
   };
   return api as unknown as LedgerApi & typeof api;
 }
 
+/** Kontostand-API für den Dialog „Konten“; nur beim Öffnen gebraucht. */
+function balancesFake(): BalancesApi {
+  return {
+    bankAccounts: vi.fn(async () => []),
+    createBankAccount: vi.fn(),
+    updateBankAccount: vi.fn(),
+    deleteBankAccount: vi.fn(),
+    orderBankAccounts: vi.fn(async () => []),
+  } as unknown as BalancesApi;
+}
+
 function renderScreen(api: LedgerApi, onMonthHint = vi.fn()) {
-  render(<LedgerScreen api={api} month="2026-06" onMonthHint={onMonthHint} />);
+  render(<LedgerScreen api={api} bookId="privat" balances={balancesFake} month="2026-06" onMonthHint={onMonthHint} />);
   return { onMonthHint };
 }
 
@@ -65,14 +78,14 @@ beforeEach(() => {
 
 describe('LedgerScreen', () => {
   test('switches between list and matrix and remembers the choice', () => {
-    const { unmount } = render(<LedgerScreen api={fakeApi()} month="2026-06" onMonthHint={vi.fn()} />);
+    const { unmount } = render(<LedgerScreen api={fakeApi()} bookId="privat" balances={balancesFake} month="2026-06" onMonthHint={vi.fn()} />);
     expect(screen.getByTestId('list')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Monatsmatrix' }));
     expect(screen.getByTestId('matrix')).toBeTruthy();
     expect(localStorage.getItem('mosaix.ledgerView')).toBe('matrix');
     unmount();
 
-    render(<LedgerScreen api={fakeApi()} month="2026-06" onMonthHint={vi.fn()} />);
+    render(<LedgerScreen api={fakeApi()} bookId="privat" balances={balancesFake} month="2026-06" onMonthHint={vi.fn()} />);
     expect(screen.getByTestId('matrix')).toBeTruthy();
   });
 
@@ -125,6 +138,22 @@ describe('LedgerScreen', () => {
     expect(screen.getByTestId('list').getAttribute('data-focus')).toBe('0');
     fireEvent.click(screen.getByRole('button', { name: 'Buchung' }));
     expect(screen.getByTestId('list').getAttribute('data-focus')).toBe('1');
+  });
+});
+
+describe('manage accounts', () => {
+  test('manage accounts opens the shared dialog and reloads after a change', async () => {
+    const api = fakeApi();
+    render(<LedgerScreen api={api} bookId="privat" balances={balancesFake} month="2026-06" onMonthHint={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Konten verwalten' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Konten' });
+    const before = api.accounts.mock.calls.length;
+
+    const form = within(dialog).getByRole('form', { name: 'Neues Konto' });
+    fireEvent.change(within(form).getByRole('textbox', { name: 'Name' }), { target: { value: 'Sparkonto' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Anlegen' }));
+    await waitFor(() => expect(api.createAccount).toHaveBeenCalledWith(expect.objectContaining({ name: 'Sparkonto' })));
+    await waitFor(() => expect(api.accounts.mock.calls.length).toBeGreaterThan(before));
   });
 });
 

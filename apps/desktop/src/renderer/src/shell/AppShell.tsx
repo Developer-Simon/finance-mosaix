@@ -140,7 +140,14 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
             )}
           </div>
           {active === 'ledger' ? (
-            <LedgerScreen api={ctx.api} month={month} onMonthHint={keepMonth} registerActions={registerActions} />
+            <LedgerScreen
+              api={ctx.api}
+              bookId={bookId}
+              balances={() => api.balances(bookId)}
+              month={month}
+              onMonthHint={keepMonth}
+              registerActions={registerActions}
+            />
           ) : active === 'balances' ? (
             <div className="content">
               <BalancesPage

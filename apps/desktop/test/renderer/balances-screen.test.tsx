@@ -209,6 +209,39 @@ describe('Kontostände', () => {
   });
 });
 
+describe('Kontostände: Konten verwalten', () => {
+  test('manage accounts opens the shared dialog and reloads after a change', async () => {
+    const user = userEvent.setup();
+    const api = Object.assign(fakeBalances(), {
+      bankAccounts: vi.fn(async () => []),
+      createBankAccount: vi.fn(),
+      updateBankAccount: vi.fn(),
+      deleteBankAccount: vi.fn(),
+      orderBankAccounts: vi.fn(async () => []),
+    }) as BalancesApi;
+    const ledger = Object.assign(fakeLedger(), {
+      accounts: vi.fn(async () => []),
+      createAccount: vi.fn(async (input: { name: string }) => ({ id: 9, name: input.name, archived: false })),
+    }) as unknown as LedgerApi;
+    render(
+      <BalancesScreen api={api} ledger={ledger} month="2026-06" registerActions={vi.fn()} onOpenLedger={() => {}} />,
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'Konten verwalten' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Konten' });
+    const reports = vi.mocked(api.report).mock.calls.length;
+    const form = within(dialog).getByRole('form', { name: 'Neues Konto' });
+    await user.type(within(form).getByRole('textbox', { name: 'Name' }), 'Sparkonto');
+    await user.click(within(form).getByRole('button', { name: 'Anlegen' }));
+    await waitFor(() => expect(ledger.createAccount).toHaveBeenCalledTimes(1));
+    // Änderung lädt den Kontostand-Bericht neu.
+    await waitFor(() => expect(vi.mocked(api.report).mock.calls.length).toBeGreaterThan(reports));
+
+    await user.click(within(dialog).getByRole('button', { name: 'Fertig' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Konten' })).toBeNull());
+  });
+});
+
 describe('Kontostände: Auszug und Hinweise', () => {
   test('a statement difference offers take and keep', async () => {
     const user = userEvent.setup();
