@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import {
-  applyCorrection, applySplit, balanceReport, createBankAccount, deleteBankAccount, listBankAccounts, proposeSplit,
-  setBalance, updateBankAccount, type BankAccountInput, type BookRegistry,
+  applyCorrection, applySplit, balanceReport, bankMergePreview, createBankAccount, decideStatementBalance, deleteBankAccount,
+  listBankAccounts, mergeBankAccounts, proposeSplit, setBalance, updateBankAccount, type BankAccountInput, type BookRegistry,
 } from '@mosaix/core';
 import type { BookSessions } from '../sessions';
 import { errorResponses as errors } from '../schemas';
@@ -37,6 +37,26 @@ const balanceParams = {
   type: 'object',
   required: ['id', 'month', 'bankAccountId'],
   properties: { id: { type: 'string' }, month: MONTH, bankAccountId: idSchema },
+} as const;
+
+const mergeParams = {
+  type: 'object',
+  required: ['id', 'bankAccountId', 'targetId'],
+  properties: { id: { type: 'string' }, bankAccountId: idSchema, targetId: idSchema },
+} as const;
+
+const statementBody = {
+  type: 'object',
+  required: ['take'],
+  additionalProperties: false,
+  properties: { take: { type: 'boolean' } },
+} as const;
+
+const mergeBody = {
+  type: 'object',
+  required: ['targetId'],
+  additionalProperties: false,
+  properties: { targetId: idSchema },
 } as const;
 
 const balanceQuery = {
@@ -218,6 +238,70 @@ export const balanceRoutes: FastifyPluginAsync<BalanceRoutesOptions> = async (ap
       const { id, month, bankAccountId } = request.params;
       setBalance(db(id), sessions.history(id), bankAccountId, month, request.body.input);
       return withHistory(id);
+    },
+  );
+
+  app.put<{ Params: { id: string; month: string; bankAccountId: number }; Body: { take: boolean } }>(
+    '/api/books/:id/balances/:month/:bankAccountId/statement',
+    {
+      schema: {
+        params: balanceParams,
+        body: statementBody,
+        operationId: 'decideStatementBalance',
+        summary: 'Entscheidet eine offene Abweichung zum Auszugswert: übernehmen oder den Stand der App behalten.',
+        tags: ['balances'],
+        response: {
+          200: { description: 'Der Historienzustand', $ref: 'HistoryState#' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request) => {
+      const { id, month, bankAccountId } = request.params;
+      decideStatementBalance(db(id), sessions.history(id), bankAccountId, month, request.body.take);
+      return withHistory(id);
+    },
+  );
+
+  app.get<{ Params: { id: string; bankAccountId: number; targetId: number } }>(
+    '/api/books/:id/bank-accounts/:bankAccountId/merge/:targetId',
+    {
+      schema: {
+        params: mergeParams,
+        operationId: 'getBankMergePreview',
+        summary: 'Zeigt die Monate, in denen zwei Bankkonten abweichende Stände haben. Schreibt nichts.',
+        tags: ['balances'],
+        response: {
+          200: { description: 'Die abweichenden Monate', $ref: 'MergePreview#' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request) => bankMergePreview(db(request.params.id), request.params.bankAccountId, request.params.targetId),
+  );
+
+  app.post<{ Params: { id: string; bankAccountId: number }; Body: { targetId: number } }>(
+    '/api/books/:id/bank-accounts/:bankAccountId/merge',
+    {
+      schema: {
+        params: bankAccountParams,
+        body: mergeBody,
+        operationId: 'mergeBankAccount',
+        summary: 'Führt ein Bankkonto in ein anderes zusammen. Vorher wird ein Backup angelegt; die Historie wird geleert.',
+        tags: ['balances'],
+        response: {
+          200: { description: 'Das Zielkonto', $ref: 'BankAccount#' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request) => {
+      const { id, bankAccountId } = request.params;
+      registry.backup(id);
+      const merged = mergeBankAccounts(db(id), bankAccountId, request.body.targetId);
+      // Alte Schritte zeigen auf das entfallene Konto; Undo würde dann scheitern.
+      sessions.history(id).clear();
+      return merged;
     },
   );
 

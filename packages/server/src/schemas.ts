@@ -722,6 +722,24 @@ const bankAccount = {
   },
 } as const;
 
+const mergePreview = {
+  $id: 'MergePreview',
+  type: 'object',
+  required: ['differing'],
+  additionalProperties: false,
+  properties: {
+    differing: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['month', 'sourceCents', 'targetCents'],
+        additionalProperties: false,
+        properties: { month: monthPattern, sourceCents: cents, targetCents: cents },
+      },
+    },
+  },
+} as const;
+
 const balanceSummary = {
   $id: 'BalanceSummary',
   type: 'object',
@@ -733,7 +751,7 @@ const balanceSummary = {
 const bankRow = {
   $id: 'BankRow',
   type: 'object',
-  required: ['bankAccountId', 'name', 'kind', 'cents', 'expression', 'source'],
+  required: ['bankAccountId', 'name', 'kind', 'cents', 'expression', 'source', 'statementCents'],
   additionalProperties: false,
   properties: {
     bankAccountId: { type: 'integer' },
@@ -741,7 +759,8 @@ const bankRow = {
     kind: bankKind,
     cents: nullableInt,
     expression: nullableString,
-    source: { type: ['string', 'null'], enum: ['manual', 'excel', null] },
+    source: { type: ['string', 'null'], enum: ['manual', 'excel', 'statement', null] },
+    statementCents: nullableInt,
   },
 } as const;
 
@@ -784,6 +803,7 @@ const balanceReport = {
   type: 'object',
   required: [
     'month', 'groups', 'unassigned', 'total', 'splitMonth', 'perAccount', 'canSplit', 'jump', 'pending', 'correctionCategoryId',
+    'needsSplit',
   ],
   additionalProperties: false,
   properties: {
@@ -818,6 +838,7 @@ const balanceReport = {
     },
     pending: { type: 'array', items: { $ref: 'PendingCorrection#' } },
     correctionCategoryId: nullableInt,
+    needsSplit: { type: 'boolean' },
   },
 } as const;
 
@@ -1065,7 +1086,7 @@ export const SCHEMAS = [
   importSheet, importSession, canonLine, canonRow, diffRow, sheetDiff, commitResult,
   totals, monthTotals, breakdownGroup, overviewReport, trendPoint, trendReport, cashFlow, dataMonths,
   exportWarning, exportSummarySchema,
-  bankAccount, balanceSummary, bankRow, balanceCorrection, balanceGroup, pendingCorrection, balanceReport, splitProposal,
+  bankAccount, balanceSummary, bankRow, balanceCorrection, balanceGroup, pendingCorrection, balanceReport, splitProposal, mergePreview,
   statementRejection, statementFileResult, statementAccountProposal, statementRow, statementPlan, statementCommitResult,
 ] as const;
 

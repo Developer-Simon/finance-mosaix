@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import {
   createAccount, createCategory, deleteAccount, deleteCategory, listAccounts, listCategories, listTransactions,
-  mergeAccount, mergeCategory, updateAccount, updateCategory, type BookRegistry, type LedgerOp,
+  mergeAccount, mergeCategory, setTransferCategory, updateAccount, updateCategory, type BookRegistry, type LedgerOp,
 } from '@mosaix/core';
 import type { BookSessions } from '../sessions';
 import { errorResponses as errors } from '../schemas';
@@ -74,6 +74,13 @@ const mergeBody = {
   required: ['targetId'],
   additionalProperties: false,
   properties: { targetId: idSchema },
+} as const;
+
+const transferCategoryBody = {
+  type: 'object',
+  required: ['categoryId'],
+  additionalProperties: false,
+  properties: { categoryId: idSchema },
 } as const;
 
 const transactionsQuery = {
@@ -251,6 +258,33 @@ export const ledgerRoutes: FastifyPluginAsync<LedgerRoutesOptions> = async (app,
       // Snapshots der Historie können das alte Konto noch referenzieren; Undo würde dann scheitern.
       sessions.drop(request.params.id);
       return reply.status(204).send();
+    },
+  );
+
+  app.put<{ Params: { id: string }; Body: { categoryId: number } }>(
+    '/api/books/:id/transfer-category',
+    {
+      schema: {
+        params: bookParams,
+        body: transferCategoryBody,
+        operationId: 'setTransferCategory',
+        summary: 'Merkt die Kategorie für Umbuchungen zwischen eigenen Konten. Nur Kategorien der Art „transfer“.',
+        tags: ['accounts'],
+        response: {
+          200: {
+            description: 'Die gemerkte Kategorie',
+            type: 'object',
+            required: ['categoryId'],
+            additionalProperties: false,
+            properties: { categoryId: { type: 'integer' } },
+          },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request) => {
+      setTransferCategory(db(request.params.id), request.body.categoryId);
+      return { categoryId: request.body.categoryId };
     },
   );
 

@@ -1913,7 +1913,8 @@
           "kind",
           "cents",
           "expression",
-          "source"
+          "source",
+          "statementCents"
         ],
         "additionalProperties": false,
         "properties": {
@@ -1951,7 +1952,14 @@
             "enum": [
               "manual",
               "excel",
+              "statement",
               null
+            ]
+          },
+          "statementCents": {
+            "type": [
+              "integer",
+              "null"
             ]
           }
         }
@@ -2079,7 +2087,8 @@
           "canSplit",
           "jump",
           "pending",
-          "correctionCategoryId"
+          "correctionCategoryId",
+          "needsSplit"
         ],
         "additionalProperties": false,
         "properties": {
@@ -2176,6 +2185,9 @@
               "integer",
               "null"
             ]
+          },
+          "needsSplit": {
+            "type": "boolean"
           }
         }
       },
@@ -2220,6 +2232,39 @@
               "integer",
               "null"
             ]
+          }
+        }
+      },
+      "MergePreview": {
+        "type": "object",
+        "required": [
+          "differing"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "differing": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "month",
+                "sourceCents",
+                "targetCents"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "month": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                },
+                "sourceCents": {
+                  "type": "integer"
+                },
+                "targetCents": {
+                  "type": "integer"
+                }
+              }
+            }
           }
         }
       },
@@ -3642,6 +3687,116 @@
               "application/json": {
                 "schema": {
                   "description": "Zusammengeführt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/transfer-category": {
+      "put": {
+        "operationId": "setTransferCategory",
+        "summary": "Merkt die Kategorie für Umbuchungen zwischen eigenen Konten. Nur Kategorien der Art „transfer“.",
+        "tags": [
+          "accounts"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "categoryId"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "categoryId": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Die gemerkte Kategorie",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Die gemerkte Kategorie",
+                  "type": "object",
+                  "required": [
+                    "categoryId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "categoryId": {
+                      "type": "integer"
+                    }
+                  }
                 }
               }
             }
@@ -5305,6 +5460,328 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HistoryState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/balances/{month}/{bankAccountId}/statement": {
+      "put": {
+        "operationId": "decideStatementBalance",
+        "summary": "Entscheidet eine offene Abweichung zum Auszugswert: übernehmen oder den Stand der App behalten.",
+        "tags": [
+          "balances"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "take"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "take": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            },
+            "in": "path",
+            "name": "month",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "bankAccountId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Der Historienzustand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/bank-accounts/{bankAccountId}/merge/{targetId}": {
+      "get": {
+        "operationId": "getBankMergePreview",
+        "summary": "Zeigt die Monate, in denen zwei Bankkonten abweichende Stände haben. Schreibt nichts.",
+        "tags": [
+          "balances"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "bankAccountId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "targetId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Die abweichenden Monate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergePreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/bank-accounts/{bankAccountId}/merge": {
+      "post": {
+        "operationId": "mergeBankAccount",
+        "summary": "Führt ein Bankkonto in ein anderes zusammen. Vorher wird ein Backup angelegt; die Historie wird geleert.",
+        "tags": [
+          "balances"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "targetId"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "targetId": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "bankAccountId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Das Zielkonto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankAccount"
                 }
               }
             }

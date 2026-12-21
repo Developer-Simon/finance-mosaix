@@ -152,3 +152,46 @@ test('missing account choice 409, unknown session 404, bad body 400', async () =
   const bad = await req(app, 'POST', `/api/books/${id}/statement-imports/${importId}/preview`, { konto: {} });
   expect(bad.statusCode).toBe(400);
 });
+
+test('settle a balance, merge bank accounts, set the transfer category', async () => {
+  const app = await make();
+  const id = await book(app);
+  // Das Bankkonto mit der IBAN des Auszugs existiert schon und hat einen abweichenden Stand von Hand.
+  const importId = await start(app, id);
+  expect((await upload(app, id, importId, pdf('finanzreport-2025-03-ok.pdf'), 'maerz.pdf')).statusCode).toBe(200);
+  const proposals = (await req(app, 'GET', `/api/books/${id}/statement-imports/${importId}/accounts`)).json() as { iban: string }[];
+  const iban = proposals[0]!.iban;
+  const giro = (await req(app, 'POST', `/api/books/${id}/bank-accounts`, { name: 'Giro', iban })).json().id as number;
+  expect((await req(app, 'PUT', `/api/books/${id}/balances/2025-03/${giro}`, { input: '1000,00' })).statusCode).toBe(200);
+
+  // Der Import übernimmt den Auszug; der abweichende Auszugswert bleibt offen.
+  const accounts = await choicesFor(app, id, importId);
+  const prev = (await req(app, 'POST', `/api/books/${id}/statement-imports/${importId}/preview`, { accounts })).json();
+  const decisions: Record<string, object> = {};
+  for (const row of prev.statements[0].rows) {
+    decisions[row.key] = { booking: row.booking ?? 'new', ...(row.open.includes('partner') ? { partner: null } : {}) };
+  }
+  expect((await req(app, 'POST', `/api/books/${id}/statement-imports/${importId}/commit`, { accounts, decisions })).statusCode).toBe(200);
+  const report = (await req(app, 'GET', `/api/books/${id}/balances?month=2025-03`)).json();
+  const row = [...report.groups.flatMap((g: any) => g.rows), ...report.unassigned].find((r: any) => r.bankAccountId === giro);
+  expect(row.statementCents).not.toBeNull();
+
+  // Auszugswert übernehmen; danach gibt es keine offene Abweichung mehr.
+  expect((await req(app, 'PUT', `/api/books/${id}/balances/2025-03/${giro}/statement`, { take: true })).json())
+    .toEqual({ canUndo: true, canRedo: false });
+  expect((await req(app, 'PUT', `/api/books/${id}/balances/2025-03/${giro}/statement`, { take: true })).json().error).toBe('not_found');
+
+  // Zweites Bankkonto ohne Auszug: Zusammenlegen mit Backup, danach ist die Historie leer.
+  const spar = (await req(app, 'POST', `/api/books/${id}/bank-accounts`, { name: 'Spar' })).json().id as number;
+  expect((await req(app, 'PUT', `/api/books/${id}/balances/2025-03/${spar}`, { input: '50,00' })).statusCode).toBe(200);
+  const merged = await req(app, 'POST', `/api/books/${id}/bank-accounts/${spar}/merge`, { targetId: giro });
+  expect(merged.statusCode, merged.body).toBe(200);
+  expect(merged.json()).toMatchObject({ id: giro });
+  expect((await req(app, 'POST', `/api/books/${id}/undo`)).json().error).toBe('nothing_to_undo');
+
+  // Übertragskategorie: nur Kategorien der Art „transfer“.
+  const plain = (await req(app, 'POST', `/api/books/${id}/categories`, { name: 'Essen', parentId: null, kind: 'expense' })).json().id as number;
+  const transfer = (await req(app, 'POST', `/api/books/${id}/categories`, { name: 'Umbuchung', parentId: null, kind: 'transfer' })).json().id as number;
+  expect((await req(app, 'PUT', `/api/books/${id}/transfer-category`, { categoryId: plain })).statusCode).toBe(400);
+  expect((await req(app, 'PUT', `/api/books/${id}/transfer-category`, { categoryId: transfer })).json()).toEqual({ categoryId: transfer });
+});
