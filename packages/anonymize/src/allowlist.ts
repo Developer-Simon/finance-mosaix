@@ -10,6 +10,9 @@ ihre aktuellen per eur von bis und der die das mit für zum zur über übertrag
 comdirect commerzbank trade republic scalable capital baader bank
 account statement balance opening closing date description amount transaction transactions
 incoming outgoing card payment transfer interest page booking value from total
+buchung beschreibung zusammenfassung typ erstellt am wertpapiere umsatzübersicht zahlungseingang zahlungsausgang
+januar februar märz april mai juni juli august september oktober november dezember
+jan feb mär apr jun jul aug sep sept okt nov dez
 `;
 
 export const BASE_ALLOW: readonly string[] = BASE_TEXT.split(/\s+/).filter((w) => w.length > 0);

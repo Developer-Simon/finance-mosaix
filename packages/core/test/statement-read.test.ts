@@ -1,39 +1,24 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { groupLines } from '../../anonymize/src/lines.ts';
-import type { Line, PageText } from '../../anonymize/src/types.ts';
 import { PARSERS } from '../src/statements/parsers/index.ts';
-import { StatementRejectedError } from '../src/statements/types.ts';
-import { readStatement } from '../src/statements/read.ts';
+import { textOf } from '../src/statements/parsers/text.ts';
+import { checkBalances, readStatement } from '../src/statements/read.ts';
+import type { Line } from '../../anonymize/src/types.ts';
+import {
+  linesOf as fixtureLines,
+  mutate,
+  pdf,
+  readOk,
+  rejectionOf,
+} from './statement-fixtures.ts';
+
+const linesOf = (file: string) => fixtureLines('comdirect', file);
 
 const FIXTURES = path.join(__dirname, 'fixtures', 'statements');
-const COMDIRECT = path.join(FIXTURES, 'comdirect');
 
-function pdf(dir: string, name: string): Uint8Array {
-  return new Uint8Array(fs.readFileSync(path.join(FIXTURES, dir, name)));
-}
-
-// Zeilen aus den extrahierten Items (gleiche Gruppierung wie beim Lesen der PDF).
-function linesOf(file: string): Line[] {
-  const pages = JSON.parse(fs.readFileSync(path.join(COMDIRECT, file), 'utf8')) as PageText[];
-  return pages.flatMap((page, i) => groupLines(page, i + 1));
-}
-
-// Ändert ein Item (Text "find") in der Zeile, deren Text "from" enthält.
-function mutate(lines: Line[], find: string, replace: string, from: string): void {
-  const line = lines.find((l) => l.items.some((it) => it.str === find) && l.text.includes(from));
-  if (line === undefined) throw new Error('Testzeile fehlt');
-  const item = line.items.find((it) => it.str === find);
-  if (item === undefined) throw new Error('Testitem fehlt');
-  item.str = replace;
-}
-
-async function readOk(dir: string, name: string) {
-  const result = await readStatement(pdf(dir, name));
-  if (!result.ok) throw new Error(`abgelehnt: ${result.rejection.reason}`);
-  return result.statement;
-}
+// Erkennung liest den Text je Zeile; nach einer Änderung an Items wird er aus den Items neu gebildet.
+const refreshed = (lines: ReturnType<typeof fixtureLines>) => lines.map((l) => ({ ...l, text: textOf(l.items) }));
 
 describe('comdirect: Lesen', () => {
   test('reads March: giro and savings', async () => {
@@ -131,11 +116,37 @@ describe('comdirect: Lesen', () => {
     expect(result.rejection.reason).toBe(reason);
   });
 
-  test('rejects other banks', async () => {
-    const tr = await readStatement(pdf('trade-republic', 'kontoauszug-2025-03-ok.pdf'));
-    const sc = await readStatement(pdf('scalable', 'broker-2025-03-ok.pdf'));
-    expect(tr.ok ? null : tr.rejection.reason).toBe('unsupported');
-    expect(sc.ok ? null : sc.rejection.reason).toBe('unsupported');
+  test('a booking that names another bank does not change the parser', () => {
+    const cd = fixtureLines('comdirect', 'finanzreport-2025-03-ok.items.json');
+    mutate(cd, 'Stadtwerke', 'TRADE REPUBLIC BANK', 'Stadtwerke');
+    expect(PARSERS.find((p) => p.detect(refreshed(cd)))?.id).toBe('comdirect');
+
+    const sc = fixtureLines('scalable', 'broker-2025-03-ok.items.json');
+    mutate(sc, 'Einzahlung', 'comdirect', 'Einzahlung');
+    mutate(sc, 'Verrechnungskonto', 'Finanzreport', 'Einzahlung');
+    expect(PARSERS.find((p) => p.detect(refreshed(sc)))?.id).toBe('scalable');
+
+    const tr = fixtureLines('trade-republic', 'kontoauszug-2025-03-ok.items.json');
+    mutate(tr, 'Stadtwerke Musterhaus', 'Scalable Capital Bank', 'Stadtwerke Musterhaus');
+    expect(PARSERS.find((p) => p.detect(refreshed(tr)))?.id).toBe('trade-republic');
+  });
+
+  test('an unknown document is unsupported', () => {
+    // Ohne Bankmerkmal in der Kopfzeile erkennt kein Parser den Auszug.
+    const lines = fixtureLines('scalable', 'broker-2025-03-ok.items.json');
+    mutate(lines, 'Scalable Capital Bank • Beispielallee 1, 12345 Musterstadt', 'Musterbank', 'Scalable Capital');
+    expect(PARSERS.filter((p) => p.detect(refreshed(lines)))).toEqual([]);
+  });
+
+  test('every fixture is claimed by exactly one parser', () => {
+    for (const dir of ['comdirect', 'scalable', 'trade-republic']) {
+      const files = fs.readdirSync(path.join(FIXTURES, dir)).filter((f) => f.endsWith('.items.json'));
+      expect(files.length).toBeGreaterThan(0);
+      for (const file of files) {
+        const claimed = PARSERS.filter((p) => p.detect(fixtureLines(dir, file)));
+        expect(claimed.length, `${dir}/${file}`).toBe(1);
+      }
+    }
   });
 
   test('rejects non-PDF bytes and damaged PDFs', async () => {
@@ -148,12 +159,7 @@ describe('comdirect: Lesen', () => {
   test('rejects a closing balance that differs from the overview', () => {
     const lines = linesOf('finanzreport-2025-03-ok.items.json');
     mutate(lines, '+2.173,30', '+2.173,31', 'Neuer');
-    expect(() => PARSERS[0]!.parse(lines)).toThrow(StatementRejectedError);
-    try {
-      PARSERS[0]!.parse(lines);
-    } catch (err) {
-      expect((err as StatementRejectedError).rejection.reason).toBe('balance_mismatch');
-    }
+    expect(rejectionOf(() => PARSERS[0]!.parse(lines)).reason).toBe('balance_mismatch');
   });
 
   test('ignores the page footer inside an open section', () => {
@@ -173,16 +179,10 @@ describe('comdirect: Lesen', () => {
   test('rejects an unreadable booking line with page and line only', () => {
     const lines = linesOf('finanzreport-2025-03-ok.items.json');
     mutate(lines, '-64,30', '-64,3O', 'Stadtwerke');
-    try {
-      PARSERS[0]!.parse(lines);
-      throw new Error('keine Ablehnung');
-    } catch (err) {
-      expect(err).toBeInstanceOf(StatementRejectedError);
-      const rejection = JSON.parse(JSON.stringify((err as StatementRejectedError).rejection));
-      expect(Object.keys(rejection).sort()).toEqual(['line', 'page', 'reason']);
-      expect(rejection).toMatchObject({ reason: 'unreadable_line', page: 2 });
-      expect(typeof rejection.line).toBe('number');
-    }
+    const rejection = JSON.parse(JSON.stringify(rejectionOf(() => PARSERS[0]!.parse(lines))));
+    expect(Object.keys(rejection).sort()).toEqual(['line', 'page', 'reason']);
+    expect(rejection).toMatchObject({ reason: 'unreadable_line', page: 2 });
+    expect(typeof rejection.line).toBe('number');
   });
 
   test('the input bytes stay usable after reading', async () => {
@@ -204,5 +204,34 @@ describe('Lesen: Hash', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.sha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe('Lesen: Entwurf bei Summenfehler', () => {
+  const broker = () => fixtureLines('scalable', 'broker-2025-03-ok.items.json');
+  const parsedBroker = () => PARSERS.find((p) => p.detect(refreshed(broker())))!.parse(broker());
+
+  test('a sum mismatch carries a draft with the read statement', async () => {
+    expect(checkBalances(parsedBroker())).toBe(true);
+    const off = parsedBroker();
+    off.accounts[0]!.openingCents += 1;
+    expect(checkBalances(off)).toBe(false);
+
+    // Summenfehler aus der Prüfung am Ende des Lesens: Entwurf mit Hash und Auszug.
+    const data = pdf('comdirect', 'finanzreport-2025-03-balance-error.pdf');
+    const result = await readStatement(data);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.rejection).toEqual({ reason: 'balance_mismatch', page: null, line: null });
+    expect(result.draft?.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(checkBalances(result.draft!.statement)).toBe(false);
+  });
+
+  test('parser rejections carry no draft', async () => {
+    const result = await readStatement(pdf('trade-republic', 'kontoauszug-2025-03-balance-error.pdf'));
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.rejection).toMatchObject({ reason: 'balance_mismatch', page: 1, line: 16 });
+    expect(result.draft).toBeUndefined();
   });
 });

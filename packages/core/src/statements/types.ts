@@ -16,7 +16,7 @@ export interface StatementLine {
 export interface StatementAccount {
   iban: string;
   institution: string;
-  kind: BankAccountKind;
+  kind: BankAccountKind | null; // null = im Dokument nicht erkennbar
   name: string; // Bezeichnung im Dokument
   from: string;
   to: string;
@@ -64,4 +64,5 @@ export interface StatementParser {
 
 export type ReadResult =
   | { ok: true; sha256: string; statement: ParsedStatement }
-  | { ok: false; rejection: Rejection };
+  // draft: nur bei balance_mismatch aus der Summenprüfung; der Nutzer kann die Salden korrigieren.
+  | { ok: false; rejection: Rejection; draft?: { sha256: string; statement: ParsedStatement } };

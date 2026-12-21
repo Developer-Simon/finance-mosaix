@@ -1,7 +1,7 @@
 import { Canvas, dmy, formatCents, makeIban, printed, renderFixture, type Fixture, type Variant } from './core.ts';
 
 export type ScTxn = { booked: string; value: string; text: string; cents: number; note?: string };
-export type ScData = { statementNo: string; from: string; to: string; iban: string; openingCents: number; txns: ScTxn[]; closingCents: number };
+export type ScData = { statementNo: string; from: string; to: string; label: 'Verrechnungskonto' | 'Tagesgeld'; iban: string; openingCents: number; txns: ScTxn[]; closingCents: number };
 
 function withClosing(d: Omit<ScData, 'closingCents'>): ScData {
   const closingCents = d.openingCents + d.txns.reduce((a, t) => a + t.cents, 0);
@@ -12,6 +12,7 @@ export const SCALABLE_BROKER: ScData = withClosing({
   statementNo: '4711000123',
   from: '2025-03-01',
   to: '2025-03-31',
+  label: 'Verrechnungskonto',
   iban: makeIban('12345678', '0000098765'),
   openingCents: 101457,
   txns: [
@@ -26,6 +27,7 @@ export const SCALABLE_TAGESGELD: ScData = withClosing({
   statementNo: '5520001987',
   from: '2025-03-01',
   to: '2025-03-31',
+  label: 'Tagesgeld',
   iban: makeIban('10020030', '0000054321'),
   openingCents: 10141479,
   txns: [
@@ -99,7 +101,7 @@ export async function buildScalable(kind: 'broker' | 'tagesgeld', variant: Varia
   c.text(70, 'Auszug Nr.');
   c.text(180, d.statementNo);
   c.down(12);
-  c.text(70, 'Verrechnungskonto');
+  c.text(70, d.label);
   c.text(180, d.iban.replace(/\s/g, ''));
   c.down(12);
   c.text(70, `Kontostand am ${dmy(d.from)}`);

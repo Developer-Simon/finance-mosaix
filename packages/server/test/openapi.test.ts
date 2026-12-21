@@ -37,7 +37,7 @@ test('every api route is described with an operationId and a 401 response', asyn
     'GET /api/books/{id}/transfer-category', 'PUT /api/books/{id}/transfer-category',
     'POST /api/books/{id}/statement-imports', 'POST /api/books/{id}/statement-imports/{importId}/files',
     'DELETE /api/books/{id}/statement-imports/{importId}/files/{index}', 'GET /api/books/{id}/statement-imports/{importId}/accounts',
-    'POST /api/books/{id}/statement-imports/{importId}/preview', 'POST /api/books/{id}/statement-imports/{importId}/commit',
+    'POST /api/books/{id}/statement-imports/{importId}/preview', 'POST /api/books/{id}/statement-imports/{importId}/commit', 'POST /api/books/{id}/statement-imports/{importId}/drafts/{sha256}/accept',
     'DELETE /api/books/{id}/statement-imports/{importId}',
     'GET /api/books/{id}/exports/years', 'GET /api/books/{id}/exports/{year}/summary', 'GET /api/books/{id}/exports/{year}/preview', 'GET /api/books/{id}/exports/{year}/file',
   ];

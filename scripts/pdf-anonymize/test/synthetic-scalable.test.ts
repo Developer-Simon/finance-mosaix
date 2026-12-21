@@ -32,6 +32,17 @@ describe.each(kinds)('Scalable %s', (kind, data) => {
   });
 });
 
+it('Beschriftung vor der IBAN: Verrechnungskonto beim Broker, Tagesgeld beim Tagesgeld', async () => {
+  const broker = await buildScalable('broker', 'ok');
+  const tagesgeld = await buildScalable('tagesgeld', 'ok');
+  const ibanLine = (layout: string, label: string, iban: string) =>
+    layout.split('\n').find((l) => l.trimStart().startsWith(label) && l.includes(iban));
+  expect(ibanLine(broker.layout, 'Verrechnungskonto', SCALABLE_BROKER.iban.replace(/\s/g, ''))).toBeDefined();
+  expect(ibanLine(tagesgeld.layout, 'Tagesgeld', SCALABLE_TAGESGELD.iban.replace(/\s/g, ''))).toBeDefined();
+  expect(SCALABLE_BROKER.label).toBe('Verrechnungskonto');
+  expect(SCALABLE_TAGESGELD.label).toBe('Tagesgeld');
+});
+
 it('Tagesgeld: Valuta liegt vor der Buchung', () => {
   expect(SCALABLE_TAGESGELD.txns.every((t) => t.value < t.booked)).toBe(true);
 });

@@ -5,7 +5,7 @@
               Kontoauszug
               Zeitraum 01.03.2025 - 31.03.2025
               Auszug Nr.            5520001987
-              Verrechnungskonto     DE81100200300000054321
+              Tagesgeld             DE81100200300000054321
               Kontostand am 01.03.2025   101.414,79 EUR
               Kontostand am 31.03.2025   1.600.456,61 EUR
               Buchung      Wertstellung   Beschreibung                                              Betrag

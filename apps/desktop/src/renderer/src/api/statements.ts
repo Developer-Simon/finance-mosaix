@@ -18,12 +18,32 @@ export interface StatementRejection {
   line: number | null;
 }
 
+/** Entwurf eines Auszugs mit Summenfehler: gelesene Salden und Umsatzsumme je Konto, vor der Annahme. */
+export interface StatementDraft {
+  sha256: string;
+  accounts: {
+    iban: string;
+    name: string;
+    from: string;
+    to: string;
+    lines: number;
+    openingCents: number;
+    closingCents: number;
+    sumCents: number;
+  }[];
+}
+
+/** Korrigierte Salden je IBAN, in ganzen Cent. */
+export type DraftBalances = Record<string, { openingCents: number; closingCents: number }>;
+
 /** Antwort auf den Upload einer Datei: angenommen mit Konten, oder abgelehnt mit Grund. */
 export interface UploadedStatement {
   fileName: string;
   accepted: boolean;
   accounts: { iban: string; name: string; from: string; to: string; lines: number }[];
   rejection: StatementRejection | null;
+  /** Nur bei abgelehnter Datei mit Summenfehler; sonst null. */
+  draft: StatementDraft | null;
 }
 
 export interface StatementsApi {
@@ -34,6 +54,7 @@ export interface StatementsApi {
   preview(importId: string, accounts: AccountChoices): Promise<StatementPlan>;
   commit(importId: string, body: { accounts: AccountChoices; decisions: Record<string, RowDecision> }): Promise<StatementCommitResult>;
   discard(importId: string): Promise<void>;
+  acceptDraft(importId: string, sha256: string, balances: DraftBalances): Promise<UploadedStatement>;
 }
 
 export function createStatementsApi(
@@ -77,5 +98,11 @@ export function createStatementsApi(
     discard: async (importId) => {
       await request<unknown>('DELETE', `${base}/${encodeURIComponent(importId)}`);
     },
+    acceptDraft: (importId, sha256, balances) =>
+      request<UploadedStatement>(
+        'POST',
+        `${base}/${encodeURIComponent(importId)}/drafts/${encodeURIComponent(sha256)}/accept`,
+        { balances },
+      ),
   };
 }

@@ -146,7 +146,7 @@ describe('Buchungen und Überträge zuordnen', () => {
     const ledger = createAccount(db, 'Girokonto');
     createTransaction(db, { date: '2025-03-05', accountId: ledger.id, text: 'Bäckerei', lines: [{ categoryId: null, amountCents: -350 }] });
     const files = [statementFile('march.pdf', [account({ iban: GIRO, lines: [line()], closingCents: -350 })])];
-    const choices: AccountChoices = { [GIRO]: { bank: { create: { name: 'Giro' } }, account: 'new:Bank' } };
+    const choices: AccountChoices = { [GIRO]: { bank: { create: { name: 'Giro', kind: 'giro' } }, account: 'new:Bank' } };
     const row = planStatements(db, files, choices).statements[0]!.rows[0]!;
     expect(row.candidates).toEqual([]);
     expect(row.booking).toBe('new');

@@ -140,11 +140,14 @@ export function commitStatements(db: Db, history: LedgerHistory, backup: () => s
         }
         bankIds.set(proposal.iban, id);
       } else {
+        // Angelegt wird mit der gewählten Art; ohne Art wurde schon in planStatements abgelehnt.
+        const kind = choice.bank.create.kind ?? null;
+        if (kind === null) throw new UnresolvedConflictsError('Für das neue Bankkonto fehlt die Art.');
         const created = createBankAccount(db, {
           name: choice.bank.create.name,
           iban: proposal.iban,
           institution: proposal.institution,
-          kind: proposal.kind,
+          kind,
           accountId: ledgerOf(choice.account),
         });
         bankIds.set(proposal.iban, created.id);

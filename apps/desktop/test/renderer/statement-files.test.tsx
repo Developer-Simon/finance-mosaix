@@ -14,7 +14,7 @@ const ledger = {
 const ACCOUNTS = [{ iban: 'DE00', name: 'Girokonto', from: '2026-01-01', to: '2026-01-31', lines: 3 }];
 
 function accepted(fileName: string): UploadedStatement {
-  return { fileName, accepted: true, accounts: ACCOUNTS, rejection: null };
+  return { fileName, accepted: true, accounts: ACCOUNTS, rejection: null, draft: null };
 }
 
 function rendered(addFileImpl: StatementsApi['addFile']) {
@@ -26,6 +26,9 @@ function rendered(addFileImpl: StatementsApi['addFile']) {
     preview: vi.fn(),
     commit: vi.fn(),
     discard: vi.fn(async () => {}),
+    acceptDraft: vi.fn(async () => {
+      throw new Error('not called');
+    }),
   };
   render(<StatementImport api={api} ledger={ledger} onNavigate={vi.fn()} />);
   return api;
@@ -40,7 +43,7 @@ describe('StatementImport: Dateischritt', () => {
     const user = userEvent.setup();
     const api = rendered(async (_id, file) => {
       if (file.name === 'b.pdf') {
-        return { fileName: 'b.pdf', accepted: false, accounts: [], rejection: { reason: 'unreadable_line', page: 2, line: 5 } };
+        return { fileName: 'b.pdf', accepted: false, accounts: [], rejection: { reason: 'unreadable_line', page: 2, line: 5 }, draft: null };
       }
       return accepted(file.name);
     });

@@ -1,17 +1,23 @@
 import { useState } from 'react';
-import type { Account } from '@mosaix/core';
+import type { Account, BankAccountKind } from '@mosaix/core';
 import type { AccountChoice, AccountChoices, AccountIgnore, LedgerTarget, StatementAccountProposal } from '@mosaix/core/statements';
+import { kindChoices } from '../balances/BankAccountsDialog';
 import { t, type MessageKey } from '../i18n';
 import { SelectMenu, type MenuChoice } from '../ui/SelectMenu';
 import { Segmented } from '../ui/Segmented';
 
-/** Auswahl einer Zeile: Bankkonto „create“ oder „id:<Id>“, Buchungskonto „“ (offen), „id:<Id>“ oder „new“ mit Name. */
+/**
+ * Auswahl einer Zeile: Bankkonto „create“ oder „id:<Id>“, Art („“ offen, sonst die Art des neuen Bankkontos),
+ * Buchungskonto „“ (offen), „id:<Id>“, „new“ mit Name oder „like“. accountManual merkt, ob das Buchungskonto von Hand gewählt wurde.
+ */
 interface Row {
   bank: string;
   bankName: string;
+  kind: BankAccountKind | '';
   /** „“ (offen), „id:<Id>“, „new“ (mit Name) oder „like“ (Name des Bankkontos). */
   account: string;
   accountName: string;
+  accountManual: boolean;
   /** Dieses Konto des Auszugs nicht übernehmen. */
   ignore: boolean;
 }
@@ -19,6 +25,7 @@ interface Row {
 function initialRow(p: StatementAccountProposal): Row {
   const bank = 'bankAccountId' in p.bank ? `id:${p.bank.bankAccountId}` : 'create';
   const bankName = 'create' in p.bank ? p.bank.create.name : '';
+  const kind = p.kind ?? '';
   let account = '';
   let accountName = '';
   if (typeof p.account === 'number') account = `id:${p.account}`;
@@ -26,7 +33,7 @@ function initialRow(p: StatementAccountProposal): Row {
     account = 'new';
     accountName = p.account.slice(4);
   }
-  return { bank, bankName, account, accountName, ignore: false };
+  return { bank, bankName, kind, account, accountName, accountManual: false, ignore: false };
 }
 
 /** Id hinter „id:<Id>“, sonst null. */
@@ -58,7 +65,9 @@ function choiceOf(p: StatementAccountProposal, row: Row, ledgerAccounts: Account
   } else if (row.bank === 'create') {
     const name = row.bankName.trim();
     if (name === '') return null;
-    bank = { create: { name } };
+    // Offene Art: keine Zuordnung, bis eine gewählt ist.
+    if (row.kind === '') return null;
+    bank = { create: { name, kind: row.kind } };
   } else {
     const id = idOf(row.bank);
     if (id === null) return null;
@@ -102,8 +111,25 @@ export function StatementAccounts({ proposals, ledgerAccounts, onBack, onNext }:
     { value: 'new', label: t('import.target.create'), icon: 'plus' },
   ];
 
+  const kindMenu: MenuChoice<BankAccountKind | ''>[] = [
+    { value: '', label: t('statements.accounts.kindChoose') },
+    ...kindChoices(),
+  ];
+
   function setRow(iban: string, next: Row) {
     setRows((prev) => ({ ...prev, [iban]: next }));
+  }
+
+  // Wechsel der Art setzt das Buchungskonto auf den Vorschlag dieser Art, außer es wurde in der Zeile schon von Hand gewählt.
+  function pickKind(p: StatementAccountProposal, row: Row, value: BankAccountKind | '') {
+    if (value === '' || row.accountManual) {
+      setRow(p.iban, { ...row, kind: value });
+      return;
+    }
+    const target = p.accountByKind[value];
+    if (typeof target === 'number') setRow(p.iban, { ...row, kind: value, account: `id:${target}` });
+    else if (typeof target === 'string') setRow(p.iban, { ...row, kind: value, account: 'new', accountName: target.slice(4) });
+    else setRow(p.iban, { ...row, kind: value, account: '' });
   }
 
   // Wahl eines Excel-Bankkontos ohne IBAN: sein Buchungskonto ist fest, sonst bleibt die Wahl offen.
@@ -163,7 +189,7 @@ export function StatementAccounts({ proposals, ledgerAccounts, onBack, onNext }:
               <div className="account-card-head">
                 <div>
                   <strong>{p.name}</strong>
-                  <span className="statement-period"> {t(kindKey)} · {p.iban}</span>
+                  <span className="statement-period"> {p.kind !== null ? `${t(kindKey)} · ` : ''}{p.iban}</span>
                 </div>
                 {canIgnore && (
                   <Segmented<'take' | 'ignore'>
@@ -193,13 +219,22 @@ export function StatementAccounts({ proposals, ledgerAccounts, onBack, onNext }:
                           onChange={(value) => pickBank(p, row, value)}
                         />
                         {row.bank === 'create' && (
-                          <input
-                            type="text"
-                            className="cat-input"
-                            aria-label={t('import.bank.name')}
-                            value={row.bankName}
-                            onChange={(event) => setRow(p.iban, { ...row, bankName: event.target.value })}
-                          />
+                          <>
+                            <input
+                              type="text"
+                              className="cat-input"
+                              aria-label={t('import.bank.name')}
+                              value={row.bankName}
+                              onChange={(event) => setRow(p.iban, { ...row, bankName: event.target.value })}
+                            />
+                            <SelectMenu
+                              label={t('balances.accounts.kind')}
+                              hideLabel
+                              value={row.kind}
+                              choices={kindMenu}
+                              onChange={(value) => pickKind(p, row, value)}
+                            />
+                          </>
                         )}
                       </div>
                     )}
@@ -215,7 +250,7 @@ export function StatementAccounts({ proposals, ledgerAccounts, onBack, onNext }:
                           hideLabel
                           value={row.account}
                           choices={bookingWithLike}
-                          onChange={(value) => setRow(p.iban, { ...row, account: value })}
+                          onChange={(value) => setRow(p.iban, { ...row, account: value, accountManual: true })}
                         />
                         {row.account === 'new' && (
                           <input

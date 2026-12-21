@@ -29,6 +29,35 @@ describe('Konten zuordnen', () => {
     });
   });
 
+  test('the detected kind is preset, with a ledger account for each kind', () => {
+    const db = freshDb();
+    const only = createAccount(db, 'Haushalt').id;
+    const files = [statementFile('broker.pdf', [account({ iban: GIRO, kind: 'broker_cash', name: 'Verrechnungskonto' })])];
+    const [proposal] = proposeStatementAccounts(db, files);
+    expect(proposal).toMatchObject({
+      kind: 'broker_cash',
+      bank: { create: { name: 'Testbank Verrechnungskonto', kind: 'broker_cash' } },
+      account: only,
+      accountByKind: { giro: only, savings: 'new:Tagesgeld', broker_cash: only },
+    });
+  });
+
+  test('an open kind leaves kind and ledger account to choose', () => {
+    const db = freshDb();
+    const only = createAccount(db, 'Haushalt').id;
+    const files = [statementFile('unbekannt.pdf', [account({ iban: GIRO, kind: null })])];
+    const [proposal] = proposeStatementAccounts(db, files);
+    expect(proposal).toMatchObject({
+      kind: null,
+      account: null,
+      bank: { create: { name: 'Testbank Girokonto', kind: null } },
+      accountByKind: { giro: only, savings: 'new:Tagesgeld', broker_cash: only },
+    });
+    expect(() => assertAccountChoices(db, files, {
+      [GIRO]: { bank: { create: { name: 'Testbank Girokonto', kind: null } }, account: only },
+    })).toThrow(UnresolvedConflictsError);
+  });
+
   test('several ledger accounts leave the giro choice open', () => {
     const db = freshDb();
     const bar = createAccount(db, 'Bar').id;
@@ -37,7 +66,7 @@ describe('Konten zuordnen', () => {
     expect(proposeStatementAccounts(db, files)[0]?.account).toBeNull();
     expect(() => assertAccountChoices(db, files, {})).toThrow(UnresolvedConflictsError);
     expect(() => assertAccountChoices(db, files, {
-      [GIRO]: { bank: { create: { name: 'Testbank Girokonto' } }, account: bar },
+      [GIRO]: { bank: { create: { name: 'Testbank Girokonto', kind: 'giro' } }, account: bar },
     })).not.toThrow();
   });
 

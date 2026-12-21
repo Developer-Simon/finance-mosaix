@@ -258,3 +258,44 @@
   .account-card-body { transition: none; }
   .category-trigger:active { transform: none; }
 }
+
+/* Salden korrigieren: klappt unter dem Auszug auf, ausgehend vom Auslöser (transform-origin oben). */
+.draft-trigger { margin-top: 8px; }
+.draft-trigger:active { transform: scale(0.97); }
+.statement-draft { margin-top: 10px; display: flex; flex-direction: column; gap: 10px; transform-origin: top left; animation: draft-in 240ms var(--ease-out); }
+.draft-accounts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.draft-account {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; padding: 12px 14px;
+  border-radius: 12px; background: var(--surface); border: 1px solid var(--line);
+}
+.draft-account-head { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.draft-account-head strong { font-weight: 600; letter-spacing: -0.01em; }
+.draft-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.draft-field input {
+  font: inherit; font-variant-numeric: tabular-nums; text-align: right; padding: 7px 10px;
+  border-radius: 8px; border: 1px solid var(--line-strong); background: var(--bg); color: var(--text);
+  transition: border-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out), background-color 140ms var(--ease-out);
+}
+.draft-field input:focus { outline: none; border-color: var(--accent); background: var(--surface); box-shadow: 0 0 0 3px var(--accent-soft); }
+.draft-field input[aria-invalid='true'] { border-color: var(--danger); box-shadow: 0 0 0 3px var(--danger-soft); }
+/* Rechenhinweis: Warnton, solange die Salden nicht aufgehen; bei Übereinstimmung ruhiges Grün. */
+.draft-hint {
+  grid-column: 1 / -1; margin: 0; padding: 8px 10px 8px 12px; position: relative; border-radius: 8px;
+  font-size: 12.5px; line-height: 1.45; font-variant-numeric: tabular-nums; color: var(--text);
+  background: var(--warn-soft); transition: background-color 200ms var(--ease-out);
+}
+.draft-hint::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: var(--warn); transition: background-color 200ms var(--ease-out); }
+.draft-hint.balanced { background: var(--income-soft); }
+.draft-hint.balanced::before { background: var(--income); }
+.draft-quick { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
+.draft-quick-btn { font-size: 12.5px; padding: 5px 10px; }
+.draft-quick-btn:active:not(:disabled) { transform: scale(0.97); }
+.draft-actions { display: flex; justify-content: flex-end; }
+.draft-actions .btn:active:not(:disabled) { transform: scale(0.97); }
+@keyframes draft-in { from { opacity: 0; transform: translateY(-6px) scale(0.985); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .statement-draft { animation: draft-fade 160ms linear; }
+  .draft-trigger:active, .draft-actions .btn:active:not(:disabled), .draft-quick-btn:active:not(:disabled) { transform: none; }
+}
+@keyframes draft-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (max-width: 520px) { .draft-account { grid-template-columns: 1fr; } }
