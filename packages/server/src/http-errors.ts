@@ -30,6 +30,7 @@ const STATUS_BY_CODE: Record<MosaixErrorCode, number> = {
   invalid_iban: 400,
   balances_incomplete: 409,
   nothing_to_correct: 409,
+  invalid_rule: 400,
 };
 
 export function statusForCode(code: MosaixErrorCode): number {

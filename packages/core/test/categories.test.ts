@@ -9,6 +9,7 @@ import { seedDefaults } from '../src/ledger/defaults';
 import {
   createCategory, deleteCategory, listCategories, mergeCategory, updateCategory,
 } from '../src/ledger/categories';
+import { createSuggestionRule, listSuggestionRules } from '../src/suggestions/rules';
 
 const freshDb = () => {
   const db = openDatabase(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mosaix-cat-')), 'b.db'), null);
@@ -68,4 +69,24 @@ test('rejects empty and overlong category names', () => {
 test('a main category without a stated kind becomes an expense', () => {
   const db = freshDb();
   expect(createCategory(db, { name: 'Haustier', parentId: null })).toMatchObject({ kind: 'expense', parentId: null });
+});
+
+test('merging a category moves its rules', () => {
+  const db = freshDb();
+  const old = createCategory(db, { name: 'Alt Vorschlag', parentId: null, kind: 'expense' });
+  const target = createCategory(db, { name: 'Neu Vorschlag', parentId: null, kind: 'expense' });
+  createSuggestionRule(db, { kind: 'contains', pattern: 'Rewe', text: null, categoryId: old.id });
+  mergeCategory(db, old.id, target.id);
+  expect(listSuggestionRules(db).rules.map((r) => r.categoryId)).toEqual([target.id]);
+});
+
+test('deleting a category clears it in rules and removes rules without a text', () => {
+  const db = freshDb();
+  const gone = createCategory(db, { name: 'Weg Vorschlag', parentId: null, kind: 'expense' });
+  createSuggestionRule(db, { kind: 'contains', pattern: 'Rewe', text: null, categoryId: gone.id });
+  createSuggestionRule(db, { kind: 'contains', pattern: 'Edeka', text: 'Einkauf', categoryId: gone.id });
+  deleteCategory(db, gone.id);
+  expect(listSuggestionRules(db).rules).toEqual([
+    { id: expect.any(Number), kind: 'contains', pattern: 'Edeka', text: 'Einkauf', categoryId: null },
+  ]);
 });
