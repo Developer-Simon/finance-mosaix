@@ -1,14 +1,17 @@
 import { execFileSync } from 'node:child_process';
-import { randomBytes, randomInt } from 'node:crypto';
-import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { createHmac, randomBytes, randomInt } from 'node:crypto';
+import { chmod, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
+import { computeOverrides, jitterAmount, type ChainStore } from './amounts.ts';
 import { findLeaks, type Leak } from './check.ts';
 import { loadAllow } from './allowlist.ts';
 import { extractPages } from './extract.ts';
+import { anonymizeLine, groupLines } from './lines.ts';
 import { toLayoutText } from './layout.ts';
+import { findProfile, type Profile } from './profiles/index.ts';
 import { renderPdf } from './render.ts';
-import { anonymizeText, type Context, type Replacement, type Secrets } from './rules.ts';
-import type { PageText } from './types.ts';
+import { type Context, type Replacement, type Secrets } from './rules.ts';
+import type { Line, PageText, TextItem } from './types.ts';
 
 type Options = {
   inputs: string[];
@@ -16,6 +19,15 @@ type Options = {
   allowFiles: string[];
   out: string | undefined;
   privateDir: string | undefined;
+};
+
+type Doc = {
+  file: string;
+  name: string;
+  pages: PageText[];
+  lines: Line[];
+  profile: Profile | undefined;
+  sortKey: string;
 };
 
 function errorMessage(err: unknown): string {
@@ -92,6 +104,28 @@ async function loadSecrets(file: string): Promise<Secrets> {
   return secrets;
 }
 
+// Kettenspeicher: Hex-Schlüssel -> Cent. Fehlt die Datei, startet die Kette leer.
+async function loadChain(file: string): Promise<ChainStore> {
+  let raw: string;
+  try {
+    raw = await readFile(file, 'utf8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return new Map();
+    throw err;
+  }
+  return new Map(Object.entries(JSON.parse(raw) as Record<string, number>));
+}
+
+async function saveChain(file: string, chain: ChainStore): Promise<void> {
+  await writeFile(file, JSON.stringify(Object.fromEntries(chain), null, 2), { mode: 0o600 });
+  await chmod(file, 0o600);
+}
+
+// Erste 8 Hex-Zeichen von HMAC-SHA256(key, 'file:' + Originaldateiname): stabil je Datei, ohne den Namen zu verraten.
+function fileHash(key: string, name: string): string {
+  return createHmac('sha256', key).update(`file:${name}`).digest('hex').slice(0, 8);
+}
+
 function uniqueBase(name: string, used: Set<string>): string {
   let candidate = name;
   for (let n = 2; used.has(candidate); n++) candidate = `${name}-${n}`;
@@ -101,13 +135,22 @@ function uniqueBase(name: string, used: Set<string>): string {
 
 function buildReport(
   base: string,
+  original: string,
+  profileId: string | undefined,
   secrets: Secrets,
   replacements: Replacement[],
   originalPages: PageText[],
   leaks: Leak[],
 ): string {
   const lines: string[] = [];
-  lines.push(`Bericht: ${base}`, `Faktor: ${secrets.factor}`, `Jahresverschiebung: ${secrets.yearShift}`, '');
+  lines.push(
+    `Original: ${original}`,
+    `Profil: ${profileId ?? 'keins'}`,
+    `Bericht: ${base}`,
+    `Faktor: ${secrets.factor}`,
+    `Jahresverschiebung: ${secrets.yearShift}`,
+    '',
+  );
 
   const sorted = [...replacements].sort(
     (a, b) => a.kind.localeCompare(b.kind) || a.original.localeCompare(b.original),
@@ -159,6 +202,8 @@ async function main(argv: string[]): Promise<number> {
   await mkdir(privateDir, { recursive: true });
   await mkdir(outDir, { recursive: true });
   const secrets = await loadSecrets(join(privateDir, 'secrets.json'));
+  const chainFile = join(privateDir, 'balances.json');
+  const chain = await loadChain(chainFile);
 
   const extra: string[] = [];
   for (const file of opts.allowFiles) extra.push(await readFile(resolve(file), 'utf8'));
@@ -177,16 +222,50 @@ async function main(argv: string[]): Promise<number> {
   }
   files.sort();
 
-  const usedBases = new Set<string>();
+  // Erst alle Dateien lesen und erkennen, dann in fester Reihenfolge verarbeiten (Kettenspeicher).
+  const docs: Doc[] = [];
   for (const file of files) {
-    const base = uniqueBase(basename(file).replace(/\.pdf$/i, ''), usedBases);
+    const name = basename(file);
     try {
       const pages = await extractPages(file);
+      const lines = pages.flatMap((page, i) => groupLines(page, i + 1));
+      const profile = findProfile(lines);
+      docs.push({ file, name, pages, lines, profile, sortKey: profile ? profile.sortKey(lines) : '' });
+    } catch (err) {
+      errorFound = true;
+      console.log(`${name}: ${errorMessage(err)}`);
+    }
+  }
+  docs.sort((a, b) => {
+    if (a.profile && b.profile) return a.sortKey.localeCompare(b.sortKey) || a.name.localeCompare(b.name);
+    if (a.profile || b.profile) return a.profile ? -1 : 1;
+    return a.name.localeCompare(b.name);
+  });
+
+  const usedBases = new Set<string>();
+  for (const doc of docs) {
+    const base = uniqueBase(`${doc.profile?.id ?? 'auszug'}-${fileHash(secrets.key, doc.name)}`, usedBases);
+    try {
       const ctx: Context = { secrets, allow, log: new Map() };
-      const anon: PageText[] = pages.map((page) => ({
+      let overrides: Map<number, Map<number, number>> | undefined;
+      if (doc.profile) {
+        const key = secrets.key;
+        ctx.mapAmount = (cents) => jitterAmount(cents, key);
+        overrides = computeOverrides(doc.profile.plan(doc.lines), secrets.key, chain);
+      } else {
+        console.log(`${base}: kein Bankprofil, Beträge nur mit Faktor verschleiert (zurückrechenbar)`);
+      }
+
+      const itemsPerPage: TextItem[][] = doc.pages.map(() => []);
+      doc.lines.forEach((line, index) => {
+        for (const item of anonymizeLine(line, ctx, overrides?.get(index))) {
+          if (item.str !== '') itemsPerPage[line.page - 1]!.push(item);
+        }
+      });
+      const anon: PageText[] = doc.pages.map((page, i) => ({
         width: page.width,
         height: page.height,
-        items: page.items.map((item) => ({ ...item, str: anonymizeText(item.str, ctx) })),
+        items: itemsPerPage[i]!,
       }));
       const pdf = await renderPdf(anon);
 
@@ -202,7 +281,10 @@ async function main(argv: string[]): Promise<number> {
       }
 
       const reportPath = join(privateDir, `${base}.report.txt`);
-      await writeFile(reportPath, buildReport(base, secrets, [...ctx.log.values()], pages, leaks));
+      await writeFile(
+        reportPath,
+        buildReport(base, doc.name, doc.profile?.id, secrets, [...ctx.log.values()], doc.pages, leaks),
+      );
 
       if (leaks.length > 0) {
         leakFound = true;
@@ -213,12 +295,15 @@ async function main(argv: string[]): Promise<number> {
       await writeFile(join(outDir, `${base}.pdf`), pdf);
       await writeFile(join(outDir, `${base}.items.json`), JSON.stringify(anon, null, 2));
       await writeFile(join(outDir, `${base}.layout.txt`), anon.map((page) => toLayoutText(page)).join('\f\n'));
-      console.log(`${base}: ${pages.length} Seiten, ${ctx.log.size} Ersetzungen, ohne Leck`);
+      console.log(
+        `${base} (Original: ${doc.name}): ${doc.pages.length} Seiten, ${ctx.log.size} Ersetzungen, ohne Leck`,
+      );
     } catch (err) {
       errorFound = true;
-      console.log(`${base}: ${errorMessage(err)}`);
+      console.log(`${doc.name}: ${errorMessage(err)}`);
     }
   }
+  await saveChain(chainFile, chain);
 
   if (leakFound) return 2;
   if (errorFound) return 1;
