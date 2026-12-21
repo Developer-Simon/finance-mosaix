@@ -1,39 +1,15 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { groupLines } from '../../anonymize/src/lines.ts';
-import type { Line, PageText } from '../../anonymize/src/types.ts';
 import { PARSERS } from '../src/statements/parsers/index.ts';
-import { StatementRejectedError } from '../src/statements/types.ts';
 import { readStatement } from '../src/statements/read.ts';
+import {
+  linesOf as fixtureLines,
+  mutate,
+  pdf,
+  readOk,
+  rejectionOf,
+} from './statement-fixtures.ts';
 
-const FIXTURES = path.join(__dirname, 'fixtures', 'statements');
-const COMDIRECT = path.join(FIXTURES, 'comdirect');
-
-function pdf(dir: string, name: string): Uint8Array {
-  return new Uint8Array(fs.readFileSync(path.join(FIXTURES, dir, name)));
-}
-
-// Zeilen aus den extrahierten Items (gleiche Gruppierung wie beim Lesen der PDF).
-function linesOf(file: string): Line[] {
-  const pages = JSON.parse(fs.readFileSync(path.join(COMDIRECT, file), 'utf8')) as PageText[];
-  return pages.flatMap((page, i) => groupLines(page, i + 1));
-}
-
-// Ändert ein Item (Text "find") in der Zeile, deren Text "from" enthält.
-function mutate(lines: Line[], find: string, replace: string, from: string): void {
-  const line = lines.find((l) => l.items.some((it) => it.str === find) && l.text.includes(from));
-  if (line === undefined) throw new Error('Testzeile fehlt');
-  const item = line.items.find((it) => it.str === find);
-  if (item === undefined) throw new Error('Testitem fehlt');
-  item.str = replace;
-}
-
-async function readOk(dir: string, name: string) {
-  const result = await readStatement(pdf(dir, name));
-  if (!result.ok) throw new Error(`abgelehnt: ${result.rejection.reason}`);
-  return result.statement;
-}
+const linesOf = (file: string) => fixtureLines('comdirect', file);
 
 describe('comdirect: Lesen', () => {
   test('reads March: giro and savings', async () => {
@@ -148,12 +124,7 @@ describe('comdirect: Lesen', () => {
   test('rejects a closing balance that differs from the overview', () => {
     const lines = linesOf('finanzreport-2025-03-ok.items.json');
     mutate(lines, '+2.173,30', '+2.173,31', 'Neuer');
-    expect(() => PARSERS[0]!.parse(lines)).toThrow(StatementRejectedError);
-    try {
-      PARSERS[0]!.parse(lines);
-    } catch (err) {
-      expect((err as StatementRejectedError).rejection.reason).toBe('balance_mismatch');
-    }
+    expect(rejectionOf(() => PARSERS[0]!.parse(lines)).reason).toBe('balance_mismatch');
   });
 
   test('ignores the page footer inside an open section', () => {
@@ -173,16 +144,10 @@ describe('comdirect: Lesen', () => {
   test('rejects an unreadable booking line with page and line only', () => {
     const lines = linesOf('finanzreport-2025-03-ok.items.json');
     mutate(lines, '-64,30', '-64,3O', 'Stadtwerke');
-    try {
-      PARSERS[0]!.parse(lines);
-      throw new Error('keine Ablehnung');
-    } catch (err) {
-      expect(err).toBeInstanceOf(StatementRejectedError);
-      const rejection = JSON.parse(JSON.stringify((err as StatementRejectedError).rejection));
-      expect(Object.keys(rejection).sort()).toEqual(['line', 'page', 'reason']);
-      expect(rejection).toMatchObject({ reason: 'unreadable_line', page: 2 });
-      expect(typeof rejection.line).toBe('number');
-    }
+    const rejection = JSON.parse(JSON.stringify(rejectionOf(() => PARSERS[0]!.parse(lines))));
+    expect(Object.keys(rejection).sort()).toEqual(['line', 'page', 'reason']);
+    expect(rejection).toMatchObject({ reason: 'unreadable_line', page: 2 });
+    expect(typeof rejection.line).toBe('number');
   });
 
   test('the input bytes stay usable after reading', async () => {
