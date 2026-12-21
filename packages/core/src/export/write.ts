@@ -250,23 +250,26 @@ function writeOverview(wb: ExcelJS.Workbook, model: YearModel): ChartSpec[] {
     const lastCatL = colToLetter(lastCat);
 
     ws.getCell(r, 1).value = m.sheetName;
-    ws.getCell(r, 2).value = i === 0 ? m.startCents / 100 : { formula: `D${r - 1}`, result: m.startCents / 100 };
+    const jumpPart = m.jumpCents === 0 ? '' : `+${euroLiteral(m.jumpCents)}`;
+    ws.getCell(r, 2).value = i === 0 ? m.startCents / 100 : { formula: `D${r - 1}${jumpPart}`, result: m.startCents / 100 };
     ws.getCell(r, 3).value = { formula: `${sheet}!${colToLetter(cash)}${sums}`, result: m.changeCents / 100 };
     ws.getCell(r, 4).value = { formula: `B${r}+C${r}`, result: (m.startCents + m.changeCents) / 100 };
     if (m.storedStartCents !== null) ws.getCell(r, 5).value = m.storedStartCents / 100;
 
     model.accounts.forEach((name, j) => {
       const change = m.accountChanges[j] ?? 0;
+      const jump = m.accountJumps[j] ?? 0;
       ws.getCell(r, accountCol(j)).value = {
         formula: `SUMPRODUCT((${sheet}!$${acctL}$${FIRST_ROW}:$${acctL}$${last}=${quoteString(name)})*${sheet}!$C$${FIRST_ROW}:$${lastCatL}$${last})`,
         result: change / 100,
       };
       totals[j] = (totals[j] ?? 0) + change;
-      running[j] = running[j]! + change;
+      running[j] = running[j]! + jump + change;
       balances[j]!.push(running[j]!);
       const before = i === 0 ? euroLiteral(model.accountStarts[j]!) : `${colToLetter(balanceCol(j))}${r - 1}`;
+      const jumpPart = jump === 0 ? '' : `+${euroLiteral(jump)}`;
       ws.getCell(r, balanceCol(j)).value = {
-        formula: `${before}+${colToLetter(accountCol(j))}${r}`,
+        formula: `${before}${jumpPart}+${colToLetter(accountCol(j))}${r}`,
         result: running[j]! / 100,
       };
     });
@@ -286,7 +289,7 @@ function writeOverview(wb: ExcelJS.Workbook, model: YearModel): ChartSpec[] {
   underline(ws, totalRow, lastCol);
 
   const amounts = model.months.flatMap((m) => [
-    m.startCents, m.changeCents, m.startCents + m.changeCents, m.storedStartCents ?? 0, ...m.accountChanges,
+    m.startCents, m.jumpCents, m.changeCents, m.startCents + m.changeCents, m.storedStartCents ?? 0, ...m.accountChanges, ...m.accountJumps,
   ]);
   const amountWidth = widthFor([...amounts, totalChange, ...totals, ...balances.flat()].map(moneyLength), 14);
   ws.getColumn(1).width = widthFor(model.months.map((m) => m.sheetName.length), 18);

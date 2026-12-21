@@ -11,6 +11,7 @@ export interface ExportRow { nr: number; text: string; account: string; cells: E
 export interface ExportMonth {
   month: string; sheetName: string; rows: ExportRow[]; rowCount: number;
   startCents: number; storedStartCents: number | null; openingAccount: string | null;
+  jumpCents: number; accountJumps: number[];              // Sprung = Excel-Summe minus Fortrechnung; Index wie YearModel.accounts; Januar 0
   changeCents: number; accountChanges: number[];          // Index wie YearModel.accounts
 }
 export type ExportWarningCode = 'uncategorized' | 'extra_column' | 'lines_merged' | 'link_flattened' | 'no_opening_balance';

@@ -149,11 +149,17 @@ test('a childless top category maps back by name', async () => {
   expect(proposeColumns(db, wb.sheets).find((p) => p.sub === 'Reisen')).toMatchObject({ target: { categoryId: reisen.id }, source: 'name' });
 });
 
-const openingRows = (db: Db) =>
-  db.prepare('SELECT account_id, month, amount_cents FROM opening_balances ORDER BY month, account_id').all();
+const openingRows = (db: Db) => ({
+  totals: db.prepare('SELECT month, amount_cents, account_id FROM opening_totals ORDER BY month').all(),
+  split: db.prepare('SELECT account_id, month, amount_cents FROM opening_split ORDER BY account_id').all(),
+});
 
 const setOpening = (db: Db, account: string, month: string, cents: number) =>
-  db.prepare('INSERT OR REPLACE INTO opening_balances (account_id, month, amount_cents) VALUES (?, ?, ?)')
+  db.prepare('INSERT OR REPLACE INTO opening_totals (month, amount_cents, account_id) VALUES (?, ?, ?)')
+    .run(month, cents, accountId(db, account));
+
+const setSplit = (db: Db, account: string, month: string, cents: number) =>
+  db.prepare('INSERT OR REPLACE INTO opening_split (account_id, month, amount_cents) VALUES (?, ?, ?)')
     .run(accountId(db, account), month, cents);
 
 const allSheets = (wb: Awaited<ReturnType<typeof parseWorkbook>>, data: Uint8Array) => ({
@@ -173,8 +179,9 @@ test('a book with its only opening balance in 2026-06 keeps it after a full re-i
 
 test('two accounts with openings in 2026-01 and a deviating one in 2026-04 stay unchanged after a full re-import', async () => {
   const { db, history, backups } = freshBook();
-  setOpening(db, 'Bank', '2026-01', 100000);
-  setOpening(db, 'Broker', '2026-01', 50000);
+  setOpening(db, 'Bank', '2026-01', 150000);
+  setSplit(db, 'Bank', '2026-01', 100000);
+  setSplit(db, 'Broker', '2026-01', 50000);
   setOpening(db, 'Bank', '2026-04', 123456);
   const before = openingRows(db);
   const { data } = await exportYear(db, { year: 2026, withBookings: true, language: 'de' });
@@ -188,5 +195,5 @@ test('a fresh book takes only the earliest derived opening from an export', asyn
   const { data } = await exportYear(source.db, { year: 2026, withBookings: false, language: 'de' });
   const fresh = freshBook();
   commitImport(fresh.db, fresh.history, fresh.backups.fn, allSheets(await parseWorkbook(data), data));
-  expect(openingRows(fresh.db)).toEqual([{ account_id: accountId(fresh.db, 'Bank'), month: '2026-01', amount_cents: 100000 }]);
+  expect(openingRows(fresh.db).totals).toEqual([{ month: '2026-01', amount_cents: 100000, account_id: accountId(fresh.db, 'Bank') }]);
 });

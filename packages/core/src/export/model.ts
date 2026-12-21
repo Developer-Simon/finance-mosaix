@@ -1,8 +1,8 @@
+import { balanceMonths, openingAccountId, sumOf } from '../balances/chain';
 import type { Db } from '../db/database';
 import type { Transaction } from '../ledger/types';
 import { exportColumns } from './columns';
 import { exportFileName, monthSheetName } from './labels';
-import { openingAccountOf, openingCents, storedOpening } from './opening';
 import { cellsFor, numberRows, type LinkTarget } from './rows';
 import type { ExportColumn, ExportMonth, ExportOptions, ExportRow, ExportSummary, ExportWarning, YearModel } from './types';
 
@@ -51,36 +51,26 @@ export function buildYearModel(db: Db, opts: ExportOptions): YearModel {
   const { columns, extra } = exportColumns(db, usedCategoryIds, language);
   if (extra > 0) warnings.push({ code: 'extra_column', month: null, count: extra });
 
-  // Konten: im Jahr benutzte (Vorlage: nicht archivierte) und alle mit einem Stand zu Jahresbeginn
+  // Fortrechnung des Jahres: je Monat Anfang, Änderung und Sprung, je Konto
+  const balances = balanceMonths(db, `${year}-01`, `${year}-12`);
+  const accountNames = new Map(
+    (db.prepare('SELECT id, name FROM accounts').all() as { id: number; name: string }[]).map((r) => [r.id, r.name]),
+  );
+  // Sprung eines Kontos im Monat i: Anfang minus Ende des Vormonats; im Januar steckt er schon im Jahresanfang
+  const jumpOf = (i: number, id: number): number =>
+    i === 0 ? 0 : (balances[i]!.start.get(id) ?? 0) - (balances[i - 1]!.end.get(id) ?? 0);
+
+  // Konten: im Jahr benutzte (Vorlage: nicht archivierte), dazu alle mit Anfang oder Sprung ≠ 0
   const wanted = new Set((db.prepare(
     withBookings
       ? 'SELECT DISTINCT account_id AS id FROM transactions WHERE date LIKE ?'
       : 'SELECT id FROM accounts WHERE archived = 0',
   ).all(...(withBookings ? [yearLike] : [])) as { id: number }[]).map((r) => r.id));
-  const accountRows = (db.prepare('SELECT id, name FROM accounts ORDER BY id').all() as { id: number; name: string }[])
-    .map((r) => ({ ...r, start: openingCents(db, `${year}-01`, r.id) }))
-    .filter((r) => wanted.has(r.id) || r.start !== 0);
+  const accountRows = [...accountNames.keys()]
+    .filter((id) => wanted.has(id) || (balances[0]!.start.get(id) ?? 0) !== 0 || balances.some((_, i) => jumpOf(i, id) !== 0))
+    .map((id) => ({ id, name: accountNames.get(id)! }));
   const accounts = accountRows.map((r) => r.name);
-  const accountStarts = accountRows.map((r) => r.start);
-  const accountIndex = new Map(accountRows.map((r, i) => [r.id, i]));
-  const accountNames = new Map(
-    (db.prepare('SELECT id, name FROM accounts').all() as { id: number; name: string }[]).map((r) => [r.id, r.name]),
-  );
-
-  // Änderungen je Monat, gesamt und je Konto
-  const changeByMonth = new Map<string, number>();
-  for (const r of db.prepare(
-    `SELECT substr(t.date, 1, 7) AS m, COALESCE(SUM(l.amount_cents), 0) AS cents FROM transactions t
-       JOIN transaction_lines l ON l.transaction_id = t.id WHERE t.date LIKE ? GROUP BY m`,
-  ).all(yearLike) as { m: string; cents: number }[]) changeByMonth.set(r.m, r.cents);
-  const accountChangeByMonth = new Map<string, number>();
-  for (const r of db.prepare(
-    `SELECT substr(t.date, 1, 7) AS m, t.account_id AS account, COALESCE(SUM(l.amount_cents), 0) AS cents FROM transactions t
-       JOIN transaction_lines l ON l.transaction_id = t.id WHERE t.date LIKE ? GROUP BY m, t.account_id`,
-  ).all(yearLike) as { m: string; account: number; cents: number }[]) {
-    const idx = accountIndex.get(r.account);
-    if (idx !== undefined) accountChangeByMonth.set(`${r.m}|${idx}`, r.cents);
-  }
+  const accountStarts = accountRows.map((r) => balances[0]!.start.get(r.id) ?? 0);
 
   // Hinweise je Monat: unkategorisierte Teilzeilen (nur mit Buchungen)
   const uncategorizedByMonth = new Map<string, number>();
@@ -108,33 +98,39 @@ export function buildYearModel(db: Db, opts: ExportOptions): YearModel {
     return { rows, merged, flattened };
   };
 
-  // Anfangswerte werden über das Jahr gekettet
-  let start = openingCents(db, `${year}-01`);
+  // Excel-Summe eines Monats, falls gespeichert
+  const storedTotal = db.prepare('SELECT amount_cents AS cents FROM opening_totals WHERE month = ?');
   const months: ExportMonth[] = [];
-  for (let mm = 1; mm <= 12; mm++) {
-    const month = `${year}-${String(mm).padStart(2, '0')}`;
-    const stored = storedOpening(db, month);
-    const change = changeByMonth.get(month) ?? 0;
+  for (let i = 0; i < 12; i++) {
+    const month = `${year}-${String(i + 1).padStart(2, '0')}`;
+    const bal = balances[i]!;
+    const startCents = sumOf(bal.start);
+    const stored = storedTotal.get(month) as { cents: number } | undefined;
     const { rows, merged, flattened } = withBookings ? monthRows(month) : { rows: [], merged: 0, flattened: 0 };
     const uncategorized = uncategorizedByMonth.get(month) ?? 0;
     if (uncategorized > 0) warnings.push({ code: 'uncategorized', month, count: uncategorized });
     if (merged > 0) warnings.push({ code: 'lines_merged', month, count: merged });
     if (flattened > 0) warnings.push({ code: 'link_flattened', month, count: flattened });
+    const openingId = openingAccountId(db, month);
+    const accountJumps = accountRows.map((r) => jumpOf(i, r.id));
     months.push({
       month,
       sheetName: monthSheetName(month, language),
       rows,
       rowCount: Math.max(rows.length + SPARE_ROWS, MIN_ROWS),
-      startCents: start,
-      storedStartCents: stored !== null && stored.cents !== start ? stored.cents : null,
-      openingAccount: openingAccountOf(db, month),
-      changeCents: change,
-      accountChanges: accounts.map((_, i) => accountChangeByMonth.get(`${month}|${i}`) ?? 0),
+      startCents,
+      storedStartCents: stored !== undefined && stored.cents !== startCents ? stored.cents : null,
+      openingAccount: openingId === null ? null : accountNames.get(openingId) ?? null,
+      jumpCents: accountJumps.reduce((sum, v) => sum + v, 0),
+      accountJumps,
+      changeCents: sumOf(bal.change),
+      accountChanges: accountRows.map((r) => bal.change.get(r.id) ?? 0),
     });
-    start += change;
   }
 
-  const hasOpening = db.prepare('SELECT 1 FROM opening_balances WHERE month <= ? LIMIT 1').get(`${year}-12`);
+  const hasOpening = db.prepare(
+    'SELECT 1 FROM (SELECT month FROM opening_totals UNION ALL SELECT month FROM opening_split) WHERE month <= ? LIMIT 1',
+  ).get(`${year}-12`);
   if (!hasOpening) warnings.push({ code: 'no_opening_balance', month: null, count: 1 });
 
   return { year, language, columns, accounts, accountStarts, months, warnings };

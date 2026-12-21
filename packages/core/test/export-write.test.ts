@@ -26,8 +26,8 @@ const accountId = (db: Db, name: string): number => {
 };
 
 const storeOpening = (db: Db, account: string, month: string, cents: number): void => {
-  db.prepare('INSERT OR REPLACE INTO opening_balances (account_id, month, amount_cents) VALUES (?, ?, ?)')
-    .run(accountId(db, account), month, cents);
+  db.prepare('INSERT OR REPLACE INTO opening_totals (month, amount_cents, account_id) VALUES (?, ?, ?)')
+    .run(month, cents, accountId(db, account));
 };
 
 // Buchung mit einer Teilzeile auf „Lebensmittel“; Konto „Bank“, sofern keine Konto-Id übergeben wird
@@ -64,6 +64,17 @@ test('month sheet layout, opening link and balance row', async () => {
   expect(ws.getCell(4, 3 + k).value).toEqual({ formula: "'Monatsübersicht'!B4", result: 1000 });
   expect(ws.getCell(65, 3 + k).value).toBe('Bilanz:');
   expect((ws.getCell(66, 3).value as { formula: string }).formula).toBe('SUM(C5:C65)');
+});
+
+test('the overview start of a month with a jump is the previous end plus the jump', async () => {
+  const db = freshDb(); storeOpening(db, 'Bank', '2026-01', 100000); book(db, '2026-01-10', -20000);
+  storeOpening(db, 'Bank', '2026-02', 82502);
+  const { data } = await exportYear(db, { year: 2026, withBookings: true, language: 'de' });
+  const ov = (await load(data)).getWorksheet('Monatsübersicht')!;
+  expect(ov.getCell(5, 2).value).toEqual({ formula: 'D4+25.02', result: 825.02 });
+  expect((ov.getCell(5, 4).value as { result: number }).result).toBe(825.02);
+  const bank = (ov.getRow(3).values as string[]).indexOf('Stand Bank');
+  expect((ov.getCell(5, bank).value as { result: number }).result).toBe(825.02);
 });
 
 test('re-reading the export finds 12 ledger sheets and no formula errors', async () => {
