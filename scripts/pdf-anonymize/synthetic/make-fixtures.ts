@@ -14,6 +14,16 @@ const defaultOut = fileURLToPath(new URL('../../../packages/core/test/fixtures/s
 const VARIANTS: Variant[] = ['ok', 'truncated', 'balance-error'];
 
 // Alle 13 Fixtures; path ist relativ zum Ausgabeordner, ohne Endung.
+/** Kompaktes JSON: je Seite ein Kopf, je Item eine Zeile (diff-freundlich, deutlich kleiner als eingerückt). */
+export function formatItems(pages: Fixture['pages']): string {
+  const blocks = pages.map((page) => {
+    const { items, ...head } = page;
+    const rows = items.map((item) => JSON.stringify(item)).join(',\n');
+    return `${JSON.stringify(head).slice(0, -1)},"items":[\n${rows}\n]}`;
+  });
+  return `[\n${blocks.join(',\n')}\n]\n`;
+}
+
 export async function allFixtures(): Promise<{ path: string; fixture: Fixture }[]> {
   const out: { path: string; fixture: Fixture }[] = [];
   for (const v of VARIANTS) {
@@ -75,7 +85,7 @@ async function main(argv: string[]): Promise<number> {
     const base = join(opts.out, path);
     await mkdir(dirname(base), { recursive: true });
     await writeFile(`${base}.pdf`, fixture.pdf);
-    await writeFile(`${base}.items.json`, JSON.stringify(fixture.pages, null, 2));
+    await writeFile(`${base}.items.json`, formatItems(fixture.pages));
     await writeFile(`${base}.layout.txt`, fixture.layout);
   }
   console.log(`${all.length} Fixtures nach ${opts.out} geschrieben`);

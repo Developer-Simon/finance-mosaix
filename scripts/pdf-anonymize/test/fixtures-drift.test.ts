@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { allFixtures } from '../synthetic/make-fixtures.ts';
+import { allFixtures, formatItems } from '../synthetic/make-fixtures.ts';
 
 const root = fileURLToPath(new URL('../../../packages/core/test/fixtures/statements/', import.meta.url));
 
@@ -12,7 +12,7 @@ describe('committete Fixtures', () => {
     for (const { path, fixture } of all) {
       const pdf = await readFile(`${root}${path}.pdf`);
       expect(Buffer.from(fixture.pdf).equals(pdf), `${path}.pdf`).toBe(true);
-      expect(await readFile(`${root}${path}.items.json`, 'utf8'), `${path}.items.json`).toBe(JSON.stringify(fixture.pages, null, 2));
+      expect(await readFile(`${root}${path}.items.json`, 'utf8'), `${path}.items.json`).toBe(formatItems(fixture.pages));
       expect(await readFile(`${root}${path}.layout.txt`, 'utf8'), `${path}.layout.txt`).toBe(fixture.layout);
     }
   });
