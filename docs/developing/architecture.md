@@ -97,7 +97,7 @@ flowchart LR
 ```
 {% endraw %}
 
-The reader and the parsers are in `packages/core/src/statements/`. A PDF that is not a statement of a known bank is rejected with `unsupported`. The desktop smoke test uploads a generated PDF and expects exactly this answer, which also proves that the text layer of the packaged server can be read.
+The reader and the parsers are in `packages/core/src/statements/`. The supported documents are the comdirect Finanzreport, the Trade Republic Kontoauszug, and the Scalable Capital Verrechnungskonto and Tagesgeld statements. The parsers share their text helpers in `parsers/text.ts`. A statement account has a `kind` that is `null` when the document does not show it; the user then chooses the kind in the accounts step. A PDF that is not a statement of a known bank is rejected with `unsupported`. The desktop smoke test uploads a generated PDF and expects exactly this answer, which also proves that the text layer of the packaged server can be read.
 
 ### Excel export
 
