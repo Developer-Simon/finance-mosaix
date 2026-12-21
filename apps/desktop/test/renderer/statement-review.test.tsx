@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import type { StatementPlan, StatementRow } from '@mosaix/core/statements';
+import type { CategoryNode } from '@mosaix/core';
 import { formatCents } from '@mosaix/core/money';
 import { StatementReview } from '../../src/renderer/src/statements/StatementReview';
 import type { Decisions } from '../../src/renderer/src/statements/rowsModel';
@@ -55,13 +56,13 @@ function plan(rows: StatementRow[], extra: Partial<StatementPlan['statements'][n
 }
 
 /** Hält die Entscheidungen wie die Eltern-Komponente. */
-function Harness({ value, onNext = vi.fn() }: { value: StatementPlan; onNext?: () => void }) {
+function Harness({ value, onNext = vi.fn(), categories = [] }: { value: StatementPlan; onNext?: () => void; categories?: CategoryNode[] }) {
   const [decisions, setDecisions] = useState<Decisions>({});
   return (
     <StatementReview
       plan={value}
       decisions={decisions}
-      categories={[]}
+      categories={categories}
       onChange={setDecisions}
       onBack={vi.fn()}
       onNext={onNext}
@@ -146,5 +147,51 @@ describe('statement review', () => {
   test('a missing category does not block', () => {
     render(<Harness value={plan([row('a', { booking: 'new' })])} />);
     expect((screen.getByRole('button', { name: t('import.next') }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  test('shows the bank party, the suggested text and the source', () => {
+    const categories = [{ id: 5, parentId: null, name: 'Lebensmittel', kind: 'expense', sortOrder: 1, children: [] }] as unknown as CategoryNode[];
+    const value = plan([row('a', {
+      text: 'REWE Markt GmbH 4711',
+      party: 'REWE MARKT',
+      suggestion: {
+        text: 'REWE',
+        textSource: { kind: 'excel', text: 'REWE' },
+        categoryId: 5,
+        categorySource: { kind: 'excel', text: 'REWE' },
+      },
+    })]);
+    render(<Harness value={value} categories={categories} />);
+
+    expect(within(rowEl(0)).getByText('REWE Markt GmbH 4711').className).toBe('statement-row-text');
+    expect((within(rowEl(0)).getByLabelText(t('statements.row.text')) as HTMLInputElement).value).toBe('REWE');
+    expect(within(rowEl(0)).getByText(t('statements.source.excel', { text: 'REWE' })).className).toBe('statement-source');
+  });
+
+  test('the source disappears after a change', async () => {
+    const user = userEvent.setup();
+    const value = plan([row('a', {
+      suggestion: { text: 'Brot', textSource: { kind: 'keyword', word: 'BROT' }, categoryId: null, categorySource: null },
+    })]);
+    render(<Harness value={value} />);
+    const source = t('statements.source.text', { source: t('statements.source.keyword', { word: 'BROT' }) });
+    expect(within(rowEl(0)).getByText(source)).toBeTruthy();
+
+    const text = within(rowEl(0)).getByLabelText(t('statements.row.text'));
+    await user.clear(text);
+    await user.type(text, 'Frühstück');
+
+    expect(within(rowEl(0)).queryByText(source)).toBeNull();
+  });
+
+  test('only the text has a source', () => {
+    const value = plan([row('a', {
+      suggestion: { text: 'Brot', textSource: { kind: 'learned', count: 1 }, categoryId: null, categorySource: null },
+    })]);
+    render(<Harness value={value} />);
+
+    expect(within(rowEl(0)).getByText(
+      t('statements.source.text', { source: t('statements.source.learnedOne') }),
+    ).className).toBe('statement-source');
   });
 });

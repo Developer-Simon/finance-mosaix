@@ -8,6 +8,7 @@ import { t } from '../i18n';
 import { CategoryPill } from '../ui/CategoryPill';
 import { SelectMenu, type MenuChoice } from '../ui/SelectMenu';
 import { effective } from './rowsModel';
+import { suggestionLabel } from './suggestionLabel';
 
 /** Wert der Buchungswahl im Auswahlmenü: „new“, „skip“, „link:<Id>“ oder „“ (offen). */
 function bookingValue(booking: BookingChoice | null): string {
@@ -70,13 +71,17 @@ export function StatementRowLine({ plan, row, decision, takenLinks, categories, 
   ];
   if (partnerOpen) partnerChoices.unshift({ value: '', label: t('statements.row.transferOpen') });
 
-  const categoryLabel = eff.categoryId === null ? t('statements.review.noCategory') : categoryPath(eff.categoryId, categories);
+  // Ein Übertrag ohne eigene Wahl bekommt „Eigene Konten“ statt „Ohne Kategorie“; der Server setzt sie.
+  const categoryLabel = eff.categoryId !== null
+    ? categoryPath(eff.categoryId, categories)
+    : t(eff.transfer ? 'statements.row.ownAccounts' : 'statements.review.noCategory');
+  const source = isNew ? suggestionLabel(eff) : null;
 
   return (
     <li className={`statement-row${eff.open ? ' is-open' : ''}`}>
       <div className="statement-row-main">
         <span className="statement-period">{row.bookingDate}</span>
-        <span className="statement-row-text">{eff.text}</span>
+        <span className="statement-row-text">{row.text}</span>
         <span className={row.cents > 0 ? 'statement-row-amount in' : 'statement-row-amount'}>{formatCents(row.cents)}</span>
         {row.previous === 'deleted' && <span className="chip none">{t('statements.row.deleted')}</span>}
         {row.previous === 'skipped' && <span className="chip none">{t('statements.row.skipped')}</span>}
@@ -124,8 +129,9 @@ export function StatementRowLine({ plan, row, decision, takenLinks, categories, 
               onPick={(id) => onDecide({ categoryId: id })}
               onNone={() => onDecide({ categoryId: null })}
             >
-              <CategoryPill categoryId={eff.categoryId} label={categoryLabel} tree={categories} missing={eff.categoryId === null} />
+              <CategoryPill categoryId={eff.categoryId} label={categoryLabel} tree={categories} missing={eff.categoryId === null && !eff.transfer} />
             </CategoryPicker>
+            {source !== null && <span className="statement-source">{source}</span>}
             {edited && partyCount > 0 && (
               <button type="button" className="btn" onClick={onApplyParty}>
                 {t('statements.review.applyParty', { n: partyCount, party: row.text })}

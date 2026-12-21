@@ -232,6 +232,13 @@
 .statement-row-amount.in { color: var(--income); }
 .statement-row-controls { min-width: 0; }
 
+/* Quelle des Vorschlags neben der Kategorie: klein und gedämpft */
+.statement-source {
+  font-size: 0.85em;
+  color: var(--muted, inherit);
+  white-space: nowrap;
+}
+
 /* Kategorie-Auswahl hängt am Fenster: keine Scrollleiste, keine verschobene Tabelle */
 .category-picker { position: relative; }
 .category-trigger { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; padding: 3px 6px; border-radius: 8px; cursor: default;
