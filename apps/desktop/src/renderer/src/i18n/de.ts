@@ -189,6 +189,7 @@ export const de = {
   'import.step.commit': 'Übernehmen',
   'import.choose': 'Excel-Datei wählen …',
   'import.drop': 'oder hier ablegen',
+  'import.anonymize.link': 'Deine Bank wird nicht erkannt? Auszug einsenden',
   'import.last': 'Zuletzt importiert: {name}',
   'import.error.invalidFile': 'Das ist keine Excel-Datei (.xlsx).',
   'import.sheets': 'Blätter',

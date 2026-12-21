@@ -191,6 +191,7 @@ export const en: Messages = {
   'import.step.commit': 'Apply',
   'import.choose': 'Choose Excel file …',
   'import.drop': 'or drop it here',
+  'import.anonymize.link': 'Bank not recognized? Send us a statement',
   'import.last': 'Last imported: {name}',
   'import.error.invalidFile': 'This is not an Excel file (.xlsx).',
   'import.sheets': 'Sheets',

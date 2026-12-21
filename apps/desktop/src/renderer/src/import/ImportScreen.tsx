@@ -10,6 +10,7 @@ import {
 import { CommitStep } from './CommitStep';
 import { ReviewStep } from './ReviewStep';
 import type { ScreenId } from '../shell/nav';
+import type { AnonymizeBridge } from '../anonymize/AnonymizeDialog';
 
 type Step = 'file' | 'sheets' | 'review' | 'commit';
 
@@ -40,11 +41,12 @@ function previewBody(session: ImportSession, mapping: Mapping, rows: AccountRow[
   };
 }
 
-export function ImportScreen({ api, ledger, bookId, onNavigate }: {
+export function ImportScreen({ api, ledger, bookId, onNavigate, anonymizeBridge }: {
   api: ImportsApi;
   ledger: LedgerApi;
   bookId: string;
   onNavigate(screen: ScreenId, month: string): void;
+  anonymizeBridge?: AnonymizeBridge;
 }) {
   useLocale();
   const [step, setStep] = useState<Step>('file');
@@ -128,7 +130,7 @@ export function ImportScreen({ api, ledger, bookId, onNavigate }: {
         ))}
       </ol>
 
-      {step === 'file' && <FileStep api={api} bookId={bookId} onUploaded={onUploaded} />}
+      {step === 'file' && <FileStep api={api} bookId={bookId} onUploaded={onUploaded} anonymizeBridge={anonymizeBridge} />}
       {step === 'sheets' && session && (
         <MappingStep
           session={session}

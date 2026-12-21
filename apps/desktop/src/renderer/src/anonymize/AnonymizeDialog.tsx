@@ -4,7 +4,7 @@ import { t, type MessageKey } from '../i18n';
 import { Modal } from '../ui/Modal';
 
 type Step = 'pick' | 'run' | 'ok' | 'leak' | 'sent';
-type Bridge = Pick<
+export type AnonymizeBridge = Pick<
   MosaixBridge,
   'anonymizeStatement' | 'anonymizeLeakReport' | 'anonymizeReveal' | 'anonymizeDiscard' | 'anonymizeOpenIssue'
 >;
@@ -39,7 +39,7 @@ function folderName(folder: string): string {
  * dann Ordner zeigen oder als Issue einsenden. Ein Ergebnis, das nach dem Schließen eintrifft,
  * wird verworfen (Zähler pro Durchlauf).
  */
-export function AnonymizeDialog({ open, onClose, bridge }: { open: boolean; onClose(): void; bridge: Bridge }) {
+export function AnonymizeDialog({ open, onClose, bridge }: { open: boolean; onClose(): void; bridge: AnonymizeBridge }) {
   const [step, setStep] = useState<Step>('pick');
   const [file, setFile] = useState<File | null>(null);
   const [names, setNames] = useState('');
