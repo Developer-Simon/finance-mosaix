@@ -3,9 +3,10 @@ import type { Account, BankAccount, BankAccountKind } from '@mosaix/core';
 import type { BalancesApi } from '../api/balances';
 import type { LedgerApi } from '../api/ledger';
 import { t, useLocale } from '../i18n';
-import { Icon, type IconName } from '../shell/icons';
+import { Icon } from '../shell/icons';
 import { Modal } from '../ui/Modal';
 import { type MenuChoice, SelectMenu } from '../ui/SelectMenu';
+import { KIND_ICON, kindChoices } from '../accounts/bankKind';
 import { markSeen, pendingHints } from './bankHints';
 import { MergeDialog } from './MergeDialog';
 import { DialogHead } from './DialogHead';
@@ -22,17 +23,6 @@ export interface BankAccountsDialogProps {
 
 /** Auswahlwert für „Kein Buchungskonto“, also accountId null. Konto-Ids sind immer positiv. */
 const NO_LEDGER_ACCOUNT = 0;
-
-/** Auswahl der Art; als Funktion, damit die Beschriftung der aktiven Sprache folgt. */
-export function kindChoices(): MenuChoice<BankAccountKind>[] {
-  return [
-    { value: 'giro', label: t('balances.kind.giro'), icon: KIND_ICON.giro },
-    { value: 'savings', label: t('balances.kind.savings'), icon: KIND_ICON.savings },
-    { value: 'broker_cash', label: t('balances.kind.broker_cash'), icon: KIND_ICON.broker_cash },
-  ];
-}
-
-const KIND_ICON: Record<BankAccountKind, IconName> = { giro: 'card', savings: 'coins', broker_cash: 'chart' };
 
 /** Dialog „Bankkonten verwalten“: anlegen, bearbeiten, umsortieren, archivieren und löschen. */
 export function BankAccountsDialog({ bookId = '', api, ledger, onClose, onChanged }: BankAccountsDialogProps) {

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Account, BankAccountKind } from '@mosaix/core';
 import type { AccountChoice, AccountChoices, AccountIgnore, LedgerTarget, StatementAccountProposal } from '@mosaix/core/statements';
-import { kindChoices } from '../balances/BankAccountsDialog';
+import { kindChoices } from '../accounts/bankKind';
 import { t, type MessageKey } from '../i18n';
 import { SelectMenu, type MenuChoice } from '../ui/SelectMenu';
 import { Segmented } from '../ui/Segmented';
