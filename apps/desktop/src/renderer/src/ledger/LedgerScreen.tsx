@@ -8,6 +8,7 @@ import { MatrixGrid } from './MatrixGrid';
 import { Icon } from '../shell/icons';
 import { SplitPanel } from './SplitPanel';
 import { RowMenu } from './RowMenu';
+import { AccountsDialog } from './AccountsDialog';
 import { menuTargets } from './rowActions';
 import { netCents, type Lookups } from './listModel';
 import { useLedger } from './useLedger';
@@ -57,6 +58,7 @@ export function LedgerScreen({ api, month, onMonthHint, registerActions }: {
   const [focusNewRow, setFocusNewRow] = useState(0);
   const [selection, setSelection] = useState<Selection>({ rows: [], amountCents: null });
   const [splitTx, setSplitTx] = useState<Transaction | null>(null);
+  const [accountsOpen, setAccountsOpen] = useState(false);
   // Das Menü behält seine Ziele beim Ausblenden; `menuOpen` steuert nur die Sichtbarkeit.
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; targets: Transaction[] } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -169,6 +171,9 @@ export function LedgerScreen({ api, month, onMonthHint, registerActions }: {
         <button type="button" className="btn with-icon" onClick={() => setFocusNewRow((n) => n + 1)}>
           <Icon name="plus" />{t('ledger.add')}
         </button>
+        <button type="button" className="btn with-icon" onClick={() => setAccountsOpen(true)}>
+          <Icon name="wallet" />{t('accounts.manage')}
+        </button>
         <div className="ledger-undo">
           <button type="button" className="btn icon-only" aria-label={t('ledger.undo')} title={`${t('ledger.undo')} (Strg+Z)`} disabled={!ledger.history.canUndo} onClick={() => void undo()}>
             <Icon name="undo" />
@@ -209,6 +214,10 @@ export function LedgerScreen({ api, month, onMonthHint, registerActions }: {
           <span>{t('ledger.footer.selection', { amount: formatCents(selection.amountCents) })}</span>
         )}
       </div>
+
+      {accountsOpen && (
+        <AccountsDialog api={api} onClose={() => setAccountsOpen(false)} onChanged={() => void ledger.reload()} />
+      )}
 
       <div role="status" className="ledger-notice-host">
         {present && notice !== null && (

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import type { Account, Category, CategoryKind, CategoryNode } from '@mosaix/core';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import type { Category, CategoryKind, CategoryNode } from '@mosaix/core';
 import type { LedgerApi } from '../api/ledger';
 import { ApiError } from '../api/client';
 import { ChoiceEditor, type Choice } from '../ledger/ChoiceEditor';
@@ -69,7 +69,6 @@ function nextKind(kind: CategoryKind): CategoryKind {
 function failText(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.code === 'category_in_use') return t('cats.inUse');
-    if (err.code === 'account_in_use') return t('accounts.inUse');
     if (['duplicate_name', 'invalid_name', 'invalid_category'].includes(err.code) && err.message) return err.message;
   }
   return errorText(err);
@@ -140,7 +139,6 @@ function EditableName({ name, onRename }: { name: string; onRename(name: string)
 export function CategoriesScreen({ api }: { api: LedgerApi }) {
   useLocale();
   const [tree, setTree] = useState<CategoryNode[]>([]);
-  const [accounts, setAccounts] = useState<Account[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [openMenu, setOpenMenu] = useState<number | null>(null);
   /** Position des Kontextmenüs relativ zur Zeile; null = unter dem „…“-Knopf. */
@@ -148,15 +146,11 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
   const [menuAnchor, setMenuAnchor] = useState<(Anchor & { id: number }) | null>(null);
   const [collapsed, setCollapsed] = useState<ReadonlySet<number>>(new Set());
   const [mergeFor, setMergeFor] = useState<{ id: number; anchor: Anchor; open: boolean } | null>(null);
-  const [accountMergeFor, setAccountMergeFor] = useState<{ id: number; anchor: Anchor; open: boolean } | null>(null);
   const [addingChildOf, setAddingChildOf] = useState<number | null>(null);
   const [addingTop, setAddingTop] = useState(false);
-  const [addingAccount, setAddingAccount] = useState(false);
 
   const load = useCallback(async (): Promise<void> => {
-    const [categories, accountList] = await Promise.all([api.categories(), api.accounts()]);
-    setTree(categories);
-    setAccounts(accountList);
+    setTree(await api.categories());
   }, [api]);
 
   useEffect(() => {
@@ -171,10 +165,6 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
     setMergeFor((m) => (m?.open ? { ...m, open: false } : m));
   }
 
-  function closeAccountMerge() {
-    setAccountMergeFor((m) => (m?.open ? { ...m, open: false } : m));
-  }
-
   function toggleCollapsed(id: number, force?: boolean) {
     setCollapsed((current) => {
       const next = new Set(current);
@@ -186,13 +176,12 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
   }
 
   // Menü schließt bei Klick außerhalb und mit Esc.
-  const floatingOpen = openMenu !== null || !!mergeFor?.open || !!accountMergeFor?.open;
+  const floatingOpen = openMenu !== null || !!mergeFor?.open;
   useEffect(() => {
     if (!floatingOpen) return;
     const close = () => {
       closeMenu();
       closeMerge();
-      closeAccountMerge();
     };
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Element | null;
@@ -259,6 +248,7 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
           )
         ) : null}
         <EditableName name={node.name} onRename={(name) => void run(() => api.updateCategory(node.id, { name }))} />
+        {hasChildren && <span className="cat-count" title={t('cats.count', { n: (node as CategoryNode).children.length })}>{(node as CategoryNode).children.length}</span>}
         <button
           type="button"
           className={`kind-icon kind-${node.kind}`}
@@ -323,40 +313,38 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
     );
   }
 
+  const kindCounts = KINDS.map((kind) => ({
+    kind,
+    count: tree.reduce((n, top) => n + (top.kind === kind ? 1 : 0) + top.children.filter((c) => c.kind === kind).length, 0),
+  }));
+
   return (
     <div className="categories">
+      <header className="cats-head">
+        <span className="dlg-badge" aria-hidden="true"><Icon name="categories" /></span>
+        <div className="cats-title">
+          <h2>{t('cats.title')}</h2>
+          <p>{t('cats.subtitle')}</p>
+        </div>
+        {!addingTop && (
+          <button type="button" className="btn primary with-icon" onClick={() => setAddingTop(true)}>
+            <Icon name="plus" />{t('cats.addTop')}
+          </button>
+        )}
+      </header>
+
+      <ul className="cats-kinds" aria-hidden="true">
+        {kindCounts.map(({ kind, count }) => (
+          <li key={kind} className={`kind-chip kind-${kind}`}>
+            <Icon name={kind} />{t(KIND_LABEL[kind])}<b>{count}</b>
+          </li>
+        ))}
+      </ul>
+
       {error !== null && <p role="alert" className="cat-error">{error}</p>}
 
-      <section className="cat-card">
-        <h2>{t('cats.title')}</h2>
-        <ul className="cat-tree">
-          {tree.map((top) => (
-            <li key={top.id}>
-              {renderRow(top, true)}
-              <div className="cat-children" data-collapsed={collapsed.has(top.id)}>
-              <ul>
-                {top.children.map((child) => (
-                  <li key={child.id}>{renderRow(child, false)}</li>
-                ))}
-                {addingChildOf === top.id && (
-                  <li>
-                    <NameInput
-                      initial=""
-                      placeholder={t('common.newName')}
-                      onCancel={() => setAddingChildOf(null)}
-                      onSubmit={(name) => {
-                        setAddingChildOf(null);
-                        if (name !== '') void run(() => api.createCategory({ name, parentId: top.id }));
-                      }}
-                    />
-                  </li>
-                )}
-              </ul>
-              </div>
-            </li>
-          ))}
-        </ul>
-        {addingTop ? (
+      {addingTop && (
+        <div className="cat-add-top">
           <NameInput
             initial=""
             placeholder={t('common.newName')}
@@ -366,81 +354,41 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
               if (name !== '') void run(() => api.createCategory({ name, parentId: null }));
             }}
           />
-        ) : (
-          <button type="button" className="btn with-icon" onClick={() => setAddingTop(true)}><Icon name="plus" />{t('cats.addTop')}</button>
-        )}
-        <p className="cat-hint">{t('cats.kindHint')}</p>
-      </section>
+        </div>
+      )}
 
-      <section className="cat-card">
-        <h2>{t('accounts.title')}</h2>
-        <ul className="cat-accounts">
-          {accounts.map((account) => (
-            <li key={account.id} className={account.archived ? 'cat-row archived' : 'cat-row'}>
-              <EditableName
-                name={account.name}
-                onRename={(name) => void run(() => api.updateAccount(account.id, { name }))}
-              />
-              <button
-                type="button"
-                className="btn"
-                onClick={(event) => {
-                  const rect = event.currentTarget.getBoundingClientRect();
-                  const anchor = { x: rect.right, y: rect.bottom + 4, altY: rect.top - 4, alignRight: true };
-                  setAccountMergeFor({ id: account.id, anchor, open: true });
-                }}
-              >
-                {t('accounts.merge')}
-              </button>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => void run(() => api.updateAccount(account.id, { archived: !account.archived }))}
-              >
-                {account.archived ? t('accounts.restore') : t('accounts.archive')}
-              </button>
-              {account.archived && (
-                <button
-                  type="button"
-                  className="btn with-icon danger"
-                  onClick={() => void run(() => api.deleteAccount(account.id))}
-                >
-                  <Icon name="trash" />{t('cats.delete')}
-                </button>
-              )}
-              {accountMergeFor?.id === account.id && (
-                <Floating anchor={accountMergeFor.anchor} open={accountMergeFor.open} className="cat-merge">
-                  <ChoiceEditor
-                    choices={accounts
-                      .filter((other) => other.id !== account.id)
-                      .map((other) => ({ id: other.id, label: other.name }))}
-                    initial=""
-                    onCancel={closeAccountMerge}
-                    onPick={(choice) => {
-                      closeAccountMerge();
-                      const targetId = choice.id;
-                      if (targetId !== null) void run(() => api.mergeAccount(account.id, targetId));
-                    }}
-                  />
-                </Floating>
-              )}
-            </li>
-          ))}
-        </ul>
-        {addingAccount ? (
-          <NameInput
-            initial=""
-            placeholder={t('common.newName')}
-            onCancel={() => setAddingAccount(false)}
-            onSubmit={(name) => {
-              setAddingAccount(false);
-              if (name !== '') void run(() => api.createAccount(name));
-            }}
-          />
-        ) : (
-          <button type="button" className="btn with-icon" onClick={() => setAddingAccount(true)}><Icon name="plus" />{t('accounts.add')}</button>
-        )}
-      </section>
+      <ul className="cat-tree">
+        {tree.map((top, index) => (
+          <li key={top.id} className="cat-group" style={{ '--i': index } as CSSProperties}>
+            {renderRow(top, true)}
+            <div className="cat-children" data-collapsed={collapsed.has(top.id)}>
+              <ul>
+                {top.children.map((child) => (
+                  <li key={child.id}>{renderRow(child, false)}</li>
+                ))}
+                <li className="cat-add-row">
+                  {addingChildOf === top.id ? (
+                    <NameInput
+                      initial=""
+                      placeholder={t('common.newName')}
+                      onCancel={() => setAddingChildOf(null)}
+                      onSubmit={(name) => {
+                        setAddingChildOf(null);
+                        if (name !== '') void run(() => api.createCategory({ name, parentId: top.id }));
+                      }}
+                    />
+                  ) : (
+                    <button type="button" className="cat-add" onClick={() => setAddingChildOf(top.id)}>
+                      <Icon name="plus" />{t('cats.addChildShort')}
+                    </button>
+                  )}
+                </li>
+              </ul>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p className="cat-hint">{t('cats.kindHint')}</p>
     </div>
   );
 }

@@ -88,5 +88,7 @@ export function useLedger(api: LedgerApi, month: string, q: string) {
   const undo = useCallback(() => runHistory(() => api.undo()), [api, runHistory]);
   const redo = useCallback(() => runHistory(() => api.redo()), [api, runHistory]);
 
-  return { ...state, apply, undo, redo, reloadMeta };
+  const reload = useCallback(() => Promise.all([reloadMeta(), loadTransactions()]).then(() => undefined), [reloadMeta, loadTransactions]);
+
+  return { ...state, apply, undo, redo, reloadMeta, reload };
 }
