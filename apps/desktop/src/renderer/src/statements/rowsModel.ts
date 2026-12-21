@@ -101,9 +101,9 @@ export function decide(plan: StatementPlan, decisions: Decisions, key: string, p
   return next;
 }
 
-// Schlüssel für die Gleichheit einer Gegenpartei; ohne Schlüssel der Rohtext.
+// Schlüssel für die Gleichheit einer Gegenpartei; ohne Schlüssel der Text (Gegenpartei oder Vorgang).
 function partyOf(row: StatementRow): string {
-  return row.party !== '' ? row.party : row.rawText.toLowerCase();
+  return row.party !== '' ? row.party : row.text.toLowerCase();
 }
 
 // Andere Zeilen, die neu gebucht werden und dieselbe Gegenpartei haben. Übertragszeilen zählen nicht mit.

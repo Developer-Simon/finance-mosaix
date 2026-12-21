@@ -203,10 +203,11 @@ describe('statement rows model', () => {
     const transfer = row('t', { text: 'REWE Markt GmbH 4713', rawText: 'REWE', party: 'REWE MARKT', ownTransfer: true });
     expect(sameParty(plan([[a, b, c, transfer]]), {}, 'a')).toEqual(['b']);
 
-    // Ohne Schlüssel zählt der Rohtext ohne Groß- und Kleinschreibung.
-    const x = row('x', { party: '', rawText: 'Gehalt Juni' });
-    const y = row('y', { party: '', rawText: 'gehalt juni' });
-    const z = row('z', { party: '', rawText: 'Gehalt Mai' });
+    // Ohne Schlüssel zählt der Text (Gegenpartei oder Vorgang) ohne Groß- und Kleinschreibung,
+    // nicht die ganze Auszugszeile.
+    const x = row('x', { party: '', text: 'Gehalt Juni', rawText: 'Gehalt Juni 1' });
+    const y = row('y', { party: '', text: 'gehalt juni', rawText: 'Überweisung 2' });
+    const z = row('z', { party: '', text: 'Gehalt Mai', rawText: 'Gehalt Juni 1' });
     expect(sameParty(plan([[x, y, z]]), {}, 'x')).toEqual(['y']);
   });
 });
