@@ -2455,6 +2455,7 @@
           "bank",
           "account",
           "withoutIban",
+          "banks",
           "settled"
         ],
         "additionalProperties": false,
@@ -2597,6 +2598,28 @@
                 "id": {
                   "type": "integer"
                 },
+                "name": {
+                  "type": "string"
+                },
+                "accountId": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "banks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "accountId"
+              ],
+              "additionalProperties": false,
+              "properties": {
                 "name": {
                   "type": "string"
                 },

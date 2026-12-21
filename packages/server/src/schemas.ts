@@ -947,7 +947,7 @@ const statementFileResult = {
 const statementAccountProposal = {
   $id: 'StatementAccountProposal',
   type: 'object',
-  required: ['iban', 'name', 'institution', 'kind', 'accountByKind', 'bankAccountId', 'bank', 'account', 'withoutIban', 'settled'],
+  required: ['iban', 'name', 'institution', 'kind', 'accountByKind', 'bankAccountId', 'bank', 'account', 'withoutIban', 'banks', 'settled'],
   additionalProperties: false,
   properties: {
     iban: { type: 'string' },
@@ -991,6 +991,15 @@ const statementAccountProposal = {
         required: ['id', 'name', 'accountId'],
         additionalProperties: false,
         properties: { id: { type: 'integer' }, name: { type: 'string' }, accountId: nullableInt },
+      },
+    },
+    banks: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['name', 'accountId'],
+        additionalProperties: false,
+        properties: { name: { type: 'string' }, accountId: nullableInt },
       },
     },
     settled: { type: 'boolean' },

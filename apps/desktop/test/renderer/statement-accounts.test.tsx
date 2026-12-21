@@ -58,6 +58,7 @@ const SETTLED: StatementAccountProposal = {
   account: 3,
   accountByKind: { giro: 3, savings: 'new:Tagesgeld', broker_cash: 3 },
   withoutIban: [],
+  banks: [],
   settled: true,
 };
 
@@ -71,6 +72,7 @@ const SAVINGS: StatementAccountProposal = {
   account: 'new:Tagesgeld',
   accountByKind: { giro: 'new:Bank', savings: 'new:Tagesgeld', broker_cash: 'new:Bank' },
   withoutIban: [],
+  banks: [],
   settled: false,
 };
 
@@ -84,6 +86,7 @@ const GIRO: StatementAccountProposal = {
   account: null,
   accountByKind: { giro: null, savings: 'new:Tagesgeld', broker_cash: null },
   withoutIban: [],
+  banks: [],
   settled: false,
 };
 
@@ -97,6 +100,7 @@ const DEPOT: StatementAccountProposal = {
   account: null,
   accountByKind: { giro: null, savings: 'new:Tagesgeld', broker_cash: null },
   withoutIban: [{ id: 7, name: 'Excel Depot', accountId: 4 }],
+  banks: [{ name: 'Excel Depot', accountId: 4 }],
   settled: false,
 };
 
@@ -111,6 +115,7 @@ const OPEN_KIND: StatementAccountProposal = {
   account: null,
   accountByKind: { giro: 3, savings: 'new:Tagesgeld', broker_cash: null },
   withoutIban: [],
+  banks: [],
   settled: false,
 };
 
