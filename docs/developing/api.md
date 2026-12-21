@@ -43,9 +43,9 @@ The table lists every route by group. The tables are generated from `packages/se
 | Method | Path | Operation | Purpose |
 |---|---|---|---|
 | `GET` | `/api/books/{id}/accounts` | `listAccounts` | List all accounts of the book |
-| `POST` | `/api/books/{id}/accounts` | `createAccount` | Create an account |
-| `PATCH` | `/api/books/{id}/accounts/{accountId}` | `updateAccount` | Rename an account or archive it |
-| `DELETE` | `/api/books/{id}/accounts/{accountId}` | `deleteAccount` | Delete an account that has no bookings |
+| `POST` | `/api/books/{id}/accounts` | `createAccount` | Create an account, optionally with a bank account of the same name (`bank`) or an existing unassigned bank account (`bankAccountId`) |
+| `PATCH` | `/api/books/{id}/accounts/{accountId}` | `updateAccount` | Rename an account or archive it; with exactly one bank account, that bank account follows |
+| `DELETE` | `/api/books/{id}/accounts/{accountId}` | `deleteAccount` | Delete an account that has no bookings; with exactly one bank account, it is deleted too, unless it has balance checks |
 | `POST` | `/api/books/{id}/accounts/{accountId}/merge` | `mergeAccount` | Merge an account into another account |
 
 ### Categories
@@ -79,7 +79,8 @@ The table lists every route by group. The tables are generated from `packages/se
 |---|---|---|---|
 | `GET` | `/api/books/{id}/bank-accounts` | `listBankAccounts` | List all bank accounts of the book, including archived ones |
 | `POST` | `/api/books/{id}/bank-accounts` | `createBankAccount` | Create a bank account, optionally linked to a booking account |
-| `PATCH` | `/api/books/{id}/bank-accounts/{bankAccountId}` | `updateBankAccount` | Change a bank account, reorder it or archive it |
+| `PUT` | `/api/books/{id}/bank-accounts/order` | `orderBankAccounts` | Set the order of all bank accounts; `ids` lists each bank account exactly once |
+| `PATCH` | `/api/books/{id}/bank-accounts/{bankAccountId}` | `updateBankAccount` | Change or archive a bank account |
 | `DELETE` | `/api/books/{id}/bank-accounts/{bankAccountId}` | `deleteBankAccount` | Delete a bank account that has no balance checks |
 | `GET` | `/api/books/{id}/balances?month=YYYY-MM` | `getBalanceReport` | Balances of a month per booking account, compared with the bookings |
 | `PUT` | `/api/books/{id}/balances/{month}/{bankAccountId}` | `setBalance` | Set the balance of a bank account in a month; an empty input deletes it |

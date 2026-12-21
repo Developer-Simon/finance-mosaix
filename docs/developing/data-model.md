@@ -4,7 +4,7 @@ title: "Data model"
 
 # Data model
 
-A book is one SQLite database in the file `books/<book id>.mosaix` inside the data directory. The schema is defined in `packages/core/src/db/schema/` as five SQL migrations, and the diagram below shows their tables without the timestamp columns.
+A book is one SQLite database in the file `books/<book id>.mosaix` inside the data directory. The schema is defined in `packages/core/src/db/schema/` as six SQL migrations, and the diagram below shows their tables without the timestamp columns.
 
 ## Tables
 
@@ -18,6 +18,7 @@ erDiagram
   TRANSACTION_LINES |o--o{ TRANSACTION_LINES : "linked to"
   ACCOUNTS ||--o{ OPENING_TOTALS : "receives jumps"
   ACCOUNTS ||--o{ OPENING_SPLIT : has
+  ACCOUNTS ||--o{ ACCOUNT_ALIASES : "named in Excel as"
   ACCOUNTS |o--o{ BANK_ACCOUNTS : "booked to"
   BANK_ACCOUNTS ||--o{ BANK_ACCOUNT_ALIASES : "named in Excel as"
   BANK_ACCOUNTS ||--o{ BALANCE_CHECKS : has
@@ -69,6 +70,10 @@ erDiagram
     integer account_id FK "booking account, optional"
     integer sort_order
     integer archived "0 or 1"
+  }
+  ACCOUNT_ALIASES {
+    text source_name PK "former or merged name, case insensitive"
+    integer account_id FK
   }
   BANK_ACCOUNT_ALIASES {
     text source_name PK "name in the Excel file, case insensitive"
@@ -173,6 +178,7 @@ erDiagram
 - A statement source points to the transaction it was booked as. The link is unique, so one transaction has at most one statement line. Deleting the transaction clears the link (`ON DELETE SET NULL`).
 - A statement source can name the other half of a transfer (`transfer_source_id`), so that both sides of a transfer between two of the user's accounts point at each other. Deleting the partner clears the link.
 - A bank account alias maps a sheet name from an Excel file to a bank account. Deleting the bank account deletes its aliases (`ON DELETE CASCADE`).
+- An account alias maps a former name of an account, or the name of an account that was merged into another one, to the account. Renaming an account keeps the old name as an alias, so an older Excel file still finds the account. Deleting the account deletes its aliases (`ON DELETE CASCADE`).
 - An opening total has one row per month. Its `account_id` is the account that absorbs the difference between the stored total and the computed start (see below).
 - An opening split stores the start amount per account for the month in which the first balance is split across several accounts.
 - An import source describes one imported transaction. Its `(month, excel_nr)` pair is unique, so one Excel row maps to at most one transaction.
@@ -181,6 +187,21 @@ erDiagram
 ## Bank accounts and balances
 
 A bank account (`bank_accounts`) is an account at a bank or broker as printed on a statement. It is separate from a booking account (`accounts`), which groups bookings in the app. A bank account can point to one booking account, and several bank accounts can feed the same booking account. Bank accounts are created by the user or by an Excel import, which maps each balance block of a sheet to a bank account by name.
+
+### Accounts with one bank account
+
+A booking account with exactly one bank account is shown and handled as one account (a pair). The functions in `packages/core/src/balances/accountPairs.ts` keep both sides in step, each in one transaction. The rules are:
+
+| Operation | Pair (one bank account) | Several bank accounts | No bank account |
+|---|---|---|---|
+| Create with `bank` | Creates the account and a bank account with the same name | - | - |
+| Create with `bankAccountId` | Assigns an unassigned bank account and keeps its name; refused if it already belongs to an account | - | - |
+| Rename | Renames the bank account too | Only the account is renamed | Only the account is renamed |
+| Archive | Archives the bank account too | Archives all bank accounts | Only the account is archived |
+| Restore | Restores the bank account too | Bank accounts stay as they are | Only the account is restored |
+| Delete | Deletes the bank account first, then the account; refused while the bank account has balance checks | Refused (`AccountInUseError`) | Deletes the account |
+
+The order of the bank accounts (`sort_order`) is set for all bank accounts at once, and each bank account appears exactly once in the list.
 
 `balance_checks` hold the balance that a bank reported for a month. `amount_cents` is NULL until a value is entered. `excel_cents` keeps the value that the last Excel import took from the file, so that a later import can tell three values apart: the value in the file, the value in the app and the value of the last import. A month is complete when every expected bank account has a balance. The difference of the month is the sum of the bank balances minus the booked end balance, and it is only computed for a complete month that has been split across the booking accounts.
 
@@ -221,6 +242,7 @@ The migrations are listed in order in `packages/core/src/db/migrations.ts`:
 | 3 | `003-import.ts` | Adds stored Excel files and import tombstones |
 | 4 | `004-balances.ts` | Replaces `opening_balances` with `opening_totals` and `opening_split`, adds bank accounts, aliases and balance checks, and `transactions.is_correction`. The old rows are copied: the sum per month goes to `opening_totals`, and when the first month has several accounts, its amounts go to `opening_split` |
 | 5 | `005-statements.ts` | Adds `statements` and `statement_sources`. `balance_checks` is rebuilt to allow the source `statement` and to take the columns `statement_cents` and `statement_decided_cents`; the existing rows are copied |
+| 6 | `006-account-aliases.ts` | Adds `account_aliases`, which maps former and merged account names to an account |
 
 `migrate` applies every migration above the version stored in `meta.schema_version`. Each migration runs in its own SQL transaction, and the version is written in the same transaction. A book whose version is higher than the app knows is refused with `BookTooNewError`, so an older app never writes to a newer file. When an existing book needs a migration, the registry first copies the file into the book's backup directory.
 

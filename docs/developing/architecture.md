@@ -125,6 +125,7 @@ A bank is added in four places. The parser turns the text of its PDF into accoun
 ## Where to look
 
 - Rules for bookings and undo: `packages/core/src/ledger/`.
+- Accounts with their bank account (pairs): `packages/core/src/balances/accountPairs.ts`, with the rules in [Data model](data-model.md#accounts-with-one-bank-account).
 - Excel import: `packages/core/src/import/`. The backup and the commit are in `commit.ts`.
 - Excel export: `packages/core/src/export/`.
 - Bank statements (PDF): `packages/core/src/statements/`, with the parsers in `parsers/`. The routes are in `packages/server/src/routes/statements.ts`.

@@ -3,7 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import ExcelJS from 'exceljs';
 import { expect, test } from 'vitest';
-import { createBankAccount } from '../src/balances/bankAccounts';
+import { createBankAccount, listBankAccounts } from '../src/balances/bankAccounts';
+import { createCombinedAccount, updateCombinedAccount } from '../src/balances/accountPairs';
 import { openDatabase, type Db } from '../src/db/database';
 import { migrate } from '../src/db/migrations';
 import { exportYear } from '../src/export';
@@ -37,6 +38,9 @@ const req = (src: { fileName: string; data: Uint8Array; workbook: CommitRequest[
   accounts: {},
   decisions: {},
 });
+
+const accountNamed = (db: Db, name: string) => listAccounts(db).find((a) => a.name === name);
+const bankNamed = (db: Db, name: string) => listBankAccounts(db).find((b) => b.name === name);
 
 const accountId = (db: Db, name: string): number => {
   const found = listAccounts(db).find((a) => a.name === name);
@@ -242,4 +246,35 @@ test('SampleDE after renaming an account proposes no new account', async () => {
   const accountsBefore = listAccounts(db);
   commitImport(db, history, backups.fn, req(again));
   expect(listAccounts(db)).toEqual(accountsBefore);
+});
+
+test('a renamed pair survives export and the original file', async () => {
+  const { db, history, backups } = freshBook();
+  const depot = createCombinedAccount(db, { name: 'Depotkonto' });
+  const source = await load('SampleDE.xlsx');
+  // Account 04 wird ein Paar aus Buchungskonto und Bankkonto, Account 01–03 nehmen die Vorschläge.
+  commitImport(db, history, backups.fn, {
+    ...req(source),
+    accounts: { 'Account 04': { accountId: depot.id } },
+    bankAccounts: { 'Account 04': { create: { name: 'Depotkonto', account: depot.id } } },
+  });
+  expect(bankNamed(db, 'Depotkonto')?.accountId).toBe(depot.id);
+  updateCombinedAccount(db, depot.id, { name: 'Umbenannt' });
+  expect(accountNamed(db, 'Umbenannt')?.id).toBe(depot.id);
+  expect(bankNamed(db, 'Umbenannt')?.accountId).toBe(depot.id);
+
+  const accountsBefore = listAccounts(db);
+  const banksBefore = listBankAccounts(db);
+  const { data } = await exportYear(db, { year: 2026, withBookings: true, language: 'de' });
+  const wb = await parseWorkbook(data);
+  const sel = { workbook: wb, sheets: wb.sheets.filter((s) => s.month !== null).map((s) => ({ name: s.name, month: s.month! })), columns: {}, accounts: {} };
+  expect(sumCounts(previewImport(db, sel))).toMatchObject({ new: 0, excel_changed: 0, app_changed: 0, conflict: 0 });
+  commitImport(db, history, backups.fn, { ...sel, fileName: 'x.xlsx', data, decisions: {} });
+  expect(listAccounts(db)).toEqual(accountsBefore);
+  expect(listBankAccounts(db)).toEqual(banksBefore);
+
+  // Dieselbe Datei noch einmal: ebenfalls ohne Änderungen und ohne neue Konten.
+  commitImport(db, history, backups.fn, req(source));
+  expect(listAccounts(db)).toEqual(accountsBefore);
+  expect(listBankAccounts(db)).toEqual(banksBefore);
 });
