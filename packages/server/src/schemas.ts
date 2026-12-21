@@ -1171,6 +1171,69 @@ const statementCommitResult = {
   },
 } as const;
 
+// Eine feste Regel oder eine abgeschaltete Gegenpartei; die Prüfung der Werte macht der Kern (400 invalid_rule).
+const ruleInput = {
+  $id: 'RuleInput',
+  type: 'object',
+  required: ['kind', 'pattern', 'text', 'categoryId'],
+  additionalProperties: false,
+  properties: {
+    kind: { type: 'string', enum: ['exact', 'contains'] },
+    pattern: { type: 'string' },
+    text: nullableString,
+    categoryId: nullableInt,
+  },
+} as const;
+
+const suggestionRule = {
+  $id: 'SuggestionRule',
+  type: 'object',
+  required: ['id', 'kind', 'pattern', 'text', 'categoryId'],
+  additionalProperties: false,
+  properties: {
+    id: { type: 'integer' },
+    kind: { type: 'string', enum: ['exact', 'contains'] },
+    pattern: { type: 'string' },
+    text: nullableString,
+    categoryId: nullableInt,
+  },
+} as const;
+
+// Aus den Buchungen gelernte Gegenpartei; key ist der Gegenparteischlüssel.
+const learnedEntry = {
+  $id: 'LearnedEntry',
+  type: 'object',
+  required: ['key', 'text', 'categoryId', 'mixed', 'count'],
+  additionalProperties: false,
+  properties: {
+    key: { type: 'string' },
+    text: nullableString,
+    categoryId: nullableInt,
+    mixed: { type: 'boolean' },
+    count: { type: 'integer' },
+  },
+} as const;
+
+const ruleOverview = {
+  $id: 'RuleOverview',
+  type: 'object',
+  required: ['rules', 'learned', 'disabled'],
+  additionalProperties: false,
+  properties: {
+    rules: { type: 'array', items: { $ref: 'SuggestionRule#' } },
+    learned: { type: 'array', items: { $ref: 'LearnedEntry#' } },
+    disabled: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['id', 'key'],
+        additionalProperties: false,
+        properties: { id: { type: 'integer' }, key: { type: 'string' } },
+      },
+    },
+  },
+} as const;
+
 export const SCHEMAS = [
   error, bookInfo, account, category, categoryNode, line, transaction, ledgerOp, batchResult, historyState,
   categoryKeySchema, accountKeySchema, sheetIssue, categoryTarget, accountTarget, columnProposal, accountProposal,
@@ -1180,6 +1243,7 @@ export const SCHEMAS = [
   exportWarning, exportSummarySchema,
   bankAccount, balanceSummary, bankRow, balanceCorrection, balanceGroup, pendingCorrection, balanceReport, splitProposal, mergePreview, transferCategory,
   statementRejection, statementFileResult, statementAccountProposal, suggestionSource, suggestion, statementRow, statementPlan, statementCommitResult,
+  ruleInput, suggestionRule, learnedEntry, ruleOverview,
 ] as const;
 
 export function registerSchemas(app: FastifyInstance): void {

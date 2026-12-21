@@ -22,6 +22,11 @@ const fakeLedger = (over: Partial<LedgerApi> = {}): LedgerApi => ({
   history: vi.fn().mockResolvedValue({ canUndo: false, canRedo: false }),
   transferCategory: vi.fn(),
   setTransferCategory: vi.fn(),
+  suggestionRules: vi.fn(),
+  createSuggestionRule: vi.fn(),
+  updateSuggestionRule: vi.fn(),
+  deleteSuggestionRule: vi.fn(),
+  disableSuggestions: vi.fn(),
   ...over,
 });
 

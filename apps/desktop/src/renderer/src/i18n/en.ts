@@ -161,6 +161,7 @@ export const en: Messages = {
   'error.book_not_found': 'The book was not found.',
   'error.book_not_open': 'The book is not open.',
   'error.duplicate_name': 'This name is already taken',
+  'error.invalid_rule': 'The rule needs a search word and a text or a category.',
   'error.duplicate_book': 'A book with this name already exists',
   'error.invalid_book_name': 'The book name is invalid.',
   'error.book_too_new': 'The book was created by a newer version of the app.',

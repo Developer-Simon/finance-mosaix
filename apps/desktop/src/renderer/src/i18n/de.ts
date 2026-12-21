@@ -159,6 +159,7 @@ export const de = {
   'error.book_not_found': 'Das Buch wurde nicht gefunden.',
   'error.book_not_open': 'Das Buch ist nicht geöffnet.',
   'error.duplicate_name': 'Dieser Name ist schon vergeben',
+  'error.invalid_rule': 'Die Regel braucht ein Suchwort und einen Text oder eine Kategorie.',
   'error.duplicate_book': 'Ein Buch mit diesem Namen gibt es schon',
   'error.invalid_book_name': 'Der Buchname ist ungültig.',
   'error.book_too_new': 'Das Buch wurde mit einer neueren Version der App erstellt.',

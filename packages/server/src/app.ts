@@ -12,6 +12,7 @@ import { ledgerRoutes } from './routes/ledger';
 import { balanceRoutes } from './routes/balances';
 import { importRoutes } from './routes/imports';
 import { statementRoutes } from './routes/statements';
+import { suggestionRoutes } from './routes/suggestions';
 import { exportRoutes } from './routes/exports';
 import { reportRoutes } from './routes/reports';
 import { BookSessions } from './sessions';
@@ -90,6 +91,7 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
   await app.register(balanceRoutes, { registry: opts.registry, sessions });
   await app.register(importRoutes, { registry: opts.registry, sessions });
   await app.register(statementRoutes, { registry: opts.registry, sessions });
+  await app.register(suggestionRoutes, { registry: opts.registry, sessions });
   await app.register(reportRoutes, { registry: opts.registry });
   await app.register(exportRoutes, { registry: opts.registry });
 

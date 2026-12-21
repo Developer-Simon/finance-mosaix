@@ -55,3 +55,32 @@ test('undo, redo and history use their routes', async () => {
   await ledger.history();
   expect(last()[0]).toBe('http://127.0.0.1:1/api/books/privat/history');
 });
+
+test('rule calls use the right method, path and body', async () => {
+  const { api, last } = setup();
+  const ledger = api.ledger('privat');
+  const input = { kind: 'contains' as const, pattern: 'REWE', text: null, categoryId: 5 };
+
+  await ledger.suggestionRules();
+  expect(last()[0]).toBe('http://127.0.0.1:1/api/books/privat/suggestion-rules');
+  expect(last()[1].method).toBe('GET');
+
+  await ledger.createSuggestionRule(input);
+  expect(last()[0]).toBe('http://127.0.0.1:1/api/books/privat/suggestion-rules');
+  expect(last()[1].method).toBe('POST');
+  expect(last()[1].body).toBe(JSON.stringify(input));
+
+  await ledger.updateSuggestionRule(4, input);
+  expect(last()[0]).toBe('http://127.0.0.1:1/api/books/privat/suggestion-rules/4');
+  expect(last()[1].method).toBe('PUT');
+  expect(last()[1].body).toBe(JSON.stringify(input));
+
+  await ledger.deleteSuggestionRule(4);
+  expect(last()[0]).toBe('http://127.0.0.1:1/api/books/privat/suggestion-rules/4');
+  expect(last()[1].method).toBe('DELETE');
+
+  await ledger.disableSuggestions('ACME Versand GmbH');
+  expect(last()[0]).toBe('http://127.0.0.1:1/api/books/privat/suggestion-rules/disabled');
+  expect(last()[1].method).toBe('POST');
+  expect(last()[1].body).toBe(JSON.stringify({ key: 'ACME Versand GmbH' }));
+});
