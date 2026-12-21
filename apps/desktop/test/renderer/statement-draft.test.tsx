@@ -136,4 +136,26 @@ describe('StatementImport: Salden korrigieren', () => {
     await user.click(accept);
     expect(api.acceptDraft).not.toHaveBeenCalled();
   });
+  test('the quick buttons calculate the opening or the closing balance', async () => {
+    const user = userEvent.setup();
+    rendered(async () => rejectedWithDraft('draft.pdf'), async () => {
+      throw new Error('not called');
+    });
+
+    const row = await uploadDraftFile(user);
+    await user.click(within(row).getByRole('button', { name: t('statements.draft.fix') }));
+    const opening = within(row).getByLabelText(t('statements.draft.opening')) as HTMLInputElement;
+    const closing = within(row).getByLabelText(t('statements.draft.closing')) as HTMLInputElement;
+
+    // Endsaldo 1.200,00 minus Umsätze 190,00
+    await user.click(within(row).getByRole('button', { name: t('statements.draft.calcOpening') }));
+    expect(opening.value).toBe('1.010,00');
+    expect((within(row).getByRole('button', { name: t('statements.draft.calcOpening') }) as HTMLButtonElement).disabled).toBe(true);
+
+    // Anfangssaldo 1.010,00 plus Umsätze 190,00 ergibt wieder 1.200,00; danach Anfangssaldo ändern und Ende berechnen.
+    await user.clear(opening);
+    await user.type(opening, '1000,00');
+    await user.click(within(row).getByRole('button', { name: t('statements.draft.calcClosing') }));
+    expect(closing.value).toBe('1.190,00');
+  });
 });

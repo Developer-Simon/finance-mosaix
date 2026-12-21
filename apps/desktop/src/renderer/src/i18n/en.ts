@@ -334,6 +334,8 @@ export const en: Messages = {
   'statements.draft.closing': 'Closing balance',
   'statements.draft.hint': 'Transactions: {sum}. Opening balance plus transactions: {computed}. Closing balance per statement: {closing}.',
   'statements.draft.accept': 'Accept',
+  'statements.draft.calcOpening': 'Calculate opening balance',
+  'statements.draft.calcClosing': 'Calculate closing balance',
   'statements.draft.error': 'The balances could not be accepted.',
   'statements.accounts.title': 'Assign accounts',
   'statements.accounts.hint': 'Choose a bank account and a booking account for each IBAN.',

@@ -332,6 +332,8 @@ export const de = {
   'statements.draft.closing': 'Endsaldo',
   'statements.draft.hint': 'Umsätze: {sum}. Anfangssaldo plus Umsätze: {computed}. Endsaldo laut Auszug: {closing}.',
   'statements.draft.accept': 'Übernehmen',
+  'statements.draft.calcOpening': 'Anfangssaldo berechnen',
+  'statements.draft.calcClosing': 'Endsaldo berechnen',
   'statements.draft.error': 'Die Salden konnten nicht übernommen werden.',
   'statements.accounts.title': 'Konten zuordnen',
   'statements.accounts.hint': 'Zu jeder IBAN ein Bankkonto und ein Buchungskonto wählen.',

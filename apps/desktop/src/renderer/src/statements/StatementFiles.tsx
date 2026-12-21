@@ -116,6 +116,30 @@ function DraftFix({ draft, onAccept }: {
                   closing: closingShown,
                 })}
               </p>
+              <div className="draft-quick">
+                <button
+                  type="button"
+                  className="btn draft-quick-btn"
+                  disabled={closing === null || closing - account.sumCents === opening}
+                  onClick={() =>
+                    closing !== null &&
+                    setTexts((prev) => ({ ...prev, [account.iban]: { ...values, opening: formatCents(closing - account.sumCents) } }))
+                  }
+                >
+                  {t('statements.draft.calcOpening')}
+                </button>
+                <button
+                  type="button"
+                  className="btn draft-quick-btn"
+                  disabled={opening === null || opening + account.sumCents === closing}
+                  onClick={() =>
+                    opening !== null &&
+                    setTexts((prev) => ({ ...prev, [account.iban]: { ...values, closing: formatCents(opening + account.sumCents) } }))
+                  }
+                >
+                  {t('statements.draft.calcClosing')}
+                </button>
+              </div>
             </li>
           );
         })}
