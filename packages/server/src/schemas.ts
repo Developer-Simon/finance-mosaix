@@ -888,7 +888,7 @@ const statementRejection = {
 const statementFileResult = {
   $id: 'StatementFileResult',
   type: 'object',
-  required: ['fileName', 'accepted', 'accounts', 'rejection'],
+  required: ['fileName', 'accepted', 'accounts', 'rejection', 'draft'],
   additionalProperties: false,
   properties: {
     fileName: { type: 'string' },
@@ -909,6 +909,38 @@ const statementFileResult = {
       },
     },
     rejection: { anyOf: [{ $ref: 'StatementRejection#' }, { type: 'null' }] },
+    // Nur bei Summenfehler: der Auszug mit Salden, die der Nutzer korrigieren und annehmen kann.
+    draft: {
+      anyOf: [
+        {
+          type: 'object',
+          required: ['sha256', 'accounts'],
+          additionalProperties: false,
+          properties: {
+            sha256: { type: 'string' },
+            accounts: {
+              type: 'array',
+              items: {
+                type: 'object',
+                required: ['iban', 'name', 'from', 'to', 'lines', 'openingCents', 'closingCents', 'sumCents'],
+                additionalProperties: false,
+                properties: {
+                  iban: { type: 'string' },
+                  name: { type: 'string' },
+                  from: { type: 'string' },
+                  to: { type: 'string' },
+                  lines: { type: 'integer' },
+                  openingCents: { type: 'integer' },
+                  closingCents: { type: 'integer' },
+                  sumCents: { type: 'integer' },
+                },
+              },
+            },
+          },
+        },
+        { type: 'null' },
+      ],
+    },
   },
 } as const;
 

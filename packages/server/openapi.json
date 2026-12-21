@@ -2325,7 +2325,8 @@
           "fileName",
           "accepted",
           "accounts",
-          "rejection"
+          "rejection",
+          "draft"
         ],
         "additionalProperties": false,
         "properties": {
@@ -2370,6 +2371,69 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/StatementRejection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "draft": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "sha256",
+                  "accounts"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "sha256": {
+                    "type": "string"
+                  },
+                  "accounts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "iban",
+                        "name",
+                        "from",
+                        "to",
+                        "lines",
+                        "openingCents",
+                        "closingCents",
+                        "sumCents"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "iban": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "from": {
+                          "type": "string"
+                        },
+                        "to": {
+                          "type": "string"
+                        },
+                        "lines": {
+                          "type": "integer"
+                        },
+                        "openingCents": {
+                          "type": "integer"
+                        },
+                        "closingCents": {
+                          "type": "integer"
+                        },
+                        "sumCents": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
               },
               {
                 "type": "null"
@@ -6863,6 +6927,138 @@
         "responses": {
           "200": {
             "description": "Ergebnis der Prüfung dieser Datei",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementFileResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/statement-imports/{importId}/drafts/{sha256}/accept": {
+      "post": {
+        "operationId": "acceptStatementDraft",
+        "summary": "Nimmt einen Auszug mit Summenfehler an, nachdem Anfangs- und Endsaldo je Konto korrigiert wurden.",
+        "tags": [
+          "statements"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "balances"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "balances": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "required": [
+                        "openingCents",
+                        "closingCents"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "openingCents": {
+                          "type": "integer"
+                        },
+                        "closingCents": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "importId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "sha256",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ergebnis der Annahme",
             "content": {
               "application/json": {
                 "schema": {

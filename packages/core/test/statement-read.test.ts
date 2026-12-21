@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { PARSERS } from '../src/statements/parsers/index.ts';
 import { textOf } from '../src/statements/parsers/text.ts';
-import { readStatement } from '../src/statements/read.ts';
+import { checkBalances, readStatement } from '../src/statements/read.ts';
 import type { Line } from '../../anonymize/src/types.ts';
 import {
   linesOf as fixtureLines,
@@ -204,5 +204,34 @@ describe('Lesen: Hash', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.sha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe('Lesen: Entwurf bei Summenfehler', () => {
+  const broker = () => fixtureLines('scalable', 'broker-2025-03-ok.items.json');
+  const parsedBroker = () => PARSERS.find((p) => p.detect(refreshed(broker())))!.parse(broker());
+
+  test('a sum mismatch carries a draft with the read statement', async () => {
+    expect(checkBalances(parsedBroker())).toBe(true);
+    const off = parsedBroker();
+    off.accounts[0]!.openingCents += 1;
+    expect(checkBalances(off)).toBe(false);
+
+    // Summenfehler aus der Prüfung am Ende des Lesens: Entwurf mit Hash und Auszug.
+    const data = pdf('comdirect', 'finanzreport-2025-03-balance-error.pdf');
+    const result = await readStatement(data);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.rejection).toEqual({ reason: 'balance_mismatch', page: null, line: null });
+    expect(result.draft?.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(checkBalances(result.draft!.statement)).toBe(false);
+  });
+
+  test('parser rejections carry no draft', async () => {
+    const result = await readStatement(pdf('trade-republic', 'kontoauszug-2025-03-balance-error.pdf'));
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.rejection).toMatchObject({ reason: 'balance_mismatch', page: 1, line: 16 });
+    expect(result.draft).toBeUndefined();
   });
 });

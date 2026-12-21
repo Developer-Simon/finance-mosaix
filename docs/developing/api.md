@@ -127,9 +127,12 @@ The import of bank statements (PDF) runs in a session, as the Excel import does.
 | `POST` | `/api/books/{id}/statement-imports/{importId}/files` | `uploadStatementFile` | Check one PDF (up to 20 MB) and add it to the session if it can be read; the answer carries the reason when it is rejected |
 | `DELETE` | `/api/books/{id}/statement-imports/{importId}/files/{index}` | `deleteStatementFile` | Remove an accepted file from the session; the index counts accepted files only |
 | `GET` | `/api/books/{id}/statement-imports/{importId}/accounts` | `getStatementAccounts` | Suggest a bank account and a booking account for each IBAN of the accepted files; each suggestion carries the `kind` (`null` when the document does not show it) and `accountByKind`, the booking account per kind |
+| `POST` | `/api/books/{id}/statement-imports/{importId}/drafts/{sha256}/accept` | `acceptStatementDraft` | Accept a statement whose balances do not add up, with corrected opening and closing balances per IBAN; the answer is the accepted file |
 | `POST` | `/api/books/{id}/statement-imports/{importId}/preview` | `previewStatementImport` | Compare the statements with the bookings and balances, without writing anything |
 | `POST` | `/api/books/{id}/statement-imports/{importId}/commit` | `commitStatementImport` | Apply the statements as one undo step; the session is discarded |
 | `DELETE` | `/api/books/{id}/statement-imports/{importId}` | `deleteStatementImport` | Discard a session without applying it |
+
+When the balances of a statement do not add up, the upload answers with `accepted: false`, `balance_mismatch` and a `draft` that carries the read balances per account (`draft` is `null` otherwise). The draft stays in the session until `acceptStatementDraft` takes it with corrected `balances` for every IBAN of the draft.
 
 The preview body takes `accounts`, one choice per IBAN. A new bank account needs a `kind`; without one, the preview answers with `409`. The commit body takes `accounts` and `decisions`, which gives one decision per statement row. A row decision can link the line to an existing booking, mark it as new or skip it, and can set the partner, the text or the category.
 

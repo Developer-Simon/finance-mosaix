@@ -6,7 +6,11 @@ import { EXCEL_SESSION, ImportSessions } from './imports';
 /** Excel-Import: Blatt und Arbeitsmappe, wie beim Hochladen geprüft. */
 export interface ExcelImport { fileName: string; data: Uint8Array; workbook: ParsedWorkbook }
 /** Kontoauszug-Import: die angenommenen PDFs in Reihenfolge des Hochladens. */
-export interface StatementImport { files: StatementFile[] }
+export interface StatementImport {
+  files: StatementFile[];
+  /** Auszüge mit Summenfehler, nach sha256; der Nutzer korrigiert die Salden und nimmt sie an. */
+  drafts: Map<string, StatementFile>;
+}
 
 const STATEMENT_SESSION = { lifetimeMs: 8 * 60 * 60 * 1000, maxPerBook: 1, sliding: true };
 

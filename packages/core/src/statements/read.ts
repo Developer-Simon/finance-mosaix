@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { extractPages } from '@mosaix/anonymize/extract';
 import { groupLines } from '@mosaix/anonymize/lines';
 import { PARSERS } from './parsers/index.ts';
-import { StatementRejectedError, type ReadResult, type Rejection, type RejectionReason } from './types.ts';
+import { StatementRejectedError, type ParsedStatement, type ReadResult, type Rejection, type RejectionReason } from './types.ts';
 
 function reject(reason: RejectionReason, page: number | null = null, line: number | null = null): ReadResult {
   const rejection: Rejection = { reason, page, line };
@@ -41,11 +41,18 @@ export async function readStatement(data: Uint8Array): Promise<ReadResult> {
     throw err;
   }
 
-  // Anfang + Summe der Umsätze = Ende, unabhängig von der Bank.
-  for (const account of statement.accounts) {
-    const sum = account.lines.reduce((acc, l) => acc + l.cents, 0);
-    if (account.openingCents + sum !== account.closingCents) return reject('balance_mismatch');
+  // Der Entwurf trägt den gelesenen Auszug, damit der Nutzer Salden korrigieren kann.
+  if (!checkBalances(statement)) {
+    return { ok: false, rejection: { reason: 'balance_mismatch', page: null, line: null }, draft: { sha256, statement } };
   }
 
   return { ok: true, sha256, statement };
+}
+
+// Anfang + Summe der Umsätze = Ende, unabhängig von der Bank.
+export function checkBalances(statement: ParsedStatement): boolean {
+  return statement.accounts.every((account) => {
+    const sum = account.lines.reduce((acc, l) => acc + l.cents, 0);
+    return account.openingCents + sum === account.closingCents;
+  });
 }

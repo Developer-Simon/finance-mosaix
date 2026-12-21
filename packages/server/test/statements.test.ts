@@ -119,12 +119,13 @@ test('rejections and server output carry no document content', async () => {
   const good = (await upload(app, id, importId, pdf('finanzreport-2025-03-ok.pdf'), 'maerz.pdf')).json();
   const iban: string = good.accounts[0].iban;
   const name: string = good.accounts[0].name;
-  const bad = await upload(app, id, importId, pdf('finanzreport-2025-03-balance-error.pdf'), 'fehler.pdf');
+  // Eine Ablehnung des Parsers trägt keine Salden, also auch keinen Entwurf.
+  const bad = await upload(app, id, importId, pdf('finanzreport-2025-03-truncated.pdf'), 'abgeschnitten.pdf');
   const rejected = await upload(app, id, importId, Buffer.from('kein pdf'), 'text.txt');
   for (const res of [bad, rejected]) {
     expect(res.body).not.toContain(iban);
     expect(res.body).not.toContain(name);
-    expect(Object.keys(res.json()).sort()).toEqual(['accepted', 'accounts', 'fileName', 'rejection']);
+    expect(Object.keys(res.json()).sort()).toEqual(['accepted', 'accounts', 'draft', 'fileName', 'rejection']);
   }
   expect(rejected.json().rejection).toEqual({ reason: 'not_pdf', page: null, line: null });
   expect(JSON.stringify(logs)).not.toContain(iban);
@@ -212,4 +213,51 @@ test('settle a balance, merge bank accounts, set the transfer category', async (
   expect((await req(app, 'PUT', `/api/books/${id}/transfer-category`, { categoryId: plain })).statusCode).toBe(400);
   expect((await req(app, 'PUT', `/api/books/${id}/transfer-category`, { categoryId: transfer })).json()).toEqual({ categoryId: transfer });
   expect((await req(app, 'GET', `/api/books/${id}/transfer-category`)).json()).toEqual({ categoryId: transfer });
+});
+
+test('a sum mismatch answers with a draft', async () => {
+  const app = await make();
+  const id = await book(app);
+  const importId = await start(app, id);
+  const up = await upload(app, id, importId, pdf('finanzreport-2025-03-balance-error.pdf'), 'fehler.pdf');
+  expect(up.statusCode).toBe(200);
+  const body = up.json();
+  expect(body).toMatchObject({ fileName: 'fehler.pdf', accepted: false, accounts: [], rejection: { reason: 'balance_mismatch' } });
+  expect(body.draft.sha256).toMatch(/^[0-9a-f]{64}$/);
+  expect(body.draft.accounts).toHaveLength(2);
+  expect(body.draft.accounts[0]).toMatchObject({ lines: expect.any(Number), openingCents: expect.any(Number), closingCents: expect.any(Number), sumCents: expect.any(Number) });
+});
+
+test('accepting a draft with corrected balances adds the file', async () => {
+  const app = await make();
+  const id = await book(app);
+  const importId = await start(app, id);
+  const draft = (await upload(app, id, importId, pdf('finanzreport-2025-03-balance-error.pdf'), 'fehler.pdf')).json().draft;
+  // Endsaldo gleich Anfang plus Summe der Umsätze.
+  const balances = Object.fromEntries(draft.accounts.map((a: { iban: string; openingCents: number; sumCents: number }) => [
+    a.iban, { openingCents: a.openingCents, closingCents: a.openingCents + a.sumCents },
+  ]));
+  const url = `/api/books/${id}/statement-imports/${importId}/drafts/${draft.sha256}/accept`;
+  const res = await req(app, 'POST', url, { balances });
+  expect(res.statusCode, res.body).toBe(200);
+  expect(res.json()).toMatchObject({ fileName: 'fehler.pdf', accepted: true, rejection: null, draft: null });
+  // Der Entwurf ist verbraucht, die Datei steht jetzt in der Sitzung.
+  expect((await req(app, 'POST', url, { balances })).statusCode).toBe(404);
+  expect((await app.inject({ method: 'DELETE', url: `/api/books/${id}/statement-imports/${importId}/files/0`, headers: auth })).statusCode).toBe(204);
+});
+
+test('accepting with a missing IBAN is rejected', async () => {
+  const app = await make();
+  const id = await book(app);
+  const importId = await start(app, id);
+  const draft = (await upload(app, id, importId, pdf('finanzreport-2025-03-balance-error.pdf'), 'fehler.pdf')).json().draft;
+  const url = `/api/books/${id}/statement-imports/${importId}/drafts/${draft.sha256}/accept`;
+  const [first] = draft.accounts;
+  const missing = await req(app, 'POST', url, { balances: { [first.iban]: { openingCents: first.openingCents, closingCents: first.closingCents } } });
+  expect(missing.statusCode).toBe(400);
+  expect(missing.json().error).toBe('invalid_file');
+  const foreign = await req(app, 'POST', url, {
+    balances: { ...Object.fromEntries(draft.accounts.map((a: { iban: string; openingCents: number; closingCents: number }) => [a.iban, { openingCents: a.openingCents, closingCents: a.closingCents }])), DE00000000000000000000: { openingCents: 0, closingCents: 0 } },
+  });
+  expect(foreign.statusCode).toBe(400);
 });

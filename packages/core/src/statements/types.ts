@@ -64,4 +64,5 @@ export interface StatementParser {
 
 export type ReadResult =
   | { ok: true; sha256: string; statement: ParsedStatement }
-  | { ok: false; rejection: Rejection };
+  // draft: nur bei balance_mismatch aus der Summenprüfung; der Nutzer kann die Salden korrigieren.
+  | { ok: false; rejection: Rejection; draft?: { sha256: string; statement: ParsedStatement } };

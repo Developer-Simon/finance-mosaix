@@ -109,6 +109,30 @@ const decisions = {
   },
 } as const;
 
+const draftParams = {
+  type: 'object',
+  required: ['id', 'importId', 'sha256'],
+  properties: { id: { type: 'string' }, importId: { type: 'string' }, sha256: { type: 'string' } },
+} as const;
+
+// Korrigierte Salden je IBAN des Entwurfs; alle IBANs des Entwurfs müssen dabei sein.
+const acceptDraftBody = {
+  type: 'object',
+  required: ['balances'],
+  additionalProperties: false,
+  properties: {
+    balances: {
+      type: 'object',
+      additionalProperties: {
+        type: 'object',
+        required: ['openingCents', 'closingCents'],
+        additionalProperties: false,
+        properties: { openingCents: { type: 'integer' }, closingCents: { type: 'integer' } },
+      },
+    },
+  },
+} as const;
+
 const previewBody = {
   type: 'object',
   required: ['accounts'],
@@ -125,6 +149,8 @@ const commitBody = {
 
 type ImportParams = { Params: { id: string; importId: string } };
 type FileParams = { Params: { id: string; importId: string; index: number } };
+type DraftParams = { Params: { id: string; importId: string; sha256: string } };
+type Balances = Record<string, { openingCents: number; closingCents: number }>;
 
 // Dateiname aus dem Header; ungültige Kodierung ist ein Fehler der Anfrage.
 function decodeFileName(header: string): string {
@@ -142,6 +168,24 @@ function acceptedResult(file: StatementFile) {
     accepted: true,
     accounts: file.statement.accounts.map((a) => ({ iban: a.iban, name: a.name, from: a.from, to: a.to, lines: a.lines.length })),
     rejection: null,
+    draft: null,
+  };
+}
+
+// Entwurf mit Salden je Konto, damit der Nutzer sie korrigieren kann; ohne Buchungen.
+function draftResult(file: StatementFile) {
+  return {
+    sha256: file.sha256,
+    accounts: file.statement.accounts.map((a) => ({
+      iban: a.iban,
+      name: a.name,
+      from: a.from,
+      to: a.to,
+      lines: a.lines.length,
+      openingCents: a.openingCents,
+      closingCents: a.closingCents,
+      sumCents: a.lines.reduce((acc, l) => acc + l.cents, 0),
+    })),
   };
 }
 
@@ -173,7 +217,7 @@ export const statementRoutes: FastifyPluginAsync<StatementRoutesOptions> = async
     async (request, reply) => {
       const bookId = request.params.id;
       db(bookId); // wirft, wenn das Buch nicht offen ist
-      const importId = sessions.statements.create(bookId, { files: [] });
+      const importId = sessions.statements.create(bookId, { files: [], drafts: new Map() });
       return reply.status(201).send({ importId });
     },
   );
@@ -206,7 +250,16 @@ export const statementRoutes: FastifyPluginAsync<StatementRoutesOptions> = async
         result = { ok: false, rejection: { reason: 'damaged' as RejectionReason, page: null, line: null } };
       }
       if (!result.ok) {
-        return { fileName, accepted: false, accounts: [], rejection: result.rejection };
+        if (result.draft === undefined) {
+          return { fileName, accepted: false, accounts: [], rejection: result.rejection, draft: null };
+        }
+        const draft: StatementFile = { fileName, data: request.body, sha256: result.draft.sha256, statement: result.draft.statement };
+        // Höchstens MAX_FILES Entwürfe; ein neuer Entwurf ersetzt den ältesten.
+        if (!session.drafts.has(draft.sha256) && session.drafts.size >= MAX_FILES) {
+          session.drafts.delete(session.drafts.keys().next().value!);
+        }
+        session.drafts.set(draft.sha256, draft);
+        return { fileName, accepted: false, accounts: [], rejection: result.rejection, draft: draftResult(draft) };
       }
       // Dieselbe Datei zweimal ist eine Datei: gleiche Antwort wie beim ersten Mal.
       const known = session.files.find((f) => f.sha256 === result.sha256);
@@ -217,6 +270,55 @@ export const statementRoutes: FastifyPluginAsync<StatementRoutesOptions> = async
       const file: StatementFile = { fileName, data: request.body, sha256: result.sha256, statement: result.statement };
       session.files.push(file);
       return acceptedResult(file);
+    },
+  );
+
+  app.post<DraftParams & { Body: { balances: Balances } }>(
+    '/api/books/:id/statement-imports/:importId/drafts/:sha256/accept',
+    {
+      schema: {
+        params: draftParams,
+        body: acceptDraftBody,
+        operationId: 'acceptStatementDraft',
+        summary: 'Nimmt einen Auszug mit Summenfehler an, nachdem Anfangs- und Endsaldo je Konto korrigiert wurden.',
+        tags: ['statements'],
+        response: {
+          200: { description: 'Ergebnis der Annahme', $ref: 'StatementFileResult#' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request) => {
+      const { id, importId, sha256 } = request.params;
+      const session = sessions.statements.get(id, importId);
+      const draft = session.drafts.get(sha256);
+      if (draft === undefined) throw new NotFoundError('Der Entwurf wurde nicht gefunden.');
+
+      // Genau die IBANs des Entwurfs, keine fehlenden und keine fremden.
+      const { balances } = request.body;
+      const wanted = new Set(draft.statement.accounts.map((a) => a.iban));
+      const given = Object.keys(balances);
+      if (wanted.size !== given.length || !given.every((iban) => wanted.has(iban))) {
+        throw new MosaixError('invalid_file', 'Die Salden passen nicht zu den Konten des Auszugs.');
+      }
+
+      const known = session.files.find((f) => f.sha256 === sha256);
+      if (known) {
+        session.drafts.delete(sha256);
+        return acceptedResult(known);
+      }
+      if (session.files.length >= MAX_FILES) {
+        throw new MosaixError('invalid_file', `Es sind höchstens ${MAX_FILES} Kontoauszüge je Import erlaubt.`);
+      }
+
+      for (const account of draft.statement.accounts) {
+        const value = balances[account.iban]!;
+        account.openingCents = value.openingCents;
+        account.closingCents = value.closingCents;
+      }
+      session.drafts.delete(sha256);
+      session.files.push(draft);
+      return acceptedResult(draft);
     },
   );
 
