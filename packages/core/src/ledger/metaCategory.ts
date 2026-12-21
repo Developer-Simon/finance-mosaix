@@ -1,4 +1,5 @@
 import type { Db } from '../db/database';
+import { InvalidCategoryError } from '../errors';
 import { createCategory } from './categories';
 
 // Kategorie für Umbuchungen zwischen eigenen Konten: vom Nutzer nicht festgelegt, daher als Name angelegt.
@@ -29,4 +30,11 @@ export function rememberedCategory(db: Db, metaKey: string, name: string): numbe
   const id = existing?.id ?? createCategory(db, { name, parentId, kind: 'transfer' }).id;
   db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run(metaKey, String(id));
   return id;
+}
+
+/** Merkt die Kategorie für Umbuchungen. Nur Kategorien der Art „transfer“ sind erlaubt. */
+export function setTransferCategory(db: Db, categoryId: number): void {
+  const row = db.prepare('SELECT kind FROM categories WHERE id = ?').get(categoryId) as { kind: string } | undefined;
+  if (!row || row.kind !== 'transfer') throw new InvalidCategoryError('The transfer category must be of kind transfer.');
+  db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run(TRANSFER_CATEGORY.key, String(categoryId));
 }

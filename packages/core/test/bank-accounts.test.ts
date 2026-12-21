@@ -4,7 +4,9 @@ import path from 'node:path';
 import { expect, test } from 'vitest';
 import { openDatabase } from '../src/db/database';
 import { migrate } from '../src/db/migrations';
-import { BankAccountInUseError, DuplicateNameError, InvalidIbanError } from '../src/errors';
+import { BankAccountInUseError, DuplicateNameError, InvalidCategoryError, InvalidIbanError } from '../src/errors';
+import { createCategory } from '../src/ledger/categories';
+import { rememberedCategoryId, setTransferCategory, TRANSFER_CATEGORY } from '../src/ledger/metaCategory';
 import { seedDefaults } from '../src/ledger/defaults';
 import {
   createBankAccount, deleteBankAccount, findBankAccountByExcelName, listBankAccounts, saveBankAlias, updateBankAccount,
@@ -74,4 +76,26 @@ test('an account with a balance cannot be deleted', () => {
   db.prepare('DELETE FROM balance_checks').run();
   deleteBankAccount(db, giro.id);
   expect(listBankAccounts(db)).toEqual([]);
+});
+
+test('an account with statements cannot be deleted', () => {
+  const db = freshDb();
+  const giro = createBankAccount(db, { name: 'Giro' });
+  db.prepare(
+    `INSERT INTO statements (bank_account_id, period_from, period_to, opening_cents, closing_cents, imported_at)
+     VALUES (?, '2026-05-01', '2026-05-31', 0, 0, '2026-06-01T00:00:00Z')`,
+  ).run(giro.id);
+  expect(() => deleteBankAccount(db, giro.id)).toThrow(BankAccountInUseError);
+  db.prepare('DELETE FROM statements').run();
+  deleteBankAccount(db, giro.id);
+  expect(listBankAccounts(db)).toEqual([]);
+});
+
+test('the transfer category must be of kind transfer', () => {
+  const db = freshDb();
+  const expense = createCategory(db, { name: 'Test Ausgaben', parentId: null, kind: 'expense' });
+  const transfer = createCategory(db, { name: 'Test Umbuchung', parentId: null, kind: 'transfer' });
+  expect(() => setTransferCategory(db, expense.id)).toThrow(InvalidCategoryError);
+  setTransferCategory(db, transfer.id);
+  expect(rememberedCategoryId(db, TRANSFER_CATEGORY.key)).toBe(transfer.id);
 });

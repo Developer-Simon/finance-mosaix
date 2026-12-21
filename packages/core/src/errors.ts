@@ -5,7 +5,7 @@ export type MosaixErrorCode =
   | 'not_found' | 'duplicate_name' | 'invalid_transaction' | 'invalid_amount'
   | 'invalid_category' | 'invalid_name' | 'invalid_link' | 'category_in_use' | 'account_in_use' | 'nothing_to_undo'
   | 'invalid_file' | 'unresolved_conflicts' | 'import_not_found' | 'invalid_period'
-  | 'bank_account_in_use' | 'invalid_iban' | 'balances_incomplete' | 'nothing_to_correct';
+  | 'bank_account_in_use' | 'bank_accounts_differ' | 'invalid_iban' | 'balances_incomplete' | 'nothing_to_correct';
 
 export class MosaixError extends Error {
   constructor(readonly code: MosaixErrorCode, message: string) {
@@ -88,6 +88,10 @@ export class AccountInUseError extends MosaixError {
 
 export class BankAccountInUseError extends MosaixError {
   constructor(message = 'The bank account still has balances.') { super('bank_account_in_use', message); }
+}
+
+export class BankAccountsDifferError extends MosaixError {
+  constructor(message = 'The bank accounts cannot be merged.') { super('bank_accounts_differ', message); }
 }
 
 export class InvalidIbanError extends MosaixError {

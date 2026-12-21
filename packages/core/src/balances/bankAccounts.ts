@@ -110,6 +110,13 @@ export function createBankAccount(db: Db, input: BankAccountInput): BankAccount 
   return toBankAccount(db.prepare(`SELECT ${COLUMNS} FROM bank_accounts WHERE id = ?`).get(id) as BankAccountRow);
 }
 
+/** Liest ein Bankkonto über seine Id; wirft NotFoundError, wenn es fehlt. */
+export function getBankAccount(db: Db, id: number): BankAccount {
+  const row = db.prepare(`SELECT ${COLUMNS} FROM bank_accounts WHERE id = ?`).get(id) as BankAccountRow | undefined;
+  if (!row) throw new NotFoundError('The bank account was not found.');
+  return toBankAccount(row);
+}
+
 export function updateBankAccount(
   db: Db,
   id: number,
@@ -139,12 +146,13 @@ export function updateBankAccount(
   return toBankAccount({ id, name, iban, institution, kind, account_id: accountId, sort_order: sortOrder, archived });
 }
 
-/** Löscht ein Bankkonto ohne Kontostände. Konten mit Ständen bleiben erhalten. */
+/** Löscht ein Bankkonto ohne Kontostände und ohne Kontoauszüge. Konten mit Daten bleiben erhalten. */
 export function deleteBankAccount(db: Db, id: number): void {
   const row = db.prepare('SELECT id FROM bank_accounts WHERE id = ?').get(id);
   if (!row) throw new NotFoundError('The bank account was not found.');
   const hasBalance = db.prepare('SELECT 1 FROM balance_checks WHERE bank_account_id = ? LIMIT 1').get(id);
-  if (hasBalance) throw new BankAccountInUseError();
+  const hasStatement = db.prepare('SELECT 1 FROM statements WHERE bank_account_id = ? LIMIT 1').get(id);
+  if (hasBalance || hasStatement) throw new BankAccountInUseError();
   db.prepare('DELETE FROM bank_accounts WHERE id = ?').run(id);
 }
 

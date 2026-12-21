@@ -215,6 +215,12 @@ export class LedgerHistory {
     return summarize(step.after);
   }
 
+  /** Verwirft alle Undo- und Redo-Schritte. Nötig, wenn alte Schritte auf entfallene Konten zeigen. */
+  clear(): void {
+    this.undoStack = [];
+    this.redoStack = [];
+  }
+
   private push(step: Step): void {
     this.undoStack.push(step);
     this.trim();
