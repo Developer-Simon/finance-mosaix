@@ -1,0 +1,82 @@
+/* Kontoauszüge: Reiter, Dateiliste, Ablehnungen */
+
+.import-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.statement-files {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.statement-busy {
+  color: var(--muted, inherit);
+  font-size: 13px;
+}
+
+.statement-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.statement-file {
+  border: 1px solid var(--line, currentColor);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.statement-file.rejected {
+  opacity: 0.85;
+}
+
+.statement-file-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.statement-file-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statement-accounts {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.statement-accounts li {
+  display: flex;
+  gap: 12px;
+}
+
+.statement-period,
+.statement-lines {
+  color: var(--muted, inherit);
+}
+
+.statement-rejection {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--danger, inherit);
+}
+
+.statement-actions {
+  display: flex;
+  justify-content: flex-end;
+}

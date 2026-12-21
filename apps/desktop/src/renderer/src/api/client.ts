@@ -4,6 +4,7 @@ import { createExportsApi, type ExportsApi } from './exports';
 import { createImportsApi, type ImportsApi } from './imports';
 import { createLedgerApi, type LedgerApi, type Request } from './ledger';
 import { createReportsApi, type ReportsApi } from './reports';
+import { createStatementsApi, type StatementsApi } from './statements';
 
 export interface Connection {
   apiBase: string;
@@ -32,6 +33,7 @@ export interface Api {
   reports(bookId: string): ReportsApi;
   exports(bookId: string): ExportsApi;
   balances(bookId: string): BalancesApi;
+  statements(bookId: string): StatementsApi;
 }
 
 export type BinaryRequest = (path: string) => Promise<Uint8Array>;
@@ -82,5 +84,6 @@ export function createApi(conn: Connection, fetchFn: typeof fetch = fetch): Api 
     reports: (bookId) => createReportsApi(request, bookId),
     exports: (bookId) => createExportsApi(request, requestBinary, bookId),
     balances: (bookId) => createBalancesApi(request, bookId),
+    statements: (bookId) => createStatementsApi(conn, request, bookId, fetchFn),
   };
 }
