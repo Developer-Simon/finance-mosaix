@@ -1,4 +1,5 @@
 import { balanceMonths, openingAccountId, sumOf } from '../balances/chain';
+import { expectedBankAccounts } from '../balances/report';
 import type { Db } from '../db/database';
 import type { Transaction } from '../ledger/types';
 import { exportColumns } from './columns';
@@ -100,6 +101,8 @@ export function buildYearModel(db: Db, opts: ExportOptions): YearModel {
 
   // Excel-Summe eines Monats, falls gespeichert
   const storedTotal = db.prepare('SELECT amount_cents AS cents FROM opening_totals WHERE month = ?');
+  // Kontostände je Monat: nur die erwarteten Bankkonten des Monats, ohne Stand null
+  const checkOf = db.prepare('SELECT amount_cents AS cents, expression FROM balance_checks WHERE bank_account_id = ? AND month = ?');
   const months: ExportMonth[] = [];
   for (let i = 0; i < 12; i++) {
     const month = `${year}-${String(i + 1).padStart(2, '0')}`;
@@ -125,6 +128,10 @@ export function buildYearModel(db: Db, opts: ExportOptions): YearModel {
       accountJumps,
       changeCents: sumOf(bal.change),
       accountChanges: accountRows.map((r) => bal.change.get(r.id) ?? 0),
+      balances: expectedBankAccounts(db, month).map((bank) => {
+        const check = checkOf.get(bank.id, month) as { cents: number | null; expression: string | null } | undefined;
+        return { name: bank.name, value: check?.cents == null ? null : { cents: check.cents, expression: check.expression } };
+      }),
     });
   }
 

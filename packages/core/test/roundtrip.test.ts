@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import ExcelJS from 'exceljs';
 import { expect, test } from 'vitest';
+import { createBankAccount } from '../src/balances/bankAccounts';
 import { openDatabase, type Db } from '../src/db/database';
 import { migrate } from '../src/db/migrations';
 import { exportYear } from '../src/export';
@@ -196,4 +198,36 @@ test('a fresh book takes only the earliest derived opening from an export', asyn
   const fresh = freshBook();
   commitImport(fresh.db, fresh.history, fresh.backups.fn, allSheets(await parseWorkbook(data), data));
   expect(openingRows(fresh.db).totals).toEqual([{ month: '2026-01', amount_cents: 100000, account_id: accountId(fresh.db, 'Bank') }]);
+});
+
+test('SampleDE with balances → export → re-import changes nothing', async () => {
+  const { db, history, backups } = freshBook();
+  commitImport(db, history, backups.fn, req(await load('SampleDE.xlsx')));
+  const { data } = await exportYear(db, { year: 2026, withBookings: true, language: 'de' });
+  const workbook = await parseWorkbook(data);
+  const june = workbook.sheets.find((s) => s.month === '2026-06')!;
+  expect(june.balances!.length).toBeGreaterThan(0);
+  const diff = previewImport(db, { workbook, sheets: workbook.sheets.map((s) => ({ name: s.name, month: s.month! })), columns: {}, accounts: {} });
+  const statuses = diff.flatMap((s) => s.balances.map((b) => b.status));
+  expect(statuses.length).toBeGreaterThan(0);
+  expect(statuses.every((s) => s === 'unchanged')).toBe(true);
+  // Diff unter dem Label „Diff“ in der Kontospalte der Summenzeile
+  const buffer: unknown = Buffer.from(data);
+  const sheet = (await new ExcelJS.Workbook().xlsx.load(buffer as Parameters<ExcelJS.Xlsx['load']>[0])).getWorksheet('Juni 2026')!;
+  let result: unknown = null;
+  sheet.eachRow((row, rowNumber) => {
+    row.eachCell((cell, colNumber) => {
+      if (cell.value === 'Diff') result = (sheet.getCell(rowNumber + 1, colNumber).value as { result: number }).result;
+    });
+  });
+  expect(result).toBe(18.32);
+});
+
+test('the template carries empty balances and imports without issues', async () => {
+  const { db } = freshBook();
+  createBankAccount(db, { name: 'Giro' });
+  const { data } = await exportYear(db, { year: 2026, withBookings: false, language: 'de' });
+  const wb = await parseWorkbook(data);
+  expect(wb.sheets.every((s) => s.issues.length === 0)).toBe(true);
+  expect(wb.sheets.every((s) => s.balances !== null && s.balances.length === 0)).toBe(true);
 });

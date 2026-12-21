@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import ExcelJS from 'exceljs';
+import { colToLetter } from '../src/import/formula';
 import JSZip from 'jszip';
 import { expect, test } from 'vitest';
 import { openDatabase, type Db } from '../src/db/database';
@@ -12,6 +13,7 @@ import { createAccount, listAccounts } from '../src/ledger/accounts';
 import { listCategories } from '../src/ledger/categories';
 import { seedDefaults } from '../src/ledger/defaults';
 import { createTransaction } from '../src/ledger/transactions';
+import { createBankAccount } from '../src/balances/bankAccounts';
 
 const freshDb = (): Db => {
   const db = openDatabase(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mosaix-write-')), 'b.db'), null);
@@ -168,4 +170,56 @@ test('an account without bookings that year still shows its balance', async () =
   const model = buildYearModel(db, { year: 2026, withBookings: true, language: 'de' });
   expect(model.accounts).toEqual(['Bank', 'Depot']);
   expect(model.accountStarts).toEqual([100000, 7000]);
+});
+
+// Bankkonto mit Stand im Monat; Ausdruck optional (gespeichert, deutsch)
+const stand = (db: Db, name: string, month: string, cents: number | null, expression: string | null = null): void => {
+  const bank = createBankAccount(db, { name });
+  db.prepare('INSERT INTO balance_checks (bank_account_id, month, amount_cents, expression, source) VALUES (?, ?, ?, ?, ?)')
+    .run(bank.id, month, cents, expression, 'manual');
+};
+
+test('the balance block sits below the balance row', async () => {
+  const db = freshDb(); storeOpening(db, 'Bank', '2026-01', 100000); book(db, '2026-01-10', -20000);
+  stand(db, 'Giro', '2026-01', 80000);
+  stand(db, 'Tagesgeld', '2026-01', null);
+  const { data } = await exportYear(db, { year: 2026, withBookings: true, language: 'de' });
+  const ws = (await load(data)).getWorksheet('Januar 2026')!;
+  const k = columnCount(db);
+  const cash = 3 + k;
+  const check = (4 + 60 + 1 + 1) + 3;   // Bilanz, Summen, drei Leerzeilen
+  const L = colToLetter(cash);
+  expect(ws.getCell(check, cash - 2).value).toBe('Kontostandkontrolle:');
+  expect(ws.getCell(check + 1, cash - 2).value).toBe('Giro');
+  expect(ws.getCell(check + 1, cash).value).toBe(800);
+  expect(ws.getCell(check + 2, cash - 2).value).toBe('Tagesgeld');
+  expect(ws.getCell(check + 3, cash - 2).value ?? null).toBeNull();
+  expect(ws.getCell(check + 4, cash - 1).value).toBe('Summe:');
+  expect(ws.getCell(check + 4, cash).value).toEqual({ formula: `SUM(${L}${check + 1}:${L}${check + 2})`, result: 800 });
+  expect(ws.getCell(check + 4, 4 + k).value).toBe('Diff');
+});
+
+test('Diff stays empty while a balance is missing', async () => {
+  const db = freshDb(); storeOpening(db, 'Bank', '2026-01', 100000); book(db, '2026-01-10', -20000);
+  stand(db, 'Giro', '2026-01', 80000);
+  stand(db, 'Tagesgeld', '2026-01', null);
+  const { data } = await exportYear(db, { year: 2026, withBookings: true, language: 'de' });
+  const ws = (await load(data)).getWorksheet('Januar 2026')!;
+  const k = columnCount(db);
+  const cash = 3 + k;
+  const check = (4 + 60 + 1 + 1) + 3;
+  const L = colToLetter(cash);
+  const diff = ws.getCell(check + 5, 4 + k).value as { formula: string; result: string };
+  expect(diff.formula).toBe(`IF(COUNT(${L}${check + 1}:${L}${check + 2})<2,"",${L}64-${L}${check + 4})`);
+  expect(diff.result ?? '').toBe('');   // ExcelJS liest ein leeres Ergebnis als fehlend
+});
+
+test('without bank accounts there is no block', async () => {
+  const db = freshDb(); storeOpening(db, 'Bank', '2026-01', 100000); book(db, '2026-01-10', -20000);
+  const { data } = await exportYear(db, { year: 2026, withBookings: true, language: 'de' });
+  const ws = (await load(data)).getWorksheet('Januar 2026')!;
+  const cash = 3 + columnCount(db);
+  const check = (4 + 60 + 1 + 1) + 3;
+  expect(ws.getCell(check, cash - 2).value ?? null).toBeNull();
+  expect(ws.getCell(check + 4, cash - 1).value ?? null).toBeNull();
 });

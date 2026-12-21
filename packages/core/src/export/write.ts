@@ -2,7 +2,7 @@ import ExcelJS from 'exceljs';
 import { colToLetter } from '../import/formula';
 import { addCharts, type ChartSpec } from './charts';
 import { LABELS } from './labels';
-import { euroLiteral } from './rows';
+import { euroLiteral, excelFormulaOf } from './rows';
 import type { ExportCell, ExportMonth, ExportRow, YearModel } from './types';
 
 const MONEY = '#,##0.00 "€";[Red]-#,##0.00 "€"';
@@ -11,13 +11,14 @@ const FIRST_ROW = 5;       // erste Buchungszeile
 const SERIES_COLORS = ['4F46E5', '0D9488', 'EC4899', 'D97706', '0EA5E9', '65A30D', '8B5CF6', 'DC2626'];
 
 /** Spaltennummern und Zeilen eines Monatsblatts; k = Anzahl Kategorie-Spalten. */
-interface MonthLayout { k: number; cash: number; acct: number; lastCat: number; last: number; marker: number; sums: number }
+interface MonthLayout { k: number; cash: number; acct: number; lastCat: number; last: number; marker: number; sums: number; check: number }
 
 function layoutOf(model: YearModel, month: ExportMonth): MonthLayout {
   const k = model.columns.length;
   const last = 4 + month.rowCount;
   const marker = last + 1;
-  return { k, cash: 3 + k, acct: 4 + k, lastCat: 2 + k, last, marker, sums: marker + 1 };
+  // Kontostandkontrolle: drei Zeilen unter der Summenzeile
+  return { k, cash: 3 + k, acct: 4 + k, lastCat: 2 + k, last, marker, sums: marker + 1, check: marker + 4 };
 }
 
 const quoteSheet = (name: string): string => `'${name.replace(/'/g, "''")}'`;
@@ -62,6 +63,7 @@ function sizeMonthSheet(ws: ExcelJS.Worksheet, model: YearModel, month: ExportMo
     }
     balances.push(moneyLength(run));
   }
+  balances.push(...month.balances.flatMap((b) => (b.value === null ? [] : [moneyLength(b.value.cents)])));
   balances.push(moneyLength(totals.reduce((sum, v) => sum + v, 0)));
 
   ws.getColumn(1).width = widthFor([String(month.rowCount).length], 6);
@@ -79,7 +81,8 @@ function sizeMonthSheet(ws: ExcelJS.Worksheet, model: YearModel, month: ExportMo
 function writeMonthSheet(wb: ExcelJS.Workbook, model: YearModel, month: ExportMonth, index: number): void {
   const labels = LABELS[model.language];
   const ws = wb.addWorksheet(month.sheetName);
-  const { k, cash, acct, lastCat, marker, sums } = layoutOf(model, month);
+  const layout = layoutOf(model, month);
+  const { k, cash, acct, lastCat, marker, sums } = layout;
   const cashL = colToLetter(cash);
   const lastCatL = colToLetter(lastCat);
 
@@ -173,6 +176,51 @@ function writeMonthSheet(wb: ExcelJS.Workbook, model: YearModel, month: ExportMo
   ws.getCell(sums, cash).value = { formula: `SUM(C${sums}:${lastCatL}${sums})`, result: total / 100 };
   ws.getCell(sums, cash).numFmt = MONEY;
   underline(ws, sums, cash);
+  writeBalanceBlock(ws, model, month, layout, runCash);
+}
+
+/**
+ * Kontostandkontrolle unter der Bilanz: je erwartetem Bankkonto eine Zeile, eine Leerzeile, dann Summe
+ * und Diff. Die Diff-Zeile bleibt leer, solange ein Stand fehlt. Ohne Bankkonto kein Block.
+ */
+function writeBalanceBlock(ws: ExcelJS.Worksheet, model: YearModel, month: ExportMonth, layout: MonthLayout, lastCash: number): void {
+  if (month.balances.length === 0) return;
+  const labels = LABELS[model.language];
+  const { cash, acct, check, last } = layout;
+  const nameCol = cash - 2;
+  const cashL = colToLetter(cash);
+  const first = check + 1;
+  const lastRow = check + month.balances.length;
+  const sum = lastRow + 2;
+
+  ws.mergeCells(check, nameCol, check, cash);
+  ws.getCell(check, nameCol).value = labels.balanceCheck;
+  ws.getCell(check, nameCol).font = { name: 'Calibri', size: 11, bold: true };
+
+  let total = 0;
+  month.balances.forEach((balance, idx) => {
+    const r = first + idx;
+    ws.getCell(r, nameCol).value = balance.name;
+    if (balance.value === null) return;
+    total += balance.value.cents;
+    const result = balance.value.cents / 100;
+    ws.getCell(r, cash).value = balance.value.expression === null
+      ? result
+      : { formula: excelFormulaOf(balance.value.expression), result };
+    ws.getCell(r, cash).numFmt = MONEY;
+  });
+
+  ws.getCell(sum, cash - 1).value = labels.sum;
+  ws.getCell(sum, cash).value = { formula: `SUM(${cashL}${first}:${cashL}${lastRow})`, result: total / 100 };
+  ws.getCell(sum, cash).numFmt = MONEY;
+
+  const complete = month.balances.every((balance) => balance.value !== null);
+  ws.getCell(sum, acct).value = labels.diff;
+  ws.getCell(sum + 1, acct).value = {
+    formula: `IF(COUNT(${cashL}${first}:${cashL}${lastRow})<${month.balances.length},"",${cashL}${last}-${cashL}${sum})`,
+    result: complete ? (lastCash - total) / 100 : '',
+  };
+  ws.getCell(sum + 1, acct).numFmt = MONEY;
 }
 
 /** Trennstrich über einer Summenzeile. */
