@@ -2,11 +2,22 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell, utilityProcess } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  nativeTheme,
+  shell,
+  utilityProcess,
+  type IpcMainInvokeEvent,
+} from 'electron';
+import { anonymizeStatement } from '@mosaix/anonymize';
 import { launchServer, ServerStartError, type ChildLike, type ForkFn, type ServerHandle } from './server-launcher';
-import { checkHealth, smokeBook } from './smoke';
+import { checkHealth, smokeAnonymize, smokeBook } from './smoke';
 import { isAllowedNavigation } from './security';
 import { createSaveFileHandler } from './save-file';
+import { createAnonymizeHandlers } from './anonymize';
 import { applyThemeChoice, assertTrustedSender, readSettings, writeSettings } from './settings';
 import { TITLEBAR_HEIGHT, chromeColors } from './theme';
 
@@ -141,6 +152,7 @@ async function main(): Promise<void> {
         const base = `http://127.0.0.1:${started.port}`;
         if (await checkHealth(base, token)) {
           await smokeBook(base, token);
+          await smokeAnonymize(anonymizeStatement);
           exitCode = 0;
         } else {
           console.error('smoke: health check failed');
@@ -202,6 +214,50 @@ async function main(): Promise<void> {
       documentsDir: app.getPath('documents'),
     });
     return saveFile(name, data);
+  });
+
+  const anonymizer = createAnonymizeHandlers({
+    anonymize: anonymizeStatement,
+    submissionsDir: path.join(app.getPath('userData'), 'submissions'),
+    now: () => Date.now(),
+    mkdir: async (dir) => {
+      await fs.promises.mkdir(dir, { recursive: true });
+    },
+    writeFile: (file, data) => fs.promises.writeFile(file, data),
+    rm: (dir) => fs.promises.rm(dir, { recursive: true, force: true }),
+    listDir: (dir) => fs.promises.readdir(dir).catch((): string[] => []),
+    openExternal: (url) => shell.openExternal(url),
+    showItem: (itemPath) => shell.showItemInFolder(itemPath),
+  });
+  const assertAnonymizeSender = (event: IpcMainInvokeEvent): void => {
+    const senderUrl = event.senderFrame?.url;
+    if (!senderUrl || !isAllowedNavigation(senderUrl, appOrigin)) {
+      throw new Error('mosaix:anonymize rejected: untrusted sender');
+    }
+  };
+  ipcMain.handle('mosaix:anonymize', (event, bytes: unknown, names: unknown) => {
+    assertAnonymizeSender(event);
+    return anonymizer.anonymize(bytes, names);
+  });
+  ipcMain.handle('mosaix:anonymize-report', (event) => {
+    assertAnonymizeSender(event);
+    return anonymizer.leakReport();
+  });
+  ipcMain.handle('mosaix:anonymize-reveal', (event, folder: unknown) => {
+    assertAnonymizeSender(event);
+    anonymizer.reveal(folder);
+  });
+  ipcMain.handle('mosaix:anonymize-discard', (event, folder: unknown) => {
+    assertAnonymizeSender(event);
+    return anonymizer.discard(folder);
+  });
+  ipcMain.handle('mosaix:anonymize-open-issue', (event, folder: unknown) => {
+    assertAnonymizeSender(event);
+    return anonymizer.openIssue(folder);
+  });
+  // Old submissions are removed at startup. Failures are swallowed: their messages could carry document content.
+  anonymizer.cleanup(7 * 24 * 3600 * 1000).catch(() => {
+    console.error('anonymize: cleanup of old submissions failed');
   });
 
   nativeTheme.themeSource = readSettings(settingsFile).theme;

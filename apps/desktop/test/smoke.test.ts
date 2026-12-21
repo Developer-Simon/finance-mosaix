@@ -1,7 +1,8 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test } from 'vitest';
-import { checkHealth, smokeBook } from '../src/main/smoke';
+import type { anonymizeStatement } from '@mosaix/anonymize';
+import { checkHealth, smokeAnonymize, smokeBook } from '../src/main/smoke';
 
 type Reply = number | { status: number; body?: unknown };
 
@@ -47,4 +48,14 @@ test('smokeBook walks create, close, wrong password, open and export', async () 
 test('smokeBook fails when the wrong password opens the book', async () => {
   const fake = fakeFetch([], [created, 204, 200]);
   await expect(smokeBook('http://127.0.0.1:1', 't', fake)).rejects.toThrow(/wrong password/);
+});
+
+test('smokeAnonymize passes when the anonymizer reports ok', async () => {
+  const fake = (async () => ({ ok: true, pdf: new Uint8Array(), items: [], layout: '', replacements: 0, profile: undefined, report: '' })) as unknown as typeof anonymizeStatement;
+  await expect(smokeAnonymize(fake)).resolves.toBeUndefined();
+});
+
+test('smokeAnonymize fails when the anonymizer does not report ok', async () => {
+  const fake = (async () => ({ ok: false, reason: 'no-text' })) as unknown as typeof anonymizeStatement;
+  await expect(smokeAnonymize(fake)).rejects.toThrow(/smoke anonymize: expected ok, got no-text/);
 });

@@ -132,6 +132,7 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
                   setMonth(target);
                   setActive(screen);
                 }}
+                anonymizeBridge={window.mosaix}
               />
             </div>
           ) : active === 'export' ? (

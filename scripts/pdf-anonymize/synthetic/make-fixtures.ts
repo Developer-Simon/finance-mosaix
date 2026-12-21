@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findLeaks } from '../check.ts';
+import { findLeaks } from '@mosaix/anonymize/check';
 import { buildComdirect } from './comdirect.ts';
 import { buildScalable } from './scalable.ts';
 import { buildTradeRepublic } from './trade-republic.ts';

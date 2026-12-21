@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findLeaks } from '../check.ts';
+import { findLeaks } from '../src/check.ts';
 const page = (...strs: string[]) => ({ width: 595, height: 842, items: strs.map((str, i) => ({ str, x: 10, y: 800 - i * 12, fontSize: 9, width: 50 })) });
 
 describe('findLeaks', () => {

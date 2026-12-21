@@ -1,11 +1,9 @@
-import { readFile } from 'node:fs/promises';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import type { PageText, TextItem } from './types.ts';
 
 // Liest die Textebene jeder Seite. Wirft Error('verschlüsselt') bei Passwortschutz
 // und Error('keine Textebene') bei Seiten ganz ohne Text.
-export async function extractPages(file: string): Promise<PageText[]> {
-  const data = new Uint8Array(await readFile(file));
+export async function extractPages(data: Uint8Array): Promise<PageText[]> {
   const task = pdfjs.getDocument({ data, disableFontFace: true });
   let doc: pdfjs.PDFDocumentProxy;
   try {

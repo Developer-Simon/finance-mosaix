@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { toLayoutText } from '../layout.ts';
+import { toLayoutText } from '../src/layout.ts';
 
 it('ordnet Textstücke nach Zeilen (y absteigend) und Spalten (x)', () => {
   const page = { width: 595, height: 842, items: [

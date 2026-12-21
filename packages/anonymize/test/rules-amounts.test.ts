@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { scaleAmounts, shiftDates } from '../rules.ts';
+import { scaleAmounts, shiftDates } from '../src/rules.ts';
 
 describe('scaleAmounts', () => {
   it.each([

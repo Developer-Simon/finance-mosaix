@@ -19,10 +19,13 @@
     "better-sqlite3-multiple-ciphers": "13.2.0",
     "exceljs": "4.4.0",
     "fastify": "5.12.10",
-    "jszip": "3.10.2"
+    "jszip": "3.10.2",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.5.438"
   },
   "devDependencies": {
     "@glideapps/glide-data-grid": "6.0.3",
+    "@mosaix/anonymize": "*",
     "@mosaix/core": "*",
     "@mosaix/server": "*",
     "@testing-library/dom": "10.4.2",

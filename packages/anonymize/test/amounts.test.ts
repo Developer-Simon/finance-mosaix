@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeOverrides, jitterAmount, type BalancePlan } from '../amounts.ts';
+import { computeOverrides, jitterAmount, type BalancePlan } from '../src/amounts.ts';
 const key = 'cd'.repeat(32);
 const ref = (line: number, cents: number) => ({ line, start: 0, cents });
 const get = (o: Map<number, Map<number, number>>, line: number) => o.get(line)?.get(0);

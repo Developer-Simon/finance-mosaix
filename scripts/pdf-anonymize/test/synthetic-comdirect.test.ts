@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { computeOverrides } from '../amounts.ts';
-import { groupLines } from '../lines.ts';
-import { findProfile } from '../profiles/index.ts';
+import { computeOverrides } from '@mosaix/anonymize/amounts';
+import { groupLines } from '@mosaix/anonymize/lines';
+import { findProfile } from '@mosaix/anonymize/profiles/index';
 import { formatCents, type Fixture } from '../synthetic/core.ts';
 import { buildComdirect, COMDIRECT_APRIL, COMDIRECT_MARCH } from '../synthetic/comdirect.ts';
 
