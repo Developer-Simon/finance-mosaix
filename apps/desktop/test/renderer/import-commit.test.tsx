@@ -72,7 +72,7 @@ const session = {
   accounts: [],
 } as unknown as ImportSession;
 
-const body: CommitBody = { sheets: [], columns: {}, accounts: {}, decisions };
+const body: CommitBody = { sheets: [], columns: {}, accounts: {}, bankAccounts: {}, decisions };
 
 const result: CommitResult = {
   created: 1, updated: 1, deleted: 0, ignored: 1, skipped: 0, balances: 0,

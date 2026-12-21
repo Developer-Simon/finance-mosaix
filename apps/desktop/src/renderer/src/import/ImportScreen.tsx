@@ -7,6 +7,7 @@ import { FileStep } from './FileStep';
 import {
   accountRows, accountTarget, columnTarget, parseMonthInput, sheetChoice, MappingStep, type AccountRow, type Mapping,
 } from './MappingStep';
+import { resolveBankTargets } from './BankTargets';
 import { CommitStep } from './CommitStep';
 import { ReviewStep } from './ReviewStep';
 import type { ScreenId } from '../shell/nav';
@@ -17,7 +18,7 @@ type Step = 'file' | 'sheets' | 'review' | 'commit';
 const STEPS: readonly MessageKey[] = ['import.step.file', 'import.step.sheets', 'import.step.review', 'import.step.commit'];
 const STEP_INDEX: Record<Step, number> = { file: 0, sheets: 1, review: 2, commit: 3 };
 
-const EMPTY_MAPPING: Mapping = { sheets: {}, columns: {}, accounts: {} };
+const EMPTY_MAPPING: Mapping = { sheets: {}, columns: {}, accounts: {}, bankAccounts: {} };
 
 /** Vorbelegte Entscheidungen: jede Zeile mit Standardaktion; Konflikte bleiben offen. */
 function defaultDecisions(diffs: SheetDiff[]): Record<string, DiffAction> {
@@ -38,6 +39,7 @@ function previewBody(session: ImportSession, mapping: Mapping, rows: AccountRow[
       .map((sheet) => ({ name: sheet.name, month: parseMonthInput(sheetChoice(mapping, sheet).month) ?? '' })),
     columns: Object.fromEntries(session.columns.map((column) => [column.label, columnTarget(mapping, column)])),
     accounts: Object.fromEntries(rows.map((row) => [row.key, accountTarget(mapping, row)])),
+    bankAccounts: resolveBankTargets(session.bankAccounts, mapping.bankAccounts),
   };
 }
 

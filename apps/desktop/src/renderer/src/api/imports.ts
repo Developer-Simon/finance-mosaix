@@ -1,6 +1,9 @@
 import type {
   AccountProposal,
   AccountTarget,
+  BalanceDiffRow,
+  BankProposal,
+  BankTarget,
   CanonLine,
   CanonRow,
   CategoryTarget,
@@ -21,6 +24,9 @@ import type { Request } from './ledger';
 export type {
   AccountProposal,
   AccountTarget,
+  BalanceDiffRow,
+  BankProposal,
+  BankTarget,
   CanonLine,
   CanonRow,
   CategoryTarget,
@@ -43,12 +49,14 @@ export interface ImportSession {
   skipped: SkippedSheet[];
   columns: ColumnProposal[];
   accounts: AccountProposal[];
+  bankAccounts: BankProposal[];
 }
 
 export interface PreviewBody {
   sheets: SheetSelection[];
   columns: Record<string, CategoryTarget>;
   accounts: Record<string, AccountTarget>;
+  bankAccounts: Record<string, BankTarget>;
 }
 
 export interface CommitBody extends PreviewBody {

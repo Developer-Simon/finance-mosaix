@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react';
 import type { Account, CategoryKind, CategoryNode } from '@mosaix/core';
-import type { AccountProposal, AccountTarget, CategoryTarget, ImportSession } from '../api/imports';
+import type { AccountProposal, AccountTarget, BankTarget, CategoryTarget, ImportSession } from '../api/imports';
 import { ChoiceEditor, type Choice } from '../ledger/ChoiceEditor';
 import { categoryPath } from '../ledger/listModel';
 import { t, type MessageKey } from '../i18n';
 import { issueText } from './labels';
+import {
+  BankTargets, followAccountRename, hasBlankBankName, hasDuplicateBank, resolveBankTargets, type BookingOption,
+} from './BankTargets';
 
 export interface SheetChoice { selected: boolean; month: string }
 /** Vom Nutzer geänderte Zuordnung; nicht geänderte Werte kommen aus dem Vorschlag der Sitzung. */
@@ -12,6 +15,7 @@ export interface Mapping {
   sheets: Record<string, SheetChoice>;
   columns: Record<string, CategoryTarget>;
   accounts: Record<string, AccountTarget>;
+  bankAccounts: Record<string, BankTarget>;
 }
 export interface AccountRow { key: string; name: string | null; target: AccountTarget }
 
@@ -64,6 +68,21 @@ export function columnTarget(mapping: Mapping, proposal: ImportSession['columns'
 
 export function accountTarget(mapping: Mapping, row: AccountRow): AccountTarget {
   return mapping.accounts[row.key] ?? row.target;
+}
+
+/** Buchungskonten für die Karte Bankkonten: „Ohne Zuordnung“, bestehende Konten und anzulegende aus der Karte Konten. */
+export function bookingOptions(accounts: Account[], rows: AccountRow[], mapping: Mapping): BookingOption[] {
+  const created = rows.flatMap((row): BookingOption[] => {
+    const target = accountTarget(mapping, row);
+    return 'create' in target && target.create.name.trim() !== ''
+      ? [{ value: `new:${target.create.name}`, label: `${target.create.name} ${t('import.bank.willCreate')}` }]
+      : [];
+  });
+  return [
+    { value: '', label: t('import.bank.noAccount') },
+    ...accounts.filter((a) => !a.archived).map((a) => ({ value: `id:${a.id}`, label: a.name })),
+    ...created,
+  ];
 }
 
 /** Zeilen der Kontenkarte; „Ohne Konto“ steht immer da, mit dem ersten aktiven Konto als Vorgabe. */
@@ -202,16 +221,31 @@ export function MappingStep({
 }: MappingStepProps) {
   const choices = useMemo(() => categoryChoices(categories), [categories]);
   const selected = session.sheets.filter((sheet) => sheetChoice(mapping, sheet).selected);
+  const bankTargets = resolveBankTargets(session.bankAccounts, mapping.bankAccounts);
+  const bankValues = Object.values(bankTargets);
   const canNext = !busy
     && selected.length > 0
     && selected.every((sheet) => parseMonthInput(sheetChoice(mapping, sheet).month) !== null)
     && rows.every((row) => {
       const target = accountTarget(mapping, row);
       return !('create' in target) || target.create.name.trim() !== '';
-    });
+    })
+    && !hasBlankBankName(bankValues)
+    && !hasDuplicateBank(bankValues);
+  const booking = bookingOptions(accounts, rows, mapping);
 
   const setSheet = (sheet: SheetInfo, patch: Partial<SheetChoice>) =>
     onMapping({ ...mapping, sheets: { ...mapping.sheets, [sheet.name]: { ...sheetChoice(mapping, sheet), ...patch } } });
+
+  /** Ändert ein Kontoziel und zieht Bankkonten nach, die auf ein umbenanntes anzulegendes Konto zeigen. */
+  const pickAccount = (row: AccountRow, target: AccountTarget) => {
+    const current = accountTarget(mapping, row);
+    onMapping({
+      ...mapping,
+      accounts: { ...mapping.accounts, [row.key]: target },
+      bankAccounts: followAccountRename(mapping.bankAccounts, 'create' in current ? current.create.name : null, target),
+    });
+  };
 
   return (
     <div className="import-step">
@@ -333,7 +367,7 @@ export function MappingStep({
                     row={row}
                     target={accountTarget(mapping, row)}
                     accounts={accounts}
-                    onPick={(target) => onMapping({ ...mapping, accounts: { ...mapping.accounts, [row.key]: target } })}
+                    onPick={(target) => pickAccount(row, target)}
                   />
                 </td>
               </tr>
@@ -341,6 +375,18 @@ export function MappingStep({
           </tbody>
         </table>
       </section>
+
+      {session.bankAccounts.length > 0 && (
+        <section className="import-card">
+          <h2>{t('import.bankAccounts')}</h2>
+          <BankTargets
+            proposals={session.bankAccounts}
+            targets={bankTargets}
+            bookingOptions={booking}
+            onPick={(name, target) => onMapping({ ...mapping, bankAccounts: { ...mapping.bankAccounts, [name]: target } })}
+          />
+        </section>
+      )}
 
       {error && <p className="import-error" role="alert">{error}</p>}
       <div className="import-actions">
