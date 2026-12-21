@@ -12,7 +12,8 @@ const PERIOD = /Zeitraum\s+(\d{2})\.(\d{2})\.(\d{4})\s*-\s*(\d{2})\.(\d{2})\.(\d
 const DATE_FULL = /^(\d{2})\.(\d{2})\.(\d{4})$/;
 const DATE_IN = /(\d{2})\.(\d{2})\.(\d{4})/;
 const IBAN_IN = /[A-Z]{2}\d{2}[0-9A-Z]{11,30}/;
-const PAGE_OF = /Seite\s+(\d+)\s*\/\s*(\d+)/;
+// Seitenzähler: im Kopf „Seite 1 / 2“, im Fuß steht „1 / 2“ am Zeilenende, auch ohne das Wort davor.
+const PAGE_OF = /(?:Seite\s+(\d+)\s*\/\s*(\d+))|(?:(\d+)\s*\/\s*(\d+)\s*$)/;
 
 type Cols = { buchung: number; wert: number; desc: number; betrag: number };
 type Opening = { iso: string; cents: number; index: number };
@@ -114,10 +115,6 @@ function parse(lines: Line[]): ParsedStatement {
     betrag: col('Betrag'),
   };
 
-  // Tabelle bis zur Zusammenfassung, auch über Seiten.
-  const sumIdx = lines.findIndex((l, i) => i > tableIdx && textOfLine(l).startsWith('Zusammenfassung'));
-  const tableEnd = sumIdx < 0 ? lines.length : sumIdx;
-
   // Betrag am rechten Rand: letztes Item endet mit EUR und liegt rechts von der Betragsspalte.
   const amountItem = (items: TextItem[]): number => {
     const j = lastNonBlankIndex(items);
@@ -125,6 +122,18 @@ function parse(lines: Line[]): ParsedStatement {
     const it = items[j]!;
     return it.x + it.width >= cols.betrag && /EUR$/.test(it.str.trim()) ? j : -1;
   };
+
+  // Tabelle bis zur Zusammenfassung, auch über Seiten. Fehlt diese Überschrift, endet die Tabelle an der ersten
+  // Zeile ganz links mit einem Betrag am rechten Rand, aber ohne Buchungsdatum (Kontostand-Block).
+  const endsTable = (items: TextItem[]): boolean => {
+    const first = firstNonBlankIndex(items);
+    if (first < 0 || items[first]!.x >= cols.desc - DESC_LEAD || amountItem(items) < 0) return false;
+    return !DATE_FULL.test(textOf(items.filter((it) => it.x >= cols.buchung - TOL && it.x < cols.wert - TOL)));
+  };
+  const sumIdx = lines.findIndex(
+    (l, i) => i > tableIdx && (textOfLine(l).startsWith('Zusammenfassung') || endsTable(l.items)),
+  );
+  const tableEnd = sumIdx < 0 ? lines.length : sumIdx;
 
   const bookings: Booking[] = [];
   let open: Booking | undefined;
@@ -173,12 +182,13 @@ function parse(lines: Line[]): ParsedStatement {
     const m = PAGE_OF.exec(textOfLine(line));
     if (m !== null) pageMark = m;
   }
-  if (pageMark === null || pageMark[1] !== pageMark[2]) return fail('truncated', null);
+  if (pageMark === null) return fail('truncated', null);
+  if ((pageMark[1] ?? pageMark[3]) !== (pageMark[2] ?? pageMark[4])) return fail('truncated', null);
 
   if (sumIdx < 0) return fail('truncated', null);
   let closing: number | null = null;
   let closingIdx = -1;
-  for (let i = sumIdx + 1; i < lines.length; i++) {
+  for (let i = sumIdx; i < lines.length; i++) {
     const t = textOfLine(lines[i]!);
     if (!t.includes('Kontostand')) continue;
     const amounts = amountsIn(t);

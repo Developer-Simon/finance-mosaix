@@ -118,6 +118,20 @@ describe('Scalable Capital: Lesen', () => {
     expect(account.lines[1]!.purpose).toContain('Gebühr 0,99 EUR');
   });
 
+  test('a page counter without the word before it is read', () => {
+    const lines = linesOf('broker-2025-03-ok.items.json');
+    for (const l of lines) for (const it of l.items) it.str = it.str.replace(/Seite\s+/, '');
+    expect(scalable.parse(lines).accounts[0]!.lines).toHaveLength(4);
+  });
+
+  test('a missing summary heading ends the table at the closing balance block', () => {
+    const lines = linesOf('broker-2025-03-ok.items.json');
+    for (const l of lines) for (const it of l.items) if (it.str === 'Zusammenfassung') it.str = 'Abschluss';
+    const account = scalable.parse(lines).accounts[0]!;
+    expect(account.lines).toHaveLength(4);
+    expect(account.closingCents).toBe(777373);
+  });
+
   test('a table continued on page 2 is read', () => {
     const lines = linesOf('broker-2025-03-ok.items.json');
     const start = lines.findIndex((l) => l.text.startsWith('21.03.2025'));

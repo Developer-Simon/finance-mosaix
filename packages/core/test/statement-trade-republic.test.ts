@@ -23,6 +23,8 @@ type Spec = {
   expense: string;
   closing: string;
   rows?: Row[];
+  /** Zeilen nach der Tabelle, z. B. weitere Übersichten. */
+  tail?: Cell[][];
 };
 
 // Baut Zeilen wie aus dem Fixture: gleiche x-Werte für Kopf, Übersicht, Tabelle.
@@ -74,6 +76,7 @@ function trLines(spec: Spec): Line[] {
       }
       put(cells);
     }
+    for (const cells of spec.tail ?? []) put(cells);
   }
 
   return pages.flatMap((items, i) => groupLines({ width: 595, height: 842, items } as PageText, i + 1));
@@ -257,5 +260,18 @@ describe('Trade Republic: Aufbau', () => {
     });
     const st = tradeRepublic.parse(lines);
     expect(st.accounts[0]!.lines[0]).toMatchObject({ bookingDate: `2025-${mm}-05`, cents: 100 });
+  });
+  test('a heading after the table ends it, even with a single amount below', () => {
+    const lines = trLines({
+      opening: '1.000,00 €',
+      income: '0,00 €',
+      expense: '5,00 €',
+      closing: '995,00 €',
+      rows: [{ date: '05 Mär. 2025', typ: 'Zinsen', desc: 'Zins', amounts: ['5,00 €', '995,00 €'] }],
+      tail: [[['BARMITTELÜBERSICHT', 75]], [['Beispielbank', 75], ['35.000,00 €', 498]]],
+    });
+    const acc = tradeRepublic.parse(lines).accounts[0]!;
+    expect(acc.lines).toHaveLength(1);
+    expect(acc.lines[0]!.cents).toBe(-500);
   });
 });

@@ -162,6 +162,11 @@ function parse(lines: Line[]): ParsedStatement {
     const dateText = textOf(items.filter((it) => it.x < c.typ - TOL));
     const typText = textOf(itemsBetween(items, c.typ - TOL, c.desc - TOL));
     const descText = textOf(itemsBetween(items, c.desc - TOL, c.amount - TOL));
+    // Eine Überschrift in Großbuchstaben (z. B. weitere Übersichten nach den Umsätzen) beendet die Tabelle.
+    if (/^[A-ZÄÖÜ]{4,}(\s+[A-ZÄÖÜ]{2,})*$/.test(dateText)) {
+      tableActive = false;
+      continue;
+    }
     const amountText = textOf(items.filter((it) => it.x >= c.amount - TOL));
     const amounts = amountsIn(amountText);
     if (/\d/.test(amountText) && amounts.length !== 2) return fail('unreadable_line', i);
