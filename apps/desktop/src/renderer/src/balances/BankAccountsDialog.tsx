@@ -1,13 +1,18 @@
-import { type FormEvent, useEffect, useId, useState } from 'react';
+import { type CSSProperties, type FormEvent, useEffect, useId, useState } from 'react';
 import type { Account, BankAccount, BankAccountKind } from '@mosaix/core';
 import type { BalancesApi } from '../api/balances';
 import type { LedgerApi } from '../api/ledger';
 import { t, useLocale } from '../i18n';
+import { Icon, type IconName } from '../shell/icons';
 import { Modal } from '../ui/Modal';
 import { type MenuChoice, SelectMenu } from '../ui/SelectMenu';
+import { markSeen, pendingHints } from './bankHints';
+import { DialogHead } from './DialogHead';
 import { dialogErrorText } from './errorText';
 
 export interface BankAccountsDialogProps {
+  /** Buch, in dem die gesehenen Hinweise gemerkt werden. */
+  bookId?: string;
   api: BalancesApi;
   ledger: LedgerApi;
   onClose(): void;
@@ -20,15 +25,18 @@ const NO_LEDGER_ACCOUNT = 0;
 /** Auswahl der Art; als Funktion, damit die Beschriftung der aktiven Sprache folgt. */
 function kindChoices(): MenuChoice<BankAccountKind>[] {
   return [
-    { value: 'giro', label: t('balances.kind.giro') },
-    { value: 'savings', label: t('balances.kind.savings') },
-    { value: 'broker_cash', label: t('balances.kind.broker_cash') },
+    { value: 'giro', label: t('balances.kind.giro'), icon: KIND_ICON.giro },
+    { value: 'savings', label: t('balances.kind.savings'), icon: KIND_ICON.savings },
+    { value: 'broker_cash', label: t('balances.kind.broker_cash'), icon: KIND_ICON.broker_cash },
   ];
 }
 
+const KIND_ICON: Record<BankAccountKind, IconName> = { giro: 'card', savings: 'coins', broker_cash: 'chart' };
+
 /** Dialog „Bankkonten verwalten“: anlegen, bearbeiten, umsortieren, archivieren und löschen. */
-export function BankAccountsDialog({ api, ledger, onClose, onChanged }: BankAccountsDialogProps) {
+export function BankAccountsDialog({ bookId = '', api, ledger, onClose, onChanged }: BankAccountsDialogProps) {
   useLocale();
+  const [, setSeenTick] = useState(0);
   const [accounts, setAccounts] = useState<BankAccount[]>([]);
   const [ledgerAccounts, setLedgerAccounts] = useState<Account[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -80,15 +88,25 @@ export function BankAccountsDialog({ api, ledger, onClose, onChanged }: BankAcco
     });
   };
 
+  // Ein Hinweis-Punkt gilt, bis das Bearbeiten des Kontos geöffnet wurde.
+  const hinted = new Set(pendingHints(accounts, bookId).map((a) => a.id));
+
   return (
     <Modal open onClose={onClose} label={t('balances.accounts.title')} className="balances-dialog balances-accounts">
-      <h2>{t('balances.accounts.title')}</h2>
-      {error !== null && <p className="hint warn" role="alert">{error}</p>}
+      <DialogHead icon="bank" title={t('balances.accounts.title')} subtitle={t('balances.accounts.subtitle')} />
+      {error !== null && <p className="dlg-note warn" role="alert"><Icon name="alert" />{error}</p>}
 
       <ul className="balances-account-list">
         {accounts.map((account, index) => (
           <AccountRow
             key={account.id}
+            index={index}
+            hint={hinted.has(account.id)}
+            onSeen={() => {
+              markSeen(bookId, account.id);
+              setSeenTick((n) => n + 1);
+              onChanged();
+            }}
             account={account}
             first={index === 0}
             last={index === accounts.length - 1}
@@ -108,7 +126,7 @@ export function BankAccountsDialog({ api, ledger, onClose, onChanged }: BankAcco
       />
 
       <div className="actions">
-        <button type="button" className="btn" onClick={onClose}>{t('common.cancel')}</button>
+        <button type="button" className="btn primary" onClick={onClose}>{t('balances.accounts.done')}</button>
       </div>
     </Modal>
   );
@@ -123,8 +141,11 @@ function ledgerChoices(ledgerAccounts: Account[], current: number | null): MenuC
   return choices;
 }
 
-function AccountRow({ account, first, last, ledgerAccounts, onMove, onPatch, onDelete }: {
+function AccountRow({ account, index, hint, onSeen, first, last, ledgerAccounts, onMove, onPatch, onDelete }: {
   account: BankAccount;
+  index: number;
+  hint: boolean;
+  onSeen(): void;
   first: boolean;
   last: boolean;
   ledgerAccounts: Account[];
@@ -133,6 +154,7 @@ function AccountRow({ account, first, last, ledgerAccounts, onMove, onPatch, onD
   onDelete(): void;
 }) {
   const id = useId();
+  const [editing, setEditing] = useState(false);
   // Textfelder speichern beim Verlassen, nur bei geändertem Wert; Enter verlässt das Feld.
   const saveText = (field: 'name' | 'iban' | 'institution', value: string) => {
     const current = account[field] ?? '';
@@ -156,26 +178,24 @@ function AccountRow({ account, first, last, ledgerAccounts, onMove, onPatch, onD
       />
     </div>
   );
+  const detail = [account.institution, account.iban].filter(Boolean).join(' · ') || t('balances.accounts.noIban');
 
   return (
-    <li className={`balances-account${account.archived ? ' archived' : ''}`} aria-label={account.name}>
-      <div className="balances-account-fields">
-        {textField('name', t('balances.accounts.name'))}
-        {textField('iban', t('balances.accounts.iban'))}
-        {textField('institution', t('balances.accounts.institution'))}
-        <div className="field">
-          <SelectMenu
-            label={t('balances.accounts.kind')}
-            value={account.kind}
-            choices={kindChoices()}
-            onChange={(kind) => {
-              if (kind !== account.kind) onPatch({ kind });
-            }}
-          />
+    <li
+      className={`balances-account${account.archived ? ' archived' : ''}`}
+      aria-label={account.name}
+      style={{ '--i': index } as CSSProperties}
+    >
+      <div className="acct-main">
+        <span className={`acct-kind${hint ? ' notify' : ''}`} aria-hidden="true"><Icon name={KIND_ICON[account.kind]} />{hint && <i className="notify-dot" />}</span>
+        <div className="acct-title">
+          <strong>{account.name}{account.archived && <em>{t('balances.accounts.archived')}</em>}</strong>
+          <span className={hint ? 'acct-fill' : undefined}>{hint ? t('balances.accounts.fillIn') : detail}</span>
         </div>
-        <div className="field">
+        <div className="acct-ledger">
           <SelectMenu
             label={t('balances.accounts.ledgerAccount')}
+            hideLabel
             value={account.accountId ?? NO_LEDGER_ACCOUNT}
             choices={ledgerChoices(ledgerAccounts, account.accountId)}
             onChange={(value) => {
@@ -184,15 +204,42 @@ function AccountRow({ account, first, last, ledgerAccounts, onMove, onPatch, onD
             }}
           />
         </div>
+        <div className="acct-tools">
+          <button type="button" className="btn icon-only" aria-label={t('balances.accounts.up')} title={t('balances.accounts.up')} disabled={first} onClick={() => onMove(-1)}><Icon name="up" /></button>
+          <button type="button" className="btn icon-only" aria-label={t('balances.accounts.down')} title={t('balances.accounts.down')} disabled={last} onClick={() => onMove(1)}><Icon name="down" /></button>
+          <button type="button" className="btn icon-only" aria-expanded={editing} aria-label={t('balances.accounts.edit')} title={t('balances.accounts.edit')} onClick={() => {
+            if (!editing && hint) onSeen();
+            setEditing(!editing);
+          }}><Icon name="edit" /></button>
+          <button
+            type="button"
+            className="btn icon-only"
+            aria-label={account.archived ? t('balances.accounts.restore') : t('balances.accounts.archive')}
+            title={account.archived ? t('balances.accounts.restore') : t('balances.accounts.archive')}
+            onClick={() => onPatch({ archived: !account.archived })}
+          ><Icon name="archive" /></button>
+          <button type="button" className="btn icon-only danger" aria-label={t('balances.accounts.delete')} title={t('balances.accounts.delete')} onClick={onDelete}><Icon name="trash" /></button>
+        </div>
       </div>
-      <div className="actions">
-        <button type="button" className="btn icon-only" aria-label={t('balances.accounts.up')} disabled={first} onClick={() => onMove(-1)}>↑</button>
-        <button type="button" className="btn icon-only" aria-label={t('balances.accounts.down')} disabled={last} onClick={() => onMove(1)}>↓</button>
-        <button type="button" className="btn" onClick={() => onPatch({ archived: !account.archived })}>
-          {account.archived ? t('balances.accounts.restore') : t('balances.accounts.archive')}
-        </button>
-        <button type="button" className="btn" onClick={onDelete}>{t('balances.accounts.delete')}</button>
-        {account.archived && <span className="hint">{t('balances.accounts.archived')}</span>}
+      <div className={`acct-edit${editing ? ' open' : ''}`} {...(editing ? {} : ({ inert: '' } as object))}>
+        <div className="acct-edit-inner">
+          <div className="balances-account-fields">
+            {textField('name', t('balances.accounts.name'))}
+            {textField('institution', t('balances.accounts.institution'))}
+            {textField('iban', t('balances.accounts.iban'))}
+            <div className="field">
+              <SelectMenu
+                label={t('balances.accounts.kind')}
+                className="stacked fill"
+                value={account.kind}
+                choices={kindChoices()}
+                onChange={(kind) => {
+                  if (kind !== account.kind) onPatch({ kind });
+                }}
+              />
+            </div>
+          </div>
+        </div>
       </div>
     </li>
   );
@@ -226,7 +273,8 @@ function NewAccountForm({ ledgerAccounts, onCreate }: {
 
   return (
     <form className="balances-new" aria-label={t('balances.accounts.new')} onSubmit={(e) => void submit(e)}>
-      <h3>{t('balances.accounts.new')}</h3>
+      <h3><Icon name="plus" />{t('balances.accounts.addTitle')}</h3>
+      <div className="balances-account-fields">
       <div className="field">
         <label htmlFor={`${id}-name`}>{t('balances.accounts.name')}</label>
         <input id={`${id}-name`} value={name} onChange={(e) => setName(e.target.value)} />
@@ -240,15 +288,17 @@ function NewAccountForm({ ledgerAccounts, onCreate }: {
         <input id={`${id}-institution`} value={institution} onChange={(e) => setInstitution(e.target.value)} />
       </div>
       <div className="field">
-        <SelectMenu label={t('balances.accounts.kind')} value={kind} choices={kindChoices()} onChange={(value) => setKind(value)} />
+        <SelectMenu label={t('balances.accounts.kind')} className="stacked fill" value={kind} choices={kindChoices()} onChange={(value) => setKind(value)} />
       </div>
-      <div className="field">
+      <div className="field wide">
         <SelectMenu
           label={t('balances.accounts.ledgerAccount')}
+          className="stacked fill"
           value={accountId}
           choices={ledgerChoices(ledgerAccounts, null)}
           onChange={(value) => setAccountId(value)}
         />
+      </div>
       </div>
       <div className="actions">
         <button type="submit" className="btn primary" disabled={name.trim() === ''}>{t('balances.accounts.add')}</button>

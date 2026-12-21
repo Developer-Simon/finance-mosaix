@@ -36,6 +36,7 @@ function BalancesPage({ api, bookId, month, ledger, registerActions, onOpenLedge
   const balancesApi = useMemo(() => api.balances(bookId), [api, bookId]);
   return (
     <BalancesScreen
+      bookId={bookId}
       api={balancesApi}
       ledger={ledger}
       month={month}

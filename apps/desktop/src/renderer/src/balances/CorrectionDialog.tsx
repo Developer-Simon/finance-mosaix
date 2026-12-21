@@ -4,7 +4,10 @@ import type { BalancesApi } from '../api/balances';
 import type { LedgerApi } from '../api/ledger';
 import { getLocale, t, useLocale } from '../i18n';
 import { formatEuro } from '../reports/format';
+import { Icon } from '../shell/icons';
+import { AnimatedNumber } from '../ui/AnimatedNumber';
 import { Modal } from '../ui/Modal';
+import { DialogHead } from './DialogHead';
 import { type MenuChoice, SelectMenu } from '../ui/SelectMenu';
 import { dialogErrorText } from './errorText';
 
@@ -74,17 +77,24 @@ export function CorrectionDialog({ api, ledger, month, group, correctionCategory
     }
   };
 
+  const title = open ? t('balances.correction.adjust') : t('balances.reconcile');
+  const tone = newCents === 0 ? 'zero' : newCents > 0 ? 'plus' : 'minus';
+
   return (
-    <Modal open onClose={onClose} label={open ? t('balances.correction.adjust') : t('balances.reconcile')} className="balances-dialog">
-      <h2>{open ? t('balances.correction.adjust') : t('balances.reconcile')}</h2>
-      <dl className="balances-fixed">
-        <dt>{t('balances.correction.account')}</dt>
-        <dd>{group.name}</dd>
-        <dt>{t('balances.correction.date')}</dt>
-        <dd>{monthEnd(month)}</dd>
-        <dt>{open ? t('balances.correction.newAmount') : t('balances.correction.amount')}</dt>
-        <dd className="num">{formatEuro(newCents)}</dd>
-      </dl>
+    <Modal open onClose={onClose} label={title} className="balances-dialog">
+      <DialogHead
+        icon="wand"
+        title={title}
+        subtitle={open ? t('balances.correction.adjustSubtitle') : t('balances.correction.subtitle')}
+      />
+      <div className={`dlg-hero ${tone}`}>
+        <span className="dlg-hero-label">{open ? t('balances.correction.newAmount') : t('balances.correction.amount')}</span>
+        <strong className="dlg-hero-amount"><AnimatedNumber value={newCents} format={formatEuro} /></strong>
+        <div className="dlg-hero-meta">
+          <span className="dlg-chip"><Icon name="bank" />{group.name}</span>
+          <span className="dlg-chip"><Icon name="calendar" />{monthEnd(month)}</span>
+        </div>
+      </div>
       <div className="field">
         <label htmlFor="balances-correction-text">{t('balances.correction.text')}</label>
         <input id="balances-correction-text" value={text} onChange={(e) => setText(e.target.value)} />
@@ -92,17 +102,18 @@ export function CorrectionDialog({ api, ledger, month, group, correctionCategory
       <div className="field">
         <SelectMenu
           label={t('balances.correction.category')}
+          className="stacked fill"
           value={categoryId}
           choices={choices}
           onChange={(value) => setCategoryId(value)}
         />
       </div>
-      {open && newCents === 0 && <p className="hint">{t('balances.correction.deleted')}</p>}
-      {error !== null && <p className="hint warn" role="alert">{error}</p>}
+      {open && newCents === 0 && <p className="dlg-note"><Icon name="info" />{t('balances.correction.deleted')}</p>}
+      {error !== null && <p className="dlg-note warn" role="alert"><Icon name="alert" />{error}</p>}
       <div className="actions">
         <button type="button" className="btn" onClick={onClose}>{t('common.cancel')}</button>
         <button type="button" className="btn primary" disabled={busy || text.trim() === ''} onClick={() => void submit()}>
-          {open ? t('common.save') : t('balances.correction.submit')}
+          <Icon name="check" />{open ? t('common.save') : t('balances.correction.submit')}
         </button>
       </div>
     </Modal>

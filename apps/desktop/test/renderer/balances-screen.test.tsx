@@ -156,6 +156,30 @@ describe('Kontostände', () => {
     expect(screen.getByRole('table').textContent).toContain('0,01 €');
   });
 
+  test('the previous month stays on screen while the next one loads', async () => {
+    const pending: Record<string, (value: BalanceReport) => void> = {};
+    const api = {
+      report: vi.fn((month: string) => (month === '2026-05'
+        ? Promise.resolve(report(month))
+        : new Promise<BalanceReport>((resolve) => { pending[month] = resolve; }))),
+      setBalance: vi.fn(),
+    } as unknown as BalancesApi;
+    const ledger = fakeLedger();
+    const view = render(
+      <BalancesScreen api={api} ledger={ledger} month="2026-05" registerActions={vi.fn()} onOpenLedger={() => {}} />,
+    );
+    const table = await screen.findByRole('table');
+    view.rerender(
+      <BalancesScreen api={api} ledger={ledger} month="2026-06" registerActions={vi.fn()} onOpenLedger={() => {}} />,
+    );
+    // Kein Leeren und Neuaufbauen: dieselbe Tabelle bleibt stehen, bis der neue Monat da ist.
+    expect(screen.getByRole('table')).toBe(table);
+    await act(async () => {
+      pending['2026-06']!(report('2026-06'));
+    });
+    expect(screen.getByRole('table')).toBe(table);
+  });
+
   test('hints for a jump and an open correction', async () => {
     const api = fakeBalances([{
       jump: { cents: 5000, accountName: 'Giro' },

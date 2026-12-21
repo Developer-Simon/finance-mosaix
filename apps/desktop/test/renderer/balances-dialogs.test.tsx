@@ -164,4 +164,20 @@ describe('Kontostände-Dialoge', () => {
     await waitFor(() => expect(api.updateBankAccount).toHaveBeenCalledWith(2, { accountId: 1 }));
     expect(onChanged).toHaveBeenCalled();
   });
+
+  test('a bank account without IBAN or institution shows a hint until it is edited', async () => {
+    globalThis.localStorage?.clear();
+    const user = userEvent.setup();
+    const list: BankAccount[] = [
+      { id: 1, name: 'Comdirect', iban: null, institution: null, kind: 'giro', accountId: null, sortOrder: 1, archived: false },
+      { id: 2, name: 'Voll', iban: 'DE89370400440532013000', institution: 'Bank', kind: 'giro', accountId: null, sortOrder: 2, archived: false },
+    ];
+    const api = fakeApi({ bankAccounts: vi.fn(async () => list) });
+    render(<BankAccountsDialog bookId="b1" api={api} ledger={fakeLedger()} onClose={() => {}} onChanged={() => {}} />);
+    const comdirect = await screen.findByRole('listitem', { name: 'Comdirect' });
+    expect(within(comdirect).getByText('IBAN und Institut ergänzen')).toBeTruthy();
+    expect(within(screen.getByRole('listitem', { name: 'Voll' })).queryByText('IBAN und Institut ergänzen')).toBeNull();
+    await user.click(within(comdirect).getByRole('button', { name: 'Bearbeiten' }));
+    expect(within(comdirect).queryByText('IBAN und Institut ergänzen')).toBeNull();
+  });
 });
