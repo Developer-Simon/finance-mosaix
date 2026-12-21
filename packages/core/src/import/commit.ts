@@ -158,7 +158,7 @@ function resolveCanon(canon: CanonRow, categoryIds: Map<string, number>, account
 }
 
 /** Eingabe aus der App-Buchung; Teilzeilen behalten ihre Ids und Verknüpfungen. */
-function inputFromTransaction(tx: Transaction): TransactionInput {
+export function inputFromTransaction(tx: Transaction): TransactionInput {
   return {
     date: tx.date,
     dateIsEstimated: tx.dateIsEstimated,
