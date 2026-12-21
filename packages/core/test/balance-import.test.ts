@@ -6,8 +6,13 @@ import { openDatabase, type Db } from '../src/db/database';
 import { migrate } from '../src/db/migrations';
 import { seedDefaults } from '../src/ledger/defaults';
 import { createBankAccount } from '../src/balances/bankAccounts';
-import { parseWorkbook } from '../src/import';
-import type { ParsedSheet } from '../src/import';
+import { commitImport, parseWorkbook, previewImport } from '../src/import';
+import type { CommitRequest, ParsedSheet } from '../src/import';
+import { LedgerHistory } from '../src/ledger/history';
+import { listAccounts } from '../src/ledger/accounts';
+import { getTransaction, listTransactions } from '../src/ledger/transactions';
+import { balanceReport, listBankAccounts } from '../src/balances';
+import { DuplicateNameError } from '../src/errors';
 import { reconcileBalances } from '../src/import/balanceReconcile';
 import type { BankTarget } from '../src/import/balanceReconcile';
 
@@ -116,4 +121,130 @@ test('a sheet without the block yields no balance rows', async () => {
   const id = createBankAccount(db, { name: 'Bank ohne Block' }).id;
   setState(db, id, 100, 100);
   expect(reconcileBalances(db, { ...sheet, balances: null }, MONTH, {})).toEqual([]);
+});
+
+const backup = (): string => '/tmp/x';
+
+const accountId = (db: Db, name: string): number => listAccounts(db).find((a) => a.name === name)!.id;
+
+/** Anfrage für den Juni-Import der SampleDE-Datei mit den angegebenen Bankkonto-Zielen. */
+const sampleRequest = async (bankAccounts: Record<string, BankTarget> = {}): Promise<CommitRequest> => {
+  const data = new Uint8Array(fs.readFileSync(path.join(__dirname, 'fixtures', 'SampleDE.xlsx')));
+  const workbook = await parseWorkbook(data);
+  return {
+    fileName: 'SampleDE.xlsx', data, workbook,
+    sheets: [{ name: workbook.sheets[0]!.name, month: MONTH }],
+    columns: {}, accounts: {}, bankAccounts, decisions: {},
+  };
+};
+
+test('first import creates bank accounts, aliases and balances', async () => {
+  const db = freshDb();
+  const req = await sampleRequest({ 'Account 01': { create: { name: 'Giro', account: 'new:Sample Bank' } } });
+  const res = commitImport(db, new LedgerHistory(db), backup, req);
+  expect(res.balances).toBe(4);
+
+  const banks = listBankAccounts(db);
+  expect(banks.map((b) => b.name)).toEqual(['Giro', 'Account 02', 'Account 03', 'Account 04']);
+  expect(banks[0]!.accountId).toBe(accountId(db, 'Sample Bank'));
+  expect(db.prepare('SELECT source_name, bank_account_id FROM bank_account_aliases').all())
+    .toEqual([{ source_name: 'Account 01', bank_account_id: banks[0]!.id }]);
+
+  const checks = db.prepare(
+    `SELECT b.name AS name, c.amount_cents AS cents, c.excel_cents AS excel
+       FROM balance_checks c JOIN bank_accounts b ON b.id = c.bank_account_id WHERE c.month = ? ORDER BY b.id`,
+  ).all(MONTH);
+  expect(checks).toEqual([
+    { name: 'Giro', cents: 335023, excel: 335023 },
+    { name: 'Account 02', cents: 1688985, excel: 1688985 },
+    { name: 'Account 03', cents: 257291, excel: 257291 },
+    { name: 'Account 04', cents: 4574367, excel: 4574367 },
+  ]);
+  expect(balanceReport(db, MONTH).total.diffCents).toBe(-1832);
+});
+
+test('re-importing June after the split keeps the split', async () => {
+  const db = freshDb();
+  const history = new LedgerHistory(db);
+  commitImport(db, history, backup, await sampleRequest());
+  history.apply([{
+    type: 'setSplit', month: MONTH,
+    amounts: [{ accountId: accountId(db, 'Sample Bank'), cents: 100000 }, { accountId: accountId(db, 'Sample Broker'), cents: 50000 }],
+  }]);
+  const split = () => db.prepare('SELECT account_id, month, amount_cents FROM opening_split ORDER BY account_id').all();
+  const before = split();
+  expect(before).toHaveLength(2);
+
+  commitImport(db, history, backup, await sampleRequest());
+  expect(split()).toEqual(before);
+});
+
+test('undo takes back balances and openings of the import', async () => {
+  const db = freshDb();
+  const history = new LedgerHistory(db);
+  const state = () => ({
+    checks: db.prepare('SELECT * FROM balance_checks ORDER BY bank_account_id').all(),
+    totals: db.prepare('SELECT * FROM opening_totals ORDER BY month').all(),
+  });
+  const before = state();
+  commitImport(db, history, backup, await sampleRequest({ 'Account 01': { create: { name: 'Giro', account: null } } }));
+  expect(state().checks).toHaveLength(4);
+  expect(state().totals).toHaveLength(1);
+
+  history.undo();
+  expect(state()).toEqual(before);
+});
+
+/**
+ * Ein Buch mit dem Juni-Import. Zeile 1 wird danach zur offenen Korrektur ohne Excel-Herkunft:
+ * sie hat dieselben Werte wie die Excel-Zeile, nur ein optionaler neuer Text weicht ab.
+ */
+const bookWithOpenCorrection = async (editText: string | null = null) => {
+  const db = freshDb();
+  const history = new LedgerHistory(db);
+  const req = await sampleRequest();
+  commitImport(db, history, backup, req);
+  const id = (db.prepare('SELECT transaction_id AS id FROM import_sources WHERE excel_nr = 1').get() as { id: number }).id;
+  db.prepare('DELETE FROM import_sources WHERE transaction_id = ?').run(id);
+  db.prepare('UPDATE transactions SET is_correction = 1, text = COALESCE(?, text) WHERE id = ?').run(editText, id);
+  return { db, history, req, correctionId: id };
+};
+
+test('a copied correction is adopted', async () => {
+  const { db, history, req, correctionId } = await bookWithOpenCorrection();
+  const row = previewImport(db, req)[0]!.rows.find((r) => r.excelNr === 1)!;
+  expect(row).toMatchObject({ status: 'unchanged', adopted: true, transactionId: correctionId, defaultAction: 'take_excel' });
+
+  commitImport(db, history, backup, req);
+  expect(balanceReport(db, MONTH).pending).toEqual([]);
+  expect(listTransactions(db, { month: MONTH })).toHaveLength(62);
+});
+
+test('an edited correction asks', async () => {
+  const { db, req, correctionId } = await bookWithOpenCorrection('Korrektur von Hand');
+  const row = previewImport(db, req)[0]!.rows.find((r) => r.excelNr === 1)!;
+  expect(row).toMatchObject({
+    status: 'conflict', correction: true, transactionId: correctionId, base: null, defaultAction: null, allowed: ['take_excel', 'add'],
+  });
+});
+
+test('take_excel adopts the edited correction', async () => {
+  const { db, history, req, correctionId } = await bookWithOpenCorrection('Korrektur von Hand');
+  commitImport(db, history, backup, { ...req, decisions: { [`${MONTH}#1`]: 'take_excel' } });
+  expect(getTransaction(db, correctionId).excelNr).toBe(1);
+  expect(balanceReport(db, MONTH).pending).toEqual([]);
+});
+
+test('add books a second booking and keeps the correction open', async () => {
+  const { db, history, req, correctionId } = await bookWithOpenCorrection('Korrektur von Hand');
+  commitImport(db, history, backup, { ...req, decisions: { [`${MONTH}#1`]: 'add' } });
+  expect(balanceReport(db, MONTH).pending.map((p) => p.transactionId)).toEqual([correctionId]);
+  expect(listTransactions(db, { month: MONTH })).toHaveLength(63);
+});
+
+test('two Excel names on one bank account are rejected', async () => {
+  const db = freshDb();
+  const giro = createBankAccount(db, { name: 'Giro' }).id;
+  const req = await sampleRequest({ 'Account 01': { bankAccountId: giro }, 'Account 02': { bankAccountId: giro } });
+  expect(() => previewImport(db, req)).toThrow(DuplicateNameError);
 });

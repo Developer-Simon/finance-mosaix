@@ -1,4 +1,5 @@
 import type { Db } from '../db/database';
+import { pendingCorrections } from '../balances/chain';
 import { getTransaction } from '../ledger/transactions';
 import type { BalanceValue, Transaction } from '../ledger/types';
 import { canonFromSheetRow, canonFromTransaction, canonKey } from './canon';
@@ -108,6 +109,10 @@ export function reconcileSheet(
     });
   }
 
+  // Offene Korrekturen des Monats ohne Excel-Herkunft; eine geänderte Excel-Zeile mit gleichem Konto und Netto darf sie übernehmen.
+  const openCorrections = pendingCorrections(db).filter((c) => c.date.startsWith(`${month}-`));
+  const takenCorrections = new Set<number>();
+
   const rows: SheetDiff['rows'] = [];
   const counts: SheetDiff['counts'] = {
     new: 0, unchanged: 0, excel_changed: 0, app_changed: 0, conflict: 0, missing_in_excel: 0, ignored: 0,
@@ -133,6 +138,21 @@ export function reconcileSheet(
       ).get(month, inc.excelNr) as { last_imported: string } | undefined;
       if (tombstone?.last_imported === E) {
         counts.ignored++;
+        return;
+      }
+      const correction = typeof inc.canon.account === 'number'
+        ? openCorrections.find((c) => !adoptedTx.has(c.transactionId) && !takenCorrections.has(c.transactionId)
+          && c.accountId === inc.canon.account && c.cents === netCents(inc.canon))
+        : undefined;
+      if (correction) {
+        takenCorrections.add(correction.transactionId);
+        rows.push({
+          key: `${month}#${inc.excelNr}`, sheet: sheet.name, month, excelNr: inc.excelNr, transactionId: correction.transactionId,
+          status: 'conflict', renumbered: false, previouslyDeleted: false, adopted: false, correction: true,
+          excel: inc.canon, app: canonFromTransaction(db, getTransaction(db, correction.transactionId)), base: null,
+          defaultAction: null, allowed: ['take_excel', 'add'],
+        });
+        counts.conflict++;
         return;
       }
       const previouslyDeleted = tombstone !== undefined;
