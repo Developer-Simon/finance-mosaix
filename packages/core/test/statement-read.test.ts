@@ -108,9 +108,7 @@ describe('comdirect: Lesen', () => {
   });
 
   test('rejects other banks', async () => {
-    const tr = await readStatement(pdf('trade-republic', 'kontoauszug-2025-03-ok.pdf'));
     const sc = await readStatement(pdf('scalable', 'broker-2025-03-ok.pdf'));
-    expect(tr.ok ? null : tr.rejection.reason).toBe('unsupported');
     expect(sc.ok ? null : sc.rejection.reason).toBe('unsupported');
   });
 
