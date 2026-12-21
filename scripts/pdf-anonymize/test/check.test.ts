@@ -55,4 +55,20 @@ describe('findLeaks', () => {
     });
     expect(leaks).toEqual([]);
   });
+  it('ignoriert kurze Originale, die nur mitten in einem längeren Item vorkommen', () => {
+    const leaks = findLeaks([page('AB12cde70311234567')], { names: [], replacements: [{ kind: 'digits', original: '7031', replacement: '1111' }] });
+    expect(leaks).toEqual([]);
+  });
+  it('meldet ein kurzes Original, das als eigenes Item steht', () => {
+    const leaks = findLeaks([page('7031')], { names: [], replacements: [{ kind: 'digits', original: '7031', replacement: '1111' }] });
+    expect(leaks).toEqual([{ kind: 'original', text: '7031', page: 1 }]);
+  });
+  it('meldet ein kurzes Original, das über zwei benachbarte Items an den Grenzen liegt', () => {
+    const leaks = findLeaks([page('70', '31')], { names: [], replacements: [{ kind: 'digits', original: '7031', replacement: '1111' }] });
+    expect(leaks).toEqual([{ kind: 'original', text: '7031', page: 1 }]);
+  });
+  it('meldet ein Original ab 6 Zeichen auch mitten im Item', () => {
+    const leaks = findLeaks([page('x1234567y')], { names: [], replacements: [{ kind: 'digits', original: '1234567', replacement: '2222222' }] });
+    expect(leaks).toEqual([{ kind: 'original', text: '1234567', page: 1 }]);
+  });
 });
