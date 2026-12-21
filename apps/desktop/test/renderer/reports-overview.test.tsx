@@ -52,6 +52,7 @@ const juni: OverviewReport = {
   previous: { incomeCents: 377000, expenseCents: 203000, investedCents: 0 },
   months: months12(),
   breakdown: [],
+  balance: null,
 };
 
 test('overviewKpis derives changes, saved amount and savings rate', () => {
