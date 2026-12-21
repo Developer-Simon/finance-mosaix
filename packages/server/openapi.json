@@ -2268,6 +2268,21 @@
           }
         }
       },
+      "TransferCategory": {
+        "type": "object",
+        "required": [
+          "categoryId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "categoryId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
       "StatementRejection": {
         "type": "object",
         "required": [
@@ -3745,6 +3760,75 @@
       }
     },
     "/api/books/{id}/transfer-category": {
+      "get": {
+        "operationId": "getTransferCategory",
+        "summary": "Liefert die gemerkte Kategorie für Umbuchungen, sofern es sie noch gibt.",
+        "tags": [
+          "accounts"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Die gemerkte Kategorie",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferCategory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
       "put": {
         "operationId": "setTransferCategory",
         "summary": "Merkt die Kategorie für Umbuchungen zwischen eigenen Konten. Nur Kategorien der Art „transfer“.",
@@ -3786,17 +3870,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "Die gemerkte Kategorie",
-                  "type": "object",
-                  "required": [
-                    "categoryId"
-                  ],
-                  "additionalProperties": false,
-                  "properties": {
-                    "categoryId": {
-                      "type": "integer"
-                    }
-                  }
+                  "$ref": "#/components/schemas/TransferCategory"
                 }
               }
             }

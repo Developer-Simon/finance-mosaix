@@ -722,6 +722,14 @@ const bankAccount = {
   },
 } as const;
 
+const transferCategory = {
+  $id: 'TransferCategory',
+  type: 'object',
+  required: ['categoryId'],
+  additionalProperties: false,
+  properties: { categoryId: nullableInt },
+} as const;
+
 const mergePreview = {
   $id: 'MergePreview',
   type: 'object',
@@ -1086,7 +1094,7 @@ export const SCHEMAS = [
   importSheet, importSession, canonLine, canonRow, diffRow, sheetDiff, commitResult,
   totals, monthTotals, breakdownGroup, overviewReport, trendPoint, trendReport, cashFlow, dataMonths,
   exportWarning, exportSummarySchema,
-  bankAccount, balanceSummary, bankRow, balanceCorrection, balanceGroup, pendingCorrection, balanceReport, splitProposal, mergePreview,
+  bankAccount, balanceSummary, bankRow, balanceCorrection, balanceGroup, pendingCorrection, balanceReport, splitProposal, mergePreview, transferCategory,
   statementRejection, statementFileResult, statementAccountProposal, statementRow, statementPlan, statementCommitResult,
 ] as const;
 

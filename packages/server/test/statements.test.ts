@@ -192,6 +192,8 @@ test('settle a balance, merge bank accounts, set the transfer category', async (
   // Übertragskategorie: nur Kategorien der Art „transfer“.
   const plain = (await req(app, 'POST', `/api/books/${id}/categories`, { name: 'Essen', parentId: null, kind: 'expense' })).json().id as number;
   const transfer = (await req(app, 'POST', `/api/books/${id}/categories`, { name: 'Umbuchung', parentId: null, kind: 'transfer' })).json().id as number;
+  expect((await req(app, 'GET', `/api/books/${id}/transfer-category`)).json()).toEqual({ categoryId: null });
   expect((await req(app, 'PUT', `/api/books/${id}/transfer-category`, { categoryId: plain })).statusCode).toBe(400);
   expect((await req(app, 'PUT', `/api/books/${id}/transfer-category`, { categoryId: transfer })).json()).toEqual({ categoryId: transfer });
+  expect((await req(app, 'GET', `/api/books/${id}/transfer-category`)).json()).toEqual({ categoryId: transfer });
 });
