@@ -39,6 +39,7 @@ const diffs: SheetDiff[] = [
   {
     sheet: 'Juni 2026',
     month: '2026-06',
+    balances: [],
     counts: { new: 1, unchanged: 1, excel_changed: 1, app_changed: 0, conflict: 0, missing_in_excel: 0, ignored: 1 },
     rows: [
       row({

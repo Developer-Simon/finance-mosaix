@@ -10,6 +10,7 @@ import type { CanonLine, CanonRow, CategoryKey, MappingContext } from './canon';
 import { proposeAccounts, proposeColumns, saveColumnMappings } from './mapping';
 import type { AccountTarget, CategoryTarget } from './mapping';
 import { reconcileSheet } from './reconcile';
+import type { BankTarget } from './balanceReconcile';
 import type { DiffAction, DiffRow, SheetDiff } from './reconcile';
 import type { ParsedSheet, ParsedWorkbook } from './types';
 
@@ -19,6 +20,7 @@ export interface CommitRequest {
   sheets: SheetSelection[];
   columns: Record<string, CategoryTarget>;    // label → Ziel; fehlende Labels → Vorschlag aus proposeColumns
   accounts: Record<string, AccountTarget>;    // Kontoname bzw. '' für „ohne Konto“
+  bankAccounts?: Record<string, BankTarget>;  // Excel-Kontoname → Bankkonto; fehlt er, gilt Alias bzw. Name
   decisions: Record<string, DiffAction>;      // DiffRow.key → Aktion; fehlende → defaultAction
 }
 export interface CommitResult { created: number; updated: number; deleted: number; ignored: number; skipped: number; backupFile: string; canUndo: boolean; canRedo: boolean }
@@ -57,10 +59,12 @@ export function buildMappingContext(
 
 interface Plan { ctx: MappingContext; diffs: SheetDiff[]; sheets: ParsedSheet[] }
 
-function planImport(db: Db, req: Pick<CommitRequest, 'sheets' | 'workbook' | 'columns' | 'accounts'>): Plan {
+function planImport(
+  db: Db, req: Pick<CommitRequest, 'sheets' | 'workbook' | 'columns' | 'accounts' | 'bankAccounts'>,
+): Plan {
   const sheets = selectSheets(req.workbook, req.sheets);
   const ctx = buildMappingContext(db, req.workbook, req);
-  const diffs = sheets.map((sheet) => reconcileSheet(db, sheet, sheet.month!, ctx));
+  const diffs = sheets.map((sheet) => reconcileSheet(db, sheet, sheet.month!, ctx, req.bankAccounts ?? {}));
   return { ctx, diffs, sheets };
 }
 

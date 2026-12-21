@@ -11,7 +11,7 @@ function row(key: string, status: DiffRow['status'], allowed: DiffAction[]): Dif
 }
 
 function sheet(rows: DiffRow[]): SheetDiff {
-  return { sheet: 'S', month: '2026-01', rows, counts: {} as SheetDiff['counts'] };
+  return { sheet: 'S', month: '2026-01', rows, counts: {} as SheetDiff['counts'], balances: [] };
 }
 
 test('bulkDecisions setzt die Aktion nur bei erlaubten Zeilen und zählt die übrigen als übersprungen', () => {

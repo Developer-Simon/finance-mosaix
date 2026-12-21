@@ -1,8 +1,10 @@
 import type { Db } from '../db/database';
 import { getTransaction } from '../ledger/transactions';
-import type { Transaction } from '../ledger/types';
+import type { BalanceValue, Transaction } from '../ledger/types';
 import { canonFromSheetRow, canonFromTransaction, canonKey } from './canon';
 import type { CanonRow, MappingContext } from './canon';
+import { reconcileBalances } from './balanceReconcile';
+import type { BankTarget } from './balanceReconcile';
 import type { ParsedSheet } from './types';
 
 export type DiffStatus = 'new' | 'unchanged' | 'excel_changed' | 'app_changed' | 'conflict' | 'missing_in_excel';
@@ -11,17 +13,29 @@ export interface DiffRow {
   key: string;                      // `${month}#${excelNr}` bzw. `tx:${id}` bei missing_in_excel
   sheet: string; month: string; excelNr: number | null; transactionId: number | null;
   status: DiffStatus; renumbered: boolean; previouslyDeleted: boolean; adopted: boolean;
+  correction?: true;                // offene Korrektur, die mit der Excel-Zeile übernommen werden kann
   excel: CanonRow | null; app: CanonRow | null; base: CanonRow | null;
   defaultAction: DiffAction | null; allowed: DiffAction[];
 }
-export interface SheetDiff { sheet: string; month: string; rows: DiffRow[]; counts: Record<DiffStatus | 'ignored', number> }
+// Stand aus dem Kontostandblock; key `balance:<Monat>#<Excel-Name klein>`, bei missing_in_excel `balance:<Monat>#id:<Bankkonto-Id>`.
+export interface BalanceDiffRow {
+  key: string; name: string; bankAccountId: number | null; status: DiffStatus;
+  excel: BalanceValue | null; app: BalanceValue | null; base: BalanceValue | null;
+  defaultAction: DiffAction | null; allowed: DiffAction[];
+}
+export interface SheetDiff {
+  sheet: string; month: string; rows: DiffRow[]; counts: Record<DiffStatus | 'ignored', number>;
+  balances: BalanceDiffRow[];       // counts bleibt Sache der Buchungen
+}
 
 interface Existing { tx: Transaction; excelNr: number; base: CanonRow; app: CanonRow }
 
 const normalizedText = (text: string): string => text.trim().toLowerCase();
 const netCents = (row: CanonRow): number => row.lines.reduce((sum, line) => sum + line.cents, 0);
 
-export function reconcileSheet(db: Db, sheet: ParsedSheet, month: string, ctx: MappingContext): SheetDiff {
+export function reconcileSheet(
+  db: Db, sheet: ParsedSheet, month: string, ctx: MappingContext, bankAccounts: Record<string, BankTarget> = {},
+): SheetDiff {
   const incoming = sheet.rows.map((row) => ({ excelNr: row.excelNr, canon: canonFromSheetRow(row, sheet, ctx) }));
 
   const sources = db.prepare(
@@ -165,5 +179,5 @@ export function reconcileSheet(db: Db, sheet: ParsedSheet, month: string, ctx: M
     counts.missing_in_excel++;
   });
 
-  return { sheet: sheet.name, month, rows, counts };
+  return { sheet: sheet.name, month, rows, counts, balances: reconcileBalances(db, sheet, month, bankAccounts) };
 }
