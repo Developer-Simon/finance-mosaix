@@ -4,9 +4,7 @@ Macht Kontoauszüge (PDF) so anonym, dass sie als Testfixtures ins Repo dürfen.
 
 ## Installation
 
-```bash
-cd scripts/pdf-anonymize && npm install
-```
+Vom Repo-Root aus `npm install`. Die Abhängigkeiten liegen im Workspace `packages/anonymize` (`@mosaix/anonymize`); dort steckt die Anonymisierung, die CLI ist nur ein dünner Wrapper darum. Die App nutzt dieselbe Funktion (`anonymizeStatement`).
 
 ## Aufruf
 

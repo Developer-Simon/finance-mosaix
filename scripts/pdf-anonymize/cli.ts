@@ -1,17 +1,15 @@
 import { execFileSync } from 'node:child_process';
 import { createHmac, randomBytes, randomInt } from 'node:crypto';
-import { chmod, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
-import { computeOverrides, jitterAmount, type ChainStore } from '@mosaix/anonymize/amounts';
-import { findLeaks, type Leak } from '@mosaix/anonymize/check';
+import { anonymizeStatement } from '@mosaix/anonymize';
+import type { ChainStore } from '@mosaix/anonymize/amounts';
 import { loadAllow } from '@mosaix/anonymize/allowlist';
 import { extractPages } from '@mosaix/anonymize/extract';
-import { anonymizeLine, groupLines } from '@mosaix/anonymize/lines';
-import { toLayoutText } from '@mosaix/anonymize/layout';
+import { groupLines } from '@mosaix/anonymize/lines';
 import { findProfile, type Profile } from '@mosaix/anonymize/profiles/index';
-import { renderPdf } from '@mosaix/anonymize/render';
-import { type Context, type Replacement, type Secrets } from '@mosaix/anonymize/rules';
-import type { Line, PageText, TextItem } from '@mosaix/anonymize/types';
+import type { Secrets } from '@mosaix/anonymize/rules';
+import type { Line, PageText } from '@mosaix/anonymize/types';
 
 type Options = {
   inputs: string[];
@@ -24,8 +22,6 @@ type Options = {
 type Doc = {
   file: string;
   name: string;
-  pages: PageText[];
-  lines: Line[];
   profile: Profile | undefined;
   sortKey: string;
 };
@@ -133,52 +129,6 @@ function uniqueBase(name: string, used: Set<string>): string {
   return candidate;
 }
 
-function buildReport(
-  base: string,
-  original: string,
-  profileId: string | undefined,
-  secrets: Secrets,
-  replacements: Replacement[],
-  originalPages: PageText[],
-  leaks: Leak[],
-): string {
-  const lines: string[] = [];
-  lines.push(
-    `Original: ${original}`,
-    `Profil: ${profileId ?? 'keins'}`,
-    `Bericht: ${base}`,
-    `Faktor: ${secrets.factor}`,
-    `Jahresverschiebung: ${secrets.yearShift}`,
-    '',
-  );
-
-  const sorted = [...replacements].sort(
-    (a, b) => a.kind.localeCompare(b.kind) || a.original.localeCompare(b.original),
-  );
-  lines.push('Ersetzungen:');
-  for (const r of sorted) lines.push(`[${r.kind}] ${r.original} → ${r.replacement}`);
-
-  // Häufigkeit der ersetzten Wörter im Original, als Hilfe für die Positivliste.
-  const wanted = new Set(sorted.filter((r) => r.kind === 'word').map((r) => r.original.toLowerCase()));
-  const counts = new Map<string, number>();
-  for (const page of originalPages) {
-    for (const item of page.items) {
-      for (const token of item.str.split(/[^\p{L}\p{N}]+/u)) {
-        const key = token.toLowerCase();
-        if (wanted.has(key)) counts.set(key, (counts.get(key) ?? 0) + 1);
-      }
-    }
-  }
-  lines.push('', 'Ersetzte Wörter (Häufigkeit):');
-  for (const [word, count] of [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))) {
-    lines.push(`${count}\t${word}`);
-  }
-
-  lines.push('', `Lecks: ${leaks.length}`);
-  for (const l of leaks) lines.push(`${l.kind} Seite ${l.page}: ${l.text}`);
-  return lines.join('\n') + '\n';
-}
-
 async function main(argv: string[]): Promise<number> {
   const opts = parseArgs(argv);
   if (opts.inputs.length === 0) {
@@ -222,15 +172,15 @@ async function main(argv: string[]): Promise<number> {
   }
   files.sort();
 
-  // Erst alle Dateien lesen und erkennen, dann in fester Reihenfolge verarbeiten (Kettenspeicher).
+  // Vorlauf: alle Dateien lesen und erkennen, dann in fester Reihenfolge verarbeiten (Kettenspeicher).
   const docs: Doc[] = [];
   for (const file of files) {
     const name = basename(file);
     try {
-      const pages = await extractPages(new Uint8Array(await readFile(file)));
-      const lines = pages.flatMap((page, i) => groupLines(page, i + 1));
+      const pages: PageText[] = await extractPages(new Uint8Array(await readFile(file)));
+      const lines: Line[] = pages.flatMap((page, i) => groupLines(page, i + 1));
       const profile = findProfile(lines);
-      docs.push({ file, name, pages, lines, profile, sortKey: profile ? profile.sortKey(lines) : '' });
+      docs.push({ file, name, profile, sortKey: profile ? profile.sortKey(lines) : '' });
     } catch (err) {
       errorFound = true;
       console.log(`${name}: ${errorMessage(err)}`);
@@ -246,57 +196,38 @@ async function main(argv: string[]): Promise<number> {
   for (const doc of docs) {
     const base = uniqueBase(`${doc.profile?.id ?? 'auszug'}-${fileHash(secrets.key, doc.name)}`, usedBases);
     try {
-      const ctx: Context = { secrets, allow, log: new Map() };
-      let overrides: Map<number, Map<number, number>> | undefined;
-      if (doc.profile) {
-        const key = secrets.key;
-        ctx.mapAmount = (cents) => jitterAmount(cents, key);
-        overrides = computeOverrides(doc.profile.plan(doc.lines), secrets.key, chain);
-      } else {
+      const result = await anonymizeStatement(new Uint8Array(await readFile(doc.file)), {
+        names: opts.names,
+        allow,
+        secrets,
+        chain,
+        label: base,
+        original: doc.name,
+      });
+
+      if (!result.ok && result.reason !== 'leak') {
+        errorFound = true;
+        console.log(`${doc.name}: ${result.reason === 'no-text' ? 'keine Textebene' : 'Datei nicht lesbar'}`);
+        continue;
+      }
+      if (result.profile === undefined) {
         console.log(`${base}: kein Bankprofil, Beträge nur mit Faktor verschleiert (zurückrechenbar)`);
       }
 
-      const itemsPerPage: TextItem[][] = doc.pages.map(() => []);
-      doc.lines.forEach((line, index) => {
-        for (const item of anonymizeLine(line, ctx, overrides?.get(index))) {
-          if (item.str !== '') itemsPerPage[line.page - 1]!.push(item);
-        }
-      });
-      const anon: PageText[] = doc.pages.map((page, i) => ({
-        width: page.width,
-        height: page.height,
-        items: itemsPerPage[i]!,
-      }));
-      const pdf = await renderPdf(anon);
-
-      // Die Ausgabe wird aus Sicherheitsgründen erneut gelesen; die Zwischendatei liegt im git-ignorierten Privatordner.
-      const recheck = join(privateDir, `${base}.recheck.pdf`);
-      await writeFile(recheck, pdf);
-      let leaks: Leak[];
-      try {
-        const reread = await extractPages(new Uint8Array(await readFile(recheck)));
-        leaks = findLeaks(reread, { names: opts.names, replacements: [...ctx.log.values()] });
-      } finally {
-        await rm(recheck, { force: true });
-      }
-
       const reportPath = join(privateDir, `${base}.report.txt`);
-      await writeFile(
-        reportPath,
-        buildReport(base, doc.name, doc.profile?.id, secrets, [...ctx.log.values()], doc.pages, leaks),
-      );
+      await writeFile(reportPath, result.report);
 
-      if (leaks.length > 0) {
+      if (!result.ok) {
         leakFound = true;
-        console.log(`LECK in ${base}: ${leaks.length} Fundstellen, siehe ${reportPath}`);
+        console.log(`LECK in ${base}: ${result.leaks} Fundstellen, siehe ${reportPath}`);
         continue;
       }
 
-      await writeFile(join(outDir, `${base}.pdf`), pdf);
-      await writeFile(join(outDir, `${base}.items.json`), JSON.stringify(anon, null, 2));
-      await writeFile(join(outDir, `${base}.layout.txt`), anon.map((page) => toLayoutText(page)).join('\f\n'));
+      await writeFile(join(outDir, `${base}.pdf`), result.pdf);
+      await writeFile(join(outDir, `${base}.items.json`), JSON.stringify(result.items, null, 2));
+      await writeFile(join(outDir, `${base}.layout.txt`), result.layout);
       console.log(
-        `${base} (Original: ${doc.name}): ${doc.pages.length} Seiten, ${ctx.log.size} Ersetzungen, ohne Leck`,
+        `${base} (Original: ${doc.name}): ${result.items.length} Seiten, ${result.replacements} Ersetzungen, ohne Leck`,
       );
     } catch (err) {
       errorFound = true;
