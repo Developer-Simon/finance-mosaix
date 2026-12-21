@@ -201,9 +201,11 @@ describe('Vorschläge in Stufen', () => {
   });
 
   test('keywords skip missing and ambiguous categories and create none', async () => {
-    // Zweite Unterkategorie „Lebensmittel“ neben der Standardkategorie: mehrdeutig, Groceries und Food fehlen.
+    // Zweite Unterkategorie „Lebensmittel“ neben der Standardkategorie: mehrdeutig, Food fehlt.
     const hobby = (db.prepare("SELECT id FROM categories WHERE parent_id IS NULL AND name = 'Hobby und Freizeit'").get() as { id: number }).id;
     category(db, 'Lebensmittel', hobby);
+    // Hauptkategorie „Groceries“ existiert: der mehrdeutige Name beendet die Suche, sie kommt nicht zum Zug.
+    category(db, 'Groceries');
     const before = (db.prepare('SELECT count(*) AS n FROM categories').get() as { n: number }).n;
 
     const [result] = await suggestAll(db, [input({ counterparty: 'REWE', cents: -500 })]);

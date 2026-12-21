@@ -108,13 +108,17 @@ function bookingsStage(getIndex: () => LearnedIndex): Suggester {
 
 interface CategoryRow { id: number; parent_id: number | null; name: string }
 
-// Ein Name aus der Schlüsselwort-Tabelle: Unterkategorien zuerst, dann Hauptkategorien. Mehrdeutig heißt kein Treffer.
-function resolveName(categories: readonly CategoryRow[], name: string): number | null {
+// Ergebnis eines Namens: die Kategorie, „fehlt“ (nächster Name) oder „mehrdeutig“ (Suche beendet).
+type NameMatch = { id: number } | 'missing' | 'ambiguous';
+
+// Ein Name aus der Schlüsselwort-Tabelle: Unterkategorien zuerst, dann Hauptkategorien.
+function resolveName(categories: readonly CategoryRow[], name: string): NameMatch {
   const key = foldWords(name);
   const subs = categories.filter((c) => c.parent_id !== null && foldWords(c.name) === key);
-  if (subs.length > 0) return subs.length === 1 ? subs[0]!.id : null;
+  if (subs.length > 0) return subs.length === 1 ? { id: subs[0]!.id } : 'ambiguous';
   const tops = categories.filter((c) => c.parent_id === null && foldWords(c.name) === key);
-  return tops.length === 1 ? tops[0]!.id : null;
+  if (tops.length === 0) return 'missing';
+  return tops.length === 1 ? { id: tops[0]!.id } : 'ambiguous';
 }
 
 // Alle Schlüsselwörter, das längste zuerst; Vergleichsform und Richtung vorab festgelegt.
@@ -137,8 +141,10 @@ function keywordsStage(db: Db): Suggester {
           for (const keyword of KEYWORD_LIST) {
             if (keyword.direction !== direction || !containsWords(field, keyword.key)) continue;
             for (const name of keyword.categories) {
-              const id = resolveName(categories, name);
-              if (id !== null) return { category: { value: id, source: { kind: 'keyword', word: keyword.word } } };
+              const match = resolveName(categories, name);
+              // Mehrdeutig beendet die Suche für diesen Umsatz; fehlend geht zum nächsten Namen.
+              if (match === 'ambiguous') return {};
+              if (match !== 'missing') return { category: { value: match.id, source: { kind: 'keyword', word: keyword.word } } };
             }
           }
         }
