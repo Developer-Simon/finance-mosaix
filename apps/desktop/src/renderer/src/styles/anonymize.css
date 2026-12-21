@@ -1,0 +1,66 @@
+/* Anonymisierungs-Dialog (AnonymizeDialog.tsx). Basis-Modal, Buttons und .hint liegen in modal.css und app.css/books.css. */
+.anon-dialog { width: min(520px, 92vw); padding: 20px; }
+.anon-dialog h2 { margin: 0 0 4px; font-size: 18px; }
+.anon-dialog .lead { margin: 0 0 14px; color: var(--text-2); }
+.anon-dialog h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+
+/* Feste Mindesthöhe: Schritte wechseln, die Karte springt nicht. */
+.anon-stage { position: relative; min-height: 292px; }
+.anon-step { display: none; flex-direction: column; gap: 12px; min-height: inherit; }
+.anon-step.on { display: flex; animation: step-in 200ms var(--ease-out) both; }
+/* Schritte kommen von rechts, wie ein Fortschritt; Zurück ginge nach links. */
+@keyframes step-in { from { opacity: 0; transform: translateX(10px); } }
+.anon-step .grow { flex: 1; }
+
+.anon-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 28px; border-radius: 12px;
+  border: 1.5px dashed var(--line-strong); text-align: center; position: relative;
+  transition: border-color 150ms ease, background-color 150ms ease; }
+.anon-drop.dragging { border-color: var(--accent); background: var(--accent-soft); }
+.anon-drop svg { width: 26px; height: 26px; color: var(--text-3); }
+.anon-drop.has-file svg { color: var(--accent); }
+.anon-drop strong { font-weight: 600; }
+
+label.field { display: grid; gap: 4px; font-size: 13px; }
+label.field input { all: unset; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--line-strong); background: var(--surface); }
+label.field input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+label.field input::placeholder { color: var(--text-3); }
+
+.anon-actions { display: flex; gap: 8px; justify-content: flex-end; align-items: center; margin-top: auto; }
+.anon-actions .spacer { margin-right: auto; }
+
+/* Läuft: unbestimmter Balken, nur transform */
+.anon-run { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+.anon-bar { width: 220px; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.anon-bar i { display: block; width: 40%; height: 100%; border-radius: 2px; background: var(--accent); animation: sweep 1.2s linear infinite; }
+@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+
+/* Ergebnis */
+.anon-status { display: flex; gap: 10px; align-items: center; }
+.anon-status .mark { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+.anon-status .mark svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.anon-status.ok .mark { background: var(--income-soft); color: var(--income); }
+.anon-status.bad .mark { background: var(--danger-soft); color: var(--danger); }
+.anon-status h2 { margin: 0; }
+/* Häkchen zeichnet sich einmal, selten genug für eine kleine Freude */
+.anon-step.on .tick { stroke-dasharray: 20; stroke-dashoffset: 20; animation: draw 320ms 120ms var(--ease-out) forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+
+.anon-preview { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--bg); box-shadow: inset 0 0 0 .5px var(--line);
+  font: 11.5px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--text); max-height: 112px; overflow: auto; white-space: pre; }
+.anon-preview mark { background: var(--accent-soft); color: inherit; border-radius: 3px; padding: 0 2px; }
+.anon-warn { padding: 8px 10px; border-radius: 8px; background: var(--danger-soft); font-size: 12px; }
+.anon-warn p { margin: 0; }
+
+/* Nach dem Senden: Dreischritt als Karte, ohne Zahlenkreise */
+.anon-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.anon-steps li { display: flex; gap: 10px; align-items: baseline; }
+.anon-steps .n { width: 18px; height: 18px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 11px; font-weight: 600;
+  background: var(--accent-soft); color: var(--accent); transform: translateY(-1px); }
+
+@keyframes step-fade { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .anon-step.on { animation-name: step-fade; }
+  .anon-step.on .tick { animation: none; stroke-dashoffset: 0; }
+  .anon-bar i { animation: none; width: 100%; opacity: .5; }
+}
