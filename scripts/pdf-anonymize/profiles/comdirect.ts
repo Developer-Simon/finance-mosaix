@@ -66,6 +66,7 @@ function plan(lines: Line[]): BalancePlan {
   let total: AmountRef | undefined;
   let inOverview = false;
   let axis = 0;
+  let headerIndex = -1;
   let open: OpenSection | undefined;
 
   for (let i = 0; i < lines.length; i++) {
@@ -89,13 +90,16 @@ function plan(lines: Line[]): BalancePlan {
 
     if (first.startsWith('Buchungstag')) {
       axis = ausgangX(line);
-      const next = lines[i + 1];
-      if (next !== undefined && firstColumn(next).startsWith('Alter Saldo')) {
-        if (open !== undefined) throw new Error(`Abschnitt ohne "Neuer Saldo": ${open.account}`);
-        const above = lines[i - 1];
-        if (above === undefined) throw new Error('Abschnitt ohne Kontozeile über der Kopfzeile');
-        open = { account: firstColumn(above), opening: requireRef(next, i + 1), transactions: [] };
-      }
+      headerIndex = i;
+      continue;
+    }
+
+    // Zwischen Kopfzeile und "Alter Saldo" kann eine weitere Zeile stehen (bis zu 3 Zeilen Abstand).
+    if (first.startsWith('Alter Saldo') && open === undefined && headerIndex >= 0 && i - headerIndex <= 3) {
+      const above = lines[headerIndex - 1];
+      if (above === undefined) throw new Error('Abschnitt ohne Kontozeile über der Kopfzeile');
+      open = { account: firstColumn(above), opening: requireRef(line, i), transactions: [] };
+      headerIndex = -1;
       continue;
     }
 
