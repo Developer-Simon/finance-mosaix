@@ -12,6 +12,7 @@ import { OverviewScreen } from '../reports/OverviewScreen';
 import { TrendScreen } from '../reports/TrendScreen';
 import { FlowScreen } from '../reports/FlowScreen';
 import { ExportScreen } from '../export/ExportScreen';
+import { BalancesScreen } from '../balances/BalancesScreen';
 import { MonthPicker } from './MonthPicker';
 import { SettingsModal } from './SettingsModal';
 import { Sidebar } from './Sidebar';
@@ -21,6 +22,28 @@ import { NAV, type ScreenId } from './nav';
 function ExportPage({ api, bookId }: { api: Api; bookId: string }) {
   const exportsApi = useMemo(() => api.exports(bookId), [api, bookId]);
   return <ExportScreen api={exportsApi} save={(name, data) => window.mosaix.saveFile(name, data)} />;
+}
+
+/** Erst auf der Kontostandsseite wird die Kontostand-API erzeugt; so bleiben Shells ohne sie lauffähig. */
+function BalancesPage({ api, bookId, month, ledger, registerActions, onOpenLedger }: {
+  api: Api;
+  bookId: string;
+  month: string;
+  ledger: LedgerApi;
+  registerActions(actions: LedgerActions | null): void;
+  onOpenLedger(): void;
+}) {
+  const balancesApi = useMemo(() => api.balances(bookId), [api, bookId]);
+  return (
+    <BalancesScreen
+      bookId={bookId}
+      api={balancesApi}
+      ledger={ledger}
+      month={month}
+      registerActions={registerActions}
+      onOpenLedger={onOpenLedger}
+    />
+  );
 }
 
 export interface LedgerActions { undo(): void; redo(): void }
@@ -44,7 +67,7 @@ type Props = {
   bookSwitcher: ReactNode;
 };
 
-const MONTH_SCREENS: ReadonlySet<ScreenId> = new Set(['overview', 'ledger', 'trend', 'flow']);
+const MONTH_SCREENS: ReadonlySet<ScreenId> = new Set(['overview', 'ledger', 'balances', 'trend', 'flow']);
 
 // Die Buchungsseite wechselt den Monat nicht selbst; ihre Meldung „Buchung nach … verschoben“ reicht.
 const keepMonth = (): void => {};
@@ -118,6 +141,17 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
           </div>
           {active === 'ledger' ? (
             <LedgerScreen api={ctx.api} month={month} onMonthHint={keepMonth} registerActions={registerActions} />
+          ) : active === 'balances' ? (
+            <div className="content">
+              <BalancesPage
+                api={api}
+                bookId={bookId}
+                month={month}
+                ledger={ctx.api}
+                registerActions={registerActions}
+                onOpenLedger={() => setActive('ledger')}
+              />
+            </div>
           ) : active === 'categories' ? (
             <div className="content">
               <CategoriesScreen api={ctx.api} />
@@ -140,7 +174,7 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
               <ExportPage api={api} bookId={bookId} />
             </div>
           ) : active === 'overview' ? (
-            <OverviewScreen key={bookId} api={ctx.reports} ledger={ctx.api} month={month} setMonth={setMonth} />
+            <OverviewScreen key={bookId} api={ctx.reports} ledger={ctx.api} month={month} setMonth={setMonth} onOpenBalances={() => setActive('balances')} />
           ) : active === 'trend' ? (
             <TrendScreen key={bookId} api={ctx.reports} ledger={ctx.api} month={month} />
           ) : active === 'flow' ? (

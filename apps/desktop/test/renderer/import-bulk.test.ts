@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import type { DiffAction, DiffRow, SheetDiff } from '../../src/renderer/src/api/imports';
+import type { BalanceDiffRow, DiffAction, DiffRow, SheetDiff } from '../../src/renderer/src/api/imports';
 import { bulkDecisions } from '../../src/renderer/src/import/bulk';
 
 function row(key: string, status: DiffRow['status'], allowed: DiffAction[]): DiffRow {
@@ -11,7 +11,7 @@ function row(key: string, status: DiffRow['status'], allowed: DiffAction[]): Dif
 }
 
 function sheet(rows: DiffRow[]): SheetDiff {
-  return { sheet: 'S', month: '2026-01', rows, counts: {} as SheetDiff['counts'] };
+  return { sheet: 'S', month: '2026-01', rows, counts: {} as SheetDiff['counts'], balances: [] };
 }
 
 test('bulkDecisions setzt die Aktion nur bei erlaubten Zeilen und zählt die übrigen als übersprungen', () => {
@@ -38,4 +38,23 @@ test('unveränderte Zeilen werden weder gezählt noch gesetzt', () => {
 test('app_changed-Zeilen zählen mit (eingeklappte Zeilen sind sichtbar für die Aktion)', () => {
   const s = sheet([row('x', 'app_changed', ['keep_app', 'take_excel'])]);
   expect(bulkDecisions(s, 'keep_app')).toEqual({ decisions: { x: 'keep_app' }, applied: 1, skipped: 0 });
+});
+
+function balance(key: string, status: BalanceDiffRow['status'], allowed: DiffAction[]): BalanceDiffRow {
+  return {
+    key, name: 'Kasse', bankAccountId: 1, status,
+    excel: { cents: 100, expression: null }, app: null, base: null, defaultAction: null, allowed,
+  };
+}
+
+test('bulk decisions cover balances', () => {
+  const s: SheetDiff = {
+    ...sheet([]),
+    balances: [
+      balance('balance:2026-01#kasse', 'new', ['add', 'skip']),
+      balance('balance:2026-01#konto', 'conflict', ['take_excel', 'keep_app']),
+      balance('balance:2026-01#spar', 'unchanged', ['take_excel']),
+    ],
+  };
+  expect(bulkDecisions(s, 'add')).toEqual({ decisions: { 'balance:2026-01#kasse': 'add' }, applied: 1, skipped: 1 });
 });

@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import ExcelJS from 'exceljs';
 import { expect, test } from 'vitest';
+import { createBankAccount } from '../src/balances/bankAccounts';
 import { openDatabase, type Db } from '../src/db/database';
 import { migrate } from '../src/db/migrations';
 import { exportYear } from '../src/export';
@@ -149,11 +151,17 @@ test('a childless top category maps back by name', async () => {
   expect(proposeColumns(db, wb.sheets).find((p) => p.sub === 'Reisen')).toMatchObject({ target: { categoryId: reisen.id }, source: 'name' });
 });
 
-const openingRows = (db: Db) =>
-  db.prepare('SELECT account_id, month, amount_cents FROM opening_balances ORDER BY month, account_id').all();
+const openingRows = (db: Db) => ({
+  totals: db.prepare('SELECT month, amount_cents, account_id FROM opening_totals ORDER BY month').all(),
+  split: db.prepare('SELECT account_id, month, amount_cents FROM opening_split ORDER BY account_id').all(),
+});
 
 const setOpening = (db: Db, account: string, month: string, cents: number) =>
-  db.prepare('INSERT OR REPLACE INTO opening_balances (account_id, month, amount_cents) VALUES (?, ?, ?)')
+  db.prepare('INSERT OR REPLACE INTO opening_totals (month, amount_cents, account_id) VALUES (?, ?, ?)')
+    .run(month, cents, accountId(db, account));
+
+const setSplit = (db: Db, account: string, month: string, cents: number) =>
+  db.prepare('INSERT OR REPLACE INTO opening_split (account_id, month, amount_cents) VALUES (?, ?, ?)')
     .run(accountId(db, account), month, cents);
 
 const allSheets = (wb: Awaited<ReturnType<typeof parseWorkbook>>, data: Uint8Array) => ({
@@ -173,8 +181,9 @@ test('a book with its only opening balance in 2026-06 keeps it after a full re-i
 
 test('two accounts with openings in 2026-01 and a deviating one in 2026-04 stay unchanged after a full re-import', async () => {
   const { db, history, backups } = freshBook();
-  setOpening(db, 'Bank', '2026-01', 100000);
-  setOpening(db, 'Broker', '2026-01', 50000);
+  setOpening(db, 'Bank', '2026-01', 150000);
+  setSplit(db, 'Bank', '2026-01', 100000);
+  setSplit(db, 'Broker', '2026-01', 50000);
   setOpening(db, 'Bank', '2026-04', 123456);
   const before = openingRows(db);
   const { data } = await exportYear(db, { year: 2026, withBookings: true, language: 'de' });
@@ -188,5 +197,37 @@ test('a fresh book takes only the earliest derived opening from an export', asyn
   const { data } = await exportYear(source.db, { year: 2026, withBookings: false, language: 'de' });
   const fresh = freshBook();
   commitImport(fresh.db, fresh.history, fresh.backups.fn, allSheets(await parseWorkbook(data), data));
-  expect(openingRows(fresh.db)).toEqual([{ account_id: accountId(fresh.db, 'Bank'), month: '2026-01', amount_cents: 100000 }]);
+  expect(openingRows(fresh.db).totals).toEqual([{ month: '2026-01', amount_cents: 100000, account_id: accountId(fresh.db, 'Bank') }]);
+});
+
+test('SampleDE with balances → export → re-import changes nothing', async () => {
+  const { db, history, backups } = freshBook();
+  commitImport(db, history, backups.fn, req(await load('SampleDE.xlsx')));
+  const { data } = await exportYear(db, { year: 2026, withBookings: true, language: 'de' });
+  const workbook = await parseWorkbook(data);
+  const june = workbook.sheets.find((s) => s.month === '2026-06')!;
+  expect(june.balances!.length).toBeGreaterThan(0);
+  const diff = previewImport(db, { workbook, sheets: workbook.sheets.map((s) => ({ name: s.name, month: s.month! })), columns: {}, accounts: {} });
+  const statuses = diff.flatMap((s) => s.balances.map((b) => b.status));
+  expect(statuses.length).toBeGreaterThan(0);
+  expect(statuses.every((s) => s === 'unchanged')).toBe(true);
+  // Diff unter dem Label „Diff“ in der Kontospalte der Summenzeile
+  const buffer: unknown = Buffer.from(data);
+  const sheet = (await new ExcelJS.Workbook().xlsx.load(buffer as Parameters<ExcelJS.Xlsx['load']>[0])).getWorksheet('Juni 2026')!;
+  let result: unknown = null;
+  sheet.eachRow((row, rowNumber) => {
+    row.eachCell((cell, colNumber) => {
+      if (cell.value === 'Diff') result = (sheet.getCell(rowNumber + 1, colNumber).value as { result: number }).result;
+    });
+  });
+  expect(result).toBe(18.32);
+});
+
+test('the template carries empty balances and imports without issues', async () => {
+  const { db } = freshBook();
+  createBankAccount(db, { name: 'Giro' });
+  const { data } = await exportYear(db, { year: 2026, withBookings: false, language: 'de' });
+  const wb = await parseWorkbook(data);
+  expect(wb.sheets.every((s) => s.issues.length === 0)).toBe(true);
+  expect(wb.sheets.every((s) => s.balances !== null && s.balances.length === 0)).toBe(true);
 });

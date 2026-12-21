@@ -4,6 +4,7 @@ import { seedDefaults } from '../ledger/defaults';
 import { INIT_SQL } from './schema/001-init';
 import { SPLIT_TOTAL_SQL } from './schema/002-split-total';
 import { IMPORT_SQL } from './schema/003-import';
+import { BALANCES_SQL } from './schema/004-balances';
 
 export interface Migration { version: number; sql: string }
 
@@ -13,6 +14,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 1, sql: INIT_SQL },
   { version: 2, sql: SPLIT_TOTAL_SQL },
   { version: 3, sql: IMPORT_SQL },
+  { version: 4, sql: BALANCES_SQL },
 ];
 
 export const LATEST_SCHEMA_VERSION = Math.max(...MIGRATIONS.map((m) => m.version));

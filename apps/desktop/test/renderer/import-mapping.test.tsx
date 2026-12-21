@@ -29,6 +29,7 @@ const session: ImportSession = {
     },
   ],
   accounts: [{ name: null, target: { accountId: 1 }, source: 'default' }],
+  bankAccounts: [],
 };
 
 const ledger = {
@@ -117,6 +118,105 @@ describe('ImportScreen: Datei und Zuordnung', () => {
     const user = await openMapping(api);
     await user.clear(screen.getByRole('textbox', { name: 'Name des neuen Kontos' }));
     expect(screen.getByRole('button', { name: 'Weiter' })).toHaveProperty('disabled', true);
+  });
+
+  test('bank accounts can be mapped, created with a booking account or skipped', async () => {
+    const api = fakeApi({
+      upload: vi.fn(async () => ({
+        ...structuredClone(session),
+        accounts: [{ name: 'Sparkonto', target: { create: { name: 'Sparkonto' } }, source: 'new' as const }],
+        bankAccounts: [
+          { name: 'Girokonto', target: { bankAccountId: 7 }, source: 'name' as const },
+          { name: 'Sparkonto', target: { create: { name: 'Sparkonto', account: null } }, source: 'new' as const },
+          { name: 'Depot', target: { create: { name: 'Depot', account: null } }, source: 'new' as const },
+        ],
+      })),
+    });
+    const user = await openMapping(api);
+    const card = screen.getByRole('heading', { name: 'Bankkonten (Kontostandkontrolle)' }).closest('section') as HTMLElement;
+
+    const savingsRow = within(card).getByText('Sparkonto', { selector: 'td' }).closest('tr') as HTMLElement;
+    const savings = within(savingsRow).getByRole('textbox', { name: 'Name des neuen Bankkontos' });
+    await user.clear(savings);
+    await user.type(savings, 'Sparbuch');
+    await user.click(within(savingsRow).getByRole('button', { name: /^Buchungskonto:/ }));
+    await user.click(screen.getByRole('option', { name: 'Sparkonto (wird angelegt)' }));
+
+    const depotRow = within(card).getByText('Depot', { selector: 'td' }).closest('tr') as HTMLElement;
+    await user.click(within(depotRow).getByRole('button', { name: /^Ziel:/ }));
+    await user.click(screen.getByRole('option', { name: 'Überspringen' }));
+
+    const bookingName = screen.getByRole('textbox', { name: 'Name des neuen Kontos' });
+    await user.clear(bookingName);
+    await user.type(bookingName, 'Sparen');
+    expect(within(savingsRow).getByRole('button', { name: 'Buchungskonto: Sparen (wird angelegt)' })).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Weiter' }));
+    expect(api.preview).toHaveBeenCalledWith(
+      'imp-1',
+      expect.objectContaining({
+        bankAccounts: {
+          Girokonto: { bankAccountId: 7 },
+          Sparkonto: { create: { name: 'Sparbuch', account: 'new:Sparen' } },
+          Depot: { skip: true },
+        },
+      }),
+    );
+  });
+
+  test('a new bank account gets the booking account with the most similar name', async () => {
+    const api = fakeApi({
+      upload: vi.fn(async () => ({
+        ...structuredClone(session),
+        accounts: [{ name: 'Sparkonto', target: { create: { name: 'Sparkonto' } }, source: 'new' as const }],
+        bankAccounts: [
+          { name: 'Sparkonto Sparkasse', target: { create: { name: 'Sparkonto Sparkasse', account: null } }, source: 'new' as const },
+          { name: 'Depot', target: { create: { name: 'Depot', account: null } }, source: 'new' as const },
+        ],
+      })),
+    });
+    const user = await openMapping(api);
+    const card = screen.getByRole('heading', { name: 'Bankkonten (Kontostandkontrolle)' }).closest('section') as HTMLElement;
+    const savings = within(card).getByText('Sparkonto Sparkasse', { selector: 'td' }).closest('tr') as HTMLElement;
+    expect(within(savings).getByRole('button', { name: 'Buchungskonto: Sparkonto (wird angelegt)' })).toBeTruthy();
+    expect(within(savings).getByText('Vorschlag')).toBeTruthy();
+    const depot = within(card).getByText('Depot', { selector: 'td' }).closest('tr') as HTMLElement;
+    expect(within(depot).getByRole('button', { name: 'Buchungskonto: Ohne Zuordnung' })).toBeTruthy();
+    expect(within(depot).queryByText('Vorschlag')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Weiter' }));
+    expect(api.preview).toHaveBeenCalledWith('imp-1', expect.objectContaining({
+      bankAccounts: expect.objectContaining({
+        'Sparkonto Sparkasse': { create: { name: 'Sparkonto Sparkasse', account: 'new:Sparkonto' } },
+        Depot: { create: { name: 'Depot', account: null } },
+      }),
+    }));
+  });
+
+  test('two names on the same bank account block the next step', async () => {
+    const api = fakeApi({
+      upload: vi.fn(async () => ({
+        ...structuredClone(session),
+        bankAccounts: [
+          { name: 'Girokonto', target: { bankAccountId: 7 }, source: 'name' as const },
+          { name: 'Giro alt', target: { bankAccountId: 7 }, source: 'saved' as const },
+        ],
+      })),
+    });
+    const user = await openMapping(api);
+    expect(screen.getByText('Zwei Einträge zeigen auf dasselbe Bankkonto.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Weiter' })).toHaveProperty('disabled', true);
+
+    const oldRow = screen.getByText('Giro alt', { selector: 'td' }).closest('tr') as HTMLElement;
+    await user.click(within(oldRow).getByRole('button', { name: /^Ziel:/ }));
+    await user.click(screen.getByRole('option', { name: 'Überspringen' }));
+    expect(screen.queryByText('Zwei Einträge zeigen auf dasselbe Bankkonto.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Weiter' })).toHaveProperty('disabled', false);
+  });
+
+  test('no bank card without a balance block', async () => {
+    await openMapping(fakeApi());
+    expect(screen.queryByRole('heading', { name: 'Bankkonten (Kontostandkontrolle)' })).toBeNull();
   });
 
   test('issueText setzt Spaltenbuchstabe und Zeile ein', () => {

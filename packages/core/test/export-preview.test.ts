@@ -23,8 +23,8 @@ const accountId = (db: Db, name: string): number => {
 };
 
 const storeOpening = (db: Db, account: string, month: string, cents: number): void => {
-  db.prepare('INSERT OR REPLACE INTO opening_balances (account_id, month, amount_cents) VALUES (?, ?, ?)')
-    .run(accountId(db, account), month, cents);
+  db.prepare('INSERT OR REPLACE INTO opening_totals (month, amount_cents, account_id) VALUES (?, ?, ?)')
+    .run(month, cents, accountId(db, account));
 };
 
 // Buchung mit einer Teilzeile auf „Lebensmittel“ auf dem Konto „Bank“

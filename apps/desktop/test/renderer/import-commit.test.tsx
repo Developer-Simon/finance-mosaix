@@ -1,9 +1,13 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import type { CanonRow, CommitBody, CommitResult, DiffAction, DiffRow, ImportSession, ImportsApi, SheetDiff } from '../../src/renderer/src/api/imports';
+import type { BalanceDiffRow, CanonRow, CommitBody, CommitResult, DiffAction, DiffRow, ImportSession, ImportsApi, SheetDiff } from '../../src/renderer/src/api/imports';
 import { CommitStep } from '../../src/renderer/src/import/CommitStep';
 import { accounts, cats } from './fixtures';
+
+/** Kacheln der Zusammenfassung als „ZahlBezeichnung“. */
+const tiles = () =>
+  within(screen.getByRole('list', { name: 'Zusammenfassung' })).getAllByRole('listitem').map((li) => li.textContent);
 
 const DARLEHN = cats[6]!.children[1]!.id;
 const KONTO = accounts[0]!.id;
@@ -39,6 +43,7 @@ const diffs: SheetDiff[] = [
   {
     sheet: 'Juni 2026',
     month: '2026-06',
+    balances: [],
     counts: { new: 1, unchanged: 1, excel_changed: 1, app_changed: 0, conflict: 0, missing_in_excel: 0, ignored: 1 },
     rows: [
       row({
@@ -71,10 +76,10 @@ const session = {
   accounts: [],
 } as unknown as ImportSession;
 
-const body: CommitBody = { sheets: [], columns: {}, accounts: {}, decisions };
+const body: CommitBody = { sheets: [], columns: {}, accounts: {}, bankAccounts: {}, decisions };
 
 const result: CommitResult = {
-  created: 1, updated: 1, deleted: 0, ignored: 1, skipped: 0,
+  created: 1, updated: 1, deleted: 0, ignored: 1, skipped: 0, balances: 0,
   backupFile: 'backup.db', canUndo: true, canRedo: false,
 };
 
@@ -97,6 +102,14 @@ function renderCommit(commit = vi.fn().mockResolvedValue(result)) {
   return { commit, onNavigate, onAnother };
 }
 
+function balance(key: string, status: BalanceDiffRow['status'], defaultAction: DiffAction | null): BalanceDiffRow {
+  return {
+    key, name: 'Kasse', bankAccountId: 1, status,
+    excel: { cents: 100, expression: null }, app: null, base: null,
+    defaultAction, allowed: defaultAction === null ? ['take_excel', 'keep_app'] : [defaultAction],
+  };
+}
+
 describe('CommitStep', () => {
   beforeEach(() => {
     globalThis.localStorage?.clear();
@@ -104,9 +117,34 @@ describe('CommitStep', () => {
 
   test('zeigt die Zusammenfassung aus Entscheidungen und Standardaktionen', () => {
     renderCommit();
-    expect(screen.getByText('1 neu · 1 aktualisiert · 0 gelöscht · 1 ignoriert')).toBeTruthy();
+    expect(tiles()).toEqual(['1Neu', '1Aktualisiert', '0Gelöscht', '1Ignoriert']);
     expect(screen.getByRole('button', { name: '2 Änderungen übernehmen' })).toBeTruthy();
     expect(screen.getByText(/Vor der Übernahme wird eine Sicherung angelegt/)).toBeTruthy();
+  });
+
+  test('the summary counts balances', () => {
+    const withBalances: SheetDiff[] = [
+      { ...diffs[0]!, balances: [
+        balance('balance:2026-06#kasse', 'new', 'add'),
+        balance('balance:2026-06#konto', 'excel_changed', 'take_excel'),
+        balance('balance:2026-06#spar', 'conflict', null),
+      ] },
+    ];
+    const api = { commit: vi.fn() } as unknown as ImportsApi;
+    render(
+      <CommitStep
+        api={api}
+        session={session}
+        body={body}
+        diffs={withBalances}
+        decisions={{ ...decisions, 'balance:2026-06#spar': 'keep_app' }}
+        bookId="book-1"
+        onNavigate={vi.fn()}
+        onAnother={vi.fn()}
+      />,
+    );
+    expect(tiles()).toEqual(['1Neu', '1Aktualisiert', '0Gelöscht', '1Ignoriert', '2Kontostände']);
+    expect(screen.getByRole('button', { name: '4 Änderungen übernehmen' })).toBeTruthy();
   });
 
   test('nach dem Commit erscheinen Erfolgsmeldung, Merker und Navigation zu den Buchungen', async () => {

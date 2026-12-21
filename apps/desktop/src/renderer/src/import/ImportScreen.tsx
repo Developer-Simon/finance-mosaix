@@ -5,10 +5,12 @@ import type { LedgerApi } from '../api/ledger';
 import { errorText, t, useLocale, type MessageKey } from '../i18n';
 import { FileStep } from './FileStep';
 import {
-  accountRows, accountTarget, columnTarget, parseMonthInput, sheetChoice, MappingStep, type AccountRow, type Mapping,
+  accountRows, accountTarget, bookingOptions, columnTarget, parseMonthInput, sheetChoice, MappingStep, type AccountRow, type Mapping,
 } from './MappingStep';
+import { resolveBankTargets } from './BankTargets';
 import { CommitStep } from './CommitStep';
 import { ReviewStep } from './ReviewStep';
+import { Icon } from '../shell/icons';
 import type { ScreenId } from '../shell/nav';
 import type { AnonymizeBridge } from '../anonymize/AnonymizeDialog';
 
@@ -17,13 +19,13 @@ type Step = 'file' | 'sheets' | 'review' | 'commit';
 const STEPS: readonly MessageKey[] = ['import.step.file', 'import.step.sheets', 'import.step.review', 'import.step.commit'];
 const STEP_INDEX: Record<Step, number> = { file: 0, sheets: 1, review: 2, commit: 3 };
 
-const EMPTY_MAPPING: Mapping = { sheets: {}, columns: {}, accounts: {} };
+const EMPTY_MAPPING: Mapping = { sheets: {}, columns: {}, accounts: {}, bankAccounts: {} };
 
-/** Vorbelegte Entscheidungen: jede Zeile mit Standardaktion; Konflikte bleiben offen. */
+/** Vorbelegte Entscheidungen: jede Buchung und jeder Kontostand mit Standardaktion; Konflikte bleiben offen. */
 function defaultDecisions(diffs: SheetDiff[]): Record<string, DiffAction> {
   const out: Record<string, DiffAction> = {};
   for (const diff of diffs) {
-    for (const row of diff.rows) {
+    for (const row of [...diff.rows, ...diff.balances]) {
       if (row.defaultAction !== null) out[row.key] = row.defaultAction;
     }
   }
@@ -31,13 +33,14 @@ function defaultDecisions(diffs: SheetDiff[]): Record<string, DiffAction> {
 }
 
 /** Anfrage für die Vorschau aus der Sitzung und der aktuellen Zuordnung. */
-function previewBody(session: ImportSession, mapping: Mapping, rows: AccountRow[]): PreviewBody {
+function previewBody(session: ImportSession, mapping: Mapping, rows: AccountRow[], accounts: Account[]): PreviewBody {
   return {
     sheets: session.sheets
       .filter((sheet) => sheetChoice(mapping, sheet).selected)
       .map((sheet) => ({ name: sheet.name, month: parseMonthInput(sheetChoice(mapping, sheet).month) ?? '' })),
     columns: Object.fromEntries(session.columns.map((column) => [column.label, columnTarget(mapping, column)])),
     accounts: Object.fromEntries(rows.map((row) => [row.key, accountTarget(mapping, row)])),
+    bankAccounts: resolveBankTargets(session.bankAccounts, mapping.bankAccounts, bookingOptions(accounts, rows, mapping)),
   };
 }
 
@@ -92,7 +95,7 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, anonymizeBridge 
     setBusy(true);
     setError(null);
     try {
-      const result = await api.preview(session.importId, previewBody(session, mapping, rows));
+      const result = await api.preview(session.importId, previewBody(session, mapping, rows, accounts));
       setDiffs(result.sheets);
       setDecisions(defaultDecisions(result.sheets));
       setStep('review');
@@ -125,7 +128,13 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, anonymizeBridge 
       <ol className="steps">
         {STEPS.map((key, index) => (
           <li key={key}>
-            <span className={index === STEP_INDEX[step] ? 'on' : undefined} aria-current={index === STEP_INDEX[step] ? 'step' : undefined}>{index + 1} {t(key)}</span>
+            <span
+              className={index === STEP_INDEX[step] ? 'on' : index < STEP_INDEX[step] ? 'done' : undefined}
+              aria-current={index === STEP_INDEX[step] ? 'step' : undefined}
+            >
+              <b aria-hidden="true">{index < STEP_INDEX[step] ? <Icon name="check" /> : index + 1}</b>
+              {t(key)}
+            </span>
           </li>
         ))}
       </ol>
@@ -159,7 +168,7 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, anonymizeBridge 
         <CommitStep
           api={api}
           session={session}
-          body={{ ...previewBody(session, mapping, rows), decisions }}
+          body={{ ...previewBody(session, mapping, rows, accounts), decisions }}
           diffs={diffs}
           decisions={decisions}
           bookId={bookId}

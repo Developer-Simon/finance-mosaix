@@ -13,8 +13,8 @@ const api = {
 test('shows logo, book switcher and navigation in order', () => {
   render(<AppShell bookName="Privat" bookId="privat" bookEncrypted={false} api={api} bookSwitcher={<button>Privat</button>} />);
   expect(screen.getByRole('img', { name: 'finance mosaix' })).toBeTruthy();
-  const labels = screen.getAllByRole('button', { name: /^(Übersicht|Buchungen|Verlauf|Geldfluss|Excel-Import|Excel erzeugen|Kategorien)$/ }).map((b) => b.textContent);
-  expect(labels).toEqual(['Übersicht', 'Buchungen', 'Verlauf', 'Geldfluss', 'Excel-Import', 'Excel erzeugen', 'Kategorien']);
+  const labels = screen.getAllByRole('button', { name: /^(Übersicht|Buchungen|Kontostände|Verlauf|Geldfluss|Excel-Import|Excel erzeugen|Kategorien)$/ }).map((b) => b.textContent);
+  expect(labels).toEqual(['Übersicht', 'Buchungen', 'Kontostände', 'Verlauf', 'Geldfluss', 'Excel-Import', 'Excel erzeugen', 'Kategorien']);
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Übersicht');
 });
 

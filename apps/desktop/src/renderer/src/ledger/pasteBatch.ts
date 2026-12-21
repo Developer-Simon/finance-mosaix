@@ -115,7 +115,7 @@ export function editsToOps(
         continue;
       }
       if ('noop' in result) continue;
-      if (result.op.type === 'delete' || result.op.type === 'tombstone') {
+      if (result.op.type !== 'create' && result.op.type !== 'update') {
         // Letzte Teilzeile geleert: die ganze Buchung entfällt, weitere Zellen dieser Zeile entfallen mit.
         op = result.op;
         break;

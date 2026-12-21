@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import type { BreakdownGroup, CategoryNode, OverviewReport } from '@mosaix/core';
 import type { LedgerApi } from '../api/ledger';
 import type { ReportsApi } from '../api/reports';
@@ -23,7 +23,7 @@ function Change({ value }: { value: number | null }) {
   return value === null ? <>{formatChange(null)}</> : <AnimatedNumber value={value} round={false} format={formatChange} />;
 }
 
-function KpiCards({ kpis, previousMonth }: { kpis: OverviewKpis; previousMonth: string }) {
+function KpiCards({ kpis, previousMonth, balanceTile }: { kpis: OverviewKpis; previousMonth: string; balanceTile: ReactNode }) {
   const vs = t('overview.vsPrevious', { month: previousMonth });
   return (
     <div className="kpi-row">
@@ -59,7 +59,21 @@ function KpiCards({ kpis, previousMonth }: { kpis: OverviewKpis; previousMonth: 
           <span><Change value={kpis.saved.change} /></span> <span>{vs}</span>
         </div>
       </div>
+      {balanceTile}
     </div>
+  );
+}
+
+/** Kachel zur Kontostand-Kontrolle: Differenz, solange vollständig; sonst der Fortschritt der Erfassung. */
+function BalanceTile({ balance, onOpen }: { balance: NonNullable<OverviewReport['balance']>; onOpen(): void }) {
+  const value = balance.diffCents !== null
+    ? formatEuro(balance.diffCents)
+    : t('balances.recorded', { n: balance.recorded, m: balance.expected });
+  return (
+    <button type="button" className="kpi kpi-action" onClick={onOpen}>
+      <div className="label">{t('overview.balanceDiff')}</div>
+      <div className="value">{value}</div>
+    </button>
   );
 }
 
@@ -161,11 +175,12 @@ function Breakdown({ report, tree, expanded, onToggle }: {
   );
 }
 
-export function OverviewScreen({ api, ledger, month, setMonth }: {
+export function OverviewScreen({ api, ledger, month, setMonth, onOpenBalances }: {
   api: ReportsApi;
   ledger: LedgerApi;
   month: string;
   setMonth(month: string): void;
+  onOpenBalances(): void;
 }) {
   const locale = useLocale();
   const palette = usePalette();
@@ -201,12 +216,17 @@ export function OverviewScreen({ api, ledger, month, setMonth }: {
     });
   };
 
+  // Die Kachel hängt am Bericht, nicht an Buchungen: auch in einem Monat ohne Buchungen zeigt sie den Stand.
+  const balanceTile = report.balance && <BalanceTile balance={report.balance} onOpen={onOpenBalances} />;
   return (
     <div className="reports">
       {hasBookings ? (
-        <KpiCards kpis={kpis} previousMonth={previousMonth} />
+        <KpiCards kpis={kpis} previousMonth={previousMonth} balanceTile={balanceTile} />
       ) : (
-        <p className="empty">{t('overview.empty')}</p>
+        <>
+          <p className="empty">{t('overview.empty')}</p>
+          {balanceTile && <div className="kpi-row">{balanceTile}</div>}
+        </>
       )}
       <div className="reports-grid">
         <section className="card">

@@ -1,3 +1,5 @@
+import { applyStateOp, insertRow, isStateOp, restoreState, snapshotState, stateScope } from '../balances/store';
+import type { StateScope, StateSnapshot } from '../balances/store';
 import type { Db } from '../db/database';
 import { NothingToUndoError } from '../errors';
 import {
@@ -8,7 +10,10 @@ import type { BatchResult, ImportSourceInput, LedgerOp, LinkRef } from './types'
 type Row = Record<string, unknown>;
 interface Snap { tx: Row; lines: Row[]; source: Row | null }
 type Snapshot = Map<number, Snap | null>;
-interface Step { before: Snapshot; after: Snapshot }
+interface Step {
+  before: Snapshot; after: Snapshot;
+  stateScope: StateScope; stateBefore: StateSnapshot; stateAfter: StateSnapshot;
+}
 
 const placeholders = (n: number) => Array.from({ length: n }, () => '?').join(', ');
 const unique = (ids: readonly number[]) => [...new Set(ids)];
@@ -29,15 +34,10 @@ function snapshot(db: Db, ids: readonly number[]): Snapshot {
   return result;
 }
 
-function insertRow(db: Db, table: string, row: Row): void {
-  const columns = Object.keys(row);
-  db.prepare(`INSERT INTO ${table} (${columns.join(', ')}) VALUES (${placeholders(columns.length)})`)
-    .run(...columns.map((c) => row[c] as number | string | null));
-}
-
-/** Stellt den Zustand aus dem Snapshot wieder her. IDs mit null werden gelöscht. */
-function restore(db: Db, snap: Snapshot): void {
+/** Stellt Buchungen und Stände aus den Snapshots wieder her. IDs mit null werden gelöscht. */
+function restore(db: Db, snap: Snapshot, scope: StateScope, state: StateSnapshot): void {
   db.transaction((): void => {
+    restoreState(db, scope, state);
     const ids = [...snap.keys()];
     if (ids.length > 0) {
       const ph = placeholders(ids.length);
@@ -105,13 +105,19 @@ export class LedgerHistory {
     if (ops.length === 0) return { created: [], updated: [], deleted: [] };
     const { db } = this;
     const result = db.transaction((): BatchResult => {
-      const targets = unique(ops.flatMap((op) => (op.type === 'create' || op.type === 'tombstone' ? [] : [op.id])));
+      const targets = unique(ops.flatMap((op) => (op.type === 'create' || op.type === 'tombstone' || isStateOp(op) ? [] : [op.id])));
       const affected = unique(closure(db, targets));
       const before = snapshot(db, affected);
+      const scope = stateScope(ops);
+      const stateBefore = snapshotState(db, scope);
       const created: number[] = [];
       const pendingLinks: { lineId: number; ref: LinkRef }[] = [];
       const pendingSources: { txId: number; source: ImportSourceInput }[] = [];
       for (const op of ops) {
+        if (isStateOp(op)) {
+          applyStateOp(db, op);
+          continue;
+        }
         if (op.type === 'tombstone') {
           // Bewusst kein Undo-Eintrag: ein Tombstone bleibt auch nach Undo bestehen.
           writeTombstone(db, op.month, op.excelNr, op.lastImported);
@@ -145,7 +151,8 @@ export class LedgerHistory {
       for (const id of after.keys()) {
         if (!before.has(id)) before.set(id, null);
       }
-      this.push({ before, after });
+      const stateAfter = snapshotState(db, scope);
+      this.push({ before, after, stateScope: scope, stateBefore, stateAfter });
       return {
         created,
         updated: ops.flatMap((op) => (op.type === 'update' ? [op.id] : [])),
@@ -161,7 +168,7 @@ export class LedgerHistory {
   undo(): BatchResult {
     const step = this.undoStack.pop();
     if (!step) throw new NothingToUndoError();
-    restore(this.db, step.before);
+    restore(this.db, step.before, step.stateScope, step.stateBefore);
     this.redoStack.push(step);
     return summarize(step.before);
   }
@@ -169,7 +176,7 @@ export class LedgerHistory {
   redo(): BatchResult {
     const step = this.redoStack.pop();
     if (!step) throw new NothingToUndoError();
-    restore(this.db, step.after);
+    restore(this.db, step.after, step.stateScope, step.stateAfter);
     this.undoStack.push(step);
     this.trim();
     return summarize(step.after);

@@ -2,6 +2,7 @@ import type { Worksheet } from 'exceljs';
 import { parseAmountInput } from '../money';
 import { Fraction } from '../money/fraction';
 import { LABELS } from '../export/labels';
+import { parseBalanceBlock } from './balanceBlock';
 import {
   colToLetter,
   evaluateFormula,
@@ -451,6 +452,7 @@ export function parseSheet(ws: Worksheet): ParsedSheet | { skipped: 'no_ledger' 
       if (cell.warning) issues.push({ code: cell.warning, sheetRow: row.sheetRow, col: cell.col });
     }
   }
+  const balances = parseBalanceBlock(ws, bilanz ?? headerRow + 1, issues);
   issues.sort((a, b) => (a.sheetRow ?? 0) - (b.sheetRow ?? 0) || (a.col ?? 0) - (b.col ?? 0));
 
   return {
@@ -461,5 +463,6 @@ export function parseSheet(ws: Worksheet): ParsedSheet | { skipped: 'no_ledger' 
     rows,
     opening,
     issues,
+    balances,
   };
 }

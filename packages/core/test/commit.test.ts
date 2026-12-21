@@ -59,7 +59,7 @@ test('first import of SampleDE', async () => {
   const t27 = txs.find((t) => t.excelNr === 27)!;
   expect(t20.totalCents).toBe(-89347);
   expect(t20.lines[1]!.linkedLineId).toBe(t27.lines[0]!.id);
-  expect(db.prepare('SELECT amount_cents FROM opening_balances').get()).toEqual({ amount_cents: 6795400 });
+  expect(db.prepare('SELECT amount_cents FROM opening_totals').get()).toEqual({ amount_cents: 6795400 });
   expect(db.prepare('SELECT count(*) AS n FROM import_files').get()).toEqual({ n: 1 });
   expect(listAccounts(db).map((a) => a.name)).toEqual(['Haushalt', 'Sample Bank', 'Sample Broker']);
 });

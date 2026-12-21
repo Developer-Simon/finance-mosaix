@@ -6,6 +6,8 @@ import { openDatabase, type Db } from '../src/db/database';
 import { LATEST_SCHEMA_VERSION, getSchemaVersion, migrate, needsMigration } from '../src/db/migrations';
 import { BookTooNewError } from '../src/errors';
 import { INIT_SQL } from '../src/db/schema/001-init';
+import { SPLIT_TOTAL_SQL } from '../src/db/schema/002-split-total';
+import { IMPORT_SQL } from '../src/db/schema/003-import';
 
 let db: Db;
 beforeEach(() => {
@@ -17,10 +19,10 @@ test('migrates a fresh database to the latest version', () => {
   expect(getSchemaVersion(db)).toBe(0);
   expect(needsMigration(db)).toBe(true);
   expect(migrate(db)).toEqual({ from: 0, to: LATEST_SCHEMA_VERSION });
-  expect(LATEST_SCHEMA_VERSION).toBe(3);
-  expect(tables()).toEqual(['accounts', 'categories', 'category_mappings', 'import_files', 'import_sources', 'import_tombstones',
-    'meta', 'opening_balances', 'transaction_lines', 'transactions']);
-  expect(migrate(db)).toEqual({ from: 3, to: 3 });
+  expect(LATEST_SCHEMA_VERSION).toBe(4);
+  expect(tables()).toEqual(['accounts', 'balance_checks', 'bank_account_aliases', 'bank_accounts', 'categories', 'category_mappings',
+    'import_files', 'import_sources', 'import_tombstones', 'meta', 'opening_split', 'opening_totals', 'transaction_lines', 'transactions']);
+  expect(migrate(db)).toEqual({ from: 4, to: 4 });
   expect(needsMigration(db)).toBe(false);
 });
 
@@ -50,4 +52,34 @@ test('a version 1 book without accounts or categories gets the defaults on migra
   expect(migrate(db)).toEqual({ from: 1, to: LATEST_SCHEMA_VERSION });
   expect(db.prepare('SELECT count(*) AS n FROM accounts').get()).toEqual({ n: 1 });
   expect(db.prepare('SELECT count(*) AS n FROM categories').get()).toEqual({ n: 30 });
+});
+
+function versionThreeBook(): void {
+  db.exec(INIT_SQL + SPLIT_TOTAL_SQL + IMPORT_SQL);
+  db.prepare("INSERT INTO meta (key, value) VALUES ('schema_version', '3')").run();
+  db.prepare("INSERT INTO accounts (id, name) VALUES (1, 'Haushalt'), (2, 'Giro')").run();
+}
+
+test('one opening per month becomes a total without a split', () => {
+  versionThreeBook();
+  db.prepare("INSERT INTO opening_balances (account_id, month, amount_cents) VALUES (1, '2026-06', 6795400)").run();
+  expect(migrate(db)).toEqual({ from: 3, to: 4 });
+  expect(db.prepare('SELECT month, amount_cents, account_id FROM opening_totals').all())
+    .toEqual([{ month: '2026-06', amount_cents: 6795400, account_id: 1 }]);
+  expect(db.prepare('SELECT * FROM opening_split').all()).toEqual([]);
+});
+
+test('several accounts in the earliest month become the split', () => {
+  versionThreeBook();
+  db.prepare(`INSERT INTO opening_balances (account_id, month, amount_cents) VALUES
+    (1, '2026-01', 100000), (2, '2026-01', 50000), (1, '2026-04', 123456)`).run();
+  expect(migrate(db)).toEqual({ from: 3, to: 4 });
+  expect(db.prepare('SELECT month, amount_cents, account_id FROM opening_totals ORDER BY month').all()).toEqual([
+    { month: '2026-01', amount_cents: 150000, account_id: 1 },
+    { month: '2026-04', amount_cents: 123456, account_id: 1 },
+  ]);
+  expect(db.prepare('SELECT account_id, month, amount_cents FROM opening_split ORDER BY account_id').all()).toEqual([
+    { account_id: 1, month: '2026-01', amount_cents: 100000 },
+    { account_id: 2, month: '2026-01', amount_cents: 50000 },
+  ]);
 });

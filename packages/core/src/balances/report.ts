@@ -1,0 +1,199 @@
+import type { Db } from '../db/database';
+import { balanceMonths, pendingCorrections, sumOf } from './chain';
+import type { PendingCorrection } from './chain';
+import { listBankAccounts } from './bankAccounts';
+import type { BankAccount, BankAccountKind } from './bankAccounts';
+
+export interface BankRow {
+  bankAccountId: number;
+  name: string;
+  kind: BankAccountKind;
+  cents: number | null;
+  expression: string | null;
+  source: 'manual' | 'excel' | null;
+}
+
+export interface Completeness { recorded: number; expected: number }
+
+export interface BalanceGroup extends Completeness {
+  accountId: number;
+  name: string;
+  rows: BankRow[];
+  bankCents: number;
+  /** null vor der Aufteilung. */
+  bookedCents: number | null;
+  /** null, wenn unvollständig oder vor der Aufteilung. */
+  diffCents: number | null;
+  correction: { transactionId: number; cents: number; text: string; categoryId: number | null } | null;
+}
+
+export interface BalanceReport {
+  month: string;
+  groups: BalanceGroup[];
+  unassigned: BankRow[];
+  total: Completeness & { bankCents: number; bookedCents: number; diffCents: number | null };
+  splitMonth: string | null;
+  perAccount: boolean;
+  canSplit: boolean;
+  /** null auch bei baseline. */
+  jump: { cents: number; accountName: string } | null;
+  /** Datum bis Monatsende; leer ohne Excel-Import im Buch. */
+  pending: PendingCorrection[];
+  correctionCategoryId: number | null;
+}
+
+export interface SplitProposal {
+  month: string;
+  amounts: { accountId: number; name: string; cents: number }[];
+  remainderAccountId: number | null;
+}
+
+interface CheckRow {
+  bank_account_id: number;
+  amount_cents: number | null;
+  expression: string | null;
+  source: 'manual' | 'excel';
+}
+
+/** Bankkonten, die im Monat erwartet werden: mit Stand, aktive ohne Stand oder mit erstem Stand bis Monat, archivierte innerhalb ihrer Stände. */
+export function expectedBankAccounts(db: Db, month: string): BankAccount[] {
+  const withStand = new Set((db.prepare(
+    'SELECT bank_account_id FROM balance_checks WHERE month = ? AND amount_cents IS NOT NULL',
+  ).all(month) as { bank_account_id: number }[]).map((r) => r.bank_account_id));
+  return listBankAccounts(db).filter((account) => {
+    if (withStand.has(account.id)) return true;
+    const range = db.prepare(
+      'SELECT MIN(month) AS first, MAX(month) AS last FROM balance_checks WHERE bank_account_id = ? AND amount_cents IS NOT NULL',
+    ).get(account.id) as { first: string | null; last: string | null };
+    if (range.first === null) return !account.archived;
+    if (!account.archived) return range.first <= month;
+    return range.first <= month && range.last !== null && month <= range.last;
+  });
+}
+
+/** Offene Korrekturen bis Monatsende. Ohne Excel-Import im Buch gibt es keine. */
+function pendingUntil(db: Db, month: string): PendingCorrection[] {
+  if (!db.prepare('SELECT 1 FROM import_sources LIMIT 1').get()) return [];
+  const end = `${month}-31`;
+  return pendingCorrections(db).filter((p) => p.date <= end);
+}
+
+export function balanceReport(db: Db, month: string): BalanceReport {
+  const checks = new Map((db.prepare(
+    'SELECT bank_account_id, amount_cents, expression, source FROM balance_checks WHERE month = ?',
+  ).all(month) as CheckRow[]).map((r) => [r.bank_account_id, r]));
+  const bankAccounts = listBankAccounts(db);
+  const accountOf = new Map(bankAccounts.map((b) => [b.id, b.accountId]));
+
+  const rows: BankRow[] = expectedBankAccounts(db, month).map((bank) => {
+    const check = checks.get(bank.id);
+    const cents = check?.amount_cents ?? null;
+    return {
+      bankAccountId: bank.id,
+      name: bank.name,
+      kind: bank.kind,
+      cents,
+      expression: cents === null ? null : check!.expression,
+      source: cents === null ? null : check!.source,
+    };
+  });
+
+  const balance = balanceMonths(db, month, month).find((m) => m.month === month)!;
+  const accounts = db.prepare('SELECT id, name FROM accounts ORDER BY id').all() as { id: number; name: string }[];
+  const assigned = new Set(bankAccounts.filter((b) => b.accountId !== null).map((b) => b.accountId));
+  const relevant = accounts.filter((a) => assigned.has(a.id)
+    || (balance.start.get(a.id) ?? 0) !== 0
+    || (balance.change.get(a.id) ?? 0) !== 0
+    || (balance.end.get(a.id) ?? 0) !== 0);
+
+  const splitRow = db.prepare('SELECT month FROM opening_split LIMIT 1').get() as { month: string } | undefined;
+  const splitMonth = splitRow?.month ?? null;
+  const perAccount = relevant.length <= 1 || (splitMonth !== null && month >= splitMonth);
+
+  const pending = pendingUntil(db, month);
+  // Gruppen zeigen die offene Korrektur des Monats auch ohne Excel-Import; `pending` bleibt import-gated.
+  const openNow = pendingCorrections(db).filter((p) => p.date.startsWith(`${month}-`));
+
+  const groups: BalanceGroup[] = relevant.map((account) => {
+    const groupRows = rows.filter((r) => accountOf.get(r.bankAccountId) === account.id);
+    const recorded = groupRows.filter((r) => r.cents !== null).length;
+    const expected = groupRows.length;
+    const bankCents = groupRows.reduce((sum, r) => sum + (r.cents ?? 0), 0);
+    const bookedCents = perAccount ? (balance.end.get(account.id) ?? 0) : null;
+    const complete = expected > 0 && recorded === expected;
+    const open = openNow.filter((p) => p.accountId === account.id);
+    const correction = open.length > 0 ? openCorrection(db, open) : null;
+    return {
+      accountId: account.id,
+      name: account.name,
+      rows: groupRows,
+      recorded,
+      expected,
+      bankCents,
+      bookedCents,
+      diffCents: complete && bookedCents !== null ? bankCents - bookedCents : null,
+      correction,
+    };
+  });
+
+  const recordedAll = rows.filter((r) => r.cents !== null).length;
+  const bankAll = rows.reduce((sum, r) => sum + (r.cents ?? 0), 0);
+  const bookedAll = sumOf(balance.end);
+  const totalComplete = rows.length > 0 && recordedAll === rows.length;
+  const unassigned = rows.filter((r) => accountOf.get(r.bankAccountId) == null);
+
+  const jump = !balance.baseline && balance.jumpCents !== 0 && balance.jumpAccountId !== null
+    ? { cents: balance.jumpCents, accountName: accounts.find((a) => a.id === balance.jumpAccountId)?.name ?? '' }
+    : null;
+
+  const meta = db.prepare("SELECT value FROM meta WHERE key = 'correction_category_id'").get() as { value: string } | undefined;
+  const categoryId = meta ? Number(meta.value) : null;
+  const correctionCategoryId = categoryId !== null && db.prepare('SELECT 1 FROM categories WHERE id = ?').get(categoryId)
+    ? categoryId
+    : null;
+
+  return {
+    month,
+    groups,
+    unassigned,
+    total: {
+      recorded: recordedAll,
+      expected: rows.length,
+      bankCents: bankAll,
+      bookedCents: bookedAll,
+      diffCents: totalComplete ? bankAll - bookedAll : null,
+    },
+    splitMonth,
+    perAccount,
+    canSplit: totalComplete && unassigned.length === 0 && relevant.length > 1,
+    jump,
+    pending,
+    correctionCategoryId,
+  };
+}
+
+/** Die offene Korrektur eines Kontos im Monat: Summe ihrer Teilzeilen, Text und Kategorie der ersten Zeile. */
+function openCorrection(db: Db, open: PendingCorrection[]): BalanceGroup['correction'] {
+  const first = open[0]!;
+  const detail = db.prepare(
+    `SELECT t.text AS text, l.category_id AS category_id
+       FROM transactions t JOIN transaction_lines l ON l.transaction_id = t.id
+      WHERE t.id = ? ORDER BY l.position LIMIT 1`,
+  ).get(first.transactionId) as { text: string; category_id: number | null };
+  return {
+    transactionId: first.transactionId,
+    cents: first.cents,
+    text: detail.text,
+    categoryId: detail.category_id,
+  };
+}
+
+/** Kurzfassung für die Übersicht. null ohne Stand im Monat. */
+export function balanceSummary(db: Db, month: string): (Completeness & { diffCents: number | null }) | null {
+  const hasStand = db.prepare(
+    'SELECT 1 FROM balance_checks WHERE month = ? AND amount_cents IS NOT NULL LIMIT 1',
+  ).get(month);
+  if (!hasStand) return null;
+  const { total } = balanceReport(db, month);
+  return { recorded: total.recorded, expected: total.expected, diffCents: total.diffCents };
+}

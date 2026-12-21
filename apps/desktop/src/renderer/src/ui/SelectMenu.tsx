@@ -1,15 +1,23 @@
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Icon, type IconName } from '../shell/icons';
 import { Popover, useDismiss } from './Popover';
 
 export interface MenuChoice<T> {
   value: T;
   label: string;
   indent?: boolean;
+  /** Symbol vor der Beschriftung, im Auslöser und in der Liste. */
+  icon?: IconName;
+  /** Zweite Zeile in der Liste. */
+  detail?: string;
 }
 
 /** Auswahlmenü für längere Listen (Konto, Kategorie), vollständig per Tastatur bedienbar. */
-export function SelectMenu<T extends string | number>({ label, value, choices, onChange }: {
+export function SelectMenu<T extends string | number>({ label, value, choices, onChange, hideLabel = false, className = '' }: {
   label: string;
+  /** Beschriftung nur für Hilfstechnik, etwa in Tabellenzellen mit Spaltenkopf. */
+  hideLabel?: boolean;
+  className?: string;
   value: T;
   choices: MenuChoice<T>[];
   onChange(value: T): void;
@@ -20,6 +28,9 @@ export function SelectMenu<T extends string | number>({ label, value, choices, o
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  // Das Menü hängt am Fenster (position: fixed), damit scrollende oder beschneidende Elternflächen es nicht abschneiden.
+  const [place, setPlace] = useState<{ left: number; top: number; minWidth: number; up: boolean } | null>(null);
   const id = useId();
   const selected = choices.findIndex((c) => c.value === value);
 
@@ -28,6 +39,34 @@ export function SelectMenu<T extends string | number>({ label, value, choices, o
     if (refocus) trigger.current?.focus();
   }, []);
   useDismiss(open, root, close);
+
+  useLayoutEffect(() => {
+    const el = pop.current;
+    const tr = trigger.current;
+    if (!open || !el || !tr) return;
+    const r = tr.getBoundingClientRect();
+    const { width, height } = el.getBoundingClientRect();
+    const edge = 8;
+    const left = Math.max(edge, Math.min(r.left, window.innerWidth - width - edge));
+    const below = r.bottom + 4;
+    const up = below + height > window.innerHeight - edge && r.top - 4 - height >= edge;
+    setPlace({ left, top: up ? r.top - 4 - height : below, minWidth: r.width, up });
+  }, [open, choices.length]);
+
+  // Scrollen oder Größenänderung schließt das Menü, weil es nicht mehr am Auslöser hängt.
+  useEffect(() => {
+    if (!open) return;
+    const onScroll = (e: Event) => {
+      if (!(e.target as Element | null)?.closest?.('.select-list')) close(false);
+    };
+    const onResize = () => close(false);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [open, close]);
 
   useEffect(() => {
     if (!open) return;
@@ -68,7 +107,7 @@ export function SelectMenu<T extends string | number>({ label, value, choices, o
   };
 
   return (
-    <div className="select-menu" ref={root}>
+    <div className={`select-menu ${hideLabel ? 'bare' : ''} ${className}`} ref={root}>
       <span className="select-label" id={id}>{label}</span>
       <button
         ref={trigger}
@@ -85,10 +124,18 @@ export function SelectMenu<T extends string | number>({ label, value, choices, o
           }
         }}
       >
-        <span>{choices[selected]?.label}</span>
+        {choices[selected]?.icon && <Icon name={choices[selected].icon} className="select-icon" />}
+        <span className="select-value">{choices[selected]?.label}</span>
         <svg viewBox="0 0 10 14" aria-hidden="true"><path d="M2 5l3-3 3 3M2 9l3 3 3-3" /></svg>
       </button>
-      <Popover open={open} instant={instant} className="select-list">
+      <Popover
+        ref={pop}
+        open={open}
+        instant={instant}
+        className="select-list"
+        origin={place?.up ? 'bottom left' : 'top left'}
+        style={{ position: 'fixed', left: place?.left ?? 0, top: place?.top ?? 0, minWidth: place?.minWidth, visibility: place ? 'visible' : 'hidden' }}
+      >
         <ul ref={list} role="listbox" aria-labelledby={id} onKeyDown={onListKey}>
           {choices.map((c, i) => (
             <li
@@ -100,8 +147,12 @@ export function SelectMenu<T extends string | number>({ label, value, choices, o
               onClick={() => pick(c)}
               onPointerMove={() => setActive(i)}
             >
-              <span className="tick" aria-hidden="true">{c.value === value ? '✓' : ''}</span>
-              {c.label}
+              <span className="tick" aria-hidden="true">{c.value === value && <Icon name="check" />}</span>
+              {c.icon && <Icon name={c.icon} className="select-icon" />}
+              <span className="select-text">
+                {c.label}
+                {c.detail && <small>{c.detail}</small>}
+              </span>
             </li>
           ))}
         </ul>

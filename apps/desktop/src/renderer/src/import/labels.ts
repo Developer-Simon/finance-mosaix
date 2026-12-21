@@ -1,5 +1,42 @@
-import type { SheetColumn, SheetIssue } from '@mosaix/core/import';
+import type { DiffAction, DiffStatus, SheetColumn, SheetIssue } from '@mosaix/core/import';
 import { t, type MessageKey } from '../i18n';
+
+export const STATUS_KEYS: Record<Exclude<DiffStatus, 'unchanged'>, MessageKey> = {
+  new: 'import.status.new',
+  excel_changed: 'import.status.excel_changed',
+  app_changed: 'import.status.app_changed',
+  conflict: 'import.status.conflict',
+  missing_in_excel: 'import.status.missing_in_excel',
+};
+
+export const ACTION_KEYS: Record<DiffAction, MessageKey> = {
+  add: 'import.action.add',
+  skip: 'import.action.skip',
+  ignore: 'import.action.ignore',
+  take_excel: 'import.action.take_excel',
+  keep_app: 'import.action.keep_app',
+  keep: 'import.action.keep',
+  delete: 'import.action.delete',
+};
+
+/** Eigene Bezeichnungen für eine Korrektur-Konflikt-Zeile (DiffRow.correction). */
+export const ROW_CLASS: Record<Exclude<DiffStatus, 'unchanged'>, string> = {
+  new: 'd-add',
+  excel_changed: 'd-chg',
+  app_changed: 'd-chg',
+  conflict: 'd-conflict',
+  missing_in_excel: 'd-del',
+};
+
+const CORRECTION_KEYS: Partial<Record<DiffAction, MessageKey>> = {
+  take_excel: 'import.action.correction',
+  add: 'import.action.newBooking',
+};
+
+/** Text einer Aktion; Korrektur-Zeilen bekommen ihre eigenen Bezeichnungen. */
+export function actionLabel(action: DiffAction, correction: boolean): string {
+  return t((correction && CORRECTION_KEYS[action]) || ACTION_KEYS[action]);
+}
 
 const ISSUE_KEYS: Record<SheetIssue['code'], MessageKey> = {
   text_number: 'import.issue.text_number',
@@ -12,6 +49,7 @@ const ISSUE_KEYS: Record<SheetIssue['code'], MessageKey> = {
   split_ambiguous: 'import.issue.split_ambiguous',
   formula_no_value: 'import.issue.formula_no_value',
   not_a_number: 'import.issue.not_a_number',
+  balance_duplicate: 'import.issue.balance_duplicate',
 };
 
 /** Spaltenbuchstabe zu einer 1-basierten Spaltennummer (1 → A, 27 → AA). */

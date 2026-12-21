@@ -52,6 +52,7 @@ const juni: OverviewReport = {
   previous: { incomeCents: 377000, expenseCents: 203000, investedCents: 0 },
   months: months12(),
   breakdown: [],
+  balance: null,
 };
 
 test('overviewKpis derives changes, saved amount and savings rate', () => {
@@ -221,10 +222,12 @@ function ledgerApi(tree: CategoryNode[] = categoryTree): LedgerApi {
   return { categories: vi.fn(async () => tree) } as unknown as LedgerApi;
 }
 
-function renderPage(api: ReportsApi, setMonth = vi.fn(), ledger = ledgerApi()) {
-  render(<OverviewScreen api={api} ledger={ledger} month="2026-06" setMonth={setMonth} />);
-  return { setMonth };
+function renderPage(api: ReportsApi, setMonth = vi.fn(), ledger = ledgerApi(), onOpenBalances = vi.fn()) {
+  render(<OverviewScreen api={api} ledger={ledger} month="2026-06" setMonth={setMonth} onOpenBalances={onOpenBalances} />);
+  return { setMonth, onOpenBalances };
 }
+
+const tile = () => screen.queryByRole('button', { name: /Kontostand-Differenz/ });
 
 const barOf = (name: string) => screen.getByText(name).closest('.crumb-row')?.querySelector<HTMLElement>('.crumb-bar > i');
 
@@ -318,4 +321,35 @@ test('all rows reserve the same amount width, so the bar tracks are equally long
     return found;
   });
   expect(list.style.getPropertyValue('--amount-width')).toMatch(/^[1-9]\d*ch$/);
+});
+
+test('the balance tile shows the difference and opens the balances screen', async () => {
+  setLocale('de');
+  const user = userEvent.setup();
+  const balance = { recorded: 4, expected: 4, diffCents: -1832 };
+  const { onOpenBalances } = renderPage(reportsApi({ overview: vi.fn(async () => ({ ...withBreakdown, balance })) }));
+  const button = await screen.findByRole('button', { name: /Kontostand-Differenz/ });
+  expect(button.textContent).toContain(formatEuro(-1832));
+  await user.click(button);
+  expect(onOpenBalances).toHaveBeenCalledTimes(1);
+});
+
+test('the balance tile shows progress while incomplete', async () => {
+  setLocale('de');
+  renderPage(reportsApi({ overview: vi.fn(async () => ({ ...withBreakdown, balance: { recorded: 3, expected: 4, diffCents: null } })) }));
+  expect(await screen.findByText('3 von 4 erfasst')).toBeTruthy();
+  expect(tile()?.textContent).toContain('3 von 4 erfasst');
+});
+
+test('no tile without balances, but a tile in a month without bookings', async () => {
+  setLocale('de');
+  const { unmount } = render(<OverviewScreen api={reportsApi()} ledger={ledgerApi()} month="2026-06" setMonth={vi.fn()} onOpenBalances={vi.fn()} />);
+  await screen.findByText('3.850,00 €');
+  expect(tile()).toBeNull();
+  unmount();
+
+  const empty = { ...juni, current: EMPTY, previous: EMPTY, months: [], breakdown: [], balance: { recorded: 0, expected: 2, diffCents: null } };
+  renderPage(reportsApi({ overview: vi.fn(async () => empty) }));
+  expect(await screen.findByText('Noch keine Buchungen in diesem Monat.')).toBeTruthy();
+  expect(tile()?.textContent).toContain('0 von 2 erfasst');
 });

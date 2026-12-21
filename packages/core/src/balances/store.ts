@@ -1,0 +1,106 @@
+import type { Db } from '../db/database';
+import { InvalidAmountError } from '../errors';
+import { MAX_ABS_CENTS } from '../money';
+import type { BalanceValue, LedgerOp, StateOp } from '../ledger/types';
+
+type Row = Record<string, unknown>;
+
+/** Welche Stände und Eröffnungen ein Batch berührt. split ist nur gesetzt, wenn er setSplit enthält. */
+export interface StateScope {
+  balances: { bankAccountId: number; month: string }[];
+  months: string[];
+  split: boolean;
+}
+
+/** Rohzeilen des Umfangs zu einem Zeitpunkt. split ist leer, wenn der Umfang keine Aufteilung umfasst. */
+export interface StateSnapshot { balances: Row[]; totals: Row[]; split: Row[] }
+
+export const isStateOp = (op: LedgerOp): op is StateOp =>
+  op.type === 'setBalance' || op.type === 'setSplit' || op.type === 'setOpeningTotal';
+
+export function stateScope(ops: readonly LedgerOp[]): StateScope {
+  const balances = new Map<string, { bankAccountId: number; month: string }>();
+  const months = new Set<string>();
+  let split = false;
+  for (const op of ops) {
+    if (!isStateOp(op)) continue;
+    if (op.type === 'setBalance') balances.set(`${op.bankAccountId}|${op.month}`, { bankAccountId: op.bankAccountId, month: op.month });
+    else if (op.type === 'setOpeningTotal') months.add(op.month);
+    else split = true;
+  }
+  return { balances: [...balances.values()], months: [...months], split };
+}
+
+export function snapshotState(db: Db, scope: StateScope): StateSnapshot {
+  const balances = scope.balances.flatMap(({ bankAccountId, month }) =>
+    db.prepare('SELECT * FROM balance_checks WHERE bank_account_id = ? AND month = ?').all(bankAccountId, month) as Row[]);
+  const totals = scope.months.flatMap((month) =>
+    db.prepare('SELECT * FROM opening_totals WHERE month = ?').all(month) as Row[]);
+  const split = scope.split ? (db.prepare('SELECT * FROM opening_split').all() as Row[]) : [];
+  return { balances, totals, split };
+}
+
+export function insertRow(db: Db, table: string, row: Row): void {
+  const columns = Object.keys(row);
+  db.prepare(`INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`)
+    .run(...columns.map((c) => row[c] as number | string | null));
+}
+
+/** Löscht den Umfang und fügt den Snapshot ein. Aufrufer hält die Transaktion. */
+export function restoreState(db: Db, scope: StateScope, snap: StateSnapshot): void {
+  for (const { bankAccountId, month } of scope.balances) {
+    db.prepare('DELETE FROM balance_checks WHERE bank_account_id = ? AND month = ?').run(bankAccountId, month);
+  }
+  for (const month of scope.months) db.prepare('DELETE FROM opening_totals WHERE month = ?').run(month);
+  if (scope.split) db.prepare('DELETE FROM opening_split').run();
+  for (const row of snap.balances) insertRow(db, 'balance_checks', row);
+  for (const row of snap.totals) insertRow(db, 'opening_totals', row);
+  for (const row of snap.split) insertRow(db, 'opening_split', row);
+}
+
+function assertCents(cents: number): void {
+  if (!Number.isInteger(cents) || Math.abs(cents) > MAX_ABS_CENTS) throw new InvalidAmountError('Bitte einen gültigen Betrag eingeben.');
+}
+
+function assertValue(value: BalanceValue | null | undefined): void {
+  if (value) assertCents(value.cents);
+}
+
+function writeBalance(db: Db, op: Extract<StateOp, { type: 'setBalance' }>): void {
+  assertValue(op.value);
+  assertValue(op.excel);
+  const current = db.prepare('SELECT excel_cents, excel_expression FROM balance_checks WHERE bank_account_id = ? AND month = ?')
+    .get(op.bankAccountId, op.month) as { excel_cents: number | null; excel_expression: string | null } | undefined;
+  // excel undefined lässt den Excel-Zustand stehen, null löscht ihn.
+  const keptExcel = current && current.excel_cents !== null ? { cents: current.excel_cents, expression: current.excel_expression } : null;
+  const excel = op.excel === undefined ? keptExcel : op.excel;
+  if (op.value === null && excel === null) {
+    db.prepare('DELETE FROM balance_checks WHERE bank_account_id = ? AND month = ?').run(op.bankAccountId, op.month);
+    return;
+  }
+  db.prepare(
+    `INSERT OR REPLACE INTO balance_checks (bank_account_id, month, amount_cents, expression, source, excel_cents, excel_expression)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(op.bankAccountId, op.month, op.value?.cents ?? null, op.value?.expression ?? null, op.source,
+    excel?.cents ?? null, excel?.expression ?? null);
+}
+
+/** Schreibt eine Stand-, Aufteilungs- oder Eröffnungs-Operation. Liest op.id nicht. */
+export function applyStateOp(db: Db, op: StateOp): void {
+  if (op.type === 'setBalance') {
+    writeBalance(db, op);
+    return;
+  }
+  if (op.type === 'setSplit') {
+    db.prepare('DELETE FROM opening_split').run();
+    for (const amount of op.amounts) {
+      assertCents(amount.cents);
+      db.prepare('INSERT INTO opening_split (account_id, month, amount_cents) VALUES (?, ?, ?)')
+        .run(amount.accountId, op.month, amount.cents);
+    }
+    return;
+  }
+  assertCents(op.cents);
+  db.prepare('INSERT OR REPLACE INTO opening_totals (month, amount_cents, account_id) VALUES (?, ?, ?)')
+    .run(op.month, op.cents, op.accountId);
+}

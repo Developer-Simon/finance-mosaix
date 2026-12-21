@@ -125,3 +125,115 @@
 .chip { display: inline-flex; align-items: center; max-width: 100%; padding: 1px 8px; border-radius: 999px;
   font-size: 12px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chip.none { background: var(--warn-soft); color: var(--warn); }
+
+/* Karte Bankkonten: Buchungskonto ohne Zuordnung */
+.import-bank-none { color: var(--text-3); }
+
+.balance-review { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.balance-review h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-2); }
+
+/* Karte Bankkonten: Auswahlmenüs mit Symbol, Vorschlag als Marke */
+.bank-table { border-collapse: separate; border-spacing: 0 6px; }
+.bank-table th { padding-bottom: 2px; font-size: 12px; }
+.bank-table td { vertical-align: middle; padding: 6px 8px; background: color-mix(in srgb, var(--line) 45%, transparent); }
+.bank-table td:first-child { border-radius: 9px 0 0 9px; }
+.bank-table td:last-child { border-radius: 0 9px 9px 0; }
+.import-table.bank-table tbody tr + tr td { border-top: 0; }
+.bank-excel { font-weight: 500; white-space: nowrap; }
+.bank-table tbody tr { transition: opacity 150ms var(--ease-out); }
+.bank-glyph { width: 15px; height: 15px; margin-right: 8px; vertical-align: -3px; color: var(--accent); }
+.bank-skipped td { opacity: .55; }
+.bank-booking { display: flex; align-items: center; gap: 8px; min-width: 200px; }
+.bank-booking .select-menu { flex: 1; min-width: 0; }
+.bank-auto { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 2px 8px 2px 6px; border-radius: 999px;
+  font-size: 11px; font-weight: 500; color: var(--accent); background: var(--accent-soft); }
+.bank-auto svg { width: 11px; height: 11px; }
+@starting-style { .bank-auto { opacity: 0; transform: scale(.9); } }
+.bank-auto { transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out); }
+.import-target .select-menu { min-width: 170px; }
+@media (prefers-reduced-motion: reduce) {
+  .bank-auto { transition: opacity 150ms ease; }
+  @starting-style { .bank-auto { transform: none; } }
+}
+
+/* ── Stepper ───────────────────────────────────────────────────────────── */
+.import .steps { align-items: center; gap: 0; font-size: 13px; }
+.import .steps li { display: flex; align-items: center; }
+.import .steps li + li::before { content: ""; width: 32px; height: 2px; margin: 0 10px; border-radius: 1px; background: var(--line-strong);
+  transition: background-color 250ms var(--ease-out); }
+.import .steps li:has(> span.on)::before, .import .steps li:has(> span.done)::before { background: var(--accent); }
+.import .steps li span { display: inline-flex; align-items: center; gap: 8px; padding: 0; border-radius: 0; background: none; color: var(--text-3); font-weight: 500; }
+.import .steps li span.on { background: none; color: var(--text); font-weight: 600; }
+.import .steps li span.done { color: var(--text-2); }
+.import .steps b { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
+  background: var(--line); color: var(--text-2); transition: background-color 250ms var(--ease-out), color 250ms var(--ease-out), transform 250ms var(--ease-out); }
+.import .steps span.on b { background: var(--accent); color: #fff; box-shadow: 0 0 0 4px var(--accent-soft); }
+.import .steps span.done b { background: var(--accent-soft); color: var(--accent); }
+.import .steps b .icon { width: 12px; height: 12px; stroke-width: 2.2; }
+
+/* ── Abgleich ──────────────────────────────────────────────────────────── */
+.review-card { border-radius: 14px; background: var(--surface); overflow-x: auto; box-shadow: 0 0 0 .5px var(--line-strong), 0 1px 2px rgba(0,0,0,.04); }
+.review-card .import-table { margin: 0; }
+.review-card .review-table thead th { padding: 11px 6px 9px; font-size: 12px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--line) 30%, transparent); }
+.review-card .review-table thead th:first-child, .review-card .review-table tbody td:first-child { padding-left: 14px; }
+.review-table tbody tr:not(.review-sub):not(.review-group) td { height: 36px; }
+.review-table tbody tr + tr td { border-top: 1px solid var(--line); }
+.review-table tr.d-add td:first-child { box-shadow: inset 3px 0 0 var(--income); }
+.review-table tr.d-chg td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
+.review-table tr.d-del td:first-child, .review-table tr.d-conflict td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
+.review-mark::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: currentColor; vertical-align: 1px; }
+.review-sheets button { padding: 10px 12px; border-radius: 12px; gap: 3px; transition: background-color 120ms ease, box-shadow 120ms ease; }
+.review-sheets button.on { background: var(--surface); font-weight: 600; box-shadow: 0 0 0 1.5px var(--accent), 0 1px 3px rgba(0,0,0,.06); }
+.balance-review h3 { display: flex; align-items: center; gap: 6px; }
+.balance-review h3 .icon { width: 14px; height: 14px; color: var(--accent); }
+.review-foot { position: sticky; bottom: 0; z-index: 5; padding: 10px 12px 10px 16px; border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 86%, transparent); backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: 0 0 0 .5px var(--line-strong), 0 6px 20px rgba(0,0,0,.1); }
+.review-open { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border-radius: 999px; background: var(--warn-soft); font-weight: 500; }
+.review-open .icon { width: 13px; height: 13px; }
+.review-foot .btn.with-icon { display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px 6px 16px; }
+.review-foot .btn .icon { width: 14px; height: 14px; }
+.review-foot .btn:disabled { opacity: .45; }
+@media (prefers-reduced-transparency: reduce) { .review-foot { background: var(--surface); backdrop-filter: none; } }
+
+/* ── Übernehmen ────────────────────────────────────────────────────────── */
+.commit { display: flex; flex-direction: column; gap: 18px; max-width: 620px; padding: 22px; border-radius: 16px; background: var(--surface);
+  box-shadow: 0 0 0 .5px var(--line-strong), 0 1px 2px rgba(0,0,0,.04); animation: rise 320ms var(--ease-out) backwards; }
+.commit-head { display: flex; align-items: center; gap: 14px; }
+.commit-head h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
+.commit-head p { margin: 2px 0 0; font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }
+.commit .dlg-badge { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 12px; color: #fff;
+  background: linear-gradient(145deg, var(--accent), color-mix(in srgb, var(--accent) 55%, var(--brand-pink))); box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 35%, transparent); }
+.commit .dlg-badge .icon { width: 20px; height: 20px; }
+.commit-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 10px; }
+.commit-tiles .tile { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 14px; background: var(--line);
+  animation: rise 300ms var(--ease-out) calc(var(--i, 0) * 45ms + 80ms) backwards; transition: opacity 150ms ease; }
+.commit-tiles .tile .icon { width: 16px; height: 16px; margin-bottom: 6px; }
+.commit-tiles .tile strong { font-size: 26px; font-weight: 600; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.commit-tiles .tile span { font-size: 12px; color: var(--text-2); }
+.commit-tiles .tile.added { background: var(--income-soft); color: var(--income); }
+.commit-tiles .tile.updated, .commit-tiles .tile.balances { background: var(--accent-soft); color: var(--accent); }
+.commit-tiles .tile.deleted { background: var(--danger-soft); color: var(--danger); }
+.commit-tiles .tile.ignored { color: var(--text-2); }
+.commit-tiles .tile span { color: var(--text-2); }
+.commit-tiles .tile.zero { opacity: .5; }
+.commit-note { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 11px 14px; border-radius: 12px; font-size: 13px; color: var(--text-2);
+  background: color-mix(in srgb, var(--line) 50%, transparent); }
+.commit-note .icon { width: 16px; height: 16px; margin-top: 1px; color: var(--accent); }
+.commit-actions { display: flex; gap: 8px; }
+.commit-go { padding: 8px 18px; font-size: 14px; }
+.commit .btn.with-icon { display: inline-flex; align-items: center; gap: 6px; }
+.commit .btn .icon { width: 15px; height: 15px; }
+.commit-done { align-items: center; text-align: center; padding: 40px 22px 32px; }
+.commit-check { width: 64px; height: 64px; fill: none; stroke: var(--income); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.commit-check circle { fill: var(--income-soft); stroke: none; transform-origin: center; animation: pop 380ms var(--ease-out) backwards; }
+.commit-check path { stroke-dasharray: 40; stroke-dashoffset: 0; animation: draw 360ms var(--ease-out) 160ms backwards; }
+.commit-done .import-done { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+.commit-sub { margin: -8px 0 0; color: var(--text-2); font-size: 13px; }
+@keyframes pop { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: none; } }
+@keyframes draw { from { stroke-dashoffset: 40; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .commit, .commit-tiles .tile, .commit-check circle { animation: none; }
+  .commit-check path { animation: none; }
+  .import .steps li + li::before, .import .steps b { transition: none; }
+}

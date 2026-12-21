@@ -1,4 +1,5 @@
 import type { Db } from '../db/database';
+import { balanceSummary } from '../balances/report';
 import { InvalidPeriodError } from '../errors';
 import { buildCashFlow } from './cashflow';
 import { lastMonths } from './months';
@@ -7,7 +8,7 @@ import { expenseBreakdown, monthlyTotals, totalsBefore } from './queries';
 import type { MonthRange, ReportFilter } from './queries';
 import type { BreakdownGroup, CashFlow, MonthTotals, Totals } from './types';
 
-export interface OverviewReport { month: string; current: Totals; previous: Totals; months: MonthTotals[]; breakdown: BreakdownGroup[] }
+export interface OverviewReport { month: string; current: Totals; previous: Totals; months: MonthTotals[]; breakdown: BreakdownGroup[]; balance: ReturnType<typeof balanceSummary> }
 export interface TrendPoint extends MonthTotals { savedCents: number; savingsRate: number | null; cumulativeSavedCents: number }
 export interface TrendReport { points: TrendPoint[] }
 
@@ -48,6 +49,7 @@ export function overviewReport(db: Db, month: string): OverviewReport {
     previous: toTotals(previous),
     months,
     breakdown: expenseBreakdown(db, { from: month, to: month }),
+    balance: balanceSummary(db, month),
   };
 }
 

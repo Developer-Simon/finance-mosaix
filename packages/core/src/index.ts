@@ -12,3 +12,4 @@ export * from './ledger/categories';
 export * from './ledger/transactions';
 export * from './ledger/history';
 export * from './analytics';
+export * from './balances';

@@ -1,39 +1,16 @@
 import { Fragment, useState } from 'react';
 import type { Account, CategoryNode } from '@mosaix/core';
 import type { DiffAction, DiffRow, DiffStatus, SheetDiff } from '../api/imports';
-import { t, type MessageKey } from '../i18n';
+import { t } from '../i18n';
+import { Icon } from '../shell/icons';
 import { CategoryPill } from '../ui/CategoryPill';
 import { SelectMenu, type MenuChoice } from '../ui/SelectMenu';
+import { BalanceReview, changedValue } from './BalanceReview';
 import { bulkDecisions } from './bulk';
+import { ROW_CLASS, STATUS_KEYS, actionLabel } from './labels';
 import { rowSummary } from './rowView';
 
 const CHANGED: DiffStatus[] = ['excel_changed', 'app_changed', 'conflict', 'missing_in_excel'];
-
-const STATUS_KEYS: Record<Exclude<DiffStatus, 'unchanged'>, MessageKey> = {
-  new: 'import.status.new',
-  excel_changed: 'import.status.excel_changed',
-  app_changed: 'import.status.app_changed',
-  conflict: 'import.status.conflict',
-  missing_in_excel: 'import.status.missing_in_excel',
-};
-
-const ROW_CLASS: Record<Exclude<DiffStatus, 'unchanged'>, string> = {
-  new: 'd-add',
-  excel_changed: 'd-chg',
-  app_changed: 'd-chg',
-  conflict: 'd-conflict',
-  missing_in_excel: 'd-del',
-};
-
-const ACTION_KEYS: Record<DiffAction, MessageKey> = {
-  add: 'import.action.add',
-  skip: 'import.action.skip',
-  ignore: 'import.action.ignore',
-  take_excel: 'import.action.take_excel',
-  keep_app: 'import.action.keep_app',
-  keep: 'import.action.keep',
-  delete: 'import.action.delete',
-};
 
 interface Props {
   diffs: SheetDiff[];
@@ -42,16 +19,6 @@ interface Props {
   onDecide(key: string, action: DiffAction): void;
   onDecideMany(decisions: Record<string, DiffAction>): void;
   onNext(): void;
-}
-
-/** Alter Wert durchgestrichen vor dem neuen, wenn sich der Text geändert hat. */
-function changedValue(now: string, before: string | undefined) {
-  if (before === undefined || before === now) return now;
-  return (
-    <>
-      <span className="old">{before}</span> <span>{now}</span>
-    </>
-  );
 }
 
 export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, onNext }: Props) {
@@ -63,17 +30,22 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
   if (sheet === undefined) return <div className="review" />;
 
   const openConflicts = diffs
-    .flatMap((d) => d.rows)
+    .flatMap((d) => [...d.rows, ...d.balances])
     .filter((r) => r.status === 'conflict' && !decisions[r.key]).length;
-  const hidden = diffs.reduce((n, d) => n + d.counts.unchanged, 0);
+  const hidden = diffs.reduce(
+    (n, d) => n + d.counts.unchanged + d.balances.filter((b) => b.status === 'unchanged').length,
+    0,
+  );
   const ignored = diffs.reduce((n, d) => n + d.counts.ignored, 0);
 
   const visible = sheet.rows.filter((r) => r.status !== 'unchanged');
   const mainRows = visible.filter((r) => r.status !== 'app_changed');
   const appRows = visible.filter((r) => r.status === 'app_changed');
+  const visibleBalances = sheet.balances.filter((b) => b.status !== 'unchanged');
 
-  const bulkChoices: MenuChoice<DiffAction | ''>[] = [...new Set(visible.flatMap((r) => r.allowed))]
-    .map((action) => ({ value: action, label: t(ACTION_KEYS[action]) }));
+  const bulkChoices: MenuChoice<DiffAction | ''>[] = [
+    ...new Set([...visible, ...visibleBalances].flatMap((r) => r.allowed)),
+  ].map((action) => ({ value: action, label: actionLabel(action, false) }));
 
   const onBulk = (action: DiffAction | '') => {
     if (action === '') return;
@@ -85,7 +57,10 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
   function renderRow(r: DiffRow) {
     const shown = r.status === 'app_changed' ? r.app : (r.excel ?? r.app);
     const s = rowSummary(shown, lookups);
-    const old = r.status === 'excel_changed' || r.status === 'conflict' ? rowSummary(r.base, lookups) : null;
+    // Ohne alten Wert (base null, z. B. bei einer Korrektur) wird nichts durchgestrichen.
+    const old = (r.status === 'excel_changed' || r.status === 'conflict') && r.base !== null
+      ? rowSummary(r.base, lookups)
+      : null;
     const excel = rowSummary(r.excel, lookups);
     const app = rowSummary(r.app, lookups);
     const line = (v: { text: string; category: string; amount: string }) =>
@@ -94,7 +69,7 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
 
     const choices: MenuChoice<DiffAction | ''>[] = [];
     if (r.defaultAction === null) choices.push({ value: '', label: t('import.action.choose') });
-    for (const action of r.allowed) choices.push({ value: action, label: t(ACTION_KEYS[action]) });
+    for (const action of r.allowed) choices.push({ value: action, label: actionLabel(action, r.correction === true) });
 
     return (
       <Fragment key={r.key}>
@@ -150,8 +125,9 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
       <aside className="review-sheets">
         <ul>
           {diffs.map((d, index) => {
-            const changes = CHANGED.reduce((n, status) => n + d.counts[status], 0);
-            const fresh = d.counts.new;
+            const changes = CHANGED.reduce((n, status) => n + d.counts[status], 0)
+              + d.balances.filter((b) => CHANGED.includes(b.status)).length;
+            const fresh = d.counts.new + d.balances.filter((b) => b.status === 'new').length;
             return (
               <li key={d.sheet}>
                 <button
@@ -174,6 +150,7 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
       </aside>
 
       <section className="review-main">
+        <div className="review-card">
         <table className="import-table review-table">
           <thead>
             <tr>
@@ -205,14 +182,18 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
             {appOpen && appRows.map(renderRow)}
           </tbody>
         </table>
+        </div>
+        <BalanceReview balances={sheet.balances} decisions={decisions} onDecide={onDecide} />
         {bulkSkipped !== null && <p className="review-hint">{t('import.bulk.skipped', { n: bulkSkipped })}</p>}
       </section>
 
       <footer className="review-foot">
         <span>{t('import.hidden', { n: hidden, m: ignored })}</span>
-        {openConflicts > 0 && <span className="review-warn">{t('import.conflictsOpen', { n: openConflicts })}</span>}
-        <button type="button" className="btn primary" disabled={openConflicts > 0} onClick={onNext}>
-          {t('import.next')}
+        {openConflicts > 0 && (
+          <span className="review-warn review-open"><Icon name="alert" />{t('import.conflictsOpen', { n: openConflicts })}</span>
+        )}
+        <button type="button" className="btn primary with-icon" disabled={openConflicts > 0} onClick={onNext}>
+          {t('import.next')}<Icon name="chevron" />
         </button>
       </footer>
     </div>

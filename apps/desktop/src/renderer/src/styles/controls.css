@@ -33,7 +33,27 @@
   cursor:default; outline:none; }
 .select-list li.indent { padding-left:22px; }
 .select-list li:focus { background:var(--accent); color:#fff; }
-.select-list .tick { width:12px; }
+.select-list .tick { width:12px; display:grid; place-items:center; }
+.select-list .tick svg { width:12px; height:12px; stroke-width:2; }
+.select-icon { width:15px; height:15px; flex:none; color:var(--text-2); }
+.select-trigger .select-icon { color:var(--accent); }
+.select-list li:focus .select-icon, .select-list li:focus small { color:inherit; opacity:.9; }
+.select-text { display:flex; flex-direction:column; min-width:0; }
+.select-text small { font-size:11px; color:var(--text-2); }
+.select-value { overflow:hidden; text-overflow:ellipsis; }
+/* In Tabellenzellen: ohne sichtbare Beschriftung, volle Breite */
+.select-menu.bare .select-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.select-menu.bare .select-trigger { width:100%; box-sizing:border-box; justify-content:space-between; }
+.select-menu.bare .select-trigger > .select-value { flex:1; text-align:left; }
+.select-menu.bare { display:block; min-width:0; }
+.select-menu.fill { display:block; }
+.select-menu.fill .select-trigger { width:100%; box-sizing:border-box; justify-content:space-between; }
+.select-menu.fill .select-trigger > .select-value { flex:1; text-align:left; }
+.select-list { z-index:80; }
+@media (hover: hover) and (pointer: fine) {
+  .select-trigger { transition: transform 100ms var(--ease-out), box-shadow 150ms ease; }
+  .select-trigger:hover { box-shadow:0 0 0 1px var(--accent), 0 1px 2px rgba(0,0,0,.06); }
+}
 
 .month-picker { position:relative; }
 .month-trigger { min-width:128px; text-align:center; font-weight:600; font-variant-numeric:tabular-nums; }

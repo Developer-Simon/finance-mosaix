@@ -1,8 +1,11 @@
 import type { Db } from '../db/database';
+import { pendingCorrections } from '../balances/chain';
 import { getTransaction } from '../ledger/transactions';
-import type { Transaction } from '../ledger/types';
+import type { BalanceValue, Transaction } from '../ledger/types';
 import { canonFromSheetRow, canonFromTransaction, canonKey } from './canon';
 import type { CanonRow, MappingContext } from './canon';
+import { reconcileBalances } from './balanceReconcile';
+import type { BankTarget } from './balanceReconcile';
 import type { ParsedSheet } from './types';
 
 export type DiffStatus = 'new' | 'unchanged' | 'excel_changed' | 'app_changed' | 'conflict' | 'missing_in_excel';
@@ -11,17 +14,29 @@ export interface DiffRow {
   key: string;                      // `${month}#${excelNr}` bzw. `tx:${id}` bei missing_in_excel
   sheet: string; month: string; excelNr: number | null; transactionId: number | null;
   status: DiffStatus; renumbered: boolean; previouslyDeleted: boolean; adopted: boolean;
+  correction?: true;                // offene Korrektur, die mit der Excel-Zeile übernommen werden kann
   excel: CanonRow | null; app: CanonRow | null; base: CanonRow | null;
   defaultAction: DiffAction | null; allowed: DiffAction[];
 }
-export interface SheetDiff { sheet: string; month: string; rows: DiffRow[]; counts: Record<DiffStatus | 'ignored', number> }
+// Stand aus dem Kontostandblock; key `balance:<Monat>#<Excel-Name klein>`, bei missing_in_excel `balance:<Monat>#id:<Bankkonto-Id>`.
+export interface BalanceDiffRow {
+  key: string; name: string; bankAccountId: number | null; status: DiffStatus;
+  excel: BalanceValue | null; app: BalanceValue | null; base: BalanceValue | null;
+  defaultAction: DiffAction | null; allowed: DiffAction[];
+}
+export interface SheetDiff {
+  sheet: string; month: string; rows: DiffRow[]; counts: Record<DiffStatus | 'ignored', number>;
+  balances: BalanceDiffRow[];       // counts bleibt Sache der Buchungen
+}
 
 interface Existing { tx: Transaction; excelNr: number; base: CanonRow; app: CanonRow }
 
 const normalizedText = (text: string): string => text.trim().toLowerCase();
 const netCents = (row: CanonRow): number => row.lines.reduce((sum, line) => sum + line.cents, 0);
 
-export function reconcileSheet(db: Db, sheet: ParsedSheet, month: string, ctx: MappingContext): SheetDiff {
+export function reconcileSheet(
+  db: Db, sheet: ParsedSheet, month: string, ctx: MappingContext, bankAccounts: Record<string, BankTarget> = {},
+): SheetDiff {
   const incoming = sheet.rows.map((row) => ({ excelNr: row.excelNr, canon: canonFromSheetRow(row, sheet, ctx) }));
 
   const sources = db.prepare(
@@ -94,6 +109,10 @@ export function reconcileSheet(db: Db, sheet: ParsedSheet, month: string, ctx: M
     });
   }
 
+  // Offene Korrekturen des Monats ohne Excel-Herkunft; eine geänderte Excel-Zeile mit gleichem Konto und Netto darf sie übernehmen.
+  const openCorrections = pendingCorrections(db).filter((c) => c.date.startsWith(`${month}-`));
+  const takenCorrections = new Set<number>();
+
   const rows: SheetDiff['rows'] = [];
   const counts: SheetDiff['counts'] = {
     new: 0, unchanged: 0, excel_changed: 0, app_changed: 0, conflict: 0, missing_in_excel: 0, ignored: 0,
@@ -119,6 +138,21 @@ export function reconcileSheet(db: Db, sheet: ParsedSheet, month: string, ctx: M
       ).get(month, inc.excelNr) as { last_imported: string } | undefined;
       if (tombstone?.last_imported === E) {
         counts.ignored++;
+        return;
+      }
+      const correction = typeof inc.canon.account === 'number'
+        ? openCorrections.find((c) => !adoptedTx.has(c.transactionId) && !takenCorrections.has(c.transactionId)
+          && c.accountId === inc.canon.account && c.cents === netCents(inc.canon))
+        : undefined;
+      if (correction) {
+        takenCorrections.add(correction.transactionId);
+        rows.push({
+          key: `${month}#${inc.excelNr}`, sheet: sheet.name, month, excelNr: inc.excelNr, transactionId: correction.transactionId,
+          status: 'conflict', renumbered: false, previouslyDeleted: false, adopted: false, correction: true,
+          excel: inc.canon, app: canonFromTransaction(db, getTransaction(db, correction.transactionId)), base: null,
+          defaultAction: null, allowed: ['take_excel', 'add'],
+        });
+        counts.conflict++;
         return;
       }
       const previouslyDeleted = tombstone !== undefined;
@@ -165,5 +199,5 @@ export function reconcileSheet(db: Db, sheet: ParsedSheet, month: string, ctx: M
     counts.missing_in_excel++;
   });
 
-  return { sheet: sheet.name, month, rows, counts };
+  return { sheet: sheet.name, month, rows, counts, balances: reconcileBalances(db, sheet, month, bankAccounts) };
 }

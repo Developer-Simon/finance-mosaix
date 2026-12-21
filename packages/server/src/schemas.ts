@@ -330,6 +330,61 @@ const accountProposal = {
   },
 } as const;
 
+const bankTarget = {
+  $id: 'BankTarget',
+  oneOf: [
+    {
+      type: 'object',
+      required: ['bankAccountId'],
+      additionalProperties: false,
+      properties: { bankAccountId: { type: 'integer' } },
+    },
+    {
+      type: 'object',
+      required: ['create'],
+      additionalProperties: false,
+      properties: {
+        create: {
+          type: 'object',
+          required: ['name', 'account'],
+          additionalProperties: false,
+          properties: {
+            name: { type: 'string' },
+            // null steht im Typ selbst: Ajv würde null sonst in einem anderen Zweig umwandeln.
+            account: { anyOf: [{ type: ['integer', 'null'] }, { type: 'string', pattern: '^new:' }] },
+          },
+        },
+      },
+    },
+    {
+      type: 'object',
+      required: ['skip'],
+      additionalProperties: false,
+      properties: { skip: { const: true } },
+    },
+  ],
+} as const;
+
+const bankProposal = {
+  $id: 'BankProposal',
+  type: 'object',
+  required: ['name', 'target', 'source'],
+  additionalProperties: false,
+  properties: {
+    name: { type: 'string' },
+    target: { $ref: 'BankTarget#' },
+    source: { type: 'string', enum: ['saved', 'name', 'new'] },
+  },
+} as const;
+
+const balanceValue = {
+  $id: 'BalanceValue',
+  type: 'object',
+  required: ['cents', 'expression'],
+  additionalProperties: false,
+  properties: { cents: { type: 'integer' }, expression: nullableString },
+} as const;
+
 const importSheet = {
   $id: 'ImportSheet',
   type: 'object',
@@ -347,7 +402,7 @@ const importSheet = {
 const importSession = {
   $id: 'ImportSession',
   type: 'object',
-  required: ['importId', 'fileName', 'sheets', 'skipped', 'columns', 'accounts'],
+  required: ['importId', 'fileName', 'sheets', 'skipped', 'columns', 'accounts', 'bankAccounts'],
   additionalProperties: false,
   properties: {
     importId: { type: 'string' },
@@ -364,6 +419,7 @@ const importSession = {
     },
     columns: { type: 'array', items: { $ref: 'ColumnProposal#' } },
     accounts: { type: 'array', items: { $ref: 'AccountProposal#' } },
+    bankAccounts: { type: 'array', items: { $ref: 'BankProposal#' } },
   },
 } as const;
 
@@ -414,6 +470,7 @@ const diffRow = {
     renumbered: { type: 'boolean' },
     previouslyDeleted: { type: 'boolean' },
     adopted: { type: 'boolean' },
+    correction: { const: true },
     excel: { anyOf: [{ $ref: 'CanonRow#' }, { type: 'null' }] },
     app: { anyOf: [{ $ref: 'CanonRow#' }, { type: 'null' }] },
     base: { anyOf: [{ $ref: 'CanonRow#' }, { type: 'null' }] },
@@ -422,15 +479,34 @@ const diffRow = {
   },
 } as const;
 
+const balanceDiffRow = {
+  $id: 'BalanceDiffRow',
+  type: 'object',
+  required: ['key', 'name', 'bankAccountId', 'status', 'excel', 'app', 'base', 'defaultAction', 'allowed'],
+  additionalProperties: false,
+  properties: {
+    key: { type: 'string' },
+    name: { type: 'string' },
+    bankAccountId: nullableInt,
+    status: { type: 'string', enum: diffStatuses },
+    excel: { anyOf: [{ $ref: 'BalanceValue#' }, { type: 'null' }] },
+    app: { anyOf: [{ $ref: 'BalanceValue#' }, { type: 'null' }] },
+    base: { anyOf: [{ $ref: 'BalanceValue#' }, { type: 'null' }] },
+    defaultAction: { type: ['string', 'null'], enum: [...diffActions, null] },
+    allowed: { type: 'array', items: { type: 'string', enum: diffActions } },
+  },
+} as const;
+
 const sheetDiff = {
   $id: 'SheetDiff',
   type: 'object',
-  required: ['sheet', 'month', 'rows', 'counts'],
+  required: ['sheet', 'month', 'rows', 'counts', 'balances'],
   additionalProperties: false,
   properties: {
     sheet: { type: 'string' },
     month: { type: 'string' },
     rows: { type: 'array', items: { $ref: 'DiffRow#' } },
+    balances: { type: 'array', items: { $ref: 'BalanceDiffRow#' } },
     counts: {
       type: 'object',
       required: [...diffStatuses, 'ignored'],
@@ -443,7 +519,7 @@ const sheetDiff = {
 const commitResult = {
   $id: 'CommitResult',
   type: 'object',
-  required: ['created', 'updated', 'deleted', 'ignored', 'skipped', 'backupFile', 'canUndo', 'canRedo'],
+  required: ['created', 'updated', 'deleted', 'ignored', 'skipped', 'balances', 'backupFile', 'canUndo', 'canRedo'],
   additionalProperties: false,
   properties: {
     created: { type: 'integer' },
@@ -451,6 +527,7 @@ const commitResult = {
     deleted: { type: 'integer' },
     ignored: { type: 'integer' },
     skipped: { type: 'integer' },
+    balances: { type: 'integer' },
     backupFile: { type: 'string' },
     canUndo: { type: 'boolean' },
     canRedo: { type: 'boolean' },
@@ -514,7 +591,7 @@ const breakdownGroup = {
 const overviewReport = {
   $id: 'OverviewReport',
   type: 'object',
-  required: ['month', 'current', 'previous', 'months', 'breakdown'],
+  required: ['month', 'current', 'previous', 'months', 'breakdown', 'balance'],
   additionalProperties: false,
   properties: {
     month: monthPattern,
@@ -522,6 +599,7 @@ const overviewReport = {
     previous: { $ref: 'Totals#' },
     months: { type: 'array', items: { $ref: 'MonthTotals#' } },
     breakdown: { type: 'array', items: { $ref: 'BreakdownGroup#' } },
+    balance: { anyOf: [{ $ref: 'BalanceSummary#' }, { type: 'null' }] },
   },
 } as const;
 
@@ -609,12 +687,152 @@ const exportSummarySchema = {
   },
 } as const;
 
+const bankKind = { type: 'string', enum: ['giro', 'savings', 'broker_cash'] } as const;
+
+const bankAccount = {
+  $id: 'BankAccount',
+  type: 'object',
+  required: ['id', 'name', 'iban', 'institution', 'kind', 'accountId', 'sortOrder', 'archived'],
+  additionalProperties: false,
+  properties: {
+    id: { type: 'integer' },
+    name: { type: 'string' },
+    iban: nullableString,
+    institution: nullableString,
+    kind: bankKind,
+    accountId: nullableInt,
+    sortOrder: { type: 'integer' },
+    archived: { type: 'boolean' },
+  },
+} as const;
+
+const balanceSummary = {
+  $id: 'BalanceSummary',
+  type: 'object',
+  required: ['recorded', 'expected', 'diffCents'],
+  additionalProperties: false,
+  properties: { recorded: { type: 'integer' }, expected: { type: 'integer' }, diffCents: nullableInt },
+} as const;
+
+const bankRow = {
+  $id: 'BankRow',
+  type: 'object',
+  required: ['bankAccountId', 'name', 'kind', 'cents', 'expression', 'source'],
+  additionalProperties: false,
+  properties: {
+    bankAccountId: { type: 'integer' },
+    name: { type: 'string' },
+    kind: bankKind,
+    cents: nullableInt,
+    expression: nullableString,
+    source: { type: ['string', 'null'], enum: ['manual', 'excel', null] },
+  },
+} as const;
+
+const balanceCorrection = {
+  $id: 'BalanceCorrection',
+  type: 'object',
+  required: ['transactionId', 'cents', 'text', 'categoryId'],
+  additionalProperties: false,
+  properties: { transactionId: { type: 'integer' }, cents: { type: 'integer' }, text: { type: 'string' }, categoryId: nullableInt },
+} as const;
+
+const balanceGroup = {
+  $id: 'BalanceGroup',
+  type: 'object',
+  required: ['accountId', 'name', 'recorded', 'expected', 'rows', 'bankCents', 'bookedCents', 'diffCents', 'correction'],
+  additionalProperties: false,
+  properties: {
+    accountId: { type: 'integer' },
+    name: { type: 'string' },
+    recorded: { type: 'integer' },
+    expected: { type: 'integer' },
+    rows: { type: 'array', items: { $ref: 'BankRow#' } },
+    bankCents: cents,
+    bookedCents: nullableInt,
+    diffCents: nullableInt,
+    correction: { anyOf: [{ $ref: 'BalanceCorrection#' }, { type: 'null' }] },
+  },
+} as const;
+
+const pendingCorrection = {
+  $id: 'PendingCorrection',
+  type: 'object',
+  required: ['transactionId', 'date', 'accountId', 'cents'],
+  additionalProperties: false,
+  properties: { transactionId: { type: 'integer' }, date: { type: 'string' }, accountId: { type: 'integer' }, cents: cents },
+} as const;
+
+const balanceReport = {
+  $id: 'BalanceReport',
+  type: 'object',
+  required: [
+    'month', 'groups', 'unassigned', 'total', 'splitMonth', 'perAccount', 'canSplit', 'jump', 'pending', 'correctionCategoryId',
+  ],
+  additionalProperties: false,
+  properties: {
+    month: monthPattern,
+    groups: { type: 'array', items: { $ref: 'BalanceGroup#' } },
+    unassigned: { type: 'array', items: { $ref: 'BankRow#' } },
+    total: {
+      type: 'object',
+      required: ['recorded', 'expected', 'bankCents', 'bookedCents', 'diffCents'],
+      additionalProperties: false,
+      properties: {
+        recorded: { type: 'integer' },
+        expected: { type: 'integer' },
+        bankCents: cents,
+        bookedCents: cents,
+        diffCents: nullableInt,
+      },
+    },
+    splitMonth: nullableString,
+    perAccount: { type: 'boolean' },
+    canSplit: { type: 'boolean' },
+    jump: {
+      anyOf: [
+        {
+          type: 'object',
+          required: ['cents', 'accountName'],
+          additionalProperties: false,
+          properties: { cents: cents, accountName: { type: 'string' } },
+        },
+        { type: 'null' },
+      ],
+    },
+    pending: { type: 'array', items: { $ref: 'PendingCorrection#' } },
+    correctionCategoryId: nullableInt,
+  },
+} as const;
+
+const splitProposal = {
+  $id: 'SplitProposal',
+  type: 'object',
+  required: ['month', 'amounts', 'remainderAccountId'],
+  additionalProperties: false,
+  properties: {
+    month: monthPattern,
+    amounts: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['accountId', 'name', 'cents'],
+        additionalProperties: false,
+        properties: { accountId: { type: 'integer' }, name: { type: 'string' }, cents: cents },
+      },
+    },
+    remainderAccountId: nullableInt,
+  },
+} as const;
+
 export const SCHEMAS = [
   error, bookInfo, account, category, categoryNode, line, transaction, ledgerOp, batchResult, historyState,
   categoryKeySchema, accountKeySchema, sheetIssue, categoryTarget, accountTarget, columnProposal, accountProposal,
+  bankTarget, bankProposal, balanceValue, balanceDiffRow,
   importSheet, importSession, canonLine, canonRow, diffRow, sheetDiff, commitResult,
   totals, monthTotals, breakdownGroup, overviewReport, trendPoint, trendReport, cashFlow, dataMonths,
   exportWarning, exportSummarySchema,
+  bankAccount, balanceSummary, bankRow, balanceCorrection, balanceGroup, pendingCorrection, balanceReport, splitProposal,
 ] as const;
 
 export function registerSchemas(app: FastifyInstance): void {

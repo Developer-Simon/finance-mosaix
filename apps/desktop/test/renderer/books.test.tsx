@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import { ApiError, type Api } from '../../src/renderer/src/api/client';
+import type { BalancesApi } from '../../src/renderer/src/api/balances';
 import type { ExportsApi } from '../../src/renderer/src/api/exports';
 import type { ImportsApi } from '../../src/renderer/src/api/imports';
 import type { LedgerApi } from '../../src/renderer/src/api/ledger';
@@ -20,6 +21,7 @@ const fakeApi = (over: Partial<Api> = {}): Api => ({
   ledger: vi.fn(() => ({ categories: async () => [] }) as unknown as LedgerApi),
   imports: vi.fn(() => ({}) as ImportsApi),
   exports: vi.fn(() => ({}) as ExportsApi),
+  balances: vi.fn(() => ({}) as BalancesApi),
   reports: vi.fn(() => ({ overview: () => new Promise(() => {}) }) as unknown as ReportsApi),
   ...over,
 });

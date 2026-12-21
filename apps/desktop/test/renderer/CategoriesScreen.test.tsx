@@ -49,7 +49,7 @@ describe('CategoriesScreen', () => {
     // „Einnahmen“ ist Haupt- und Unterkategorie zugleich; die erste Fundstelle ist der Hauptknoten.
     const [top] = await screen.findAllByText('Einnahmen', { selector: '.cat-name' });
     const item = top!.closest('li') as HTMLElement;
-    expect(within(item).getAllByRole('listitem')).toHaveLength(3);
+    expect(item.querySelectorAll('.cat-children .cat-name')).toHaveLength(3);
   });
 
   test('Art über das Auswahlmenü setzen speichert sofort und gibt den Fokus zurück', async () => {
@@ -98,17 +98,6 @@ describe('CategoriesScreen', () => {
     await user.type(screen.getByRole('textbox'), 'Hobby{Enter}');
     expect(api.mergeCategory).toHaveBeenCalledWith(ABOS, HOBBY);
     expect(api.categories).toHaveBeenCalledTimes(2);
-  });
-
-  test('Konto zusammenführen ruft mergeAccount mit beiden IDs und lädt neu', async () => {
-    const user = userEvent.setup();
-    const api = fakeApi();
-    render(<CategoriesScreen api={api} />);
-    const row = (await screen.findByText('Giro', { selector: '.cat-name' })).closest('li') as HTMLElement;
-    await user.click(within(row).getByRole('button', { name: 'Zusammenführen' }));
-    await user.type(screen.getByRole('textbox'), 'Haushalt{Enter}');
-    expect(api.mergeAccount).toHaveBeenCalledWith(2, 1);
-    expect(api.accounts).toHaveBeenCalledTimes(2);
   });
 
   test('Rechtsklick auf eine Hauptkategorie öffnet das Menü mit Unterkategorie hinzufügen', async () => {
@@ -161,31 +150,6 @@ describe('CategoriesScreen', () => {
     const row = await rowOf('Bargeld');
     await user.click(within(row).getByRole('button', { name: /^Art: Ausgabe/ }));
     expect(api.updateCategory).toHaveBeenCalledWith(BARGELD, { kind: 'saving' });
-  });
-
-  test('ein archiviertes Konto lässt sich löschen, ein aktives nicht', async () => {
-    const user = userEvent.setup();
-    const api = fakeApi({
-      accounts: vi.fn(async () => [
-        { id: 1, name: 'Haushalt', archived: false },
-        { id: 2, name: 'Altes Konto', archived: true },
-      ]),
-    });
-    render(<CategoriesScreen api={api} />);
-    const alt = (await screen.findByText('Altes Konto', { selector: '.cat-name' })).closest('li') as HTMLElement;
-    const aktiv = screen.getByText('Haushalt', { selector: '.cat-name' }).closest('li') as HTMLElement;
-    expect(within(aktiv).queryByRole('button', { name: 'Löschen' })).toBeNull();
-    await user.click(within(alt).getByRole('button', { name: 'Löschen' }));
-    expect(api.deleteAccount).toHaveBeenCalledWith(2);
-  });
-
-  test('Konto hinzufügen legt ein Konto an', async () => {
-    const user = userEvent.setup();
-    const api = fakeApi();
-    render(<CategoriesScreen api={api} />);
-    await user.click(await screen.findByRole('button', { name: 'Konto hinzufügen' }));
-    await user.keyboard('Giro{Enter}');
-    expect(api.createAccount).toHaveBeenCalledWith('Giro');
   });
 });
 

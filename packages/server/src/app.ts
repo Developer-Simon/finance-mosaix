@@ -9,6 +9,7 @@ import { registerErrorHandler } from './http-errors';
 import { registerSchemas, API_VERSION } from './schemas';
 import { booksRoutes } from './routes/books';
 import { ledgerRoutes } from './routes/ledger';
+import { balanceRoutes } from './routes/balances';
 import { importRoutes } from './routes/imports';
 import { exportRoutes } from './routes/exports';
 import { reportRoutes } from './routes/reports';
@@ -83,6 +84,7 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
   const sessions = new BookSessions(opts.registry);
   await app.register(booksRoutes, { registry: opts.registry, sessions });
   await app.register(ledgerRoutes, { registry: opts.registry, sessions });
+  await app.register(balanceRoutes, { registry: opts.registry, sessions });
   await app.register(importRoutes, { registry: opts.registry, sessions });
   await app.register(reportRoutes, { registry: opts.registry });
   await app.register(exportRoutes, { registry: opts.registry });

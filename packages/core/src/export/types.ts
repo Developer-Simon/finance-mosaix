@@ -1,3 +1,5 @@
+import type { BalanceValue } from '../ledger/types';
+
 export type ExportLanguage = 'de' | 'en';
 export interface ExportOptions { year: number; withBookings: boolean; language: ExportLanguage }
 export interface ExportColumn { categoryId: number | null; main: string; sub: string }   // null = „Ohne Kategorie“; main '' = ohne Gruppe
@@ -11,7 +13,9 @@ export interface ExportRow { nr: number; text: string; account: string; cells: E
 export interface ExportMonth {
   month: string; sheetName: string; rows: ExportRow[]; rowCount: number;
   startCents: number; storedStartCents: number | null; openingAccount: string | null;
+  jumpCents: number; accountJumps: number[];              // Sprung = Excel-Summe minus Fortrechnung; Index wie YearModel.accounts; Januar 0
   changeCents: number; accountChanges: number[];          // Index wie YearModel.accounts
+  balances: { name: string; value: BalanceValue | null }[];  // Kontostandkontrolle: erwartete Bankkonten des Monats, null = ohne Stand
 }
 export type ExportWarningCode = 'uncategorized' | 'extra_column' | 'lines_merged' | 'link_flattened' | 'no_opening_balance';
 export interface ExportWarning { code: ExportWarningCode; month: string | null; count: number }

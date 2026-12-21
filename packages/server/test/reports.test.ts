@@ -47,6 +47,7 @@ test('overview returns the full report for a month', async () => {
       cents: 3283,
       children: [{ categoryId: lebensmittel, name: 'Lebensmittel', cents: 3283 }],
     }],
+    balance: null,
   });
 });
 
