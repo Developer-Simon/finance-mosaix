@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Account, CategoryNode } from '@mosaix/core';
 import type { AccountChoices, StatementAccountProposal, StatementPlan } from '@mosaix/core/statements';
 import type { LedgerApi } from '../api/ledger';
-import type { UploadedStatement, StatementsApi } from '../api/statements';
+import type { DraftBalances, UploadedStatement, StatementsApi } from '../api/statements';
 import { errorText, t, type MessageKey } from '../i18n';
 import { Steps } from '../ui/Steps';
 import type { ScreenId } from '../shell/nav';
@@ -127,6 +127,15 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Ersetzt die abgelehnte Zeile durch das Ergebnis der Annahme; Fehler gehen an die Zeile zurück.
+  async function onAcceptDraft(index: number, balances: DraftBalances) {
+    const id = importId.current;
+    const draft = files[index]?.draft;
+    if (id === null || !draft) throw new Error('no draft');
+    const result = await api.acceptDraft(id, draft.sha256, balances);
+    setFiles((prev) => prev.map((f, i) => (i === index ? result : f)));
+  }
+
   const anyAccepted = files.some((f) => f.accepted);
 
   // Sind alle Konten schon zugeordnet, entfällt der Konten-Schritt.
@@ -162,6 +171,7 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
             error={error}
             onAdd={(list) => void onAdd(list)}
             onRemove={(index) => void onRemove(index)}
+            onAcceptDraft={onAcceptDraft}
           />
           <div className="statement-actions spread">
             {onLeave && (
