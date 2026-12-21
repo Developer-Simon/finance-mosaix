@@ -115,3 +115,39 @@ button.kind-transfer { color: var(--warn); background: var(--warn-soft); }
 .kind-chip.kind-saving { color: var(--accent); background: var(--accent-soft); }
 .kind-chip.kind-transfer { color: var(--warn); background: var(--warn-soft); }
 @media (prefers-reduced-motion: reduce) { .cat-group { animation: none; } .cat-group .cat-menu-toggle, .cat-add { transition: none; } }
+
+/* ── Abschnitt „Regeln“ unter dem Kategorienbaum ───────────────────────── */
+.rules { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+.rules-head { display: flex; align-items: center; gap: 10px; }
+.rules-toggle { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 0; padding: 2px 4px; border-radius: 6px; cursor: default; }
+.rules-toggle:focus-visible { outline: 2px solid var(--accent); }
+.rules-toggle h3 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+.rules-toggle .icon { width: 12px; height: 12px; color: var(--text-2); transition: transform 200ms var(--ease-out); transform: rotate(90deg); }
+.rules-toggle[aria-expanded="false"] .icon { transform: rotate(0deg); }
+.rules-head .btn.with-icon .icon { width: 13px; height: 13px; }
+.rules-body { display: flex; flex-direction: column; gap: 12px; padding: 12px; border-radius: 14px; background: var(--surface); box-shadow: 0 0 0 .5px var(--line-strong), 0 1px 2px rgba(0,0,0,.04); }
+.rules-group h4 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.rules-group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.rules-group-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.rules-group-head h4 { margin: 0; flex: 1; }
+.rule-search { max-width: 220px; }
+.rule-row { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 8px; }
+@media (hover: hover) and (pointer: fine) { .rule-row:hover { background: var(--line); } }
+.rule-main { flex: 1; min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; font-size: 13px; }
+.rule-kind { font-size: 12px; color: var(--text-2); }
+.rule-key { font-weight: 500; overflow-wrap: anywhere; }
+.rule-target { color: var(--text-2); }
+.rule-mixed { color: var(--warn); }
+.rule-count { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.rule-actions { display: flex; gap: 4px; flex: none; }
+.rule-actions .btn.icon-only { padding: 3px 6px; }
+.rule-actions .icon { width: 14px; height: 14px; }
+.rules-empty { margin: 0; font-size: 13px; color: var(--text-2); }
+.rules-showall { margin-top: 6px; }
+.rules-body > .cat-hint { margin: 0; }
+.rule-form { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px; background: color-mix(in srgb, var(--line) 45%, transparent); }
+.rule-form-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.rule-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); }
+.rule-field .cat-input { width: 100%; }
+.rule-form-actions { display: flex; justify-content: flex-end; gap: 8px; }
+@media (prefers-reduced-motion: reduce) { .rules-toggle .icon { transition: none; } }

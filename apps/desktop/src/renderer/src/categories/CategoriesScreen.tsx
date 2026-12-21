@@ -7,6 +7,7 @@ import { categoryPath } from '../ledger/listModel';
 import { errorText, t, useLocale, type MessageKey } from '../i18n';
 import { Icon } from '../shell/icons';
 import { Popover } from '../ui/Popover';
+import { RulesSection } from './RulesSection';
 import { SelectMenu } from '../ui/SelectMenu';
 
 const KINDS: readonly CategoryKind[] = ['income', 'expense', 'saving', 'transfer'];
@@ -416,6 +417,7 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
         ))}
       </ul>
       <p className="cat-hint">{t('cats.kindHint')}</p>
+      <RulesSection api={api} tree={tree} />
     </div>
   );
 }

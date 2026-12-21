@@ -100,6 +100,22 @@ describe('CategoriesScreen', () => {
     expect(api.categories).toHaveBeenCalledTimes(2);
   });
 
+  test('the rules reload after a merge', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({
+      suggestionRules: vi.fn(async () => ({ rules: [], learned: [], disabled: [] })),
+    });
+    render(<CategoriesScreen api={api} />);
+    const row = await rowOf('Abos');
+    // Der Baum kommt erst nach dem ersten Laden; erst danach zählt das Neuladen durch die Zusammenlegung.
+    await waitFor(() => expect(api.suggestionRules).toHaveBeenCalled());
+    const before = vi.mocked(api.suggestionRules).mock.calls.length;
+    await user.click(within(row).getByRole('button', { name: 'Weitere Aktionen' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Zusammenlegen mit …' }));
+    await user.type(screen.getByRole('textbox'), 'Hobby{Enter}');
+    await waitFor(() => expect(vi.mocked(api.suggestionRules).mock.calls.length).toBeGreaterThan(before));
+  });
+
   test('Rechtsklick auf eine Hauptkategorie öffnet das Menü mit Unterkategorie hinzufügen', async () => {
     const user = userEvent.setup();
     const api = fakeApi();
