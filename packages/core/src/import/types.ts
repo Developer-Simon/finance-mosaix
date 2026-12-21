@@ -16,14 +16,17 @@ export interface ParsedRow {
 }
 export type ImportWarningCode =
   | 'text_number' | 'formula_flattened' | 'formula_cached' | 'link_chain'
-  | 'missing_nr' | 'duplicate_nr' | 'no_end_marker' | 'split_ambiguous';
+  | 'missing_nr' | 'duplicate_nr' | 'no_end_marker' | 'split_ambiguous' | 'balance_duplicate';
 export type ImportErrorCode = 'formula_no_value' | 'not_a_number';
 export interface SheetIssue { code: ImportWarningCode | ImportErrorCode; sheetRow: number | null; col: number | null; detail?: string }
+// Kontostand aus dem Block „Kontostandkontrolle:“; expression wie ParsedCell.expression (deutsch), sonst null.
+export interface ParsedBalance { name: string; sheetRow: number; cents: number; expression: string | null }
 export interface ParsedSheet {
   name: string; month: string | null; hidden: boolean;
   columns: SheetColumn[]; rows: ParsedRow[];
   opening: { account: string | null; cents: number; derived?: boolean } | null;  // derived: Formel auf die Monatsübersicht der App
   issues: SheetIssue[];
+  balances: ParsedBalance[] | null;                      // null = kein Block
 }
 export interface SkippedSheet { name: string; reason: 'no_ledger' | 'empty' }
 export interface ParsedWorkbook { sheets: ParsedSheet[]; skipped: SkippedSheet[]; sha256: string }

@@ -222,6 +222,7 @@ export const en: Messages = {
   'import.issue.split_ambiguous': 'Row {row}: split not unambiguous, values taken individually',
   'import.issue.formula_no_value': '{cell}: formula without saved value – row not imported. Save the file once in Excel.',
   'import.issue.not_a_number': '{cell}: not an amount – cell not imported',
+  'import.issue.balance_duplicate': '{cell}: account name twice, the first balance applies',
   'import.review.placeholder': 'Reconciliation follows in a later step.',
   'import.column.excel': 'Main category / subcategory',
   'import.column.letters': 'Column',
