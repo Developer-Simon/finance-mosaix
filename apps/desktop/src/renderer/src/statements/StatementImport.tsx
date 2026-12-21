@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import type { Account } from '@mosaix/core';
-import type { AccountChoices, StatementAccountProposal } from '@mosaix/core/statements';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Account, CategoryNode } from '@mosaix/core';
+import type { AccountChoices, StatementAccountProposal, StatementPlan } from '@mosaix/core/statements';
 import type { LedgerApi } from '../api/ledger';
 import type { UploadedStatement, StatementsApi } from '../api/statements';
 import { errorText, t } from '../i18n';
@@ -8,35 +8,43 @@ import type { ScreenId } from '../shell/nav';
 import type { AnonymizeBridge } from '../anonymize/AnonymizeDialog';
 import { StatementFiles } from './StatementFiles';
 import { StatementAccounts } from './StatementAccounts';
+import { StatementReview } from './StatementReview';
+import { StatementCommit } from './StatementCommit';
+import type { Decisions } from './rowsModel';
 
-type Step = 'files' | 'accounts' | 'preview';
+type Step = 'files' | 'accounts' | 'preview' | 'commit';
 
 /** Reihenfolge der Auszüge wie hochgeladen; eine identische Datei erscheint nur einmal. */
 function sameAccepted(a: UploadedStatement, b: UploadedStatement): boolean {
   return a.accepted && b.accepted && a.fileName === b.fileName && JSON.stringify(a.accounts) === JSON.stringify(b.accounts);
 }
 
-/** Platzhalter bis zur Vorschau: lädt den Plan, zeigt aber noch keine Prüfung. */
-function PreviewPlaceholder({ api, importId, choices }: { api: StatementsApi; importId: string; choices: AccountChoices }) {
-  const [loading, setLoading] = useState(true);
+/** Lädt Vorschau und Kategorien; danach zeigt die Eltern-Komponente die Prüfung. */
+function PreviewLoader({ api, ledger, importId, choices, onLoaded }: {
+  api: StatementsApi;
+  ledger: LedgerApi;
+  importId: string;
+  choices: AccountChoices;
+  onLoaded(plan: StatementPlan, categories: CategoryNode[]): void;
+}) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
-    api.preview(importId, choices).then(
-      () => alive && setLoading(false),
+    Promise.all([api.preview(importId, choices), ledger.categories()]).then(
+      ([plan, categories]) => alive && onLoaded(plan, categories),
       (err: unknown) => alive && setError(errorText(err)),
     );
     return () => {
       alive = false;
     };
-  }, [api, importId, choices]);
+  }, [api, ledger, importId, choices, onLoaded]);
 
   if (error !== null) return <p className="statement-rejection" role="alert">{error}</p>;
-  return <p className="statement-busy" role="status">{loading ? t('statements.previewLoading') : t('statements.previewPending')}</p>;
+  return <p className="statement-busy" role="status">{t('statements.previewLoading')}</p>;
 }
 
-export function StatementImport({ api, ledger, anonymizeBridge }: {
+export function StatementImport({ api, ledger, onNavigate, anonymizeBridge }: {
   api: StatementsApi;
   ledger: LedgerApi;
   onNavigate(screen: ScreenId, month: string): void;
@@ -51,6 +59,21 @@ export function StatementImport({ api, ledger, anonymizeBridge }: {
   const [choices, setChoices] = useState<AccountChoices>({});
   // Die Sitzung entsteht mit dem ersten Upload, nicht schon beim Öffnen des Reiters.
   const importId = useRef<string | null>(null);
+  const [plan, setPlan] = useState<StatementPlan | null>(null);
+  const [categories, setCategories] = useState<CategoryNode[]>([]);
+  const [decisions, setDecisions] = useState<Decisions>({});
+  const onLoaded = useCallback((next: StatementPlan, cats: CategoryNode[]) => {
+    setPlan(next);
+    setCategories(cats);
+  }, []);
+
+  // Jede Vorschau beginnt mit frischem Plan und ohne Entscheidungen.
+  function enterPreview(next: AccountChoices) {
+    setPlan(null);
+    setDecisions({});
+    setChoices(next);
+    setStep('preview');
+  }
 
   async function ensureImport(): Promise<string> {
     if (importId.current === null) {
@@ -103,8 +126,7 @@ export function StatementImport({ api, ledger, anonymizeBridge }: {
       setProposals(list);
       setLedgerAccounts(accounts);
       if (list.every((p) => p.settled)) {
-        setChoices({});
-        setStep('preview');
+        enterPreview({});
       } else {
         setStep('accounts');
       }
@@ -139,14 +161,37 @@ export function StatementImport({ api, ledger, anonymizeBridge }: {
           proposals={proposals}
           ledgerAccounts={ledgerAccounts}
           onBack={() => setStep('files')}
-          onNext={(next) => {
-            setChoices(next);
-            setStep('preview');
-          }}
+          onNext={(next) => enterPreview(next)}
         />
       )}
-      {step === 'preview' && importId.current !== null && (
-        <PreviewPlaceholder api={api} importId={importId.current} choices={choices} />
+      {step === 'preview' && importId.current !== null && (plan === null ? (
+        <PreviewLoader
+          api={api}
+          ledger={ledger}
+          importId={importId.current}
+          choices={choices}
+          onLoaded={onLoaded}
+        />
+      ) : (
+        <StatementReview
+          plan={plan}
+          decisions={decisions}
+          categories={categories}
+          onChange={setDecisions}
+          onBack={() => setStep('files')}
+          onNext={() => setStep('commit')}
+        />
+      ))}
+      {step === 'commit' && importId.current !== null && plan !== null && (
+        <StatementCommit
+          api={api}
+          importId={importId.current}
+          plan={plan}
+          decisions={decisions}
+          accounts={choices}
+          onBack={() => setStep('preview')}
+          onNavigate={onNavigate}
+        />
       )}
     </div>
   );

@@ -25,7 +25,7 @@ function rendered(proposals: StatementAccountProposal[]) {
     addFile: vi.fn(async (_id: string, file: File) => accepted(file.name)),
     removeFile: vi.fn(async () => {}),
     accounts: vi.fn(async () => proposals),
-    preview: vi.fn(async () => ({})),
+    preview: vi.fn(async () => ({ statements: [], omitted: [], transferCategoryId: null })),
     commit: vi.fn(),
     discard: vi.fn(async () => {}),
   };
