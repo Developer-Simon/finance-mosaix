@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "jsx": "react-jsx" },
+  "compilerOptions": { "jsx": "react-jsx", "allowImportingTsExtensions": true, "noEmit": true },
   "include": ["src", "test", "electron.vite.config.mts", "vitest.config.mts"]
 }

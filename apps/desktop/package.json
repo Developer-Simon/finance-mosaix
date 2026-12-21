@@ -23,6 +23,7 @@
   },
   "devDependencies": {
     "@glideapps/glide-data-grid": "6.0.3",
+    "@mosaix/anonymize": "*",
     "@mosaix/core": "*",
     "@mosaix/server": "*",
     "@testing-library/dom": "10.4.2",
