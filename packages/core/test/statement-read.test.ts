@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { PARSERS } from '../src/statements/parsers/index.ts';
 import { textOf } from '../src/statements/parsers/text.ts';
 import { readStatement } from '../src/statements/read.ts';
+import type { Line } from '../../anonymize/src/types.ts';
 import {
   linesOf as fixtureLines,
   mutate,
