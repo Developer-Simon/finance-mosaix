@@ -5,7 +5,7 @@ export type MosaixErrorCode =
   | 'not_found' | 'duplicate_name' | 'invalid_transaction' | 'invalid_amount'
   | 'invalid_category' | 'invalid_name' | 'invalid_link' | 'category_in_use' | 'account_in_use' | 'nothing_to_undo'
   | 'invalid_file' | 'unresolved_conflicts' | 'import_not_found' | 'invalid_period'
-  | 'bank_account_in_use' | 'invalid_iban';
+  | 'bank_account_in_use' | 'invalid_iban' | 'balances_incomplete' | 'nothing_to_correct';
 
 export class MosaixError extends Error {
   constructor(readonly code: MosaixErrorCode, message: string) {
@@ -92,6 +92,14 @@ export class BankAccountInUseError extends MosaixError {
 
 export class InvalidIbanError extends MosaixError {
   constructor(message = 'The IBAN is invalid.') { super('invalid_iban', message); }
+}
+
+export class BalancesIncompleteError extends MosaixError {
+  constructor(message = 'All bank balances of the month are needed before splitting.') { super('balances_incomplete', message); }
+}
+
+export class NothingToCorrectError extends MosaixError {
+  constructor(message = 'There is no difference to correct.') { super('nothing_to_correct', message); }
 }
 
 export class NothingToUndoError extends MosaixError {
