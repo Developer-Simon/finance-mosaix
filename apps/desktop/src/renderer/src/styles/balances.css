@@ -19,3 +19,18 @@
 .balance-edit input { width: 10ch; text-align: right; font: inherit; font-variant-numeric: tabular-nums; }
 .balance-edit input[aria-invalid="true"] { border-color: var(--danger, #c0392b); }
 .balance-error { color: var(--danger, #c0392b); font-size: 12px; }
+.balances-dialog { width: min(480px, 90vw); padding: 20px; max-height: 86vh; overflow: auto; }
+.balances-dialog h2 { margin: 0 0 12px; font-size: 18px; }
+.balances-dialog h3 { margin: 16px 0 8px; font-size: 14px; }
+.balances-dialog .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; font-size: 13px; }
+.balances-dialog .field input { padding: 5px 8px; border-radius: 7px; border: 1px solid var(--line-strong); background: var(--surface); font: inherit; }
+.balances-dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.balances-fixed { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0 0 14px; font-size: 13px; }
+.balances-fixed dt { color: var(--text-2); }
+.balances-fixed dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.balances-accounts { width: min(640px, 92vw); }
+.balances-account-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.balances-account { border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+.balances-account.archived { opacity: 0.6; }
+.balances-account-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+.balances-new { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 4px; }
