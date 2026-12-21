@@ -181,3 +181,45 @@ describe('Kontostände-Dialoge', () => {
     expect(within(comdirect).queryByText('IBAN und Institut ergänzen')).toBeNull();
   });
 });
+
+describe('Bankkonten zusammenlegen', () => {
+  const ACCOUNT = (over: Partial<BankAccount>): BankAccount => ({
+    id: 1, name: 'Giro', iban: null, institution: null, kind: 'giro', accountId: null, sortOrder: 1, archived: false,
+    ...over,
+  });
+
+  test('merge shows differing months and reloads the list', async () => {
+    const user = userEvent.setup();
+    const accounts = [ACCOUNT({ id: 1, name: 'Giro' }), ACCOUNT({ id: 2, name: 'Tagesgeld', sortOrder: 2 })];
+    const api = fakeApi({
+      bankAccounts: vi.fn(async () => accounts),
+      mergePreview: vi.fn(async () => ({ differing: [{ month: '2026-05', sourceCents: 100000, targetCents: 90000 }] })),
+      mergeBankAccount: vi.fn(async () => accounts[1]),
+    });
+    render(<BankAccountsDialog api={api} ledger={fakeLedger()} onClose={vi.fn()} onChanged={vi.fn()} />);
+
+    const giro = await screen.findByRole('listitem', { name: 'Giro' });
+    await user.click(within(giro).getByRole('button', { name: /Zusammenlegen mit/ }));
+    await user.click(screen.getByRole('option', { name: 'Tagesgeld' }));
+
+    expect(await screen.findByText(/2026-05/)).toBeTruthy();
+    expect(screen.getByText('Danach lassen sich frühere Schritte nicht mehr rückgängig machen.')).toBeTruthy();
+    expect(api.mergePreview).toHaveBeenCalledWith(1, 2);
+
+    await user.click(screen.getByRole('button', { name: 'Zusammenlegen' }));
+    expect(api.mergeBankAccount).toHaveBeenCalledWith(1, 2);
+    await waitFor(() => expect(api.bankAccounts).toHaveBeenCalledTimes(2));
+  });
+
+  test('merge is not offered between two accounts with IBAN', async () => {
+    const accounts = [
+      ACCOUNT({ id: 1, name: 'Giro', iban: 'DE01' }),
+      ACCOUNT({ id: 2, name: 'Tagesgeld', iban: 'DE02', sortOrder: 2 }),
+    ];
+    const api = fakeApi({ bankAccounts: vi.fn(async () => accounts) });
+    render(<BankAccountsDialog api={api} ledger={fakeLedger()} onClose={vi.fn()} onChanged={vi.fn()} />);
+
+    const giro = await screen.findByRole('listitem', { name: 'Giro' });
+    expect(within(giro).queryByRole('button', { name: /Zusammenlegen mit/ })).toBeNull();
+  });
+});

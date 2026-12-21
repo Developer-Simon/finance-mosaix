@@ -69,6 +69,12 @@ export function useBalances(api: BalancesApi, ledger: LedgerApi, month: string) 
     await load(month);
   }, [load, month]);
 
+  /** Entscheidet eine Abweichung zum Auszugswert (übernehmen oder behalten). Fehler erscheinen oben auf der Seite. */
+  const decideStatement = useCallback((bankAccountId: number, take: boolean): Promise<void> => run(async () => {
+    const history = await api.decideStatement(month, bankAccountId, take);
+    setState((s) => ({ ...s, history }));
+  }), [api, month, run]);
+
   const undo = useCallback(() => run(async () => {
     const res = await ledger.undo();
     setState((s) => ({ ...s, history: { canUndo: res.canUndo, canRedo: res.canRedo } }));
@@ -84,5 +90,5 @@ export function useBalances(api: BalancesApi, ledger: LedgerApi, month: string) 
     await Promise.all([load(month), loadHistory()]);
   }, [load, loadHistory, month]);
 
-  return { ...state, setBalance, run, undo, redo, reload };
+  return { ...state, setBalance, decideStatement, run, undo, redo, reload };
 }

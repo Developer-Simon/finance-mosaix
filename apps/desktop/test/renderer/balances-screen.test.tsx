@@ -208,3 +208,36 @@ describe('Kontostände', () => {
     expect(await screen.findByRole('button', { name: 'Bankkonto anlegen' })).toBeTruthy();
   });
 });
+
+describe('Kontostände: Auszug und Hinweise', () => {
+  test('a statement difference offers take and keep', async () => {
+    const user = userEvent.setup();
+    const base = fakeBalances([{
+      groups: [{
+        accountId: 1, name: 'Giro', recorded: 2, expected: 2, bankCents: 173456, bookedCents: 170000, diffCents: 3456, correction: null,
+        rows: [{ ...GIRO_ROWS[0]!, statementCents: 170000, source: 'statement' as const }, { ...GIRO_ROWS[1]!, statementCents: null }],
+      }],
+    }]);
+    const api = Object.assign(base, {
+      decideStatement: vi.fn(async () => ({ canUndo: true, canRedo: false })),
+    });
+    renderScreen(api);
+
+    expect(await screen.findByText('Laut Auszug 1.700,00 €')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Behalten' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Übernehmen' }));
+    expect(api.decideStatement).toHaveBeenCalledWith('2026-06', 1, true);
+  });
+
+  test('the split hint opens the split dialog', async () => {
+    const user = userEvent.setup();
+    const api = Object.assign(fakeBalances([{ needsSplit: true } as Partial<BalanceReport>]), {
+      split: vi.fn(async () => ({ month: '2026-06', amounts: [], remainderAccountId: null })),
+    });
+    renderScreen(api);
+
+    const hint = (await screen.findByText('Ein Buchungskonto fehlt in der Aufteilung des Anfangskapitals.')).closest('li') as HTMLElement;
+    await user.click(within(hint).getByRole('button', { name: 'Neu aufteilen' }));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+  });
+});

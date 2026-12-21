@@ -191,3 +191,38 @@ function balance(over: Partial<BalanceDiffRow> & Pick<BalanceDiffRow, 'key' | 's
   };
 }
 
+describe('ReviewStep: Verknüpfung mit Auszug', () => {
+  const CANDIDATE = { transactionId: 42, date: '2026-06-03', text: 'Miete', correction: false };
+  const LINK_TEXT = 'Mit Kontoauszug verknüpfen: 2026-06-03 Miete';
+
+  test('a unique statement match is preselected and visible', () => {
+    const linked = row({
+      key: '2026-06#70', excelNr: 70, status: 'new', transactionId: null,
+      excel: canon('Auszug Miete', -5810), app: null, base: null,
+      links: [CANDIDATE], defaultAction: 'link:42', allowed: ['add', 'skip', 'ignore'],
+    });
+    renderReview({ diffs: [{ ...diff, rows: [linked] }] });
+
+    expect(screen.getByRole('button', { name: `Auszug Miete: ${LINK_TEXT}` })).toBeTruthy();
+    expect(screen.getAllByText('Auszug Miete').length).toBeGreaterThan(0);
+  });
+
+  test('ambiguous matches need a choice, then Next is free', async () => {
+    const user = userEvent.setup();
+    const ambiguous = row({
+      key: '2026-06#70', excelNr: 70, status: 'new', transactionId: null,
+      excel: canon('Auszug Miete', -5810), app: null, base: null,
+      links: [CANDIDATE, { ...CANDIDATE, transactionId: 43, text: 'Miete alt' }], defaultAction: null, allowed: ['add', 'skip', 'ignore'],
+    });
+    const { props, rerender } = renderReview({ diffs: [{ ...diff, rows: [ambiguous] }] });
+
+    expect((screen.getByRole('button', { name: 'Weiter' }) as HTMLButtonElement).disabled).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Auszug Miete: Bitte wählen' }));
+    expect(screen.getByRole('option', { name: 'Neue Buchung' })).toBeTruthy();
+    await user.click(screen.getByRole('option', { name: LINK_TEXT }));
+    expect(props.onDecide).toHaveBeenCalledWith('2026-06#70', 'link:42');
+
+    rerender(<ReviewStep {...props} decisions={{ '2026-06#70': 'link:42' }} />);
+    expect((screen.getByRole('button', { name: 'Weiter' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+});

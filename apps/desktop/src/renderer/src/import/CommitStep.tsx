@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from 'react';
 import type { CommitBody, RowAction, ImportSession, ImportsApi, CommitResult, SheetDiff } from '../api/imports';
 import { errorText, t } from '../i18n';
+import { isLinkAction } from './labels';
 import { Icon, type IconName } from '../shell/icons';
 import type { ScreenId } from '../shell/nav';
 import { AnimatedNumber } from '../ui/AnimatedNumber';
@@ -23,7 +24,7 @@ function tally(diffs: SheetDiff[], decisions: Record<string, RowAction>) {
     for (const row of diff.rows) {
       const action = decisions[row.key] ?? row.defaultAction;
       if (action === 'add') counts.added++;
-      else if (action === 'take_excel' && row.status !== 'unchanged') counts.updated++;
+      else if ((action === 'take_excel' || isLinkAction(action)) && row.status !== 'unchanged') counts.updated++;
       else if (action === 'delete') counts.deleted++;
       else if (action === 'ignore') counts.ignored++;
     }

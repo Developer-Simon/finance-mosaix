@@ -20,6 +20,8 @@ const fakeLedger = (over: Partial<LedgerApi> = {}): LedgerApi => ({
   undo: vi.fn(),
   redo: vi.fn(),
   history: vi.fn().mockResolvedValue({ canUndo: false, canRedo: false }),
+  transferCategory: vi.fn(),
+  setTransferCategory: vi.fn(),
   ...over,
 });
 

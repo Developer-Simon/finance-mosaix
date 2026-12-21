@@ -153,3 +153,22 @@ describe('CategoriesScreen', () => {
   });
 });
 
+describe('Kategorien: Umbuchungen', () => {
+  test('a transfer category can be chosen for own transfers', async () => {
+    const user = userEvent.setup();
+    const transfer = { id: 77, parentId: null, name: 'Umbuchung', kind: 'transfer' as const, sortOrder: 0, children: [] };
+    const api = fakeApi({
+      categories: vi.fn(async () => [transfer]),
+      transferCategory: vi.fn(async () => ({ categoryId: null })),
+      setTransferCategory: vi.fn(async (categoryId: number) => ({ categoryId })),
+    });
+    render(<CategoriesScreen api={api} />);
+
+    const row = await rowOf('Umbuchung');
+    await user.click(within(row).getByRole('button', { name: 'Weitere Aktionen' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Für eigene Überträge verwenden' }));
+
+    expect(api.setTransferCategory).toHaveBeenCalledWith(77);
+    expect(await within(await rowOf('Umbuchung')).findByText('Eigene Überträge')).toBeTruthy();
+  });
+});
