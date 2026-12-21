@@ -1,4 +1,205 @@
-/** Platzhalter für den Konten-Schritt; er folgt in Task 10b. */
-export function StatementAccounts() {
-  return null;
+import { useState } from 'react';
+import type { Account } from '@mosaix/core';
+import type { AccountChoice, AccountChoices, LedgerTarget, StatementAccountProposal } from '@mosaix/core/statements';
+import { t, type MessageKey } from '../i18n';
+import { SelectMenu, type MenuChoice } from '../ui/SelectMenu';
+
+/** Auswahl einer Zeile: Bankkonto „create“ oder „id:<Id>“, Buchungskonto „“ (offen), „id:<Id>“ oder „new“ mit Name. */
+interface Row {
+  bank: string;
+  bankName: string;
+  account: string;
+  accountName: string;
+}
+
+function initialRow(p: StatementAccountProposal): Row {
+  const bank = 'bankAccountId' in p.bank ? `id:${p.bank.bankAccountId}` : 'create';
+  const bankName = 'create' in p.bank ? p.bank.create.name : '';
+  let account = '';
+  let accountName = '';
+  if (typeof p.account === 'number') account = `id:${p.account}`;
+  else if (typeof p.account === 'string') {
+    account = 'new';
+    accountName = p.account.slice(4);
+  }
+  return { bank, bankName, account, accountName };
+}
+
+/** Id hinter „id:<Id>“, sonst null. */
+function idOf(value: string): number | null {
+  return value.startsWith('id:') ? Number(value.slice(3)) : null;
+}
+
+/** Buchungskonto, das ein Excel-Bankkonto ohne IBAN fest vorgibt. */
+function lockedAccountOf(p: StatementAccountProposal, row: Row): number | null {
+  const id = idOf(row.bank);
+  if (id === null || p.bankAccountId !== null) return null;
+  return p.withoutIban.find((w) => w.id === id)?.accountId ?? null;
+}
+
+/** Zuordnung einer Zeile in der Form des Servers, sonst null, solange eine Auswahl fehlt. */
+function choiceOf(p: StatementAccountProposal, row: Row): AccountChoice | null {
+  let bank: AccountChoice['bank'];
+  if (p.bankAccountId !== null) {
+    bank = { bankAccountId: p.bankAccountId };
+  } else if (row.bank === 'create') {
+    const name = row.bankName.trim();
+    if (name === '') return null;
+    bank = { create: { name } };
+  } else {
+    const id = idOf(row.bank);
+    if (id === null) return null;
+    bank = { bankAccountId: id };
+  }
+  let account: LedgerTarget;
+  if (row.account === 'new') {
+    const name = row.accountName.trim();
+    if (name === '') return null;
+    account = `new:${name}`;
+  } else {
+    const id = idOf(row.account);
+    if (id === null) return null;
+    account = id;
+  }
+  return { bank, account };
+}
+
+/** Konten-Schritt: je nicht zugeordneter IBAN ein Bankkonto und ein Buchungskonto wählen. */
+export function StatementAccounts({ proposals, ledgerAccounts, onBack, onNext }: {
+  proposals: StatementAccountProposal[];
+  ledgerAccounts: Account[];
+  onBack(): void;
+  onNext(choices: AccountChoices): void;
+}) {
+  const open = proposals.filter((p) => !p.settled);
+  const [rows, setRows] = useState<Record<string, Row>>(() =>
+    Object.fromEntries(open.map((p) => [p.iban, initialRow(p)])));
+  const rowOf = (p: StatementAccountProposal): Row => rows[p.iban] ?? initialRow(p);
+
+  const active = ledgerAccounts.filter((a) => !a.archived);
+  const bookingChoices: MenuChoice<string>[] = [
+    { value: '', label: t('statements.accounts.choose') },
+    ...active.map((a): MenuChoice<string> => ({ value: `id:${a.id}`, label: a.name, icon: 'ledger' })),
+    { value: 'new', label: t('import.target.create'), icon: 'plus' },
+  ];
+
+  function setRow(iban: string, next: Row) {
+    setRows((prev) => ({ ...prev, [iban]: next }));
+  }
+
+  // Wahl eines Excel-Bankkontos ohne IBAN: sein Buchungskonto ist fest, sonst bleibt die Wahl offen.
+  function pickBank(p: StatementAccountProposal, row: Row, value: string) {
+    const previous = lockedAccountOf(p, row);
+    const id = idOf(value);
+    const lock = id === null ? null : (p.withoutIban.find((w) => w.id === id)?.accountId ?? null);
+    let account = row.account;
+    if (lock !== null) account = `id:${lock}`;
+    else if (previous !== null) account = '';
+    setRow(p.iban, { ...row, bank: value, account });
+  }
+
+  const choices = open.map((p) => ({ iban: p.iban, choice: choiceOf(p, rowOf(p)) }));
+  const missing = choices.some((c) => c.choice === null);
+  const banks = choices.flatMap((c) => (c.choice !== null && 'bankAccountId' in c.choice.bank ? [c.choice.bank.bankAccountId] : []));
+  const duplicate = new Set(banks).size !== banks.length;
+
+  function submit() {
+    const result: AccountChoices = {};
+    for (const { iban, choice } of choices) {
+      if (choice === null) return;
+      result[iban] = choice;
+    }
+    onNext(result);
+  }
+
+  return (
+    <div className="statement-accounts-step">
+      <h3>{t('statements.accounts.title')}</h3>
+      <p className="import-hint">{t('statements.accounts.hint')}</p>
+      <table className="import-table bank-table">
+        <thead>
+          <tr>
+            <th>{t('import.bank.excel')}</th>
+            <th>{t('statements.accounts.bank')}</th>
+            <th>{t('import.bank.booking')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {open.map((p) => {
+            const row = rowOf(p);
+            const locked = lockedAccountOf(p, row);
+            const bankChoices: MenuChoice<string>[] = [
+              { value: 'create', label: t('import.bank.create'), icon: 'plus' },
+              ...p.withoutIban.map((w): MenuChoice<string> => ({ value: `id:${w.id}`, label: w.name, icon: 'bank' })),
+            ];
+            const lockedName = locked === null ? '' : (active.find((a) => a.id === locked)?.name ?? '');
+            const kindKey = `balances.kind.${p.kind}` as MessageKey;
+            return (
+              <tr key={p.iban}>
+                <td>
+                  {p.name}
+                  <span className="statement-period"> {t(kindKey)} · {p.iban}</span>
+                </td>
+                <td>
+                  {p.bankAccountId !== null ? (
+                    <span>{p.name}</span>
+                  ) : (
+                    <div className="import-target">
+                      <SelectMenu
+                        label={t('statements.accounts.bank')}
+                        hideLabel
+                        value={row.bank}
+                        choices={bankChoices}
+                        onChange={(value) => pickBank(p, row, value)}
+                      />
+                      {row.bank === 'create' && (
+                        <input
+                          type="text"
+                          className="cat-input"
+                          aria-label={t('import.bank.name')}
+                          value={row.bankName}
+                          onChange={(event) => setRow(p.iban, { ...row, bankName: event.target.value })}
+                        />
+                      )}
+                    </div>
+                  )}
+                </td>
+                <td>
+                  {locked !== null ? (
+                    <span className="statement-period">{t('statements.accounts.locked')}: {lockedName}</span>
+                  ) : (
+                    <div className="import-target">
+                      <SelectMenu
+                        label={t('import.bank.booking')}
+                        hideLabel
+                        value={row.account}
+                        choices={bookingChoices}
+                        onChange={(value) => setRow(p.iban, { ...row, account: value })}
+                      />
+                      {row.account === 'new' && (
+                        <input
+                          type="text"
+                          className="cat-input"
+                          aria-label={t('import.account.name')}
+                          value={row.accountName}
+                          onChange={(event) => setRow(p.iban, { ...row, accountName: event.target.value })}
+                        />
+                      )}
+                    </div>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {duplicate && <p className="statement-rejection" role="alert">{t('statements.accounts.duplicate')}</p>}
+      <div className="statement-actions">
+        <button type="button" className="btn" onClick={onBack}>{t('import.back')}</button>
+        <button type="button" className="btn primary" disabled={missing || duplicate} onClick={submit}>
+          {t('import.next')}
+        </button>
+      </div>
+    </div>
+  );
 }
