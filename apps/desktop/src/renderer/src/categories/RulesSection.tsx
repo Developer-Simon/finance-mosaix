@@ -39,12 +39,18 @@ export function RulesSection({ api, tree }: { api: LedgerApi; tree: CategoryNode
   const [form, setForm] = useState<FormState | null>(null);
   const formSeq = useRef(0);
 
+  /** Zähler gegen veraltete Antworten: nur die jüngste Anfrage darf den Stand setzen. */
+  const loadSeq = useRef(0);
+
   const load = useCallback(async (): Promise<void> => {
-    // Fehlt die Methode (Test-Fake), bleibt der Abschnitt leer. Meldungen des Servers zeigt er an.
+    // Fehlt die Methode (Test-Fake), bleibt der Abschnitt still leer, wie bei transferCategory.
+    if (typeof api.suggestionRules !== 'function') return;
+    const seq = ++loadSeq.current;
     try {
-      setData(await api.suggestionRules());
+      const next = await api.suggestionRules();
+      if (seq === loadSeq.current) setData(next);
     } catch (err) {
-      if (err instanceof ApiError) setError(errorText(err));
+      if (seq === loadSeq.current) setError(errorText(err));
     }
   }, [api]);
 
@@ -88,17 +94,19 @@ export function RulesSection({ api, tree }: { api: LedgerApi; tree: CategoryNode
   return (
     <section className="rules">
       <header className="rules-head">
-        <button
-          type="button"
-          className="rules-toggle"
-          aria-expanded={open}
-          aria-controls="rules-body"
-          aria-label={`${t('rules.title')}: ${open ? t('cats.collapse') : t('cats.expand')}`}
-          onClick={() => setOpen((o) => !o)}
-        >
-          <Icon name="chevron" />
-          <h3>{t('rules.title')}</h3>
-        </button>
+        <h3 className="rules-title">
+          <button
+            type="button"
+            className="rules-toggle"
+            aria-expanded={open}
+            aria-controls="rules-body"
+            aria-label={`${t('rules.title')}: ${open ? t('cats.collapse') : t('cats.expand')}`}
+            onClick={() => setOpen((o) => !o)}
+          >
+            <Icon name="chevron" />
+            {t('rules.title')}
+          </button>
+        </h3>
         {open && (
           <button
             type="button"
@@ -110,9 +118,9 @@ export function RulesSection({ api, tree }: { api: LedgerApi; tree: CategoryNode
         )}
       </header>
 
-      {open && (
-        <div id="rules-body" className="rules-body">
-          {error !== null && <p role="alert" className="cat-error">{error}</p>}
+      {/* Bleibt im DOM, damit aria-controls nicht ins Leere zeigt; Eingaben im Formular überleben das Einklappen. */}
+      <div id="rules-body" className="rules-body" hidden={!open}>
+        {error !== null && <p role="alert" className="cat-error">{error}</p>}
 
           {form !== null && (
             <RuleForm
@@ -245,8 +253,7 @@ export function RulesSection({ api, tree }: { api: LedgerApi; tree: CategoryNode
           )}
 
           <p className="cat-hint">{t('rules.hint')}</p>
-        </div>
-      )}
+      </div>
     </section>
   );
 }

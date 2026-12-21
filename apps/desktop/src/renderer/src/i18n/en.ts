@@ -59,6 +59,7 @@ export const en: Messages = {
   'rules.showAll': 'Show all {n}',
   'rules.empty': 'No rules yet. They appear when statements are imported.',
   'rules.hint': 'Further suggestions come from the other bookings.',
+  'rules.duplicate': 'A rule for this search word already exists.',
   'rules.form.kind': 'Kind of rule',
   'rules.form.pattern': 'Search word',
   'rules.form.text': 'Text',

@@ -83,6 +83,7 @@ export const de = {
   'rules.showAll': 'Alle {n} zeigen',
   'rules.empty': 'Noch keine Regeln. Sie entstehen beim Import von Kontoauszügen.',
   'rules.hint': 'Weitere Vorschläge entstehen aus den übrigen Buchungen.',
+  'rules.duplicate': 'Zu diesem Suchwort gibt es schon eine Regel.',
   'rules.form.kind': 'Art der Regel',
   'rules.form.pattern': 'Suchwort',
   'rules.form.text': 'Text',

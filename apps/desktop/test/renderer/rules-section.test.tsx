@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import type { LedgerApi } from '../../src/renderer/src/api/ledger';
@@ -117,7 +117,7 @@ describe('RulesSection', () => {
     await user.type(screen.getByLabelText('Text'), 'Strom');
     await user.click(screen.getByRole('button', { name: 'Speichern' }));
 
-    expect(await screen.findByText('Dieser Name ist schon vergeben')).toBeTruthy();
+    expect(await screen.findByText('Zu diesem Suchwort gibt es schon eine Regel.')).toBeTruthy();
     expect(screen.getByLabelText('Suchwort')).toBeTruthy();
   });
 
@@ -143,5 +143,58 @@ describe('RulesSection', () => {
     const api = fakeApi({}, { rules: [], learned: [], disabled: [] });
     render(<RulesSection api={api} tree={cats} />);
     expect(await screen.findByText('Noch keine Regeln. Sie entstehen beim Import von Kontoauszügen.')).toBeTruthy();
+  });
+  test('a missing API method keeps the section silent', async () => {
+    render(<RulesSection api={fakeApi({ suggestionRules: undefined as never })} tree={cats} />);
+    await screen.findByRole('heading', { level: 3, name: /Regeln/ });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  test('any other load error is shown, also a plain TypeError', async () => {
+    const api = fakeApi({ suggestionRules: vi.fn(async () => { throw new TypeError('boom'); }) });
+    render(<RulesSection api={api} tree={cats} />);
+    expect((await screen.findByRole('alert')).textContent).toBe('Etwas ist schiefgelaufen: boom');
+  });
+
+  test('an older load answer does not overwrite a newer one', async () => {
+    let resolveOld!: (value: unknown) => void;
+    const old = { rules: [], learned: [{ key: 'ALT FIRMA', text: null, categoryId: null, mixed: false, count: 1 }], disabled: [] };
+    const fresh = { rules: [], learned: [{ key: 'NEU FIRMA', text: null, categoryId: null, mixed: false, count: 1 }], disabled: [] };
+    const api = fakeApi({
+      suggestionRules: vi.fn()
+        .mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; }))
+        .mockImplementationOnce(async () => fresh),
+    });
+    const { rerender } = render(<RulesSection api={api} tree={cats} />);
+    rerender(<RulesSection api={api} tree={[...cats]} />);
+    await screen.findByText('NEU FIRMA', { selector: '.rule-key' });
+    await act(async () => { resolveOld(old); });
+    expect(screen.queryByText('ALT FIRMA', { selector: '.rule-key' })).toBeNull();
+    expect(screen.getByText('NEU FIRMA', { selector: '.rule-key' })).toBeTruthy();
+  });
+
+  test('the title is a heading that wraps the toggle button, not the other way round', async () => {
+    render(<RulesSection api={fakeApi()} tree={cats} />);
+    const heading = await screen.findByRole('heading', { level: 3, name: /Regeln/ });
+    expect(heading.querySelector('button')).not.toBeNull();
+    expect(heading.closest('button')).toBeNull();
+  });
+
+  test('collapsing keeps the body in the DOM and a typed pattern', async () => {
+    const user = userEvent.setup();
+    render(<RulesSection api={fakeApi()} tree={cats} />);
+    await user.click(await screen.findByRole('button', { name: 'Regel' }));
+    await user.type(screen.getByLabelText('Suchwort'), 'Bäcker');
+
+    const toggle = screen.getByRole('button', { name: /^Regeln: / });
+    const controlled = toggle.getAttribute('aria-controls');
+    await user.click(toggle);
+    const body = document.getElementById(controlled!);
+    expect(body).not.toBeNull();
+    expect(body!.hidden).toBe(true);
+
+    await user.click(screen.getByRole('button', { name: /^Regeln: / }));
+    expect(document.getElementById(controlled!)!.hidden).toBe(false);
+    expect((screen.getByLabelText('Suchwort') as HTMLInputElement).value).toBe('Bäcker');
   });
 });

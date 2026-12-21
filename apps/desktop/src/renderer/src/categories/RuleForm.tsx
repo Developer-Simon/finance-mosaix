@@ -4,8 +4,15 @@ import type { RuleInput } from '@mosaix/core/suggestions';
 import { CategoryPicker } from '../statements/CategoryPicker';
 import { categoryPath } from '../ledger/listModel';
 import type { Choice } from '../ledger/ChoiceEditor';
+import { ApiError } from '../api/client';
 import { errorText, t, useLocale } from '../i18n';
 import { Segmented } from '../ui/Segmented';
+
+/** Fehlertext des Formulars: doppeltes Suchwort mit eigenem Satz, sonst die allgemeine Meldung. */
+function formErrorText(err: unknown): string {
+  if (err instanceof ApiError && err.code === 'duplicate_name') return t('rules.duplicate');
+  return errorText(err);
+}
 
 /**
  * Formular für eine festgelegte Regel. Speichern bleibt gesperrt, solange das Suchwort fehlt oder
@@ -40,7 +47,7 @@ export function RuleForm({ initial, tree, onSubmit, onCancel }: {
       await onSubmit({ kind, pattern: pattern.trim(), text: text.trim() || null, categoryId });
     } catch (err) {
       // Das Formular bleibt offen; der Fehler steht darüber.
-      setError(errorText(err));
+      setError(formErrorText(err));
       setBusy(false);
     }
   }
