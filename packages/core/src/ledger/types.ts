@@ -35,5 +35,6 @@ export type LedgerOp =
   | { type: 'update'; id: number; input: TransactionInput; source?: ImportSourceInput }
   | { type: 'delete'; id: number }
   | { type: 'tombstone'; month: string; excelNr: number; lastImported: string }   // „ignorieren“ ohne Buchung
+  | { type: 'importStatements'; statements: StatementInput[]; rebook: { sourceId: number; booking: BookingRef; skipped: boolean }[]; pairs: [SourceRef, SourceRef][] }
   | StateOp;
 export interface BatchResult { created: number[]; updated: number[]; deleted: number[] }

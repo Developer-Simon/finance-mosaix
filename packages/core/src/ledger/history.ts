@@ -5,14 +5,20 @@ import { NothingToUndoError } from '../errors';
 import {
   createTransaction, deleteTransaction, dependentTransactionIds, linkLine, setImportSource, updateTransaction, writeTombstone,
 } from './transactions';
+import {
+  applyStatementImport, clearStatements, insertStatements, restoreTransfers, snapshotStatements, statementScope,
+} from '../statements/store';
+import type { ImportStatementsOp, StatementSnapshot } from '../statements/store';
 import type { BatchResult, ImportSourceInput, LedgerOp, LinkRef } from './types';
 
 type Row = Record<string, unknown>;
-interface Snap { tx: Row; lines: Row[]; source: Row | null }
+// origins: Ids der Auszugszeilen, die auf die Buchung zeigen.
+interface Snap { tx: Row; lines: Row[]; source: Row | null; origins: number[] }
 type Snapshot = Map<number, Snap | null>;
 interface Step {
   before: Snapshot; after: Snapshot;
   stateScope: StateScope; stateBefore: StateSnapshot; stateAfter: StateSnapshot;
+  statementsBefore: StatementSnapshot; statementsAfter: StatementSnapshot;
 }
 
 const placeholders = (n: number) => Array.from({ length: n }, () => '?').join(', ');
@@ -29,15 +35,18 @@ function snapshot(db: Db, ids: readonly number[]): Snapshot {
     }
     const lines = db.prepare('SELECT * FROM transaction_lines WHERE transaction_id = ? ORDER BY id').all(id) as Row[];
     const source = (db.prepare('SELECT * FROM import_sources WHERE transaction_id = ?').get(id) as Row | undefined) ?? null;
-    result.set(id, { tx, lines, source });
+    const origins = (db.prepare('SELECT id FROM statement_sources WHERE transaction_id = ? ORDER BY id').all(id) as { id: number }[])
+      .map((r) => r.id);
+    result.set(id, { tx, lines, source, origins });
   }
   return result;
 }
 
 /** Stellt Buchungen und Stände aus den Snapshots wieder her. IDs mit null werden gelöscht. */
-function restore(db: Db, snap: Snapshot, scope: StateScope, state: StateSnapshot): void {
+function restore(db: Db, snap: Snapshot, scope: StateScope, state: StateSnapshot, statements: StatementSnapshot): void {
   db.transaction((): void => {
     restoreState(db, scope, state);
+    clearStatements(db, statements);
     const ids = [...snap.keys()];
     if (ids.length > 0) {
       const ph = placeholders(ids.length);
@@ -59,6 +68,13 @@ function restore(db: Db, snap: Snapshot, scope: StateScope, state: StateSnapshot
           db.prepare('UPDATE transaction_lines SET linked_line_id = ? WHERE id = ?').run(line.linked_line_id, line.id);
         }
       }
+    }
+    // Auszugszeilen kommen erst nach den Buchungen zurück; Paare und Herkünfte danach.
+    insertStatements(db, statements);
+    restoreTransfers(db, statements);
+    for (const [id, s] of snap) {
+      if (!s) continue;
+      for (const origin of s.origins) db.prepare('UPDATE statement_sources SET transaction_id = ? WHERE id = ?').run(id, origin);
     }
   })();
 }
@@ -105,15 +121,26 @@ export class LedgerHistory {
     if (ops.length === 0) return { created: [], updated: [], deleted: [] };
     const { db } = this;
     const result = db.transaction((): BatchResult => {
-      const targets = unique(ops.flatMap((op) => (op.type === 'create' || op.type === 'tombstone' || isStateOp(op) ? [] : [op.id])));
+      const statementScopeBefore = statementScope(db, ops);
+      const targets = unique([
+        ...ops.flatMap((op) => (op.type === 'create' || op.type === 'tombstone' || op.type === 'importStatements' || isStateOp(op) ? [] : [op.id])),
+        ...statementScopeBefore.bookingIds,
+      ]);
       const affected = unique(closure(db, targets));
       const before = snapshot(db, affected);
+      const statementsBefore = snapshotStatements(db, statementScopeBefore.statementIds);
       const scope = stateScope(ops);
       const stateBefore = snapshotState(db, scope);
       const created: number[] = [];
       const pendingLinks: { lineId: number; ref: LinkRef }[] = [];
       const pendingSources: { txId: number; source: ImportSourceInput }[] = [];
+      const importOps: ImportStatementsOp[] = [];
       for (const op of ops) {
+        if (op.type === 'importStatements') {
+          // Auszüge laufen nach allen Buchungen, damit create-Verweise aufgelöst sind.
+          importOps.push(op);
+          continue;
+        }
         if (isStateOp(op)) {
           applyStateOp(db, op);
           continue;
@@ -146,13 +173,19 @@ export class LedgerHistory {
       for (const pending of pendingSources) db.prepare('DELETE FROM import_sources WHERE transaction_id = ?').run(pending.txId);
       for (const pending of pendingSources) setImportSource(db, pending.txId, pending.source);
       for (const link of pendingLinks) linkLine(db, link.lineId, link.ref);
+      const statementIds = [...statementScopeBefore.statementIds];
+      for (const op of importOps) statementIds.push(...applyStatementImport(db, op, created));
       const touched = unique([...affected, ...created]);
       const after = snapshot(db, closure(db, touched));
       for (const id of after.keys()) {
         if (!before.has(id)) before.set(id, null);
       }
+      const statementsAfter = snapshotStatements(db, statementIds);
+      for (const id of statementsAfter.keys()) {
+        if (!statementsBefore.has(id)) statementsBefore.set(id, null);
+      }
       const stateAfter = snapshotState(db, scope);
-      this.push({ before, after, stateScope: scope, stateBefore, stateAfter });
+      this.push({ before, after, stateScope: scope, stateBefore, stateAfter, statementsBefore, statementsAfter });
       return {
         created,
         updated: ops.flatMap((op) => (op.type === 'update' ? [op.id] : [])),
@@ -168,7 +201,7 @@ export class LedgerHistory {
   undo(): BatchResult {
     const step = this.undoStack.pop();
     if (!step) throw new NothingToUndoError();
-    restore(this.db, step.before, step.stateScope, step.stateBefore);
+    restore(this.db, step.before, step.stateScope, step.stateBefore, step.statementsBefore);
     this.redoStack.push(step);
     return summarize(step.before);
   }
@@ -176,7 +209,7 @@ export class LedgerHistory {
   redo(): BatchResult {
     const step = this.redoStack.pop();
     if (!step) throw new NothingToUndoError();
-    restore(this.db, step.after, step.stateScope, step.stateAfter);
+    restore(this.db, step.after, step.stateScope, step.stateAfter, step.statementsAfter);
     this.undoStack.push(step);
     this.trim();
     return summarize(step.after);
