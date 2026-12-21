@@ -70,7 +70,7 @@ export function AccountsDialog({ api, onClose, onChanged }: AccountsDialogProps)
         ))}
       </ul>
 
-      <NewAccountForm onCreate={(name) => run(() => api.createAccount(name))} />
+      <NewAccountForm onCreate={(name) => run(() => api.createAccount({ name }))} />
 
       <div className="actions">
         <button type="button" className="btn primary" onClick={onClose}>{t('accounts.done')}</button>

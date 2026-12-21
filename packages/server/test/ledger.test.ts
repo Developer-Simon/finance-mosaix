@@ -117,3 +117,54 @@ test('merging a category drops the undo history', async () => {
   expect((await req(app, 'POST', `/api/books/${id}/categories/${lebensmittel}/merge`, { targetId: gehalt })).statusCode).toBe(204);
   expect((await req(app, 'GET', `/api/books/${id}/history`)).json()).toEqual({ canUndo: false, canRedo: false });
 });
+
+const VALID_IBAN_LEDGER = 'DE89 3704 0044 0532 0130 00';
+
+test('PATCH renames and archives the only bank account too', async () => {
+  const app = await make();
+  const id = await book(app);
+  const created = await req(app, 'POST', `/api/books/${id}/accounts`, { name: 'Giro', bank: { iban: VALID_IBAN_LEDGER, institution: 'Sparkasse', kind: 'giro' } });
+  expect(created.statusCode).toBe(201);
+  const accountId = created.json().id;
+
+  expect((await req(app, 'PATCH', `/api/books/${id}/accounts/${accountId}`, { name: 'Girokonto' })).statusCode).toBe(200);
+  const banks = (await req(app, 'GET', `/api/books/${id}/bank-accounts`)).json();
+  expect(banks).toEqual([expect.objectContaining({ name: 'Girokonto', accountId, archived: false })]);
+
+  expect((await req(app, 'PATCH', `/api/books/${id}/accounts/${accountId}`, { archived: true })).statusCode).toBe(200);
+  const archived = (await req(app, 'GET', `/api/books/${id}/bank-accounts`)).json();
+  expect(archived).toEqual([expect.objectContaining({ accountId, archived: true })]);
+});
+
+test('POST creates account and bank account, a bad IBAN creates neither', async () => {
+  const app = await make();
+  const id = await book(app);
+  const accountsBefore = (await req(app, 'GET', `/api/books/${id}/accounts`)).json();
+  const banksBefore = (await req(app, 'GET', `/api/books/${id}/bank-accounts`)).json();
+
+  const bad = await req(app, 'POST', `/api/books/${id}/accounts`, { name: 'Sparen', bank: { iban: 'DE00 0000 0000 0000 0000 00', kind: 'savings' } });
+  expect(bad.statusCode).toBe(400);
+  expect((await req(app, 'GET', `/api/books/${id}/accounts`)).json()).toEqual(accountsBefore);
+  expect((await req(app, 'GET', `/api/books/${id}/bank-accounts`)).json()).toEqual(banksBefore);
+
+  const good = await req(app, 'POST', `/api/books/${id}/accounts`, { name: 'Sparen', bank: { iban: VALID_IBAN_LEDGER, kind: 'savings' } });
+  expect(good.statusCode).toBe(201);
+  expect((await req(app, 'GET', `/api/books/${id}/accounts`)).json()).toHaveLength(accountsBefore.length + 1);
+  expect((await req(app, 'GET', `/api/books/${id}/bank-accounts`)).json()).toHaveLength(banksBefore.length + 1);
+});
+
+test('DELETE removes an unused pair, answers 409 bank_account_in_use with a balance', async () => {
+  const app = await make();
+  const id = await book(app);
+  const used = (await req(app, 'POST', `/api/books/${id}/accounts`, { name: 'Giro', bank: { kind: 'giro' } })).json().id;
+  const unused = (await req(app, 'POST', `/api/books/${id}/accounts`, { name: 'Sparen', bank: { kind: 'savings' } })).json().id;
+  const usedBank = (await req(app, 'GET', `/api/books/${id}/bank-accounts`)).json().find((b: any) => b.accountId === used).id;
+  expect((await req(app, 'PUT', `/api/books/${id}/balances/2026-06/${usedBank}`, { input: '100,00' })).statusCode).toBe(200);
+
+  const blocked = await req(app, 'DELETE', `/api/books/${id}/accounts/${used}`);
+  expect(blocked.statusCode).toBe(409);
+  expect(blocked.json()).toEqual({ error: 'bank_account_in_use', message: expect.any(String) });
+
+  expect((await req(app, 'DELETE', `/api/books/${id}/accounts/${unused}`)).statusCode).toBe(204);
+  expect((await req(app, 'GET', `/api/books/${id}/accounts`)).json().map((a: any) => a.id)).not.toContain(unused);
+});

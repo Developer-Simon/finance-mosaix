@@ -74,6 +74,6 @@ describe('AccountsDialog', () => {
     const form = await screen.findByRole('form', { name: 'Neues Konto' });
     await user.type(within(form).getByRole('textbox', { name: 'Name' }), 'Sparen');
     await user.click(within(form).getByRole('button', { name: 'Anlegen' }));
-    await waitFor(() => expect(api.createAccount).toHaveBeenCalledWith('Sparen'));
+    await waitFor(() => expect(api.createAccount).toHaveBeenCalledWith({ name: 'Sparen' }));
   });
 });

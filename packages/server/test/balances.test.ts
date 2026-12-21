@@ -102,3 +102,17 @@ test('the overview report carries the balance summary', async () => {
   const overview = (await req(app, 'GET', `/api/books/${id}/reports/overview?month=2026-06`)).json();
   expect(overview.balance).toEqual({ recorded: 1, expected: 1, diffCents: 0 });
 });
+
+test('PUT order sorts all bank accounts, a missing id answers 404', async () => {
+  const app = await make();
+  const id = await book(app);
+  const giro = (await req(app, 'POST', `/api/books/${id}/bank-accounts`, { name: 'Giro', accountId: 1 })).json().id;
+  const spar = (await req(app, 'POST', `/api/books/${id}/bank-accounts`, { name: 'Spar' })).json().id;
+
+  const ordered = await req(app, 'PUT', `/api/books/${id}/bank-accounts/order`, { ids: [spar, giro] });
+  expect(ordered.statusCode).toBe(200);
+  expect(ordered.json().map((b: any) => b.id)).toEqual([spar, giro]);
+
+  const missing = await req(app, 'PUT', `/api/books/${id}/bank-accounts/order`, { ids: [spar] });
+  expect(missing.statusCode).toBe(404);
+});

@@ -30,7 +30,7 @@ test('every api route is described with an operationId and a 401 response', asyn
     'POST /api/books/{id}/imports', 'POST /api/books/{id}/imports/{importId}/preview',
     'POST /api/books/{id}/imports/{importId}/commit', 'DELETE /api/books/{id}/imports/{importId}',
     'GET /api/books/{id}/reports/months', 'GET /api/books/{id}/reports/overview', 'GET /api/books/{id}/reports/trend', 'GET /api/books/{id}/reports/flow',
-    'GET /api/books/{id}/bank-accounts', 'POST /api/books/{id}/bank-accounts', 'PATCH /api/books/{id}/bank-accounts/{bankAccountId}', 'DELETE /api/books/{id}/bank-accounts/{bankAccountId}',
+    'GET /api/books/{id}/bank-accounts', 'POST /api/books/{id}/bank-accounts', 'PATCH /api/books/{id}/bank-accounts/{bankAccountId}', 'DELETE /api/books/{id}/bank-accounts/{bankAccountId}', 'PUT /api/books/{id}/bank-accounts/order',
     'GET /api/books/{id}/balances', 'PUT /api/books/{id}/balances/{month}/{bankAccountId}', 'GET /api/books/{id}/balances/{month}/split', 'PUT /api/books/{id}/balances/{month}/split',
     'POST /api/books/{id}/balances/{month}/correction', 'PUT /api/books/{id}/balances/{month}/{bankAccountId}/statement',
     'GET /api/books/{id}/bank-accounts/{bankAccountId}/merge/{targetId}', 'POST /api/books/{id}/bank-accounts/{bankAccountId}/merge',

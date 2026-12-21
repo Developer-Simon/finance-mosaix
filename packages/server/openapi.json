@@ -3498,7 +3498,7 @@
       },
       "post": {
         "operationId": "createAccount",
-        "summary": "Legt ein neues Konto an.",
+        "summary": "Legt ein neues Konto an. Mit bank zugleich ein Bankkonto mit demselben Namen, mit bankAccountId ordnet es ein vorhandenes zu.",
         "tags": [
           "accounts"
         ],
@@ -3517,6 +3517,35 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 80
+                  },
+                  "bank": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "iban": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "institution": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "giro",
+                          "savings",
+                          "broker_cash"
+                        ]
+                      }
+                    }
+                  },
+                  "bankAccountId": {
+                    "type": "integer"
                   }
                 }
               }
@@ -3600,7 +3629,7 @@
     "/api/books/{id}/accounts/{accountId}": {
       "patch": {
         "operationId": "updateAccount",
-        "summary": "Benennt ein Konto um oder archiviert es.",
+        "summary": "Benennt ein Konto um oder archiviert es. Ist genau ein Bankkonto zugeordnet, gilt das auch für dieses.",
         "tags": [
           "accounts"
         ],
@@ -3708,7 +3737,7 @@
       },
       "delete": {
         "operationId": "deleteAccount",
-        "summary": "Löscht ein Konto ohne Buchungen.",
+        "summary": "Löscht ein Konto ohne Buchungen. Ist genau ein Bankkonto zugeordnet, wird es mit gelöscht, sofern es keine Kontostände hat.",
         "tags": [
           "accounts"
         ],
@@ -5253,6 +5282,113 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BankAccount"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/bank-accounts/order": {
+      "put": {
+        "operationId": "orderBankAccounts",
+        "summary": "Setzt die Reihenfolge aller Bankkonten. ids enthält jedes Bankkonto genau einmal.",
+        "tags": [
+          "balances"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "ids"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Alle Bankkonten in neuer Reihenfolge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Alle Bankkonten in neuer Reihenfolge",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BankAccount"
+                  }
                 }
               }
             }
