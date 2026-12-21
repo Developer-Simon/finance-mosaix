@@ -5,6 +5,7 @@ import type {
   CategoryKind,
   CategoryNode,
   LedgerOp,
+  NewAccountInput,
   Transaction,
 } from '@mosaix/core';
 
@@ -17,7 +18,7 @@ export type Request = <T>(method: string, path: string, body?: unknown) => Promi
 
 export interface LedgerApi {
   accounts(): Promise<Account[]>;
-  createAccount(name: string): Promise<Account>;
+  createAccount(input: NewAccountInput): Promise<Account>;
   updateAccount(id: number, patch: { name?: string; archived?: boolean }): Promise<Account>;
   deleteAccount(id: number): Promise<void>;
   mergeAccount(accountId: number, targetId: number): Promise<void>;
@@ -40,7 +41,7 @@ export function createLedgerApi(request: Request, bookId: string): LedgerApi {
 
   return {
     accounts: () => request('GET', `${base}/accounts`),
-    createAccount: (name) => request('POST', `${base}/accounts`, { name }),
+    createAccount: (input) => request('POST', `${base}/accounts`, input),
     updateAccount: (id, patch) => request('PATCH', `${base}/accounts/${id}`, patch),
     deleteAccount: async (id) => {
       await request<unknown>('DELETE', `${base}/accounts/${id}`);

@@ -19,7 +19,8 @@ export interface StatementAccountProposal {
   bank: AccountChoice['bank'];
   account: LedgerTarget | null;                       // null = Auswahl nötig
   withoutIban: { id: number; name: string; accountId: number | null }[];
-  settled: boolean;                                   // bekannt und zugeordnet
+  banks: { name: string; accountId: number | null }[]; // alle Bankkonten, auch archivierte
+  settled: boolean;                                  // bekannt und zugeordnet
 }
 /** Das Konto mit dieser IBAN wird nicht übernommen (z. B. ein Tagesgeldkonto im selben Auszug). */
 export interface AccountIgnore { ignore: true }
@@ -53,20 +54,30 @@ export function proposeStatementAccounts(db: Db, files: StatementFile[]): Statem
   const withoutIban = banks
     .filter((b) => !b.archived && b.iban === null)
     .map((b) => ({ id: b.id, name: b.name, accountId: b.accountId }));
+  const bankList = banks.map((b) => ({ name: b.name, accountId: b.accountId }));
   const taken = new Set(banks.map((b) => b.name.toLowerCase()));
   const active = ledger.filter((a) => !a.archived);
   const only = active.length === 1 ? active[0] : undefined;
   const tagesgeld = ledger.find((a) => a.name.toLowerCase() === 'tagesgeld');
+  // Buchungskonten, die schon ein aktives Bankkonto ohne IBAN haben: dort wird nichts vorbelegt.
+  const blocked = new Set(withoutIban.flatMap((b) => (b.accountId === null ? [] : [b.accountId])));
+  const free = (target: LedgerTarget | null): LedgerTarget | null =>
+    typeof target === 'number' && blocked.has(target) ? null : target;
   // Vorschlag je Art: Tagesgeld für savings, sonst das einzige aktive Buchungskonto.
   const suggestionFor = (kind: BankAccountKind): LedgerTarget | null => {
     if (kind === 'savings') return tagesgeld ? tagesgeld.id : 'new:Tagesgeld';
     if (only !== undefined) return only.id;
     return active.length === 0 ? 'new:Bank' : null;
   };
-  const accountByKind: Record<BankAccountKind, LedgerTarget | null> = {
+  const rawByKind: Record<BankAccountKind, LedgerTarget | null> = {
     giro: suggestionFor('giro'),
     savings: suggestionFor('savings'),
     broker_cash: suggestionFor('broker_cash'),
+  };
+  const accountByKind: Record<BankAccountKind, LedgerTarget | null> = {
+    giro: free(rawByKind.giro),
+    savings: free(rawByKind.savings),
+    broker_cash: free(rawByKind.broker_cash),
   };
   const seen = new Set<string>();
   const proposals: StatementAccountProposal[] = [];
@@ -88,7 +99,9 @@ export function proposeStatementAccounts(db: Db, files: StatementFile[]): Statem
     const kind = known?.kind ?? acc.kind;
     const assigned = known?.accountId ?? null;
     // Zugeordnetes Konto gewinnt; sonst der Vorschlag der erkannten Art, bei offener Art nichts.
-    const suggestion: LedgerTarget | null = assigned !== null ? assigned : (kind === null ? null : accountByKind[kind]);
+    // Ein bekanntes Bankkonto legt nichts neu an, für es gilt die Sperre nicht.
+    const byKind = known ? rawByKind : accountByKind;
+    const suggestion: LedgerTarget | null = assigned !== null ? assigned : (kind === null ? null : byKind[kind]);
     proposals.push({
       iban: acc.iban,
       name: acc.name,
@@ -99,6 +112,7 @@ export function proposeStatementAccounts(db: Db, files: StatementFile[]): Statem
       bank,
       account: suggestion,
       withoutIban,
+      banks: bankList,
       settled: known !== null && assigned !== null,
     });
   }

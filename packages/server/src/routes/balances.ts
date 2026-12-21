@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import {
   applyCorrection, applySplit, balanceReport, bankMergePreview, createBankAccount, decideStatementBalance, deleteBankAccount,
-  listBankAccounts, mergeBankAccounts, proposeSplit, setBalance, updateBankAccount, type BankAccountInput, type BookRegistry,
+  listBankAccounts, mergeBankAccounts, orderBankAccounts, proposeSplit, setBalance, updateBankAccount, type BankAccountInput, type BookRegistry,
 } from '@mosaix/core';
 import type { BookSessions } from '../sessions';
 import { errorResponses as errors } from '../schemas';
@@ -93,6 +93,13 @@ const bankAccountPatchBody = {
   },
 } as const;
 
+const orderBody = {
+  type: 'object',
+  required: ['ids'],
+  additionalProperties: false,
+  properties: { ids: { type: 'array', items: idSchema } },
+} as const;
+
 const balanceBody = {
   type: 'object',
   required: ['input'],
@@ -138,6 +145,24 @@ export const balanceRoutes: FastifyPluginAsync<BalanceRoutesOptions> = async (ap
       },
     },
     async (request) => listBankAccounts(db(request.params.id)),
+  );
+
+  app.put<BookParams & { Body: { ids: number[] } }>(
+    '/api/books/:id/bank-accounts/order',
+    {
+      schema: {
+        params: bookParams,
+        body: orderBody,
+        operationId: 'orderBankAccounts',
+        summary: 'Setzt die Reihenfolge aller Bankkonten. ids enthält jedes Bankkonto genau einmal.',
+        tags: ['balances'],
+        response: {
+          200: { description: 'Alle Bankkonten in neuer Reihenfolge', type: 'array', items: { $ref: 'BankAccount#' } },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request) => orderBankAccounts(db(request.params.id), request.body.ids),
   );
 
   app.post<BookParams & { Body: BankAccountInput }>(

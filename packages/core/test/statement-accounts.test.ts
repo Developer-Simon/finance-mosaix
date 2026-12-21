@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { createBankAccount } from '../src/balances/bankAccounts.ts';
+import { createBankAccount, updateBankAccount } from '../src/balances/bankAccounts.ts';
 import { createAccount } from '../src/ledger/accounts.ts';
 import { assertAccountChoices, proposeStatementAccounts } from '../src/statements/accounts.ts';
 import { DuplicateNameError, UnresolvedConflictsError } from '../src/errors';
@@ -91,6 +91,52 @@ describe('Konten zuordnen', () => {
       bankAccountId: bank.id, bank: { bankAccountId: bank.id }, account: giro, settled: true,
     });
     expect(() => assertAccountChoices(db, files, {})).not.toThrow();
+  });
+
+  test('an account with a bank account without IBAN is not preset', () => {
+    const db = freshDb();
+    const giro = createAccount(db, 'Girokonto').id;
+    const tagesgeld = createAccount(db, 'Tagesgeld').id;
+    createBankAccount(db, { name: 'Kasse', accountId: giro });
+    createBankAccount(db, { name: 'Sparschwein', accountId: tagesgeld });
+    const files = [
+      statementFile('giro.pdf', [account({ iban: GIRO })]),
+      statementFile('tagesgeld.pdf', [account({ iban: TAGESGELD, kind: 'savings', name: 'Tagesgeld' })]),
+    ];
+    const proposals = proposeStatementAccounts(db, files);
+    expect(proposals.find((p) => p.iban === GIRO)).toMatchObject({ account: null, accountByKind: { giro: null } });
+    expect(proposals.find((p) => p.iban === TAGESGELD)).toMatchObject({ account: null, accountByKind: { savings: null } });
+  });
+
+  test('an archived bank account without IBAN does not block the preset', () => {
+    const db = freshDb();
+    const giro = createAccount(db, 'Girokonto').id;
+    const kasse = createBankAccount(db, { name: 'Kasse', accountId: giro });
+    updateBankAccount(db, kasse.id, { archived: true });
+    const [proposal] = proposeStatementAccounts(db, [statementFile('giro.pdf', [account({ iban: GIRO })])]);
+    expect(proposal).toMatchObject({ account: giro, accountByKind: { giro } });
+  });
+
+  test('a known unassigned bank account keeps its preset', () => {
+    const db = freshDb();
+    const giro = createAccount(db, 'Girokonto').id;
+    createBankAccount(db, { name: 'Kasse', accountId: giro });
+    createBankAccount(db, { name: 'Girokonto', iban: GIRO, institution: 'Testbank', accountId: null });
+    const [proposal] = proposeStatementAccounts(db, [statementFile('giro.pdf', [account({ iban: GIRO })])]);
+    expect(proposal).toMatchObject({ settled: false, account: giro });
+  });
+
+  test('the proposal lists all bank accounts with their account', () => {
+    const db = freshDb();
+    const giro = createAccount(db, 'Girokonto').id;
+    const kasse = createBankAccount(db, { name: 'Kasse', accountId: giro });
+    updateBankAccount(db, kasse.id, { archived: true });
+    createBankAccount(db, { name: 'Girokonto', iban: GIRO, institution: 'Testbank', accountId: giro });
+    const [proposal] = proposeStatementAccounts(db, [statementFile('giro.pdf', [account({ iban: GIRO })])]);
+    expect(proposal?.banks).toEqual([
+      { name: 'Kasse', accountId: giro },
+      { name: 'Girokonto', accountId: giro },
+    ]);
   });
 
   test('two IBANs on one bank account are rejected', () => {

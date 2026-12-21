@@ -3,14 +3,15 @@ import os from 'node:os';
 import path from 'node:path';
 import ExcelJS from 'exceljs';
 import { expect, test } from 'vitest';
-import { createBankAccount } from '../src/balances/bankAccounts';
+import { createBankAccount, listBankAccounts } from '../src/balances/bankAccounts';
+import { createCombinedAccount, updateCombinedAccount } from '../src/balances/accountPairs';
 import { openDatabase, type Db } from '../src/db/database';
 import { migrate } from '../src/db/migrations';
 import { exportYear } from '../src/export';
-import { commitImport, parseWorkbook, previewImport, proposeColumns } from '../src/import';
+import { commitImport, parseWorkbook, previewImport, proposeAccounts, proposeColumns } from '../src/import';
 import type { CommitRequest, SheetDiff } from '../src/import';
 import { LedgerHistory } from '../src/ledger/history';
-import { createAccount, listAccounts } from '../src/ledger/accounts';
+import { createAccount, listAccounts, updateAccount } from '../src/ledger/accounts';
 import { createCategory } from '../src/ledger/categories';
 import { seedDefaults } from '../src/ledger/defaults';
 import { createTransaction, getTransaction, listTransactions } from '../src/ledger/transactions';
@@ -37,6 +38,9 @@ const req = (src: { fileName: string; data: Uint8Array; workbook: CommitRequest[
   accounts: {},
   decisions: {},
 });
+
+const accountNamed = (db: Db, name: string) => listAccounts(db).find((a) => a.name === name);
+const bankNamed = (db: Db, name: string) => listBankAccounts(db).find((b) => b.name === name);
 
 const accountId = (db: Db, name: string): number => {
   const found = listAccounts(db).find((a) => a.name === name);
@@ -230,4 +234,47 @@ test('the template carries empty balances and imports without issues', async () 
   const wb = await parseWorkbook(data);
   expect(wb.sheets.every((s) => s.issues.length === 0)).toBe(true);
   expect(wb.sheets.every((s) => s.balances !== null && s.balances.length === 0)).toBe(true);
+});
+
+test('SampleDE after renaming an account proposes no new account', async () => {
+  const { db, history, backups } = freshBook();
+  commitImport(db, history, backups.fn, req(await load('SampleDE.xlsx')));
+  const bank = listAccounts(db).find((a) => a.name === 'Sample Bank')!;
+  updateAccount(db, bank.id, { name: 'Umbenannt' });
+  const again = await load('SampleDE.xlsx');
+  expect(proposeAccounts(db, again.workbook.sheets).filter((p) => p.source === 'new')).toEqual([]);
+  const accountsBefore = listAccounts(db);
+  commitImport(db, history, backups.fn, req(again));
+  expect(listAccounts(db)).toEqual(accountsBefore);
+});
+
+test('a renamed pair survives export and the original file', async () => {
+  const { db, history, backups } = freshBook();
+  const depot = createCombinedAccount(db, { name: 'Depotkonto' });
+  const source = await load('SampleDE.xlsx');
+  // Account 04 wird ein Paar aus Buchungskonto und Bankkonto, Account 01–03 nehmen die Vorschläge.
+  commitImport(db, history, backups.fn, {
+    ...req(source),
+    accounts: { 'Account 04': { accountId: depot.id } },
+    bankAccounts: { 'Account 04': { create: { name: 'Depotkonto', account: depot.id } } },
+  });
+  expect(bankNamed(db, 'Depotkonto')?.accountId).toBe(depot.id);
+  updateCombinedAccount(db, depot.id, { name: 'Umbenannt' });
+  expect(accountNamed(db, 'Umbenannt')?.id).toBe(depot.id);
+  expect(bankNamed(db, 'Umbenannt')?.accountId).toBe(depot.id);
+
+  const accountsBefore = listAccounts(db);
+  const banksBefore = listBankAccounts(db);
+  const { data } = await exportYear(db, { year: 2026, withBookings: true, language: 'de' });
+  const wb = await parseWorkbook(data);
+  const sel = { workbook: wb, sheets: wb.sheets.filter((s) => s.month !== null).map((s) => ({ name: s.name, month: s.month! })), columns: {}, accounts: {} };
+  expect(sumCounts(previewImport(db, sel))).toMatchObject({ new: 0, excel_changed: 0, app_changed: 0, conflict: 0 });
+  commitImport(db, history, backups.fn, { ...sel, fileName: 'x.xlsx', data, decisions: {} });
+  expect(listAccounts(db)).toEqual(accountsBefore);
+  expect(listBankAccounts(db)).toEqual(banksBefore);
+
+  // Dieselbe Datei noch einmal: ebenfalls ohne Änderungen und ohne neue Konten.
+  commitImport(db, history, backups.fn, req(source));
+  expect(listAccounts(db)).toEqual(accountsBefore);
+  expect(listBankAccounts(db)).toEqual(banksBefore);
 });

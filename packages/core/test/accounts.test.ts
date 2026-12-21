@@ -6,7 +6,7 @@ import { openDatabase } from '../src/db/database';
 import { migrate } from '../src/db/migrations';
 import { AccountInUseError, DuplicateNameError, InvalidNameError, InvalidTransactionError, NotFoundError } from '../src/errors';
 import { seedDefaults } from '../src/ledger/defaults';
-import { createAccount, deleteAccount, listAccounts, mergeAccount, updateAccount } from '../src/ledger/accounts';
+import { createAccount, deleteAccount, findAccountByAlias, listAccounts, mergeAccount, updateAccount } from '../src/ledger/accounts';
 
 const freshDb = () => {
   const db = openDatabase(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mosaix-acc-')), 'b.db'), null);
@@ -86,4 +86,45 @@ test('refuses to merge an account into itself or with unknown accounts', () => {
   expect(() => mergeAccount(db, giro.id, giro.id)).toThrow(InvalidTransactionError);
   expect(() => mergeAccount(db, giro.id, 999)).toThrow(NotFoundError);
   expect(() => mergeAccount(db, 999, giro.id)).toThrow(NotFoundError);
+});
+
+test('renaming keeps the old name as an alias', () => {
+  const db = freshDb();
+  const bank = createAccount(db, 'Bank');
+  updateAccount(db, bank.id, { name: 'Girokonto' });
+  expect(findAccountByAlias(db, 'bank')?.id).toBe(bank.id);
+});
+
+test('renaming back and forth leaves no alias on a used name', () => {
+  const db = freshDb();
+  const a = createAccount(db, 'A');
+  updateAccount(db, a.id, { name: 'B' });
+  updateAccount(db, a.id, { name: 'A' });
+  expect(findAccountByAlias(db, 'B')?.id).toBe(a.id);
+  expect(findAccountByAlias(db, 'A')).toBeNull();
+});
+
+test('changing only the case adds no alias', () => {
+  const db = freshDb();
+  const bank = createAccount(db, 'Bank');
+  updateAccount(db, bank.id, { name: 'bank' });
+  expect(db.prepare('SELECT count(*) AS n FROM account_aliases').get()).toEqual({ n: 0 });
+});
+
+test('a new account with an old name takes the name over', () => {
+  const db = freshDb();
+  const bank = createAccount(db, 'Bank');
+  updateAccount(db, bank.id, { name: 'Girokonto' });
+  createAccount(db, 'Bank');
+  expect(findAccountByAlias(db, 'Bank')).toBeNull();
+});
+
+test('merge moves aliases and the source name to the target', () => {
+  const db = freshDb();
+  const source = createAccount(db, 'Alt');
+  updateAccount(db, source.id, { name: 'Giro' });
+  const target = createAccount(db, 'Ziel');
+  mergeAccount(db, source.id, target.id);
+  expect(findAccountByAlias(db, 'Alt')?.id).toBe(target.id);
+  expect(findAccountByAlias(db, 'Giro')?.id).toBe(target.id);
 });

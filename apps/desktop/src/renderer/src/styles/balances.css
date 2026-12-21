@@ -48,6 +48,8 @@
 .balances-group th, .balances-group td { padding-top: 12px; padding-bottom: 12px; font-weight: 600; background: color-mix(in srgb, var(--line) 40%, transparent); }
 .balances-group th { font-size: 14px; }
 .balances-group .num { white-space: nowrap; }
+/* Bankname unter dem Kontonamen, wenn er vom Kontonamen abweicht */
+.balances-bankname { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--text-2); }
 .balances-row td { height: 38px; }
 .balances-row td:first-child { padding-left: 28px; color: var(--text-2); }
 .balances-row + .balances-row td { border-top: 1px solid var(--line); }
@@ -189,6 +191,14 @@
 .new-inline { display: flex; align-items: flex-end; gap: 10px; }
 .new-inline .field { flex: 1; margin-bottom: 0; }
 .new-inline .btn { margin-bottom: 0; padding: 7px 14px; }
+
+/* Dialog „Konten“: Paar mit abweichendem Bankkonto-Namen, Schalter für das Bankkonto im neuen Konto */
+.acct-bank-note { grid-column: 1 / -1; margin: -4px 0 12px; font-size: 12px; color: var(--text-2); }
+.acct-switch { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 13px; font-weight: 500; cursor: default; }
+.acct-switch input { margin: 0; accent-color: var(--accent); }
+.acct-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+.acct-actions .btn { padding: 6px 12px; }
+.acct-add { margin: 0 0 12px; padding: 12px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
 
 @media (max-width: 720px) {
   .balances-stats { grid-template-columns: 1fr; }

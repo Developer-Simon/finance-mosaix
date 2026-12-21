@@ -5,7 +5,7 @@ import { expect, test } from 'vitest';
 import { openDatabase } from '../src/db/database';
 import { migrate } from '../src/db/migrations';
 import { seedDefaults } from '../src/ledger/defaults';
-import { createAccount, listAccounts } from '../src/ledger/accounts';
+import { createAccount, listAccounts, updateAccount } from '../src/ledger/accounts';
 import { createCategory } from '../src/ledger/categories';
 import { guessKind, proposeAccounts, proposeColumns, saveColumnMappings } from '../src/import/mapping';
 import { parseWorkbook } from '../src/import';
@@ -82,6 +82,23 @@ test('existing account is matched case-insensitively', async () => {
   const s = (await load('SampleDE.xlsx')).sheets[0]!;
   const proposals = proposeAccounts(db, [s]);
   expect(proposals[0]).toEqual({ name: 'Sample Bank', target: { accountId: bank.id }, source: 'name' });
+});
+
+test('an old account name is proposed with its account', async () => {
+  const db = freshDb();
+  const bank = createAccount(db, 'Sample Bank');
+  updateAccount(db, bank.id, { name: 'Girokonto' });
+  const s = (await load('SampleDE.xlsx')).sheets[0]!;
+  expect(proposeAccounts(db, [s])[0]).toEqual({ name: 'Sample Bank', target: { accountId: bank.id }, source: 'saved' });
+});
+
+test('an account with the name wins over an alias', async () => {
+  const db = freshDb();
+  const bank = createAccount(db, 'Sample Bank');
+  const other = createAccount(db, 'Alt');
+  db.prepare("INSERT INTO account_aliases (source_name, account_id) VALUES ('Sample Bank', ?)").run(other.id);
+  const s = (await load('SampleDE.xlsx')).sheets[0]!;
+  expect(proposeAccounts(db, [s])[0]).toEqual({ name: 'Sample Bank', target: { accountId: bank.id }, source: 'name' });
 });
 
 test('rows without account use the first non-archived account', async () => {

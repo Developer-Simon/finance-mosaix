@@ -1,10 +1,9 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Account, BalanceGroup, BankAccount, CategoryNode, SplitProposal } from '@mosaix/core';
+import type { Account, BalanceGroup, CategoryNode, SplitProposal } from '@mosaix/core';
 import { describe, expect, test, vi } from 'vitest';
 import type { BalancesApi } from '../../src/renderer/src/api/balances';
 import type { LedgerApi } from '../../src/renderer/src/api/ledger';
-import { BankAccountsDialog } from '../../src/renderer/src/balances/BankAccountsDialog';
 import { CorrectionDialog } from '../../src/renderer/src/balances/CorrectionDialog';
 import { SplitDialog } from '../../src/renderer/src/balances/SplitDialog';
 
@@ -124,102 +123,5 @@ describe('Kontostände-Dialoge', () => {
     );
     dialog = await screen.findByRole('dialog', { name: 'Korrektur anpassen' });
     expect(within(dialog).getByText('Die Korrektur wird gelöscht.')).toBeTruthy();
-  });
-
-  test('bank accounts can be created, reordered, archived and assigned', async () => {
-    const user = userEvent.setup();
-    const list: BankAccount[] = [
-      { id: 1, name: 'Girokonto', iban: null, institution: null, kind: 'giro', accountId: 1, sortOrder: 1, archived: false },
-      { id: 2, name: 'Tagesgeld', iban: null, institution: null, kind: 'savings', accountId: null, sortOrder: 2, archived: false },
-    ];
-    const api = fakeApi({ bankAccounts: vi.fn(async () => list) });
-    const onChanged = vi.fn();
-    render(<BankAccountsDialog api={api} ledger={fakeLedger()} onClose={() => {}} onChanged={onChanged} />);
-
-    const dialog = await screen.findByRole('dialog', { name: 'Bankkonten' });
-    await screen.findByRole('listitem', { name: 'Tagesgeld' });
-
-    // Anlegen über das Formular am Ende.
-    const form = within(dialog).getByRole('form', { name: 'Neues Bankkonto' });
-    await user.type(within(form).getByRole('textbox', { name: 'Name' }), 'Sparkonto');
-    await user.click(within(form).getByRole('button', { name: 'Anlegen' }));
-    await waitFor(() => expect(api.createBankAccount).toHaveBeenCalledWith({
-      name: 'Sparkonto', iban: null, institution: null, kind: 'giro', accountId: null,
-    }));
-
-    // Reihenfolge: Tagesgeld nach oben tauscht die sortOrder mit Girokonto.
-    const tagesgeld = within(dialog).getByRole('listitem', { name: 'Tagesgeld' });
-    await user.click(within(tagesgeld).getByRole('button', { name: 'Nach oben' }));
-    await waitFor(() => expect(api.updateBankAccount).toHaveBeenCalledWith(2, { sortOrder: 1 }));
-    expect(api.updateBankAccount).toHaveBeenCalledWith(1, { sortOrder: 2 });
-
-    // Archivieren.
-    const girokonto = within(dialog).getByRole('listitem', { name: 'Girokonto' });
-    await user.click(within(girokonto).getByRole('button', { name: 'Archivieren' }));
-    await waitFor(() => expect(api.updateBankAccount).toHaveBeenCalledWith(1, { archived: true }));
-
-    // Buchungskonto zuordnen.
-    await user.click(within(tagesgeld).getByRole('button', { name: 'Buchungskonto: Kein Buchungskonto' }));
-    await user.click(screen.getByRole('option', { name: 'Giro' }));
-    await waitFor(() => expect(api.updateBankAccount).toHaveBeenCalledWith(2, { accountId: 1 }));
-    expect(onChanged).toHaveBeenCalled();
-  });
-
-  test('a bank account without IBAN or institution shows a hint until it is edited', async () => {
-    globalThis.localStorage?.clear();
-    const user = userEvent.setup();
-    const list: BankAccount[] = [
-      { id: 1, name: 'Comdirect', iban: null, institution: null, kind: 'giro', accountId: null, sortOrder: 1, archived: false },
-      { id: 2, name: 'Voll', iban: 'DE89370400440532013000', institution: 'Bank', kind: 'giro', accountId: null, sortOrder: 2, archived: false },
-    ];
-    const api = fakeApi({ bankAccounts: vi.fn(async () => list) });
-    render(<BankAccountsDialog bookId="b1" api={api} ledger={fakeLedger()} onClose={() => {}} onChanged={() => {}} />);
-    const comdirect = await screen.findByRole('listitem', { name: 'Comdirect' });
-    expect(within(comdirect).getByText('IBAN und Institut ergänzen')).toBeTruthy();
-    expect(within(screen.getByRole('listitem', { name: 'Voll' })).queryByText('IBAN und Institut ergänzen')).toBeNull();
-    await user.click(within(comdirect).getByRole('button', { name: 'Bearbeiten' }));
-    expect(within(comdirect).queryByText('IBAN und Institut ergänzen')).toBeNull();
-  });
-});
-
-describe('Bankkonten zusammenlegen', () => {
-  const ACCOUNT = (over: Partial<BankAccount>): BankAccount => ({
-    id: 1, name: 'Giro', iban: null, institution: null, kind: 'giro', accountId: null, sortOrder: 1, archived: false,
-    ...over,
-  });
-
-  test('merge shows differing months and reloads the list', async () => {
-    const user = userEvent.setup();
-    const accounts = [ACCOUNT({ id: 1, name: 'Giro' }), ACCOUNT({ id: 2, name: 'Tagesgeld', sortOrder: 2 })];
-    const api = fakeApi({
-      bankAccounts: vi.fn(async () => accounts),
-      mergePreview: vi.fn(async () => ({ differing: [{ month: '2026-05', sourceCents: 100000, targetCents: 90000 }] })),
-      mergeBankAccount: vi.fn(async () => accounts[1]),
-    });
-    render(<BankAccountsDialog api={api} ledger={fakeLedger()} onClose={vi.fn()} onChanged={vi.fn()} />);
-
-    const giro = await screen.findByRole('listitem', { name: 'Giro' });
-    await user.click(within(giro).getByRole('button', { name: /Zusammenlegen mit/ }));
-    await user.click(screen.getByRole('option', { name: 'Tagesgeld' }));
-
-    expect(await screen.findByText(/2026-05/)).toBeTruthy();
-    expect(screen.getByText('Danach lassen sich frühere Schritte nicht mehr rückgängig machen.')).toBeTruthy();
-    expect(api.mergePreview).toHaveBeenCalledWith(1, 2);
-
-    await user.click(screen.getByRole('button', { name: 'Zusammenlegen' }));
-    expect(api.mergeBankAccount).toHaveBeenCalledWith(1, 2);
-    await waitFor(() => expect(api.bankAccounts).toHaveBeenCalledTimes(2));
-  });
-
-  test('merge is not offered between two accounts with IBAN', async () => {
-    const accounts = [
-      ACCOUNT({ id: 1, name: 'Giro', iban: 'DE01' }),
-      ACCOUNT({ id: 2, name: 'Tagesgeld', iban: 'DE02', sortOrder: 2 }),
-    ];
-    const api = fakeApi({ bankAccounts: vi.fn(async () => accounts) });
-    render(<BankAccountsDialog api={api} ledger={fakeLedger()} onClose={vi.fn()} onChanged={vi.fn()} />);
-
-    const giro = await screen.findByRole('listitem', { name: 'Giro' });
-    expect(within(giro).queryByRole('button', { name: /Zusammenlegen mit/ })).toBeNull();
   });
 });

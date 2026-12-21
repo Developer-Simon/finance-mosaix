@@ -212,21 +212,12 @@
 .step-head p { margin: 2px 0 0; }
 .statement-accounts-step { display: flex; flex-direction: column; gap: 14px; }
 
-.account-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.account-card {
-  padding: 14px 16px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line);
-  transition: opacity 200ms var(--ease-out), background-color 200ms var(--ease-out);
-}
-.account-card.ignored { opacity: .55; background: transparent; }
-.account-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.account-card-head strong { font-weight: 600; }
-/* Ignorierte Konten klappen ihre Auswahl ein (grid-template-rows ist der übliche Weg für Höhe ohne feste Zahl). */
-.account-card-body { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 220ms var(--ease-out); }
-.account-card.ignored .account-card-body { grid-template-rows: 0fr; }
-.account-card-inner { overflow: hidden; min-height: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 20px; padding-top: 12px; }
-.account-card.ignored .account-card-inner { padding-top: 0; }
+.account-table { width: 100%; border-collapse: collapse; }
+.account-table th { text-align: left; font-weight: 500; font-size: 0.9em; padding: 0 12px 6px 0; }
+.account-table td { vertical-align: top; padding: 10px 12px 10px 0; border-top: 1px solid var(--line); }
+.account-table tr.ignored td:last-child .account-field { opacity: .55; }
+.account-table td strong { font-weight: 600; }
 .account-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.account-label { font-size: 11px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--text-2); }
 
 /* Prüfung: Auszüge als Karten, Umsätze als Liste mit Trennlinien */
 .statement-review-head { font-size: 15px; letter-spacing: -0.01em; }
@@ -255,7 +246,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .statement-accounts-step, .statement-review, .statement-commit { transition: opacity 160ms ease; @starting-style { opacity: 0; transform: none; } }
-  .account-card-body { transition: none; }
   .category-trigger:active { transform: none; }
 }
 

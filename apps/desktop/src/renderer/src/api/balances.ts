@@ -11,6 +11,7 @@ export interface BalancesApi {
   correct(month: string, body: { accountId: number; text: string; categoryId: number | null }): Promise<HistoryState>;
   decideStatement(month: string, bankAccountId: number, take: boolean): Promise<HistoryState>;
   bankAccounts(): Promise<BankAccount[]>;
+  orderBankAccounts(ids: number[]): Promise<BankAccount[]>;
   createBankAccount(input: BankAccountInput): Promise<BankAccount>;
   updateBankAccount(id: number, patch: BankAccountPatch): Promise<BankAccount>;
   deleteBankAccount(id: number): Promise<void>;
@@ -32,6 +33,7 @@ export function createBalancesApi(request: Request, bookId: string): BalancesApi
     decideStatement: (month, bankAccountId, take) =>
       request('PUT', `${monthPath(month)}/${bankAccountId}/statement`, { take }),
     bankAccounts: () => request('GET', `${base}/bank-accounts`),
+    orderBankAccounts: (ids) => request('PUT', `${base}/bank-accounts/order`, { ids }),
     createBankAccount: (input) => request('POST', `${base}/bank-accounts`, input),
     updateBankAccount: (id, patch) => request('PATCH', `${base}/bank-accounts/${id}`, patch),
     deleteBankAccount: async (id) => {

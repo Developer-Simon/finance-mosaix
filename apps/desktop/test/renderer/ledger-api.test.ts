@@ -26,6 +26,16 @@ test('batch posts the ops', async () => {
   expect(init.body).toBe(JSON.stringify({ ops }));
 });
 
+test('createAccount posts the account and its bank account', async () => {
+  const { api, last } = setup();
+  const input = { name: 'Giro', bank: { iban: null, institution: 'Sparkasse', kind: 'giro' as const } };
+  await api.ledger('privat').createAccount(input);
+  const [url, init] = last();
+  expect(url).toBe('http://127.0.0.1:1/api/books/privat/accounts');
+  expect(init.method).toBe('POST');
+  expect(init.body).toBe(JSON.stringify(input));
+});
+
 test('mergeCategory posts the target', async () => {
   const { api, last } = setup();
   await api.ledger('privat').mergeCategory(5, 7);

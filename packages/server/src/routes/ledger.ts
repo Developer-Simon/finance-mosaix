@@ -1,7 +1,8 @@
 import type { FastifyPluginAsync } from 'fastify';
 import {
-  createAccount, createCategory, deleteAccount, deleteCategory, listAccounts, listCategories, listTransactions,
-  mergeAccount, mergeCategory, rememberedCategoryId, setTransferCategory, TRANSFER_CATEGORY, updateAccount, updateCategory, type BookRegistry, type LedgerOp,
+  createCategory, createCombinedAccount, deleteCategory, deleteCombinedAccount, listAccounts, listCategories, listTransactions,
+  mergeAccount, mergeCategory, rememberedCategoryId, setTransferCategory, TRANSFER_CATEGORY, updateCategory, updateCombinedAccount,
+  type BookRegistry, type LedgerOp, type NewAccountInput,
 } from '@mosaix/core';
 import type { BookSessions } from '../sessions';
 import { errorResponses as errors } from '../schemas';
@@ -32,11 +33,27 @@ const categoryParams = {
   properties: { id: { type: 'string' }, categoryId: idSchema },
 } as const;
 
+const BANK_KINDS = ['giro', 'savings', 'broker_cash'] as const;
+
 const accountCreateBody = {
   type: 'object',
   required: ['name'],
   additionalProperties: false,
-  properties: { name: { type: 'string', minLength: 1, maxLength: 80 } },
+  properties: {
+    name: { type: 'string', minLength: 1, maxLength: 80 },
+    // Legt ein Bankkonto mit demselben Namen an.
+    bank: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        iban: { type: ['string', 'null'] },
+        institution: { type: ['string', 'null'] },
+        kind: { type: 'string', enum: BANK_KINDS },
+      },
+    },
+    // Ordnet ein vorhandenes, nicht zugeordnetes Bankkonto zu; sein Name bleibt.
+    bankAccountId: idSchema,
+  },
 } as const;
 
 const accountPatchBody = {
@@ -181,14 +198,14 @@ export const ledgerRoutes: FastifyPluginAsync<LedgerRoutesOptions> = async (app,
     async (request) => listAccounts(db(request.params.id)),
   );
 
-  app.post<BookParams & { Body: { name: string } }>(
+  app.post<BookParams & { Body: NewAccountInput }>(
     '/api/books/:id/accounts',
     {
       schema: {
         params: bookParams,
         body: accountCreateBody,
         operationId: 'createAccount',
-        summary: 'Legt ein neues Konto an.',
+        summary: 'Legt ein neues Konto an. Mit bank zugleich ein Bankkonto mit demselben Namen, mit bankAccountId ordnet es ein vorhandenes zu.',
         tags: ['accounts'],
         response: {
           201: { description: 'Das angelegte Konto', $ref: 'Account#' },
@@ -196,7 +213,7 @@ export const ledgerRoutes: FastifyPluginAsync<LedgerRoutesOptions> = async (app,
         },
       },
     },
-    async (request, reply) => reply.status(201).send(createAccount(db(request.params.id), request.body.name)),
+    async (request, reply) => reply.status(201).send(createCombinedAccount(db(request.params.id), request.body)),
   );
 
   app.patch<{ Params: { id: string; accountId: number }; Body: { name?: string; archived?: boolean } }>(
@@ -206,7 +223,7 @@ export const ledgerRoutes: FastifyPluginAsync<LedgerRoutesOptions> = async (app,
         params: accountParams,
         body: accountPatchBody,
         operationId: 'updateAccount',
-        summary: 'Benennt ein Konto um oder archiviert es.',
+        summary: 'Benennt ein Konto um oder archiviert es. Ist genau ein Bankkonto zugeordnet, gilt das auch für dieses.',
         tags: ['accounts'],
         response: {
           200: { description: 'Das geänderte Konto', $ref: 'Account#' },
@@ -214,7 +231,7 @@ export const ledgerRoutes: FastifyPluginAsync<LedgerRoutesOptions> = async (app,
         },
       },
     },
-    async (request) => updateAccount(db(request.params.id), request.params.accountId, request.body),
+    async (request) => updateCombinedAccount(db(request.params.id), request.params.accountId, request.body),
   );
 
   app.delete<{ Params: { id: string; accountId: number } }>(
@@ -223,7 +240,7 @@ export const ledgerRoutes: FastifyPluginAsync<LedgerRoutesOptions> = async (app,
       schema: {
         params: accountParams,
         operationId: 'deleteAccount',
-        summary: 'Löscht ein Konto ohne Buchungen.',
+        summary: 'Löscht ein Konto ohne Buchungen. Ist genau ein Bankkonto zugeordnet, wird es mit gelöscht, sofern es keine Kontostände hat.',
         tags: ['accounts'],
         response: {
           204: { description: 'Gelöscht' },
@@ -232,7 +249,7 @@ export const ledgerRoutes: FastifyPluginAsync<LedgerRoutesOptions> = async (app,
       },
     },
     async (request, reply) => {
-      deleteAccount(db(request.params.id), request.params.accountId);
+      deleteCombinedAccount(db(request.params.id), request.params.accountId);
       sessions.drop(request.params.id);
       return reply.status(204).send();
     },
