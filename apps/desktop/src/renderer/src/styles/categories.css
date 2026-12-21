@@ -78,14 +78,8 @@ button.kind-transfer { color: var(--warn); background: var(--warn-soft); }
 
 /* ── Überarbeitung: Kopf, Art-Legende, Gruppen als Karten ──────────────── */
 .cats-head { display: flex; align-items: center; gap: 14px; }
-.cats-title { flex: 1; min-width: 0; }
-.cats-title h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
-.cats-title p { margin: 2px 0 0; font-size: 13px; color: var(--text-2); }
 .cats-head .btn.with-icon { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; }
 .cats-head .btn .icon { width: 14px; height: 14px; }
-.cats-head .dlg-badge { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 12px; color: #fff;
-  background: linear-gradient(145deg, var(--accent), color-mix(in srgb, var(--accent) 55%, var(--brand-pink))); box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 35%, transparent); }
-.cats-head .dlg-badge .icon { width: 20px; height: 20px; }
 .cats-kinds { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; flex-wrap: wrap; }
 .kind-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; }
 .kind-chip .icon { width: 13px; height: 13px; }
@@ -116,39 +110,55 @@ button.kind-transfer { color: var(--warn); background: var(--warn-soft); }
 .kind-chip.kind-transfer { color: var(--warn); background: var(--warn-soft); }
 @media (prefers-reduced-motion: reduce) { .cat-group { animation: none; } .cat-group .cat-menu-toggle, .cat-add { transition: none; } }
 
-/* ── Abschnitt „Regeln“ unter dem Kategorienbaum ───────────────────────── */
-.rules { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
-.rules-head { display: flex; align-items: center; gap: 10px; }
-.rules-toggle { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 0; padding: 2px 4px; border-radius: 6px; cursor: default; }
-.rules-toggle:focus-visible { outline: 2px solid var(--accent); }
-.rules-title { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
-.rules-toggle .icon { width: 12px; height: 12px; color: var(--text-2); transition: transform 200ms var(--ease-out); transform: rotate(90deg); }
-.rules-toggle[aria-expanded="false"] .icon { transform: rotate(0deg); }
-.rules-head .btn.with-icon .icon { width: 13px; height: 13px; }
-.rules-body[hidden] { display: none; }
-.rules-body { display: flex; flex-direction: column; gap: 12px; padding: 12px; border-radius: 14px; background: var(--surface); box-shadow: 0 0 0 .5px var(--line-strong), 0 1px 2px rgba(0,0,0,.04); }
-.rules-group h4 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--text-2); }
-.rules-group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.rules-group-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
-.rules-group-head h4 { margin: 0; flex: 1; }
-.rule-search { max-width: 220px; }
-.rule-row { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 8px; }
+/* ── Umschalter Kategorien/Regeln ─────────────────────────────────────── */
+.cats-head { justify-content: space-between; min-height: 30px; }
+.cats-panel { display: flex; flex-direction: column; gap: 14px; transition: opacity 160ms var(--ease-out); }
+.cats-panel[hidden] { display: none; }
+@starting-style { .cats-panel { opacity: 0; } }
+.cats-subtitle { margin: 0; font-size: 13px; color: var(--text-2); }
+
+/* ── Reiter „Regeln“ ───────────────────────────────────────────────────── */
+.rules { display: flex; flex-direction: column; gap: 12px; }
+.rules-bar { display: flex; align-items: center; gap: 10px; }
+.rules-bar .btn { padding: 6px 14px; }
+.rule-search { flex: 1; min-width: 0; padding: 6px 12px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font: inherit; }
+.rule-search:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.rules-group { border-radius: 14px; background: var(--surface); padding: 6px 8px 8px; box-shadow: 0 0 0 .5px var(--line-strong), 0 1px 2px rgba(0,0,0,.04); }
+.rules-group-head { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; padding: 6px 8px; }
+.rules-group-head h3 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: -.005em; }
+.rules-group-head p { margin: 0; flex-basis: 100%; font-size: 12px; color: var(--text-2); }
+.rules-group ul { list-style: none; margin: 0; padding: 0; }
+.rules-group li + li { border-top: 1px solid var(--line); }
+.rule-row { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 8px; }
 @media (hover: hover) and (pointer: fine) { .rule-row:hover { background: var(--line); } }
-.rule-main { flex: 1; min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; font-size: 13px; }
-.rule-kind { font-size: 12px; color: var(--text-2); }
-.rule-key { font-weight: 500; overflow-wrap: anywhere; }
-.rule-target { color: var(--text-2); }
+.rule-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.rule-head { display: flex; align-items: baseline; gap: 6px; }
+.rule-kind { flex: none; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 18px; color: var(--accent); background: var(--accent-soft); }
+.rule-key { font-weight: 600; overflow-wrap: anywhere; }
+.rule-target { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--text-2); }
 .rule-mixed { color: var(--warn); }
-.rule-count { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
-.rule-actions { display: flex; gap: 4px; flex: none; }
-.rule-actions .btn.icon-only { padding: 3px 6px; }
+.rule-count { flex: none; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.rule-actions { display: flex; gap: 6px; flex: none; }
+.rule-actions .btn.icon-only { width: 30px; height: 28px; padding: 0; box-sizing: border-box; }
 .rule-actions .icon { width: 14px; height: 14px; }
-.rules-empty { margin: 0; font-size: 13px; color: var(--text-2); }
-.rules-showall { margin-top: 6px; }
-.rules-body > .cat-hint { margin: 0; }
-.rule-form { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px; background: color-mix(in srgb, var(--line) 45%, transparent); }
-.rule-form-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.rules-empty { margin: 0; padding: 24px 12px; text-align: center; color: var(--text-2); }
+.rules-showall { margin: 6px 0 0; }
+
+/* Formular wächst aus der Schaltfläche oben rechts bzw. aus der bearbeiteten Zeile */
+.rule-form { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin: 4px 0; padding: 14px; border-radius: 12px; background: var(--surface);
+  box-shadow: 0 0 0 1px var(--accent), 0 6px 20px rgba(0,0,0,.10); transform-origin: top right;
+  transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out); }
+@starting-style { .rule-form { opacity: 0; transform: scale(.98) translateY(-4px); } }
+.rule-form-fields { align-self: stretch; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
 .rule-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); }
-.rule-field .cat-input { width: 100%; }
-.rule-form-actions { display: flex; justify-content: flex-end; gap: 8px; }
-@media (prefers-reduced-motion: reduce) { .rules-toggle .icon { transition: none; } }
+.rule-field .cat-input { width: 100%; box-sizing: border-box; padding-block: 5px; border-color: var(--line-strong); box-shadow: none; }
+.rule-field .cat-input:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+/* Die Kategorie-Auswahl sieht wie die Felder daneben aus */
+.rule-field .category-trigger { display: flex; width: 100%; min-height: 30px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--text); font-size: 13px; }
+.rule-field .category-trigger::after { content: '▾'; margin-left: auto; padding-left: 8px; color: var(--text-2); }
+.rule-field .category-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.rule-form-actions { align-self: flex-end; display: flex; gap: 8px; }
+@media (prefers-reduced-motion: reduce) {
+  .rule-form { transition: opacity 150ms ease; }
+  @starting-style { .rule-form { transform: none; } }
+}

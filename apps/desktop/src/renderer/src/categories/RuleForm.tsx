@@ -53,7 +53,15 @@ export function RuleForm({ initial, tree, onSubmit, onCancel }: {
   }
 
   return (
-    <form className="rule-form" onSubmit={(event) => void submit(event)}>
+    <form
+      className="rule-form"
+      onSubmit={(event) => void submit(event)}
+      onKeyDown={(event) => {
+        // Esc in der offenen Kategorie-Auswahl schließt nur diese.
+        if (event.key !== 'Escape' || event.currentTarget.querySelector('.category-pop:not(.closing)') !== null) return;
+        onCancel();
+      }}
+    >
       <Segmented<RuleInput['kind']>
         label={t('rules.form.kind')}
         value={kind}

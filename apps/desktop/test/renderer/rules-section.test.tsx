@@ -146,7 +146,7 @@ describe('RulesSection', () => {
   });
   test('a missing API method keeps the section silent', async () => {
     render(<RulesSection api={fakeApi({ suggestionRules: undefined as never })} tree={cats} />);
-    await screen.findByRole('heading', { level: 3, name: /Regeln/ });
+    await screen.findByRole('button', { name: 'Regel' });
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -173,28 +173,47 @@ describe('RulesSection', () => {
     expect(screen.getByText('NEU FIRMA', { selector: '.rule-key' })).toBeTruthy();
   });
 
-  test('the title is a heading that wraps the toggle button, not the other way round', async () => {
+  test('editing opens the form in place of the row, Escape brings the row back', async () => {
+    const user = userEvent.setup();
     render(<RulesSection api={fakeApi()} tree={cats} />);
-    const heading = await screen.findByRole('heading', { level: 3, name: /Regeln/ });
-    expect(heading.querySelector('button')).not.toBeNull();
-    expect(heading.closest('button')).toBeNull();
+    const row = await entryOf('AMAZON PAYMENTS');
+    await user.click(within(row).getByRole('button', { name: 'Bearbeiten' }));
+    expect(row.querySelector('form')).not.toBeNull();
+    expect(row.querySelector('.rule-row')).toBeNull();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByLabelText('Suchwort')).toBeNull();
+    expect(within(await entryOf('AMAZON PAYMENTS')).getByRole('button', { name: 'Bearbeiten' })).toBeTruthy();
   });
 
-  test('collapsing keeps the body in the DOM and a typed pattern', async () => {
+  test('search covers every group and says when nothing matches', async () => {
+    const user = userEvent.setup();
+    render(<RulesSection api={fakeApi()} tree={cats} />);
+    const search = await screen.findByRole('searchbox');
+
+    await user.type(search, 'stadt');
+    expect(screen.getByText('Stadtwerke', { selector: '.rule-key' })).toBeTruthy();
+    expect(screen.queryByText('Gelernt')).toBeNull();
+    expect(screen.queryByText('Abgeschaltet')).toBeNull();
+
+    await user.clear(search);
+    await user.type(search, 'xyz');
+    expect(screen.getByText('Keine Treffer für „xyz“.')).toBeTruthy();
+  });
+
+  test('reports the number of defined and learned rules', async () => {
+    const onCount = vi.fn();
+    render(<RulesSection api={fakeApi()} tree={cats} onCount={onCount} />);
+    await waitFor(() => expect(onCount).toHaveBeenLastCalledWith(3));
+  });
+
+  test('Escape in the open category list closes only the list', async () => {
     const user = userEvent.setup();
     render(<RulesSection api={fakeApi()} tree={cats} />);
     await user.click(await screen.findByRole('button', { name: 'Regel' }));
-    await user.type(screen.getByLabelText('Suchwort'), 'Bäcker');
-
-    const toggle = screen.getByRole('button', { name: /^Regeln: / });
-    const controlled = toggle.getAttribute('aria-controls');
-    await user.click(toggle);
-    const body = document.getElementById(controlled!);
-    expect(body).not.toBeNull();
-    expect(body!.hidden).toBe(true);
-
-    await user.click(screen.getByRole('button', { name: /^Regeln: / }));
-    expect(document.getElementById(controlled!)!.hidden).toBe(false);
-    expect((screen.getByLabelText('Suchwort') as HTMLInputElement).value).toBe('Bäcker');
+    await user.click(screen.getByRole('button', { name: /^Kategorie/ }));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(document.querySelector('.category-pop')).toBeNull());
+    expect(screen.getByLabelText('Suchwort')).toBeTruthy();
   });
 });

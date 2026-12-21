@@ -100,6 +100,28 @@ describe('CategoriesScreen', () => {
     expect(api.categories).toHaveBeenCalledTimes(2);
   });
 
+  test('switches between categories and rules, the title is not repeated', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({
+      suggestionRules: vi.fn(async () => ({
+        rules: [{ id: 1, kind: 'contains' as const, pattern: 'Stadtwerke', text: 'Strom', categoryId: null }],
+        learned: [{ key: 'REWE MARKT', text: 'REWE', categoryId: null, mixed: false, count: 2 }],
+        disabled: [],
+      })),
+    });
+    render(<CategoriesScreen api={api} />);
+    await rowOf('Abos');
+    expect(screen.queryByRole('heading', { name: 'Kategorien' })).toBeNull();
+    const tree = document.getElementById('cats-panel-tree')!;
+    const rules = document.getElementById('cats-panel-rules')!;
+    expect(rules.hidden).toBe(true);
+
+    await user.click(await screen.findByRole('button', { name: 'Regeln (2)' }));
+    expect(rules.hidden).toBe(false);
+    expect(tree.hidden).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Hauptkategorie' })).toBeNull();
+  });
+
   test('the rules reload after a merge', async () => {
     const user = userEvent.setup();
     const api = fakeApi({
