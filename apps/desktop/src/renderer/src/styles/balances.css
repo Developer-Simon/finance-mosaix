@@ -190,6 +190,11 @@
 .new-inline .field { flex: 1; margin-bottom: 0; }
 .new-inline .btn { margin-bottom: 0; padding: 7px 14px; }
 
+/* Dialog „Konten“: Paar mit abweichendem Bankkonto-Namen, Schalter für das Bankkonto im neuen Konto */
+.acct-bank-note { grid-column: 1 / -1; margin: -4px 0 12px; font-size: 12px; color: var(--text-2); }
+.acct-switch { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 13px; font-weight: 500; cursor: default; }
+.acct-switch input { margin: 0; accent-color: var(--accent); }
+
 @media (max-width: 720px) {
   .balances-stats { grid-template-columns: 1fr; }
   .balances-account-fields { grid-template-columns: 1fr; }
