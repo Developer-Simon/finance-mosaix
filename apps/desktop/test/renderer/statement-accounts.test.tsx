@@ -45,7 +45,7 @@ async function uploadAndNext(user: ReturnType<typeof userEvent.setup>) {
 
 /** Zeile eines Auszugskontos, über die IBAN in der Beschriftung gefunden. */
 function rowOf(iban: string): HTMLElement {
-  return screen.getByText(iban, { exact: false, selector: 'span' }).closest('tr') as HTMLElement;
+  return screen.getByText(iban, { exact: false, selector: 'span' }).closest('li') as HTMLElement;
 }
 
 const SETTLED: StatementAccountProposal = {
@@ -155,6 +155,43 @@ describe('StatementImport: Konten-Schritt', () => {
     await user.click(screen.getByRole('button', { name: t('import.next') }));
     await vi.waitFor(() => expect(api.preview).toHaveBeenCalledWith('imp-1', {
       DE33: { bank: { bankAccountId: 7 }, account: 4 },
+    }));
+  });
+
+  test('"Wie Bankkonto" names the new ledger account like the bank account', async () => {
+    const user = userEvent.setup();
+    const api = rendered([GIRO]);
+
+    await uploadAndNext(user);
+
+    const giro = rowOf('DE22');
+    await user.click(within(giro).getByRole('button', { name: /^Buchungskonto:/ }));
+    await user.click(screen.getByRole('option', { name: /^Wie Bankkonto \(Bank Girokonto\)/ }));
+    await user.click(screen.getByRole('button', { name: t('import.next') }));
+
+    await vi.waitFor(() => expect(api.preview).toHaveBeenCalledWith('imp-1', {
+      DE22: { bank: { create: { name: 'Bank Girokonto' } }, account: 'new:Bank Girokonto' },
+    }));
+  });
+
+  test('one of two accounts can be ignored, the last one cannot', async () => {
+    const user = userEvent.setup();
+    const api = rendered([SAVINGS, GIRO]);
+
+    await uploadAndNext(user);
+
+    const giro = rowOf('DE22');
+    await user.click(within(giro).getByRole('button', { name: t('statements.accounts.ignore') }));
+    const savings = rowOf('DE11');
+    await user.click(within(savings).getByRole('button', { name: t('statements.accounts.ignore') }));
+    expect(screen.getByRole('alert').textContent).toBe(t('statements.accounts.allIgnored'));
+    expect((screen.getByRole('button', { name: t('import.next') }) as HTMLButtonElement).disabled).toBe(true);
+
+    await user.click(within(savings).getByRole('button', { name: t('statements.accounts.take') }));
+    await user.click(screen.getByRole('button', { name: t('import.next') }));
+    await vi.waitFor(() => expect(api.preview).toHaveBeenCalledWith('imp-1', {
+      DE11: { bank: { create: { name: 'Bank Tagesgeld' } }, account: 'new:Tagesgeld' },
+      DE22: { ignore: true },
     }));
   });
 });

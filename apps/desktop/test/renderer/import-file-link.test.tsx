@@ -6,7 +6,7 @@ import type { LedgerApi } from '../../src/renderer/src/api/ledger';
 import type { ImportsApi } from '../../src/renderer/src/api/imports';
 import type { StatementsApi } from '../../src/renderer/src/api/statements';
 import type { AnonymizeBridge } from '../../src/renderer/src/anonymize/AnonymizeDialog';
-import { ImportTabs } from '../../src/renderer/src/import/ImportTabs';
+import { ImportHub } from '../../src/renderer/src/import/ImportHub';
 import { t } from '../../src/renderer/src/i18n';
 import { accounts, cats } from './fixtures';
 
@@ -47,22 +47,12 @@ function fakeBridge(): AnonymizeBridge {
   } as unknown as AnonymizeBridge;
 }
 
-async function openStatements() {
-  const group = screen.getByRole('group', { name: t('import.tabs.label') });
-  await userEvent.click(within(group).getByRole('button', { name: t('import.tab.statements') }));
-}
-
-describe('ImportTabs: Einstieg in den Anonymisierungs-Dialog', () => {
-  test('the anonymize card is on the statements tab', async () => {
+describe('ImportHub: Einstieg in den Anonymisierungs-Dialog', () => {
+  test('the anonymize card is on the import start', async () => {
     const user = userEvent.setup();
     render(
-      <ImportTabs api={api} ledger={ledger} bookId="privat" onNavigate={vi.fn()} anonymizeBridge={fakeBridge()} />,
+      <ImportHub api={api} ledger={ledger} bookId="privat" onNavigate={vi.fn()} anonymizeBridge={fakeBridge()} />,
     );
-
-    // Im Excel-Reiter gibt es keine Karte mehr.
-    expect(screen.queryByRole('region', { name: t('import.anonymize.title') })).toBeNull();
-
-    await openStatements();
 
     const region = screen.getByRole('region', { name: t('import.anonymize.title') });
     const button = within(region).getByRole('button', { name: t('import.anonymize.button') });
@@ -77,9 +67,7 @@ describe('ImportTabs: Einstieg in den Anonymisierungs-Dialog', () => {
   });
 
   test('ohne Bridge fehlt die Karte', async () => {
-    render(<ImportTabs api={api} ledger={ledger} bookId="privat" onNavigate={vi.fn()} />);
-    await openStatements();
-
+    render(<ImportHub api={api} ledger={ledger} bookId="privat" onNavigate={vi.fn()} />);
     expect(screen.queryByRole('region', { name: t('import.anonymize.title') })).toBeNull();
     expect(screen.queryByRole('button', { name: t('import.anonymize.button') })).toBeNull();
   });

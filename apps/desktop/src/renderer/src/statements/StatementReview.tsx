@@ -102,7 +102,7 @@ export function StatementReview({ plan, decisions, categories, onChange, onBack,
           ))}
         </section>
       </div>
-      <div className="statement-actions">
+      <div className="statement-actions spread">
         <button type="button" className="btn" onClick={onBack}>{t('import.back')}</button>
         <span className="statement-period">{open > 0 ? t('statements.review.open', { n: open }) : ''}</span>
         <button type="button" className="btn primary" disabled={open > 0} onClick={onNext}>{t('import.next')}</button>

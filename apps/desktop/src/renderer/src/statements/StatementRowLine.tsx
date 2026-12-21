@@ -1,8 +1,8 @@
-import { useState } from 'react';
 import type { CategoryNode } from '@mosaix/core';
 import { formatCents } from '@mosaix/core/money';
 import type { BookingChoice, RowDecision, StatementPlan, StatementRow } from '@mosaix/core/statements';
-import { ChoiceEditor, type Choice } from '../ledger/ChoiceEditor';
+import type { Choice } from '../ledger/ChoiceEditor';
+import { CategoryPicker } from './CategoryPicker';
 import { categoryPath } from '../ledger/listModel';
 import { t } from '../i18n';
 import { CategoryPill } from '../ui/CategoryPill';
@@ -36,7 +36,6 @@ export function StatementRowLine({ plan, row, decision, takenLinks, categories, 
   onDecide(patch: RowDecision): void;
   onApplyParty(): void;
 }) {
-  const [picking, setPicking] = useState(false);
   const eff = effective(row, decision);
   const isNew = eff.booking === 'new';
   const isPair = eff.partner !== null;
@@ -78,7 +77,7 @@ export function StatementRowLine({ plan, row, decision, takenLinks, categories, 
       <div className="statement-row-main">
         <span className="statement-period">{row.bookingDate}</span>
         <span className="statement-row-text">{eff.text}</span>
-        <span className="statement-row-amount">{formatCents(row.cents)}</span>
+        <span className={row.cents > 0 ? 'statement-row-amount in' : 'statement-row-amount'}>{formatCents(row.cents)}</span>
         {row.previous === 'deleted' && <span className="chip none">{t('statements.row.deleted')}</span>}
         {row.previous === 'skipped' && <span className="chip none">{t('statements.row.skipped')}</span>}
       </div>
@@ -118,29 +117,15 @@ export function StatementRowLine({ plan, row, decision, takenLinks, categories, 
               value={eff.text}
               onChange={(event) => onDecide({ text: event.target.value })}
             />
-            <div className="import-target">
-              <button type="button" className="btn" aria-label={t('statements.row.category')} onClick={() => setPicking((p) => !p)}>
-                <CategoryPill categoryId={eff.categoryId} label={categoryLabel} tree={categories} missing={eff.categoryId === null} />
-              </button>
-              {picking && (
-                <ChoiceEditor
-                  choices={categoryChoices(categories)}
-                  initial=""
-                  action={{
-                    label: t('statements.review.noCategory'),
-                    onPick: () => {
-                      setPicking(false);
-                      onDecide({ categoryId: null });
-                    },
-                  }}
-                  onPick={(choice) => {
-                    setPicking(false);
-                    onDecide({ categoryId: choice.id });
-                  }}
-                  onCancel={() => setPicking(false)}
-                />
-              )}
-            </div>
+            <CategoryPicker
+              label={t('statements.row.category')}
+              choices={categoryChoices(categories)}
+              noneLabel={t('statements.review.noCategory')}
+              onPick={(id) => onDecide({ categoryId: id })}
+              onNone={() => onDecide({ categoryId: null })}
+            >
+              <CategoryPill categoryId={eff.categoryId} label={categoryLabel} tree={categories} missing={eff.categoryId === null} />
+            </CategoryPicker>
             {edited && partyCount > 0 && (
               <button type="button" className="btn" onClick={onApplyParty}>
                 {t('statements.review.applyParty', { n: partyCount, party: row.text })}

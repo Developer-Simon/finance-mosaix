@@ -3,9 +3,9 @@ import type { Account, CategoryNode } from '@mosaix/core';
 import type { AccountChoices, StatementAccountProposal, StatementPlan } from '@mosaix/core/statements';
 import type { LedgerApi } from '../api/ledger';
 import type { UploadedStatement, StatementsApi } from '../api/statements';
-import { errorText, t } from '../i18n';
+import { errorText, t, type MessageKey } from '../i18n';
+import { Steps } from '../ui/Steps';
 import type { ScreenId } from '../shell/nav';
-import type { AnonymizeBridge } from '../anonymize/AnonymizeDialog';
 import { StatementFiles } from './StatementFiles';
 import { StatementAccounts } from './StatementAccounts';
 import { StatementReview } from './StatementReview';
@@ -13,6 +13,9 @@ import { StatementCommit } from './StatementCommit';
 import type { Decisions } from './rowsModel';
 
 type Step = 'files' | 'accounts' | 'preview' | 'commit';
+
+const STEPS: readonly MessageKey[] = ['statements.step.files', 'statements.step.accounts', 'statements.step.review', 'statements.step.commit'];
+const STEP_INDEX: Record<Step, number> = { files: 0, accounts: 1, preview: 2, commit: 3 };
 
 /** Reihenfolge der Auszüge wie hochgeladen; eine identische Datei erscheint nur einmal. */
 function sameAccepted(a: UploadedStatement, b: UploadedStatement): boolean {
@@ -44,11 +47,13 @@ function PreviewLoader({ api, ledger, importId, choices, onLoaded }: {
   return <p className="statement-busy" role="status">{t('statements.previewLoading')}</p>;
 }
 
-export function StatementImport({ api, ledger, onNavigate, anonymizeBridge }: {
+export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave }: {
   api: StatementsApi;
   ledger: LedgerApi;
   onNavigate(screen: ScreenId, month: string): void;
-  anonymizeBridge?: AnonymizeBridge;
+  /** Vom gemeinsamen Einstieg übergebene PDFs: werden sofort geprüft. */
+  initialFiles?: File[];
+  onLeave?(): void;
 }) {
   const [step, setStep] = useState<Step>('files');
   const [files, setFiles] = useState<UploadedStatement[]>([]);
@@ -113,6 +118,15 @@ export function StatementImport({ api, ledger, onNavigate, anonymizeBridge }: {
     }
   }
 
+  const started = useRef(false);
+  useEffect(() => {
+    if (initialFiles && initialFiles.length > 0 && !started.current) {
+      started.current = true;
+      void onAdd(initialFiles);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const anyAccepted = files.some((f) => f.accepted);
 
   // Sind alle Konten schon zugeordnet, entfällt der Konten-Schritt.
@@ -139,6 +153,7 @@ export function StatementImport({ api, ledger, onNavigate, anonymizeBridge }: {
 
   return (
     <div className="import-step statements">
+      <Steps steps={STEPS} current={STEP_INDEX[step]} />
       {step === 'files' && (
         <>
           <StatementFiles
@@ -147,9 +162,11 @@ export function StatementImport({ api, ledger, onNavigate, anonymizeBridge }: {
             error={error}
             onAdd={(list) => void onAdd(list)}
             onRemove={(index) => void onRemove(index)}
-            anonymizeBridge={anonymizeBridge}
           />
-          <div className="statement-actions">
+          <div className="statement-actions spread">
+            {onLeave && (
+              <button type="button" className="btn" onClick={onLeave}>{t('import.hub.cancel')}</button>
+            )}
             <button type="button" className="btn primary" disabled={!anyAccepted || busy} onClick={() => void onNextFiles()}>
               {t('import.next')}
             </button>

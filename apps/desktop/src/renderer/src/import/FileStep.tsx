@@ -1,4 +1,4 @@
-import { useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { ApiError } from '../api/client';
 import type { ImportSession, ImportsApi } from '../api/imports';
 import { errorText, t } from '../i18n';
@@ -11,10 +11,12 @@ function lastImportName(bookId: string): string | null {
   }
 }
 
-export function FileStep({ api, bookId, onUploaded }: {
+export function FileStep({ api, bookId, onUploaded, initialFile }: {
   api: ImportsApi;
   bookId: string;
   onUploaded(session: ImportSession): void;
+  /** Schon gewählte Datei (vom gemeinsamen Einstieg): wird sofort hochgeladen. */
+  initialFile?: File;
 }) {
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -32,6 +34,15 @@ export function FileStep({ api, bookId, onUploaded }: {
       setProgress(null);
     }
   }
+
+  const started = useRef(false);
+  useEffect(() => {
+    if (initialFile && !started.current) {
+      started.current = true;
+      void send(initialFile);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function onDrop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault();

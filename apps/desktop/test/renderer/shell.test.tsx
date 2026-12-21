@@ -48,22 +48,13 @@ test('the import screen has two tabs and keeps the state of each', async () => {
   render(<AppShell bookName="Privat" bookId="privat" bookEncrypted={false} api={importTabsApi} bookSwitcher={null} />);
   await userEvent.click(screen.getByRole('button', { name: 'Import' }));
 
-  const group = screen.getByRole('group', { name: t('import.tabs.label') });
-  expect(within(group).getByRole('button', { name: 'Excel' }).getAttribute('aria-pressed')).toBe('true');
-  // Die Kontoauszug-API entsteht erst beim ersten Öffnen des Reiters.
+  // Ein gemeinsamer Einstieg, keine Reiter; die PDF-API entsteht erst mit der ersten PDF-Datei.
+  expect(screen.queryByRole('group', { name: 'Importart' })).toBeNull();
   expect(importTabsApi.statements).not.toHaveBeenCalled();
 
-  await userEvent.click(within(group).getByRole('button', { name: 'Kontoauszüge' }));
-  expect(importTabsApi.statements).toHaveBeenCalledTimes(1);
-  const input = screen.getByLabelText(t('statements.choose'));
+  const input = screen.getByLabelText(t('import.hub.choose'));
   await userEvent.upload(input, new File(['%PDF'], 'auszug.pdf', { type: 'application/pdf' }));
   expect(await screen.findByText('auszug.pdf')).toBeTruthy();
-
-  await userEvent.click(within(group).getByRole('button', { name: 'Excel' }));
-  expect(screen.getByText('auszug.pdf').closest('[hidden]')).not.toBeNull();
-
-  await userEvent.click(within(group).getByRole('button', { name: 'Kontoauszüge' }));
-  expect(screen.getByText('auszug.pdf').closest('[hidden]')).toBeNull();
   expect(importTabsApi.statements).toHaveBeenCalledTimes(1);
   expect(statements.start).toHaveBeenCalledTimes(1);
 });

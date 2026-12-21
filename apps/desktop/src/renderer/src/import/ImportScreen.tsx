@@ -10,7 +10,7 @@ import {
 import { resolveBankTargets } from './BankTargets';
 import { CommitStep } from './CommitStep';
 import { ReviewStep } from './ReviewStep';
-import { Icon } from '../shell/icons';
+import { Steps } from '../ui/Steps';
 import type { ScreenId } from '../shell/nav';
 
 type Step = 'file' | 'sheets' | 'review' | 'commit';
@@ -43,11 +43,15 @@ function previewBody(session: ImportSession, mapping: Mapping, rows: AccountRow[
   };
 }
 
-export function ImportScreen({ api, ledger, bookId, onNavigate }: {
+export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onLeave }: {
   api: ImportsApi;
   ledger: LedgerApi;
   bookId: string;
   onNavigate(screen: ScreenId, month: string): void;
+  /** Vom gemeinsamen Einstieg übergebene Datei. */
+  initialFile?: File;
+  /** Zurück zum gemeinsamen Einstieg statt zum eigenen Dateischritt. */
+  onLeave?(): void;
 }) {
   useLocale();
   const [step, setStep] = useState<Step>('file');
@@ -105,6 +109,7 @@ export function ImportScreen({ api, ledger, bookId, onNavigate }: {
   }
 
   function onAnotherFile() {
+    if (onLeave) return onLeave();
     setSession(null);
     setMapping(EMPTY_MAPPING);
     setDiffs(null);
@@ -123,21 +128,9 @@ export function ImportScreen({ api, ledger, bookId, onNavigate }: {
 
   return (
     <div className="import">
-      <ol className="steps">
-        {STEPS.map((key, index) => (
-          <li key={key}>
-            <span
-              className={index === STEP_INDEX[step] ? 'on' : index < STEP_INDEX[step] ? 'done' : undefined}
-              aria-current={index === STEP_INDEX[step] ? 'step' : undefined}
-            >
-              <b aria-hidden="true">{index < STEP_INDEX[step] ? <Icon name="check" /> : index + 1}</b>
-              {t(key)}
-            </span>
-          </li>
-        ))}
-      </ol>
+      <Steps steps={STEPS} current={STEP_INDEX[step]} />
 
-      {step === 'file' && <FileStep api={api} bookId={bookId} onUploaded={onUploaded} />}
+      {step === 'file' && <FileStep api={api} bookId={bookId} onUploaded={onUploaded} initialFile={initialFile} />}
       {step === 'sheets' && session && (
         <MappingStep
           session={session}
@@ -148,7 +141,7 @@ export function ImportScreen({ api, ledger, bookId, onNavigate }: {
           accountRows={rows}
           busy={busy}
           error={error}
-          onBack={() => setStep('file')}
+          onBack={() => (onLeave ? onLeave() : setStep('file'))}
           onNext={() => void onNext()}
         />
       )}

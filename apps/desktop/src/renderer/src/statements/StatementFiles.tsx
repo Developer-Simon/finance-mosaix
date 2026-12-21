@@ -1,7 +1,6 @@
 import { useState, type DragEvent } from 'react';
 import type { UploadedStatement, StatementRejection } from '../api/statements';
 import { t, type MessageKey } from '../i18n';
-import { AnonymizeDialog, type AnonymizeBridge } from '../anonymize/AnonymizeDialog';
 
 /** Ablehnungsgrund mit Seite und Zeile, nur wenn vorhanden. */
 function rejectionText(rejection: StatementRejection): string {
@@ -14,16 +13,14 @@ function rejectionText(rejection: StatementRejection): string {
 }
 
 /** Dateischritt: PDFs wählen oder ablegen, je Datei das Ergebnis der Prüfung, Entfernen angenommener Dateien. */
-export function StatementFiles({ files, busy, error, onAdd, onRemove, anonymizeBridge }: {
+export function StatementFiles({ files, busy, error, onAdd, onRemove }: {
   files: UploadedStatement[];
   busy: boolean;
   error: string | null;
   onAdd(list: File[]): void;
   onRemove(index: number): void;
-  anonymizeBridge?: AnonymizeBridge;
 }) {
   const [dragging, setDragging] = useState(false);
-  const [anonymizeOpen, setAnonymizeOpen] = useState(false);
 
   function onDrop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault();
@@ -92,24 +89,6 @@ export function StatementFiles({ files, busy, error, onAdd, onRemove, anonymizeB
         </ul>
       )}
 
-      {anonymizeBridge && (
-        <section className="import-send" aria-labelledby="statements-send-title">
-          <span className="import-send-icon" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M22 2 11 13" />
-              <path d="M22 2 15 22l-4-9-9-4 20-7z" />
-            </svg>
-          </span>
-          <div>
-            <h3 id="statements-send-title">{t('import.anonymize.title')}</h3>
-            <p>{t('import.anonymize.text')}</p>
-          </div>
-          <button type="button" className="btn primary" onClick={() => setAnonymizeOpen(true)}>
-            {t('import.anonymize.button')}
-          </button>
-          <AnonymizeDialog open={anonymizeOpen} onClose={() => setAnonymizeOpen(false)} bridge={anonymizeBridge} />
-        </section>
-      )}
     </div>
   );
 }
