@@ -8,6 +8,7 @@ import { BookTooNewError } from '../src/errors';
 import { INIT_SQL } from '../src/db/schema/001-init';
 import { SPLIT_TOTAL_SQL } from '../src/db/schema/002-split-total';
 import { IMPORT_SQL } from '../src/db/schema/003-import';
+import { BALANCES_SQL } from '../src/db/schema/004-balances';
 
 let db: Db;
 beforeEach(() => {
@@ -19,10 +20,10 @@ test('migrates a fresh database to the latest version', () => {
   expect(getSchemaVersion(db)).toBe(0);
   expect(needsMigration(db)).toBe(true);
   expect(migrate(db)).toEqual({ from: 0, to: LATEST_SCHEMA_VERSION });
-  expect(LATEST_SCHEMA_VERSION).toBe(4);
+  expect(LATEST_SCHEMA_VERSION).toBe(5);
   expect(tables()).toEqual(['accounts', 'balance_checks', 'bank_account_aliases', 'bank_accounts', 'categories', 'category_mappings',
-    'import_files', 'import_sources', 'import_tombstones', 'meta', 'opening_split', 'opening_totals', 'transaction_lines', 'transactions']);
-  expect(migrate(db)).toEqual({ from: 4, to: 4 });
+    'import_files', 'import_sources', 'import_tombstones', 'meta', 'opening_split', 'opening_totals', 'statement_sources', 'statements', 'transaction_lines', 'transactions']);
+  expect(migrate(db)).toEqual({ from: 5, to: 5 });
   expect(needsMigration(db)).toBe(false);
 });
 
@@ -63,7 +64,7 @@ function versionThreeBook(): void {
 test('one opening per month becomes a total without a split', () => {
   versionThreeBook();
   db.prepare("INSERT INTO opening_balances (account_id, month, amount_cents) VALUES (1, '2026-06', 6795400)").run();
-  expect(migrate(db)).toEqual({ from: 3, to: 4 });
+  expect(migrate(db)).toEqual({ from: 3, to: 5 });
   expect(db.prepare('SELECT month, amount_cents, account_id FROM opening_totals').all())
     .toEqual([{ month: '2026-06', amount_cents: 6795400, account_id: 1 }]);
   expect(db.prepare('SELECT * FROM opening_split').all()).toEqual([]);
@@ -73,7 +74,7 @@ test('several accounts in the earliest month become the split', () => {
   versionThreeBook();
   db.prepare(`INSERT INTO opening_balances (account_id, month, amount_cents) VALUES
     (1, '2026-01', 100000), (2, '2026-01', 50000), (1, '2026-04', 123456)`).run();
-  expect(migrate(db)).toEqual({ from: 3, to: 4 });
+  expect(migrate(db)).toEqual({ from: 3, to: 5 });
   expect(db.prepare('SELECT month, amount_cents, account_id FROM opening_totals ORDER BY month').all()).toEqual([
     { month: '2026-01', amount_cents: 150000, account_id: 1 },
     { month: '2026-04', amount_cents: 123456, account_id: 1 },
@@ -82,4 +83,20 @@ test('several accounts in the earliest month become the split', () => {
     { account_id: 1, month: '2026-01', amount_cents: 100000 },
     { account_id: 2, month: '2026-01', amount_cents: 50000 },
   ]);
+});
+
+test('migration 5 keeps balance checks', () => {
+  db.exec(INIT_SQL + SPLIT_TOTAL_SQL + IMPORT_SQL + BALANCES_SQL);
+  db.prepare("INSERT INTO meta (key, value) VALUES ('schema_version', '4')").run();
+  db.prepare("INSERT INTO bank_accounts (id, name, kind) VALUES (1, 'Giro', 'giro'), (2, 'Sparkonto', 'savings')").run();
+  db.prepare(`INSERT INTO balance_checks (bank_account_id, month, amount_cents, expression, source, excel_cents, excel_expression) VALUES
+    (1, '2026-05', 123456, '1234,56+0', 'manual', NULL, NULL),
+    (2, '2026-05', NULL, NULL, 'excel', 50000, '500,00')`).run();
+  expect(migrate(db)).toEqual({ from: 4, to: 5 });
+  expect(db.prepare('SELECT bank_account_id, month, amount_cents, expression, source, excel_cents, excel_expression, statement_cents, statement_decided_cents FROM balance_checks ORDER BY bank_account_id').all()).toEqual([
+    { bank_account_id: 1, month: '2026-05', amount_cents: 123456, expression: '1234,56+0', source: 'manual', excel_cents: null, excel_expression: null, statement_cents: null, statement_decided_cents: null },
+    { bank_account_id: 2, month: '2026-05', amount_cents: null, expression: null, source: 'excel', excel_cents: 50000, excel_expression: '500,00', statement_cents: null, statement_decided_cents: null },
+  ]);
+  db.prepare("INSERT INTO balance_checks (bank_account_id, month, source, statement_cents) VALUES (1, '2026-06', 'statement', 99900)").run();
+  expect(() => db.prepare("INSERT INTO balance_checks (bank_account_id, month, source) VALUES (2, '2026-06', 'foo')").run()).toThrow(/CHECK/);
 });
