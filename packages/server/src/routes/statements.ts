@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { MosaixError, NotFoundError, type BookRegistry } from '@mosaix/core';
 import {
-  commitStatements, planStatements, proposeStatementAccounts, readStatement,
+  attachSuggestions, commitStatements, planStatements, proposeStatementAccounts, readStatement,
   type AccountChoices, type ReadResult, type RejectionReason, type RowDecision, type StatementFile,
 } from '@mosaix/core/statements';
 import type { BookSessions } from '../sessions';
@@ -385,7 +385,7 @@ export const statementRoutes: FastifyPluginAsync<StatementRoutesOptions> = async
     async (request) => {
       const { id, importId } = request.params;
       const session = sessions.statements.get(id, importId);
-      return planStatements(db(id), session.files, request.body.accounts);
+      return attachSuggestions(db(id), planStatements(db(id), session.files, request.body.accounts));
     },
   );
 

@@ -2637,6 +2637,75 @@
           }
         }
       },
+      "SuggestionSource": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "rule",
+              "learned",
+              "excel",
+              "booking",
+              "keyword"
+            ]
+          },
+          "count": {
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          },
+          "word": {
+            "type": "string"
+          }
+        }
+      },
+      "Suggestion": {
+        "type": "object",
+        "required": [
+          "text",
+          "textSource",
+          "categoryId",
+          "categorySource"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "textSource": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SuggestionSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "categoryId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "categorySource": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SuggestionSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "StatementRow": {
         "type": "object",
         "required": [
@@ -2652,6 +2721,8 @@
           "purpose",
           "rawText",
           "text",
+          "party",
+          "suggestion",
           "ownTransfer",
           "candidates",
           "partners",
@@ -2716,6 +2787,12 @@
           },
           "text": {
             "type": "string"
+          },
+          "party": {
+            "type": "string"
+          },
+          "suggestion": {
+            "$ref": "#/components/schemas/Suggestion"
           },
           "ownTransfer": {
             "type": "boolean"

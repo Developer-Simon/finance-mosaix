@@ -6,6 +6,8 @@ import { rememberedCategoryId, TRANSFER_CATEGORY } from '../ledger/metaCategory.
 import { matchBookings, matchTransfers } from './match.ts';
 import { fingerprintOf } from './store.ts';
 import type { StatementAccount, StatementLine } from './types.ts';
+import { partyKey } from '../suggestions/keywords.ts';
+import type { Suggestion } from '../suggestions/types.ts';
 
 export type BookingChoice = 'new' | 'skip' | { link: number };
 export interface BookingCandidate { transactionId: number; date: string; text: string; excelNr: number | null }
@@ -17,6 +19,8 @@ export interface StatementRow extends StatementLine {
   previous: 'deleted' | 'skipped' | null;             // gespeichert, aber ohne Buchung
   sourceId: number | null;
   text: string;                                       // Gegenpartei, sonst Vorgang
+  party: string;                                      // partyKey der Zeile, '' möglich
+  suggestion: Suggestion;                             // Vorschlag; ohne attachSuggestions nur der Rohtext
   ownTransfer: boolean;
   candidates: BookingCandidate[];
   partners: PartnerCandidate[];
@@ -132,6 +136,8 @@ export function planStatements(db: Db, allFiles: StatementFile[], allChoices: Ac
         previous,
         sourceId: stored?.id ?? null,
         text: line.counterparty ? line.counterparty : line.operation,
+        party: partyKey({ counterparty: line.counterparty, operation: line.operation }),
+        suggestion: { text: line.counterparty ? line.counterparty : line.operation, textSource: null, categoryId: null, categorySource: null },
         ownTransfer: false,
         candidates: [],
         partners: [],

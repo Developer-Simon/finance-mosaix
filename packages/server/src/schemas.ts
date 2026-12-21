@@ -1018,12 +1018,39 @@ const statementCandidate = {
   },
 } as const;
 
+// Herkunft eines Vorschlags; count, text und word nur bei den Stufen, die sie liefern.
+const suggestionSource = {
+  $id: 'SuggestionSource',
+  type: 'object',
+  required: ['kind'],
+  additionalProperties: false,
+  properties: {
+    kind: { type: 'string', enum: ['rule', 'learned', 'excel', 'booking', 'keyword'] },
+    count: { type: 'integer' },
+    text: { type: 'string' },
+    word: { type: 'string' },
+  },
+} as const;
+
+const suggestion = {
+  $id: 'Suggestion',
+  type: 'object',
+  required: ['text', 'textSource', 'categoryId', 'categorySource'],
+  additionalProperties: false,
+  properties: {
+    text: { type: 'string' },
+    textSource: { anyOf: [{ $ref: 'SuggestionSource#' }, { type: 'null' }] },
+    categoryId: nullableInt,
+    categorySource: { anyOf: [{ $ref: 'SuggestionSource#' }, { type: 'null' }] },
+  },
+} as const;
+
 const statementRow = {
   $id: 'StatementRow',
   type: 'object',
   required: [
     'key', 'previous', 'sourceId', 'bookingDate', 'valueDate', 'cents', 'counterparty', 'counterpartyIban',
-    'operation', 'purpose', 'rawText', 'text', 'ownTransfer', 'candidates', 'partners', 'booking', 'partner', 'open',
+    'operation', 'purpose', 'rawText', 'text', 'party', 'suggestion', 'ownTransfer', 'candidates', 'partners', 'booking', 'partner', 'open',
   ],
   additionalProperties: false,
   properties: {
@@ -1039,6 +1066,8 @@ const statementRow = {
     purpose: { type: 'string' },
     rawText: { type: 'string' },
     text: { type: 'string' },
+    party: { type: 'string' },
+    suggestion: { $ref: 'Suggestion#' },
     ownTransfer: { type: 'boolean' },
     candidates: { type: 'array', items: statementCandidate },
     partners: {
@@ -1150,7 +1179,7 @@ export const SCHEMAS = [
   totals, monthTotals, breakdownGroup, overviewReport, trendPoint, trendReport, cashFlow, dataMonths,
   exportWarning, exportSummarySchema,
   bankAccount, balanceSummary, bankRow, balanceCorrection, balanceGroup, pendingCorrection, balanceReport, splitProposal, mergePreview, transferCategory,
-  statementRejection, statementFileResult, statementAccountProposal, statementRow, statementPlan, statementCommitResult,
+  statementRejection, statementFileResult, statementAccountProposal, suggestionSource, suggestion, statementRow, statementPlan, statementCommitResult,
 ] as const;
 
 export function registerSchemas(app: FastifyInstance): void {
