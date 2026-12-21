@@ -1,6 +1,6 @@
 import type { Db } from '../db/database';
 import type { CategoryKind } from '../db/migrations';
-import { listAccounts } from '../ledger/accounts';
+import { findAccountByAlias, listAccounts } from '../ledger/accounts';
 import { DEFAULT_ACCOUNT } from '../ledger/defaults';
 import { listCategories } from '../ledger/categories';
 import type { CategoryNode } from '../ledger/types';
@@ -10,7 +10,7 @@ import type { ParsedSheet } from './types';
 export type CategoryTarget = { categoryId: number } | { create: { main: string; sub: string; kind: CategoryKind } } | { skip: true };
 export type AccountTarget = { accountId: number } | { create: { name: string } };
 export interface ColumnProposal { label: string; main: string; sub: string; letters: string[]; target: CategoryTarget; source: 'saved' | 'name' | 'new' }
-export interface AccountProposal { name: string | null; target: AccountTarget; source: 'name' | 'new' | 'default' }
+export interface AccountProposal { name: string | null; target: AccountTarget; source: 'name' | 'saved' | 'new' | 'default' }
 
 const KIND_KEYWORDS: readonly { kind: CategoryKind; words: readonly string[] }[] = [
   { kind: 'transfer', words: ['bargeld', 'cash', 'darlehn', 'darlehen', 'loan', 'transfer', 'umbuchung'] },
@@ -111,8 +111,14 @@ export function proposeAccounts(db: Db, sheets: ParsedSheet[]): AccountProposal[
     if (seen.has(key)) continue;
     seen.add(key);
     const match = accounts.find((a) => sameName(a.name, name));
-    proposals.push(match
-      ? { name, target: { accountId: match.id }, source: 'name' }
+    if (match) {
+      proposals.push({ name, target: { accountId: match.id }, source: 'name' });
+      continue;
+    }
+    // Über einen früheren Namen gefunden: das Konto wird wiederverwendet, nicht neu angelegt.
+    const alias = findAccountByAlias(db, name);
+    proposals.push(alias
+      ? { name, target: { accountId: alias.id }, source: 'saved' }
       : { name, target: { create: { name } }, source: 'new' });
   }
   return proposals;

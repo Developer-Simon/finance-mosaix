@@ -19,11 +19,22 @@ export function listAccounts(db: Db): Account[] {
   return rows.map(toAccount);
 }
 
+/** Findet ein Konto über einen früheren Namen (Alias). */
+export function findAccountByAlias(db: Db, name: string): Account | null {
+  const row = db.prepare(
+    `SELECT a.id, a.name, a.archived FROM account_aliases al
+     JOIN accounts a ON a.id = al.account_id WHERE al.source_name = ? COLLATE NOCASE`,
+  ).get(name) as AccountRow | undefined;
+  return row ? toAccount(row) : null;
+}
+
 export function createAccount(db: Db, name: string): Account {
   const clean = normalizeName(name);
   const exists = db.prepare('SELECT 1 FROM accounts WHERE name = ? COLLATE NOCASE').get(clean);
   if (exists) throw new DuplicateNameError('An account with this name already exists.');
   const id = Number(db.prepare('INSERT INTO accounts (name) VALUES (?)').run(clean).lastInsertRowid);
+  // Ein neues Konto übernimmt den Namen, den vorher ein Alias trug.
+  db.prepare('DELETE FROM account_aliases WHERE source_name = ? COLLATE NOCASE').run(clean);
   return { id, name: clean, archived: false };
 }
 
@@ -36,7 +47,15 @@ export function updateAccount(db: Db, id: number, patch: { name?: string; archiv
     if (clash) throw new DuplicateNameError('An account with this name already exists.');
   }
   const archived = patch.archived === undefined ? row.archived : patch.archived ? 1 : 0;
-  db.prepare('UPDATE accounts SET name = ?, archived = ? WHERE id = ?').run(name, archived, id);
+  db.transaction(() => {
+    if (name !== row.name) {
+      // Der alte Name bleibt als Alias erhalten, damit alte Importe zugeordnet werden.
+      db.prepare('INSERT OR REPLACE INTO account_aliases (source_name, account_id) VALUES (?, ?)').run(row.name, id);
+    }
+    // Ein Alias, der jetzt der Kontoname ist, wird entfernt (z. B. bei A → B → A).
+    db.prepare('DELETE FROM account_aliases WHERE source_name = ? COLLATE NOCASE').run(name);
+    db.prepare('UPDATE accounts SET name = ?, archived = ? WHERE id = ?').run(name, archived, id);
+  })();
   return toAccount({ id, name, archived });
 }
 
@@ -60,7 +79,10 @@ export function mergeAccount(db: Db, sourceId: number, targetId: number): void {
   const exists = db.prepare('SELECT 1 FROM accounts WHERE id = ?');
   if (!exists.get(sourceId) || !exists.get(targetId)) throw new NotFoundError('The account was not found.');
   if (sourceId === targetId) throw new InvalidTransactionError('These accounts cannot be merged.');
+  const sourceName = (db.prepare('SELECT name FROM accounts WHERE id = ?').get(sourceId) as { name: string }).name;
   db.transaction(() => {
+    db.prepare('UPDATE account_aliases SET account_id = ? WHERE account_id = ?').run(targetId, sourceId);
+    db.prepare('INSERT OR REPLACE INTO account_aliases (source_name, account_id) VALUES (?, ?)').run(sourceName, targetId);
     db.prepare('UPDATE transactions SET account_id = ? WHERE account_id = ?').run(targetId, sourceId);
     db.prepare('UPDATE opening_totals SET account_id = ? WHERE account_id = ?').run(targetId, sourceId);
     db.prepare('UPDATE bank_accounts SET account_id = ? WHERE account_id = ?').run(targetId, sourceId);

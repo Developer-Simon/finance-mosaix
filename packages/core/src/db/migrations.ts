@@ -6,6 +6,7 @@ import { SPLIT_TOTAL_SQL } from './schema/002-split-total';
 import { IMPORT_SQL } from './schema/003-import';
 import { BALANCES_SQL } from './schema/004-balances';
 import { STATEMENTS_SQL } from './schema/005-statements';
+import { ACCOUNT_ALIASES_SQL } from './schema/006-account-aliases';
 
 export interface Migration { version: number; sql: string }
 
@@ -17,6 +18,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 3, sql: IMPORT_SQL },
   { version: 4, sql: BALANCES_SQL },
   { version: 5, sql: STATEMENTS_SQL },
+  { version: 6, sql: ACCOUNT_ALIASES_SQL },
 ];
 
 export const LATEST_SCHEMA_VERSION = Math.max(...MIGRATIONS.map((m) => m.version));

@@ -7,10 +7,10 @@ import { createBankAccount } from '../src/balances/bankAccounts';
 import { openDatabase, type Db } from '../src/db/database';
 import { migrate } from '../src/db/migrations';
 import { exportYear } from '../src/export';
-import { commitImport, parseWorkbook, previewImport, proposeColumns } from '../src/import';
+import { commitImport, parseWorkbook, previewImport, proposeAccounts, proposeColumns } from '../src/import';
 import type { CommitRequest, SheetDiff } from '../src/import';
 import { LedgerHistory } from '../src/ledger/history';
-import { createAccount, listAccounts } from '../src/ledger/accounts';
+import { createAccount, listAccounts, updateAccount } from '../src/ledger/accounts';
 import { createCategory } from '../src/ledger/categories';
 import { seedDefaults } from '../src/ledger/defaults';
 import { createTransaction, getTransaction, listTransactions } from '../src/ledger/transactions';
@@ -230,4 +230,16 @@ test('the template carries empty balances and imports without issues', async () 
   const wb = await parseWorkbook(data);
   expect(wb.sheets.every((s) => s.issues.length === 0)).toBe(true);
   expect(wb.sheets.every((s) => s.balances !== null && s.balances.length === 0)).toBe(true);
+});
+
+test('SampleDE after renaming an account proposes no new account', async () => {
+  const { db, history, backups } = freshBook();
+  commitImport(db, history, backups.fn, req(await load('SampleDE.xlsx')));
+  const bank = listAccounts(db).find((a) => a.name === 'Sample Bank')!;
+  updateAccount(db, bank.id, { name: 'Umbenannt' });
+  const again = await load('SampleDE.xlsx');
+  expect(proposeAccounts(db, again.workbook.sheets).filter((p) => p.source === 'new')).toEqual([]);
+  const accountsBefore = listAccounts(db);
+  commitImport(db, history, backups.fn, req(again));
+  expect(listAccounts(db)).toEqual(accountsBefore);
 });

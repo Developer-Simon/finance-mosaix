@@ -847,6 +847,7 @@
             "type": "string",
             "enum": [
               "name",
+              "saved",
               "new",
               "default"
             ]

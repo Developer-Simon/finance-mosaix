@@ -326,7 +326,7 @@ const accountProposal = {
   properties: {
     name: nullableString,
     target: { $ref: 'AccountTarget#' },
-    source: { type: 'string', enum: ['name', 'new', 'default'] },
+    source: { type: 'string', enum: ['name', 'saved', 'new', 'default'] },
   },
 } as const;
 
