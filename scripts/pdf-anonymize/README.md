@@ -31,7 +31,15 @@ Synthetische Beispiele erzeugt `node scripts/pdf-anonymize/make-sample.ts` unter
 ## Die Ordner
 
 - **`.docs/pdf-samples/out/`**: Ergebnis nach erfolgreichem Lauf. Pro Eingabe `<name>.pdf`, `<name>.items.json` und `<name>.layout.txt`. Nach Prüfung dürfen diese Dateien weitergegeben werden.
-- **`.docs/pdf-samples/private/`**: enthält `secrets.json` (Schlüssel für die Ersetzungen), die Berichte `<name>.report.txt` mit den Originalwerten. **Dieser Ordner bleibt lokal.**
+- **`.docs/pdf-samples/private/`**: enthält `secrets.json` (Schlüssel für die Ersetzungen), `balances.json` (Saldenkette, siehe unten) und die Berichte `<name>.report.txt` mit den Originalwerten und dem Originaldateinamen. **Dieser Ordner bleibt lokal.**
+
+## Bankprofile und Beträge
+
+- **Mit Profil** (derzeit `comdirect`): Jeder Betrag bekommt einen eigenen Zufallswert (0,5- bis 2-fach, nur vom Betrag abhängig, deshalb gleich in allen Dokumenten). Endsalden, Kontoübersicht und Gesamtsaldo werden daraus neu gerechnet, die Rechnung geht also weiter auf. Geht die Saldenkette des Originals nicht centgenau auf, scheitert die Datei mit einer Meldung.
+- **Ohne Profil**: Beträge werden nur mit einem Faktor multipliziert. Das ist zurückrechenbar, die Konsole warnt: `kein Bankprofil, Beträge nur mit Faktor verschleiert`.
+- **Neutrale Namen**: Die Ausgabe heißt `<profil-id oder auszug>-<8 Hex-Zeichen>` ohne Datum. Der Name bleibt bei jedem Lauf gleich, ein neuer Lauf überschreibt also. Die Zuordnung zum Original steht nur im Bericht in `private/`.
+- **`balances.json`**: verbindet die Auszüge eines Kontos. Der Alte Saldo des Folgemonats ist der neue Endsaldo des Vormonats, auch über getrennte Läufe. Auszüge eines Kontos am besten in zeitlicher Reihenfolge verarbeiten, gern alle in einem Lauf (Profil-Dokumente werden nach Datum sortiert).
+- **Alte Ausgaben** aus der ersten Version in `out/` löschen und neu erzeugen. `secrets.json` bleibt.
 
 ## Ablauf
 
