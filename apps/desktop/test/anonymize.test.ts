@@ -3,7 +3,8 @@ import type { AnonymizeResult } from '@mosaix/anonymize';
 import { describe, expect, test, vi } from 'vitest';
 import { createAnonymizeHandlers, issueUrl, type AnonymizeDeps } from '../src/main/anonymize';
 
-const SUB = '/submissions';
+// path.join normalisiert den Trenner, damit die Attrappe unter Windows (\) und POSIX (/) gleich vergleicht.
+const SUB = path.join('/', 'submissions');
 const DAY = 24 * 60 * 60 * 1000;
 const PDF_MAGIC = new TextEncoder().encode('%PDF-1.7 Testdaten');
 
