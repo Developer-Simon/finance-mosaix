@@ -1,3 +1,6 @@
+import { PDFDocument, StandardFonts } from 'pdf-lib';
+import type { anonymizeStatement } from '@mosaix/anonymize';
+
 export async function checkHealth(baseUrl: string, token: string, timeoutMs = 10000): Promise<boolean> {
   try {
     const res = await fetch(`${baseUrl}/api/health`, {
@@ -60,5 +63,22 @@ export async function smokeBook(baseUrl: string, token: string, fetchFn: typeof 
   const bytes = Buffer.from(await exported.arrayBuffer());
   if (!bytes.subarray(0, XLSX_MAGIC.length).equals(XLSX_MAGIC)) {
     throw new Error('smoke export: response is not an xlsx file (missing PK header)');
+  }
+}
+
+// Ein-Zeilen-PDF im Speicher. Der Text dient nur dazu, dass die Anonymisierung etwas zu lesen hat.
+async function smokePdf(): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([300, 100]);
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  page.drawText('Testzeile 12,34 EUR', { x: 20, y: 50, size: 12, font });
+  return doc.save();
+}
+
+// Runs the anonymizer on a generated PDF. Only the reason code is reported, never document content.
+export async function smokeAnonymize(anonymize: typeof anonymizeStatement): Promise<void> {
+  const result = await anonymize(await smokePdf(), { names: [] });
+  if (result.ok !== true) {
+    throw new Error(`smoke anonymize: expected ok, got ${result.reason}`);
   }
 }
