@@ -55,6 +55,7 @@ export const en: Messages = {
   'accounts.dlg.noBank': 'No bank account',
   'accounts.dlg.bankName': 'Bank account: {name}',
   'accounts.dlg.withBank': 'With bank account',
+  'accounts.dlg.detach': 'Detach bank account',
   'accounts.dlg.error.duplicate_name': 'The name “{name}” is already in use.',
   'accounts.dlg.error.account_in_use': 'Cannot be deleted: there are still bookings, an opening balance or several bank accounts. Archiving is possible.',
   'accounts.dlg.error.bank_account_in_use': 'Cannot be deleted: there are still balances or statements. Archiving is possible.',

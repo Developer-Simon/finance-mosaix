@@ -35,6 +35,7 @@ function fakeBalances(overrides: Partial<Record<keyof BalancesApi, unknown>> = {
   const api = {
     bankAccounts: vi.fn(async () => structuredClone(BANKS)),
     updateBankAccount: vi.fn(async (id: number) => ({ ...BANKS.find((bank) => bank.id === id) })),
+    createBankAccount: vi.fn(async (input: { name: string }) => ({ id: 13, ...input })),
     ...overrides,
   };
   return api as typeof api & BalancesApi;
@@ -165,5 +166,48 @@ describe('AccountsDialog (B1)', () => {
     await user.click(within(form).getByRole('button', { name: 'Anlegen' }));
     await waitFor(() => expect(ledger.createAccount).toHaveBeenCalledTimes(2));
     expect(ledger.createAccount).toHaveBeenLastCalledWith({ name: 'Bargeld2' });
+  });
+
+  test('adding a bank account to a plain account presets its name, a second one needs a name', async () => {
+    const user = userEvent.setup();
+    const balances = fakeBalances();
+    renderDialog(fakeLedger(), balances);
+
+    // Konto ohne Bankkonto: der Name ist mit dem Kontonamen belegt.
+    const plain = await screen.findByRole('listitem', { name: 'Bargeld' });
+    await user.click(within(plain).getByRole('button', { name: 'Bearbeiten' }));
+    await user.click(within(plain).getByRole('button', { name: 'Bankkonto hinzufügen' }));
+    const plainForm = within(plain).getByRole('form', { name: 'Bankkonto hinzufügen' });
+    expect(within(plainForm).getByRole('textbox', { name: 'Name' })).toHaveProperty('value', 'Bargeld');
+    await user.click(within(plainForm).getByRole('button', { name: 'Anlegen' }));
+    await waitFor(() => expect(balances.createBankAccount).toHaveBeenCalledTimes(1));
+    expect(balances.createBankAccount).toHaveBeenLastCalledWith({
+      name: 'Bargeld', iban: null, institution: null, kind: 'giro', accountId: 3,
+    });
+
+    // Gruppe: das zweite Bankkonto startet ohne Namen und braucht einen.
+    const group = screen.getByRole('listitem', { name: 'Haushalt' });
+    await user.click(within(group).getByRole('button', { name: 'Bearbeiten' }));
+    await user.click(within(group).getByRole('button', { name: 'Bankkonto hinzufügen' }));
+    const groupForm = within(group).getByRole('form', { name: 'Bankkonto hinzufügen' });
+    const groupName = within(groupForm).getByRole('textbox', { name: 'Name' });
+    expect(groupName).toHaveProperty('value', '');
+    expect(within(groupForm).getByRole('button', { name: 'Anlegen' })).toHaveProperty('disabled', true);
+    await user.type(groupName, 'Drittkonto');
+    await user.click(within(groupForm).getByRole('button', { name: 'Anlegen' }));
+    await waitFor(() => expect(balances.createBankAccount).toHaveBeenCalledTimes(2));
+    expect(balances.createBankAccount).toHaveBeenLastCalledWith({
+      name: 'Drittkonto', iban: null, institution: null, kind: 'giro', accountId: 2,
+    });
+  });
+
+  test('detaching clears the assignment', async () => {
+    const user = userEvent.setup();
+    const balances = fakeBalances();
+    renderDialog(fakeLedger(), balances);
+    const row = await screen.findByRole('listitem', { name: 'Giro' });
+    await user.click(within(row).getByRole('button', { name: 'Bearbeiten' }));
+    await user.click(within(row).getByRole('button', { name: 'Bankkonto lösen' }));
+    await waitFor(() => expect(balances.updateBankAccount).toHaveBeenCalledWith(10, { accountId: null }));
   });
 });

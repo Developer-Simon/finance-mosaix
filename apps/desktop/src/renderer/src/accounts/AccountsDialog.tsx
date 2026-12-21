@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { Account, BankAccount, NewAccountInput } from '@mosaix/core';
+import type { Account, BankAccount, BankAccountInput, NewAccountInput } from '@mosaix/core';
 import type { BalancesApi, BankAccountPatch } from '../api/balances';
 import type { LedgerApi } from '../api/ledger';
 import { t, useLocale } from '../i18n';
@@ -81,6 +81,7 @@ export function AccountsDialog({ bookId, ledger, balances, onClose, onChanged }:
             item={item}
             index={index}
             hint={item.kind === 'pair' && item.banks.some((bank) => hinted.has(bank.id))}
+            others={accounts.filter((other) => other.id !== item.account.id)}
             onSeen={(bankId) => {
               markSeen(bookId, bankId);
               setSeenTick((n) => n + 1);
@@ -90,6 +91,8 @@ export function AccountsDialog({ bookId, ledger, balances, onClose, onChanged }:
             onArchive={() => void run(() => ledger.updateAccount(item.account.id, { archived: !item.archived }))}
             onDelete={() => void run(() => ledger.deleteAccount(item.account.id))}
             onBankPatch={(bank: BankAccount, patch: BankAccountPatch) => run(() => balances.updateBankAccount(bank.id, patch))}
+            onAddBank={(input: BankAccountInput) => run(() => balances.createBankAccount({ ...input, accountId: item.account.id }), input.name)}
+            onMerge={(targetId: number) => run(() => ledger.mergeAccount(item.account.id, targetId))}
           />
         ))}
       </ul>

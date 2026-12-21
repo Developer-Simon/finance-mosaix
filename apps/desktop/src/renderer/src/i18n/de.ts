@@ -79,6 +79,7 @@ export const de = {
   'accounts.dlg.noBank': 'Kein Bankkonto',
   'accounts.dlg.bankName': 'Bankkonto: {name}',
   'accounts.dlg.withBank': 'Mit Bankkonto',
+  'accounts.dlg.detach': 'Bankkonto lösen',
   'accounts.dlg.error.duplicate_name': 'Der Name „{name}“ ist schon vergeben.',
   'accounts.dlg.error.account_in_use': 'Nicht löschbar: Es gibt noch Buchungen, Anfangskapital oder mehrere Bankkonten. Archivieren ist möglich.',
   'accounts.dlg.error.bank_account_in_use': 'Nicht löschbar: Es gibt noch Kontostände oder Auszüge. Archivieren ist möglich.',
