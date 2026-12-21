@@ -132,6 +132,15 @@ describe('Scalable Capital: Lesen', () => {
     expect(account.closingCents).toBe(777373);
   });
 
+  test('an older statement without a closing block takes the closing balance from the head', () => {
+    const all = linesOf('broker-2025-03-ok.items.json');
+    const lines = all.filter((l) => !/Zusammenfassung|^zum 31\.03\.2025/.test(l.text.trim()));
+    expect(lines.length).toBe(all.length - 2);
+    const account = scalable.parse(lines).accounts[0]!;
+    expect(account.lines).toHaveLength(4);
+    expect(account.closingCents).toBe(777373);
+  });
+
   test('a table continued on page 2 is read', () => {
     const lines = linesOf('broker-2025-03-ok.items.json');
     const start = lines.findIndex((l) => l.text.startsWith('21.03.2025'));

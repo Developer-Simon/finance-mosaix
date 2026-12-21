@@ -185,10 +185,11 @@ function parse(lines: Line[]): ParsedStatement {
   if (pageMark === null) return fail('truncated', null);
   if ((pageMark[1] ?? pageMark[3]) !== (pageMark[2] ?? pageMark[4])) return fail('truncated', null);
 
-  if (sumIdx < 0) return fail('truncated', null);
+  // Ältere Auszüge haben keinen Block „Kontostand“ am Ende. Dann gilt der Endstand aus dem Kopf; die Summe der
+  // Umsätze prüft read.ts, abgeschnittene Dokumente fallen über den Seitenzähler auf.
   let closing: number | null = null;
   let closingIdx = -1;
-  for (let i = sumIdx; i < lines.length; i++) {
+  for (let i = sumIdx < 0 ? lines.length : sumIdx; i < lines.length; i++) {
     const t = textOfLine(lines[i]!);
     if (!t.includes('Kontostand')) continue;
     const amounts = amountsIn(t);
@@ -198,8 +199,7 @@ function parse(lines: Line[]): ParsedStatement {
       break;
     }
   }
-  if (closing === null) return fail('truncated', null);
-  if (closing !== end!.cents) return fail('balance_mismatch', closingIdx);
+  if (closing !== null && closing !== end!.cents) return fail('balance_mismatch', closingIdx);
 
   const lineOut: StatementLine[] = bookings.map((b) => {
     if (b.bookingDate < range.from || b.bookingDate > range.to) return fail('unreadable_line', b.line);
