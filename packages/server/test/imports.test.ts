@@ -29,13 +29,30 @@ test('upload, preview and commit SampleDE', async () => {
   const session = up.json();
   expect(session).toMatchObject({ fileName: 'Haushaltsbuch 2026.xlsx', skipped: [], sheets: [{ name: 'Juni 2026', month: '2026-06', rows: 62 }] });
   expect(session.columns).toHaveLength(23);
+  expect(session.bankAccounts.map((b: { name: string }) => b.name)).toEqual(['Account 01', 'Account 02', 'Account 03', 'Account 04']);
   const sel = { sheets: [{ name: 'Juni 2026', month: '2026-06' }], columns: {}, accounts: {} };
   const prev = (await req(app, 'POST', `/api/books/${id}/imports/${session.importId}/preview`, sel)).json();
   expect(prev.sheets[0].counts.new).toBe(62);
   const done = (await req(app, 'POST', `/api/books/${id}/imports/${session.importId}/commit`, { ...sel, decisions: {} })).json();
-  expect(done).toMatchObject({ created: 62, canUndo: true });
+  expect(done).toMatchObject({ created: 62, balances: 4, canUndo: true });
   expect((await req(app, 'POST', `/api/books/${id}/imports/${session.importId}/preview`, sel)).json().error).toBe('import_not_found');
   expect((await req(app, 'GET', `/api/books/${id}/transactions?month=2026-06`)).json()).toHaveLength(62);
+});
+
+test('a bank account target in the commit body creates the named bank account', async () => {
+  const app = await make();
+  const id = await book(app);
+  const session = (await upload(app, id)).json();
+  const sel = {
+    sheets: [{ name: 'Juni 2026', month: '2026-06' }], columns: {}, accounts: {},
+    bankAccounts: { 'Account 01': { create: { name: 'Giro', account: null } } },
+  };
+  const prev = (await req(app, 'POST', `/api/books/${id}/imports/${session.importId}/preview`, sel)).json();
+  expect(prev.sheets[0].balances[0]).toMatchObject({ name: 'Account 01', status: 'new', defaultAction: 'add' });
+  const done = (await req(app, 'POST', `/api/books/${id}/imports/${session.importId}/commit`, { ...sel, decisions: {} })).json();
+  expect(done).toMatchObject({ balances: 4 });
+  const banks = (await req(app, 'GET', `/api/books/${id}/bank-accounts`)).json();
+  expect(banks.map((b: { name: string }) => b.name)).toContain('Giro');
 });
 
 test('rejects non-xlsx uploads and missing file names', async () => {

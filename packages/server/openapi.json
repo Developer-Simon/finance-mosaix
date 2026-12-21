@@ -853,6 +853,217 @@
           }
         }
       },
+      "BankTarget": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "bankAccountId"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "bankAccountId": {
+                "type": "integer"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "create"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "create": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "account"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "account": {
+                    "anyOf": [
+                      {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^new:"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "skip"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "skip": {
+                "enum": [
+                  true
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "BankProposal": {
+        "type": "object",
+        "required": [
+          "name",
+          "target",
+          "source"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/components/schemas/BankTarget"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "saved",
+              "name",
+              "new"
+            ]
+          }
+        }
+      },
+      "BalanceValue": {
+        "type": "object",
+        "required": [
+          "cents",
+          "expression"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "cents": {
+            "type": "integer"
+          },
+          "expression": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "BalanceDiffRow": {
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "bankAccountId",
+          "status",
+          "excel",
+          "app",
+          "base",
+          "defaultAction",
+          "allowed"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "bankAccountId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "unchanged",
+              "excel_changed",
+              "app_changed",
+              "conflict",
+              "missing_in_excel"
+            ]
+          },
+          "excel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BalanceValue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "app": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BalanceValue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "base": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BalanceValue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "defaultAction": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "add",
+              "skip",
+              "ignore",
+              "take_excel",
+              "keep_app",
+              "keep",
+              "delete",
+              null
+            ]
+          },
+          "allowed": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "add",
+                "skip",
+                "ignore",
+                "take_excel",
+                "keep_app",
+                "keep",
+                "delete"
+              ]
+            }
+          }
+        }
+      },
       "ImportSheet": {
         "type": "object",
         "required": [
@@ -895,7 +1106,8 @@
           "sheets",
           "skipped",
           "columns",
-          "accounts"
+          "accounts",
+          "bankAccounts"
         ],
         "additionalProperties": false,
         "properties": {
@@ -944,6 +1156,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AccountProposal"
+            }
+          },
+          "bankAccounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BankProposal"
             }
           }
         }
@@ -1069,6 +1287,11 @@
           "adopted": {
             "type": "boolean"
           },
+          "correction": {
+            "enum": [
+              true
+            ]
+          },
           "excel": {
             "anyOf": [
               {
@@ -1138,7 +1361,8 @@
           "sheet",
           "month",
           "rows",
-          "counts"
+          "counts",
+          "balances"
         ],
         "additionalProperties": false,
         "properties": {
@@ -1152,6 +1376,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DiffRow"
+            }
+          },
+          "balances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BalanceDiffRow"
             }
           },
           "counts": {
@@ -1200,6 +1430,7 @@
           "deleted",
           "ignored",
           "skipped",
+          "balances",
           "backupFile",
           "canUndo",
           "canRedo"
@@ -1219,6 +1450,9 @@
             "type": "integer"
           },
           "skipped": {
+            "type": "integer"
+          },
+          "balances": {
             "type": "integer"
           },
           "backupFile": {
@@ -4944,6 +5178,12 @@
                     "additionalProperties": {
                       "$ref": "#/components/schemas/AccountTarget"
                     }
+                  },
+                  "bankAccounts": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "$ref": "#/components/schemas/BankTarget"
+                    }
                   }
                 }
               }
@@ -5096,6 +5336,12 @@
                     "type": "object",
                     "additionalProperties": {
                       "$ref": "#/components/schemas/AccountTarget"
+                    }
+                  },
+                  "bankAccounts": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "$ref": "#/components/schemas/BankTarget"
                     }
                   },
                   "decisions": {

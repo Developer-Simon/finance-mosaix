@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { MosaixError, type BookRegistry } from '@mosaix/core';
 import {
-  commitImport, previewImport, proposeAccounts, proposeColumns, parseWorkbook, type CommitRequest,
+  commitImport, previewImport, proposeAccounts, proposeBankAccounts, proposeColumns, parseWorkbook, type CommitRequest,
 } from '@mosaix/core/import';
 import type { BookSessions } from '../sessions';
 import { errorResponses as errors } from '../schemas';
@@ -46,6 +46,7 @@ const selectionProperties = {
   sheets: { type: 'array', items: sheetSelection },
   columns: { type: 'object', additionalProperties: { $ref: 'CategoryTarget#' } },
   accounts: { type: 'object', additionalProperties: { $ref: 'AccountTarget#' } },
+  bankAccounts: { type: 'object', additionalProperties: { $ref: 'BankTarget#' } },
 } as const;
 
 const previewBody = {
@@ -112,6 +113,7 @@ export const importRoutes: FastifyPluginAsync<ImportRoutesOptions> = async (app,
         skipped: workbook.skipped,
         columns: proposeColumns(db(bookId), workbook.sheets),
         accounts: proposeAccounts(db(bookId), workbook.sheets),
+        bankAccounts: proposeBankAccounts(db(bookId), workbook.sheets),
       });
     },
   );
