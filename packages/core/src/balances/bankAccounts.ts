@@ -50,7 +50,7 @@ const toBankAccount = (row: BankAccountRow): BankAccount => ({
 });
 
 /** Entfernt Leerzeichen, macht Großbuchstaben und prüft die IBAN mit Mod-97. Leer ergibt null. */
-function normalizeIban(iban: string | null | undefined): string | null {
+export function normalizeIban(iban: string | null | undefined): string | null {
   if (iban === undefined || iban === null) return null;
   const clean = iban.replace(/\s+/g, '').toUpperCase();
   if (clean === '') return null;
