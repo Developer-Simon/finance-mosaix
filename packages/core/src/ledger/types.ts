@@ -16,11 +16,18 @@ export interface LinkRef { month: string; excelNr: number; categoryId: number }
 export interface LineInput { id?: number; categoryId: number | null; amountCents?: number; expression?: string | null; linkedLineId?: number | null; linkRef?: LinkRef }
 export interface TransactionInput {
   date: string; dateIsEstimated?: boolean; accountId: number; text: string; note?: string;
-  totalCents?: number | null; lines: LineInput[];
+  totalCents?: number | null; lines: LineInput[]; isCorrection?: boolean;
 }
+export interface BalanceValue { cents: number; expression: string | null }
+/** Operationen auf Kontostände und Eröffnungen. Sie schreiben über store.ts, nicht über Buchungen. */
+export type StateOp =
+  | { type: 'setBalance'; bankAccountId: number; month: string; value: BalanceValue | null; source: 'manual' | 'excel'; excel?: BalanceValue | null }
+  | { type: 'setSplit'; month: string; amounts: { accountId: number; cents: number }[] }
+  | { type: 'setOpeningTotal'; month: string; cents: number; accountId: number };
 export type LedgerOp =
   | { type: 'create'; input: TransactionInput; source?: ImportSourceInput }
   | { type: 'update'; id: number; input: TransactionInput; source?: ImportSourceInput }
   | { type: 'delete'; id: number }
-  | { type: 'tombstone'; month: string; excelNr: number; lastImported: string };   // „ignorieren“ ohne Buchung
+  | { type: 'tombstone'; month: string; excelNr: number; lastImported: string }   // „ignorieren“ ohne Buchung
+  | StateOp;
 export interface BatchResult { created: number[]; updated: number[]; deleted: number[] }

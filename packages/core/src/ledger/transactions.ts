@@ -232,9 +232,10 @@ export function createTransaction(db: Db, input: TransactionInput): Transaction 
     validateHeader(db, input);
     const lines = resolveLines(db, input, null);
     const info = db.prepare(
-      `INSERT INTO transactions (date, date_is_estimated, account_id, text, note, total_cents)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-    ).run(input.date, input.dateIsEstimated ? 1 : 0, input.accountId, input.text, input.note ?? '', input.totalCents ?? null);
+      `INSERT INTO transactions (date, date_is_estimated, account_id, text, note, total_cents, is_correction)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).run(input.date, input.dateIsEstimated ? 1 : 0, input.accountId, input.text, input.note ?? '', input.totalCents ?? null,
+      input.isCorrection ? 1 : 0);
     const txId = Number(info.lastInsertRowid);
     const lineIds = writeLines(db, txId, lines);
     refreshDependents(db, lineIds);
@@ -259,9 +260,11 @@ export function updateTransaction(db: Db, id: number, input: TransactionInput): 
     const lines = resolveLines(db, input, id);
     db.prepare(
       `UPDATE transactions SET date = ?, date_is_estimated = ?, account_id = ?, text = ?, note = ?, total_cents = ?,
+              is_correction = COALESCE(?, is_correction),
               updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
         WHERE id = ?`,
-    ).run(input.date, input.dateIsEstimated ? 1 : 0, input.accountId, input.text, input.note ?? '', input.totalCents ?? null, id);
+    ).run(input.date, input.dateIsEstimated ? 1 : 0, input.accountId, input.text, input.note ?? '', input.totalCents ?? null,
+      input.isCorrection === undefined ? null : input.isCorrection ? 1 : 0, id);
     for (const lineId of existing) {
       if (!seen.has(lineId)) db.prepare('DELETE FROM transaction_lines WHERE id = ?').run(lineId);
     }

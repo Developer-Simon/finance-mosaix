@@ -106,7 +106,7 @@ export function LedgerScreen({ api, month, onMonthHint, registerActions }: {
     async (ops: LedgerOp[], info: { skipped: number }): Promise<BatchResult | null> => {
       if (info.skipped > 0) notify(t('ledger.pasteSkipped', { n: info.skipped }));
       for (const op of ops) {
-        if (op.type === 'delete' || op.type === 'tombstone') continue;
+        if (op.type !== 'create' && op.type !== 'update') continue;
         const target = op.input.date.slice(0, 7);
         if (target !== month) {
           onMonthHint(target);
