@@ -1050,7 +1050,7 @@ const statementRow = {
   type: 'object',
   required: [
     'key', 'previous', 'sourceId', 'bookingDate', 'valueDate', 'cents', 'counterparty', 'counterpartyIban',
-    'operation', 'purpose', 'rawText', 'text', 'party', 'suggestion', 'ownTransfer', 'candidates', 'partners', 'booking', 'partner', 'open',
+    'operation', 'purpose', 'rawText', 'text', 'party', 'suggestion', 'ownTransfer', 'candidates', 'containedIn', 'partners', 'booking', 'partner', 'open',
   ],
   additionalProperties: false,
   properties: {
@@ -1070,6 +1070,7 @@ const statementRow = {
     suggestion: { $ref: 'Suggestion#' },
     ownTransfer: { type: 'boolean' },
     candidates: { type: 'array', items: statementCandidate },
+    containedIn: { anyOf: [statementCandidate, { type: 'null' }] },
     partners: {
       type: 'array',
       items: {

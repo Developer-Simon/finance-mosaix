@@ -2725,6 +2725,7 @@
           "suggestion",
           "ownTransfer",
           "candidates",
+          "containedIn",
           "partners",
           "booking",
           "partner",
@@ -2826,6 +2827,40 @@
                 }
               }
             }
+          },
+          "containedIn": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "transactionId",
+                  "date",
+                  "text",
+                  "excelNr"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "transactionId": {
+                    "type": "integer"
+                  },
+                  "date": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "excelNr": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "partners": {
             "type": "array",

@@ -43,7 +43,15 @@ export function StatementRowLine({ plan, row, decision, takenLinks, categories, 
 
   const bookingChoices: MenuChoice<string>[] = [
     { value: 'new', label: t('statements.row.new') },
-    { value: 'skip', label: t('statements.row.skip') },
+    // Teilzeile einer Buchung: intern wie überspringen, benannt nach der Buchung.
+    {
+      value: 'skip',
+      label: row.containedIn === null
+        ? t('statements.row.skip')
+        : row.containedIn.excelNr !== null
+          ? t('statements.row.contained', { nr: row.containedIn.excelNr, text: row.containedIn.text })
+          : t('statements.row.containedDate', { date: row.containedIn.date, text: row.containedIn.text }),
+    },
     ...row.candidates
       .filter((c) => {
         const owner = takenLinks.get(c.transactionId);

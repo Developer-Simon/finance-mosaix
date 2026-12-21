@@ -27,6 +27,7 @@ function row(key: string, overrides: Partial<StatementRow> = {}): StatementRow {
     suggestion: { text: 'Bäckerei', textSource: null, categoryId: null, categorySource: null },
     ownTransfer: false,
     candidates: [],
+    containedIn: null,
     partners: [],
     booking: 'new',
     partner: null,
@@ -204,5 +205,13 @@ describe('statement review', () => {
 
     expect(rowEl(0).querySelector('.statement-row-details')!.textContent).toBe('Kartenzahlung · Filiale Musterstadt 12.03.');
     expect(rowEl(1).querySelector('.statement-row-details')!.textContent).toBe('02.03. Lastschrift Ref 4711');
+  });
+
+  test('a row that is part of a booking says so instead of being booked', () => {
+    const value = plan([row('a', { booking: 'skip', containedIn: { transactionId: 4, date: '2026-03-10', text: 'Invest', excelNr: 12 } })]);
+    render(<Harness value={value} />);
+
+    expect(within(rowEl(0)).getByText(t('statements.row.contained', { nr: 12, text: 'Invest' }))).toBeTruthy();
+    expect(within(rowEl(0)).queryByLabelText(t('statements.row.text'))).toBeNull();
   });
 });

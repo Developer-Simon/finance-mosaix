@@ -407,6 +407,8 @@ export const de = {
   'statements.row.transferOpen': 'Übertrag: wählen',
   'statements.row.transferNoPartner': 'Übertrag, Gegenseite fehlt noch',
   'statements.row.ownAccounts': 'Eigene Konten',
+  'statements.row.contained': 'in Excel-Nr. {nr} enthalten: {text}',
+  'statements.row.containedDate': 'in Buchung vom {date} enthalten: {text}',
   'statements.source.rule': 'Regel',
   'statements.source.learned': 'gelernt: {n} Buchungen',
   'statements.source.learnedOne': 'gelernt: 1 Buchung',

@@ -24,6 +24,7 @@ const ROW: StatementRow = {
   suggestion: { text: 'Bäckerei', textSource: null, categoryId: null, categorySource: null },
   ownTransfer: false,
   candidates: [],
+  containedIn: null,
   partners: [],
   booking: 'new',
   partner: null,

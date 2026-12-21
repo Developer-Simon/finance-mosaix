@@ -11,6 +11,8 @@ import type { Suggestion } from '../suggestions/types.ts';
 
 export type BookingChoice = 'new' | 'skip' | { link: number };
 export interface BookingCandidate { transactionId: number; date: string; text: string; excelNr: number | null }
+/** Buchung, deren Teilzeilen zusammen mit anderen Umsätzen genau diesem Umsatz und den übrigen entsprechen. */
+export type ContainingBooking = BookingCandidate;
 export interface PartnerCandidate { key: string; iban: string; date: string; text: string }
 
 // Eine Zeile der Vorschau. key = `${iban}|${fingerprint}|${occurrence}`.
@@ -23,6 +25,7 @@ export interface StatementRow extends StatementLine {
   suggestion: Suggestion;                             // Vorschlag; ohne attachSuggestions nur der Rohtext
   ownTransfer: boolean;
   candidates: BookingCandidate[];
+  containedIn: ContainingBooking | null;              // Teilzeile einer Buchung: vorausgewählt als skip
   partners: PartnerCandidate[];
   booking: BookingChoice | null;
   partner: string | null;
@@ -140,6 +143,7 @@ export function planStatements(db: Db, allFiles: StatementFile[], allChoices: Ac
         suggestion: { text: line.counterparty ? line.counterparty : line.operation, textSource: null, categoryId: null, categorySource: null },
         ownTransfer: false,
         candidates: [],
+        containedIn: null,
         partners: [],
         booking: previous ? 'skip' : 'new',
         partner: null,

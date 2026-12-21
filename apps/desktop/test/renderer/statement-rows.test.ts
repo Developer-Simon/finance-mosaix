@@ -30,6 +30,7 @@ function row(key: string, overrides: Partial<StatementRow> = {}): StatementRow {
     suggestion: { text: 'Bäckerei Test', textSource: null, categoryId: null, categorySource: null },
     ownTransfer: false,
     candidates: [],
+    containedIn: null,
     partners: [],
     booking: 'new',
     partner: null,

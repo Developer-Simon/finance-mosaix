@@ -409,6 +409,8 @@ export const en: Messages = {
   'statements.row.transferOpen': 'Transfer: choose',
   'statements.row.transferNoPartner': 'Transfer, counterpart still missing',
   'statements.row.ownAccounts': 'Own accounts',
+  'statements.row.contained': 'part of Excel no. {nr}: {text}',
+  'statements.row.containedDate': 'part of booking of {date}: {text}',
   'statements.source.rule': 'Rule',
   'statements.source.learned': 'learned: {n} bookings',
   'statements.source.learnedOne': 'learned: 1 booking',
