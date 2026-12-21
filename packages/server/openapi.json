@@ -2385,6 +2385,7 @@
           "name",
           "institution",
           "kind",
+          "accountByKind",
           "bankAccountId",
           "bank",
           "account",
@@ -2403,12 +2404,66 @@
             "type": "string"
           },
           "kind": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "enum": [
               "giro",
               "savings",
-              "broker_cash"
+              "broker_cash",
+              null
             ]
+          },
+          "accountByKind": {
+            "type": "object",
+            "required": [
+              "giro",
+              "savings",
+              "broker_cash"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "giro": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "savings": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "broker_cash": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
           },
           "bankAccountId": {
             "type": [
@@ -2426,12 +2481,25 @@
               "create": {
                 "type": "object",
                 "required": [
-                  "name"
+                  "name",
+                  "kind"
                 ],
                 "additionalProperties": false,
                 "properties": {
                   "name": {
                     "type": "string"
+                  },
+                  "kind": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "giro",
+                      "savings",
+                      "broker_cash",
+                      null
+                    ]
                   }
                 }
               }
@@ -7103,6 +7171,18 @@
                                         "name": {
                                           "type": "string",
                                           "minLength": 1
+                                        },
+                                        "kind": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ],
+                                          "enum": [
+                                            "giro",
+                                            "savings",
+                                            "broker_cash",
+                                            null
+                                          ]
                                         }
                                       }
                                     }
@@ -7290,6 +7370,18 @@
                                         "name": {
                                           "type": "string",
                                           "minLength": 1
+                                        },
+                                        "kind": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ],
+                                          "enum": [
+                                            "giro",
+                                            "savings",
+                                            "broker_cash",
+                                            null
+                                          ]
                                         }
                                       }
                                     }
