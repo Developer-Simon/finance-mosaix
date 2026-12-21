@@ -76,6 +76,8 @@ export function StatementRowLine({ plan, row, decision, takenLinks, categories, 
     ? categoryPath(eff.categoryId, categories)
     : t(eff.transfer ? 'statements.row.ownAccounts' : 'statements.review.noCategory');
   const source = isNew ? suggestionLabel(eff) : null;
+  // Vorgang und Verwendungszweck helfen beim Eintragen von Hand; die ganze Auszugszeile, wenn beide nichts ergänzen.
+  const details = [row.operation, row.purpose].filter((part) => part !== '' && part !== row.text).join(' · ') || row.rawText;
 
   return (
     <li className={`statement-row${eff.open ? ' is-open' : ''}`}>
@@ -86,6 +88,7 @@ export function StatementRowLine({ plan, row, decision, takenLinks, categories, 
         {row.previous === 'deleted' && <span className="chip none">{t('statements.row.deleted')}</span>}
         {row.previous === 'skipped' && <span className="chip none">{t('statements.row.skipped')}</span>}
       </div>
+      {details !== row.text && <p className="statement-row-details">{details}</p>}
       <div className="statement-row-controls">
         <SelectMenu
           label={t('statements.row.column.booking')}

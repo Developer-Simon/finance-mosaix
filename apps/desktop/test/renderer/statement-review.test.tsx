@@ -194,4 +194,15 @@ describe('statement review', () => {
       t('statements.source.text', { source: t('statements.source.learnedOne') }),
     ).className).toBe('statement-source');
   });
+
+  test('shows operation and purpose below the bank party, the raw line if both add nothing', () => {
+    const value = plan([
+      row('a', { operation: 'Kartenzahlung', purpose: 'Filiale Musterstadt 12.03.' }),
+      row('b', { text: 'Lastschrift', counterparty: null, operation: 'Lastschrift', purpose: '', rawText: '02.03. Lastschrift Ref 4711' }),
+    ]);
+    render(<Harness value={value} />);
+
+    expect(rowEl(0).querySelector('.statement-row-details')!.textContent).toBe('Kartenzahlung · Filiale Musterstadt 12.03.');
+    expect(rowEl(1).querySelector('.statement-row-details')!.textContent).toBe('02.03. Lastschrift Ref 4711');
+  });
 });
