@@ -51,12 +51,11 @@ export function buildLearnedIndex(db: Db): LearnedIndex {
     if (categoryId !== null && categoryId === transferId) continue;
 
     const booking: LearnedBooking = { text: row.text, categoryId, fromExcel: row.excel_id !== null };
-    if (row.statement_id !== null && categoryId !== null) {
+    // Auszugsbuchungen lernen nach Gegenpartei, auch ohne Kategorie oder geteilt; ohne Schlüssel gar nichts.
+    if (row.statement_id !== null) {
       const key = partyKey({ counterparty: row.counterparty, operation: row.operation ?? '' });
-      if (key !== '') {
-        add(parties, key, booking);
-        continue;
-      }
+      if (key !== '') add(parties, key, booking);
+      continue;
     }
     const key = normalizeParty(row.text);
     if (key.length >= 3 && !isGeneric(key)) add(texts, key, booking);

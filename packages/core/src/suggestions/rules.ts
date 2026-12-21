@@ -15,16 +15,16 @@ const toRule = (row: RuleRow): SuggestionRule => ({
 
 /** Prüft eine Regel und liefert die gespeicherten Werte. Wirft InvalidRuleError oder NotFoundError. */
 function validate(db: Db, input: RuleInput): { kind: 'exact' | 'contains'; pattern: string; normalized: string; text: string | null; categoryId: number | null } {
-  if (input.kind !== 'exact' && input.kind !== 'contains') throw new InvalidRuleError('Die Regelart ist unbekannt.');
+  if (input.kind !== 'exact' && input.kind !== 'contains') throw new InvalidRuleError('The rule kind is unknown.');
   const pattern = input.pattern.trim();
   // Festes Muster: ein Gegenparteischlüssel. Enthaltenes Wort: nur die Wörter, Satzzeichen zählen nicht.
   const normalized = input.kind === 'contains' ? foldWords(pattern) : normalizeParty(pattern);
   if (normalized === '' || (input.kind === 'exact' && isGeneric(normalized))) {
-    throw new InvalidRuleError('Das Muster braucht einen aussagekräftigen Begriff.');
+    throw new InvalidRuleError('The pattern needs a meaningful term.');
   }
   const text = input.text === null ? null : input.text.trim() || null;
   const categoryId = input.categoryId;
-  if (text === null && categoryId === null) throw new InvalidRuleError('Die Regel braucht einen Text oder eine Kategorie.');
+  if (text === null && categoryId === null) throw new InvalidRuleError('The rule needs a text or a category.');
   if (categoryId !== null && !db.prepare('SELECT 1 FROM categories WHERE id = ?').get(categoryId)) {
     throw new NotFoundError('The category was not found.');
   }
@@ -84,7 +84,7 @@ export function deleteSuggestionRule(db: Db, id: number): void {
 /** Schaltet eine Gegenpartei ab. Ein zweites Mal gibt denselben Eintrag zurück. */
 export function disableParty(db: Db, key: string): { id: number; key: string } {
   const normalized = normalizeParty(key.trim());
-  if (normalized === '' || isGeneric(normalized)) throw new InvalidRuleError('Die Gegenpartei ist nicht aussagekräftig.');
+  if (normalized === '' || isGeneric(normalized)) throw new InvalidRuleError('The counterparty is not meaningful enough.');
   const existing = db.prepare("SELECT id, pattern FROM suggestion_rules WHERE kind = 'off' AND normalized = ?")
     .get(normalized) as { id: number; pattern: string } | undefined;
   if (existing) return { id: existing.id, key: existing.pattern };

@@ -157,6 +157,44 @@ describe('Vorschläge aus Buchungen', () => {
     expect(index.texts.has('PAAR ZWEI')).toBe(false);
   });
 
+  test('statement bookings without category or split still teach their party', () => {
+    const giro = ledger(db);
+    const food = category(db, 'Lebensmittel Test');
+    const other = category(db, 'Haushalt Test');
+    commitLines(db, giro, [
+      line({ date: '2025-03-03', cents: -100, counterparty: 'KIOSK NORD' }),
+      line({ date: '2025-03-04', cents: -200, counterparty: 'KIOSK NORD' }),
+      line({ date: '2025-03-05', cents: -300, operation: 'Lastschrift' }),
+    ], [null, food, null]);
+    // Die zweite Buchung wird nachträglich geteilt und umbenannt; sie bleibt eine Auszugsbuchung.
+    const newest = db.prepare("SELECT transaction_id AS id FROM statement_sources WHERE counterparty = 'KIOSK NORD' ORDER BY booking_date DESC LIMIT 1")
+      .get() as { id: number };
+    updateTransaction(db, newest.id, {
+      date: '2025-03-04', accountId: giro, text: 'Kiosk Nord Filiale', totalCents: -200,
+      lines: [{ categoryId: food, amountCents: -100 }, { categoryId: other, amountCents: -100 }],
+    });
+
+    const index = buildLearnedIndex(db);
+    const bookings = index.parties.get('KIOSK NORD')!;
+    expect(bookings).toEqual([booking('Kiosk Nord Filiale', null), booking('KIOSK NORD', null)]);
+    expect(latestText(bookings)).toBe('Kiosk Nord Filiale');
+    expect([...index.parties.values()].flat()).toHaveLength(2);
+    expect(index.texts.size).toBe(0);
+  });
+
+  test('the majority of real bookings counts the newest ten, not the insertion order', () => {
+    const giro = ledger(db);
+    const a = category(db, 'Kat A Test');
+    const b = category(db, 'Kat B Test');
+    const day = (i: number) => String(i).padStart(2, '0');
+    // Zuerst die neueren mit A, danach die älteren mit B: die Reihenfolge der Anlage darf nicht zählen.
+    for (let i = 1; i <= 10; i++) manual(db, giro, `2025-02-${day(i)}`, 'Bäckerei Mehrheit', a);
+    for (let i = 1; i <= 20; i++) manual(db, giro, `2025-01-${day(i)}`, 'Bäckerei Mehrheit', b);
+    const bookings = buildLearnedIndex(db).texts.get('BAECKEREI MEHRHEIT')!;
+    expect(bookings).toHaveLength(30);
+    expect(majorityCategory(bookings)).toEqual({ categoryId: a, mixed: false });
+  });
+
   test('general and short texts are left out', () => {
     const giro = ledger(db);
     const food = category(db, 'Lebensmittel Test');
