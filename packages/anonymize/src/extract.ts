@@ -1,5 +1,11 @@
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
+// @ts-expect-error pdfjs liefert keine Typen für das Worker-Modul
+import * as pdfjsWorker from 'pdfjs-dist/legacy/build/pdf.worker.mjs';
 import type { PageText, TextItem } from './types.ts';
+
+// In Electrons utilityProcess hält pdfjs sich nicht für Node und verlangt einen workerSrc.
+// Das Worker-Modul direkt bereitzustellen, nutzt den Hauptthread-Worker ohne Dateipfad.
+(globalThis as { pdfjsWorker?: unknown }).pdfjsWorker ??= pdfjsWorker;
 
 // Liest die Textebene jeder Seite. Wirft Error('verschlüsselt') bei Passwortschutz
 // und Error('keine Textebene') bei Seiten ganz ohne Text.
