@@ -1,11 +1,11 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PDFDocument, StandardFonts, type PDFFont, type PDFPage } from 'pdf-lib';
-import { extractPages } from '../extract.ts';
-import { mod97, toDigits } from '../rules.ts';
-import { toLayoutText } from '../layout.ts';
-import type { PageText } from '../types.ts';
+import { extractPages } from '@mosaix/anonymize/extract';
+import { mod97, toDigits } from '@mosaix/anonymize/rules';
+import { toLayoutText } from '@mosaix/anonymize/layout';
+import type { PageText } from '@mosaix/anonymize/types';
 
 export type Variant = 'ok' | 'truncated' | 'balance-error';
 export type Fixture = { pdf: Uint8Array; pages: PageText[]; layout: string };
@@ -122,7 +122,7 @@ export async function renderFixture(canvas: Canvas): Promise<Fixture> {
   try {
     const file = join(dir, 'fixture.pdf');
     await writeFile(file, pdf);
-    const pages = await extractPages(file);
+    const pages = await extractPages(new Uint8Array(await readFile(file)));
     const layout = pages.map(toLayoutText).join('\f\n');
     return { pdf, pages, layout };
   } finally {

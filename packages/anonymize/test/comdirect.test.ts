@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { AmountRef } from '../amounts.ts';
-import { groupLines } from '../lines.ts';
-import { comdirect } from '../profiles/comdirect.ts';
-import { findProfile } from '../profiles/index.ts';
-import type { Line } from '../types.ts';
+import type { AmountRef } from '../src/amounts.ts';
+import { groupLines } from '../src/lines.ts';
+import { comdirect } from '../src/profiles/comdirect.ts';
+import { findProfile } from '../src/profiles/index.ts';
+import type { Line } from '../src/types.ts';
 
 // Ein Item pro Wort, wie comdirect: [x, str]; Breite = 5 pt je Zeichen, Schrift 8 pt.
 const row = (y: number, ...parts: [number, string][]) => parts.map(([x, str]) => ({ str, x, y, fontSize: 8, width: str.length * 5 }));

@@ -2,16 +2,16 @@ import { execFileSync } from 'node:child_process';
 import { createHmac, randomBytes, randomInt } from 'node:crypto';
 import { chmod, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
-import { computeOverrides, jitterAmount, type ChainStore } from './amounts.ts';
-import { findLeaks, type Leak } from './check.ts';
-import { loadAllow } from './allowlist.ts';
-import { extractPages } from './extract.ts';
-import { anonymizeLine, groupLines } from './lines.ts';
-import { toLayoutText } from './layout.ts';
-import { findProfile, type Profile } from './profiles/index.ts';
-import { renderPdf } from './render.ts';
-import { type Context, type Replacement, type Secrets } from './rules.ts';
-import type { Line, PageText, TextItem } from './types.ts';
+import { computeOverrides, jitterAmount, type ChainStore } from '@mosaix/anonymize/amounts';
+import { findLeaks, type Leak } from '@mosaix/anonymize/check';
+import { loadAllow } from '@mosaix/anonymize/allowlist';
+import { extractPages } from '@mosaix/anonymize/extract';
+import { anonymizeLine, groupLines } from '@mosaix/anonymize/lines';
+import { toLayoutText } from '@mosaix/anonymize/layout';
+import { findProfile, type Profile } from '@mosaix/anonymize/profiles/index';
+import { renderPdf } from '@mosaix/anonymize/render';
+import { type Context, type Replacement, type Secrets } from '@mosaix/anonymize/rules';
+import type { Line, PageText, TextItem } from '@mosaix/anonymize/types';
 
 type Options = {
   inputs: string[];
@@ -227,7 +227,7 @@ async function main(argv: string[]): Promise<number> {
   for (const file of files) {
     const name = basename(file);
     try {
-      const pages = await extractPages(file);
+      const pages = await extractPages(new Uint8Array(await readFile(file)));
       const lines = pages.flatMap((page, i) => groupLines(page, i + 1));
       const profile = findProfile(lines);
       docs.push({ file, name, pages, lines, profile, sortKey: profile ? profile.sortKey(lines) : '' });
@@ -274,7 +274,7 @@ async function main(argv: string[]): Promise<number> {
       await writeFile(recheck, pdf);
       let leaks: Leak[];
       try {
-        const reread = await extractPages(recheck);
+        const reread = await extractPages(new Uint8Array(await readFile(recheck)));
         leaks = findLeaks(reread, { names: opts.names, replacements: [...ctx.log.values()] });
       } finally {
         await rm(recheck, { force: true });

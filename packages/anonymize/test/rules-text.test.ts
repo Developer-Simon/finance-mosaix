@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { anonymizeText, fakeIban, formatAmountLike, ibanIsValid, type Context } from '../rules.ts';
-import { loadAllow } from '../allowlist.ts';
+import { anonymizeText, fakeIban, formatAmountLike, ibanIsValid, type Context } from '../src/rules.ts';
+import { loadAllow } from '../src/allowlist.ts';
 
 const secrets = { factor: 3, yearShift: 4, key: 'ab'.repeat(32) };
 const ctx = (): Context => ({ secrets, allow: loadAllow([]), log: new Map() });

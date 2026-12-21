@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { anonymizeLine, groupLines } from '../lines.ts';
-import { ibanIsValid, type Context } from '../rules.ts';
-import { loadAllow } from '../allowlist.ts';
+import { anonymizeLine, groupLines } from '../src/lines.ts';
+import { ibanIsValid, type Context } from '../src/rules.ts';
+import { loadAllow } from '../src/allowlist.ts';
 
 const ctx = (): Context => ({ secrets: { factor: 3, yearShift: 4, key: 'ab'.repeat(32) }, allow: loadAllow([]), log: new Map() });
 // Ein Item pro Wort, wie comdirect: [x, str]; Breite = 5 pt je Zeichen, Schrift 8 pt.

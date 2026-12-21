@@ -1,0 +1,16 @@
+{
+  "name": "@mosaix/anonymize",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "pdfjs-dist": "6.5.438",
+    "pdf-lib": "1.17.1"
+  }
+}

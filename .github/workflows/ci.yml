@@ -30,8 +30,6 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      # scripts/pdf-anonymize is its own package (own lockfile, not a workspace); its fixture tests need pdf-lib and pdfjs-dist.
-      - run: npm ci --prefix scripts/pdf-anonymize
       - run: npm run typecheck
       - run: npm test
       - name: Install xvfb

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Canvas, dmy, formatCents, groupIban, makeIban, printed, renderFixture } from '../synthetic/core.ts';
-import { ibanIsValid } from '../rules.ts';
+import { ibanIsValid } from '@mosaix/anonymize/rules';
 
 describe('formatCents', () => {
   it.each([
