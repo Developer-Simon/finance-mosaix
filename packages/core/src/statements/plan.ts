@@ -1,6 +1,9 @@
 import type { Db } from '../db/database';
 import { statementBalanceOp } from '../balances/actions.ts';
 import { assertAccountChoices, proposeStatementAccounts, type AccountChoices, type LedgerTarget, type StatementFile } from './accounts.ts';
+import { listBankAccounts } from '../balances/bankAccounts.ts';
+import { rememberedCategoryId, TRANSFER_CATEGORY } from '../ledger/metaCategory.ts';
+import { matchBookings, matchTransfers } from './match.ts';
 import { fingerprintOf } from './store.ts';
 import type { StatementAccount, StatementLine } from './types.ts';
 
@@ -173,12 +176,20 @@ export function planStatements(db: Db, files: StatementFile[], choices: AccountC
     });
   }
 
-  const transfer = db.prepare(
-    "SELECT id FROM categories WHERE kind = 'transfer' AND parent_id IS NULL AND name = 'Umbuchung' COLLATE NOCASE",
-  ).get() as { id: number } | undefined;
+  // Buchungen zuerst, dann Überträge: die Paare brauchen die Buchungen der gespeicherten Zeilen.
+  matchBookings(db, statements.flatMap((st) => st.rows.map((row) => ({
+    row,
+    accountId: typeof st.account === 'number' ? st.account : null,
+  }))));
+  const ownIbans = new Set([
+    ...listBankAccounts(db).flatMap((b) => (b.iban ? [b.iban] : [])),
+    ...statements.map((st) => st.iban),
+  ]);
+  matchTransfers(db, statements, ownIbans);
+
   return {
     statements,
     omitted: files.flatMap((file) => file.statement.omitted),
-    transferCategoryId: transfer?.id ?? null,
+    transferCategoryId: rememberedCategoryId(db, TRANSFER_CATEGORY.key),
   };
 }
