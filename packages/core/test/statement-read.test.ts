@@ -1,5 +1,8 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { PARSERS } from '../src/statements/parsers/index.ts';
+import { textOf } from '../src/statements/parsers/text.ts';
 import { readStatement } from '../src/statements/read.ts';
 import {
   linesOf as fixtureLines,
@@ -10,6 +13,11 @@ import {
 } from './statement-fixtures.ts';
 
 const linesOf = (file: string) => fixtureLines('comdirect', file);
+
+const FIXTURES = path.join(__dirname, 'fixtures', 'statements');
+
+// Erkennung liest den Text je Zeile; nach einer Änderung an Items wird er aus den Items neu gebildet.
+const refreshed = (lines: ReturnType<typeof fixtureLines>) => lines.map((l) => ({ ...l, text: textOf(l.items) }));
 
 describe('comdirect: Lesen', () => {
   test('reads March: giro and savings', async () => {
@@ -107,9 +115,37 @@ describe('comdirect: Lesen', () => {
     expect(result.rejection.reason).toBe(reason);
   });
 
-  test('rejects other banks', async () => {
-    const sc = await readStatement(pdf('scalable', 'broker-2025-03-ok.pdf'));
-    expect(sc.ok ? null : sc.rejection.reason).toBe('unsupported');
+  test('a booking that names another bank does not change the parser', () => {
+    const cd = fixtureLines('comdirect', 'finanzreport-2025-03-ok.items.json');
+    mutate(cd, 'Stadtwerke', 'TRADE REPUBLIC BANK', 'Stadtwerke');
+    expect(PARSERS.find((p) => p.detect(refreshed(cd)))?.id).toBe('comdirect');
+
+    const sc = fixtureLines('scalable', 'broker-2025-03-ok.items.json');
+    mutate(sc, 'Einzahlung', 'comdirect', 'Einzahlung');
+    mutate(sc, 'Verrechnungskonto', 'Finanzreport', 'Einzahlung');
+    expect(PARSERS.find((p) => p.detect(refreshed(sc)))?.id).toBe('scalable');
+
+    const tr = fixtureLines('trade-republic', 'kontoauszug-2025-03-ok.items.json');
+    mutate(tr, 'Stadtwerke Musterhaus', 'Scalable Capital Bank', 'Stadtwerke Musterhaus');
+    expect(PARSERS.find((p) => p.detect(refreshed(tr)))?.id).toBe('trade-republic');
+  });
+
+  test('an unknown document is unsupported', () => {
+    // Ohne Bankmerkmal in der Kopfzeile erkennt kein Parser den Auszug.
+    const lines = fixtureLines('scalable', 'broker-2025-03-ok.items.json');
+    mutate(lines, 'Scalable Capital Bank • Beispielallee 1, 12345 Musterstadt', 'Musterbank', 'Scalable Capital');
+    expect(PARSERS.filter((p) => p.detect(refreshed(lines)))).toEqual([]);
+  });
+
+  test('every fixture is claimed by exactly one parser', () => {
+    for (const dir of ['comdirect', 'scalable', 'trade-republic']) {
+      const files = fs.readdirSync(path.join(FIXTURES, dir)).filter((f) => f.endsWith('.items.json'));
+      expect(files.length).toBeGreaterThan(0);
+      for (const file of files) {
+        const claimed = PARSERS.filter((p) => p.detect(fixtureLines(dir, file)));
+        expect(claimed.length, `${dir}/${file}`).toBe(1);
+      }
+    }
   });
 
   test('rejects non-PDF bytes and damaged PDFs', async () => {

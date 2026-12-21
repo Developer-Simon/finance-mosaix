@@ -104,6 +104,11 @@ export function commitStatements(db: Db, history: LedgerHistory, backup: () => s
   const needsTransfer = pairKeys.length > 0 || rows.some(({ row }) => choiceOf.get(row.key) === 'new'
     && decisionOf(row.key).categoryId === undefined && (row.ownTransfer || paired(row.key)));
 
+  // Konten ohne erkennbare Art bleiben offen: nichts wird angelegt.
+  if (proposeStatementAccounts(db, req.files).some((p) => !p.settled && p.kind === null)) {
+    throw new UnresolvedConflictsError('Für ein Konto fehlt die Art. Bitte die Kontozuordnung prüfen.');
+  }
+
   // 2. Sicherung vor jedem Schreiben.
   const backupFile = backup();
 
@@ -127,6 +132,7 @@ export function commitStatements(db: Db, history: LedgerHistory, backup: () => s
         continue;
       }
       const choice = req.accounts[proposal.iban]!;
+      if (proposal.kind === null) throw new UnresolvedConflictsError('Für ein Konto fehlt die Art.');
       if ('bankAccountId' in choice.bank) {
         const id = choice.bank.bankAccountId;
         const bank = listBankAccounts(db).find((b) => b.id === id);

@@ -58,7 +58,7 @@ function colOf(item: TextItem, cols: Cols): 0 | 1 | 2 | 3 {
 export const comdirect: StatementParser = {
   id: 'comdirect',
   detect: (lines) =>
-    lines.some((l) => l.text.includes('comdirect')) && lines.some((l) => l.text.includes('Finanzreport')),
+    lines.some((l) => l.text.includes('comdirect')) && lines.some((l) => l.text.trimStart().startsWith('Finanzreport')),
   parse,
 };
 

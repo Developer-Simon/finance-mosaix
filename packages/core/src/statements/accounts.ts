@@ -12,7 +12,7 @@ export interface StatementAccountProposal {
   iban: string;
   name: string;
   institution: string;
-  kind: BankAccountKind;
+  kind: BankAccountKind | null;                       // null = im Auszug nicht erkennbar, Buchungskonto offen
   bankAccountId: number | null;                       // bekannt über IBAN
   bank: AccountChoice['bank'];
   account: LedgerTarget | null;                       // null = Auswahl nötig
@@ -76,6 +76,8 @@ export function proposeStatementAccounts(db: Db, files: StatementFile[]): Statem
     let suggestion: LedgerTarget | null;
     if (assigned !== null) {
       suggestion = assigned;
+    } else if (kind === null) {
+      suggestion = null;
     } else if (kind === 'savings') {
       const tagesgeld = ledger.find((a) => a.name.toLowerCase() === 'tagesgeld');
       suggestion = tagesgeld ? tagesgeld.id : 'new:Tagesgeld';
