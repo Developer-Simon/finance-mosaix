@@ -5,5 +5,5 @@
     "noEmit": true,
     "erasableSyntaxOnly": true
   },
-  "include": ["*.ts", "test/**/*.ts"]
+  "include": ["*.ts", "synthetic/**/*.ts", "test/**/*.ts"]
 }

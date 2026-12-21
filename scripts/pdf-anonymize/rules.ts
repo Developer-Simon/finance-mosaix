@@ -248,11 +248,11 @@ export function anonymizeText(text: string, ctx: Context): string {
 }
 
 // Buchstaben werden zu Zahlen (A=10 … Z=35), dann mod 97.
-function toDigits(s: string): string {
+export function toDigits(s: string): string {
   return s.toUpperCase().replace(/[A-Z]/g, (c) => String(c.charCodeAt(0) - 55));
 }
 
-function mod97(digits: string): number {
+export function mod97(digits: string): number {
   let r = 0;
   for (const ch of digits) r = (r * 10 + Number(ch)) % 97;
   return r;
