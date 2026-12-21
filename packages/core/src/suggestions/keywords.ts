@@ -51,6 +51,6 @@ export function isGeneric(key: string): boolean {
 
 /** Schlüssel aus Gegenpartei, sonst aus dem Vorgang. Leer, wenn allgemein. */
 export function partyKey(input: { counterparty: string | null; operation: string }): string {
-  const key = normalizeParty(input.counterparty ?? '') || normalizeParty(input.operation);
+  const key = normalizeParty(input.counterparty ? input.counterparty : input.operation);
   return isGeneric(key) ? '' : key;
 }

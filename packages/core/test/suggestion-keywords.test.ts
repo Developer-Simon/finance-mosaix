@@ -7,6 +7,7 @@ import { foldWords } from '../src/suggestions/normalize';
 test('a general operation is no party', () => {
   expect(partyKey({ counterparty: null, operation: 'Lastschrift' })).toBe('');
   expect(partyKey({ counterparty: null, operation: 'Zinsen' })).toBe('ZINSEN');
+  expect(partyKey({ counterparty: 'TEST000101', operation: 'Zinsen' })).toBe('');
 });
 
 // Alle Schlüsselwörter sind schon in Vergleichsform und kommen über alle Einträge nur einmal vor.
