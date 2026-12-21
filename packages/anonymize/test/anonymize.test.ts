@@ -6,6 +6,8 @@ import { extractPages } from '../src/extract.ts';
 import { blankPdf, textPdf } from './helpers.ts';
 
 const SAMPLE = ['Erika Mustermann', 'IBAN DE89 3704 0044 0532 0130 00', 'Lastschrift -23,40 am 03.03.2026'];
+// Feste Schlüssel für Tests, die genau einen Lauf ohne Wiederholung erwarten.
+const FIXED = { factor: 5, yearShift: 3, key: 'ab'.repeat(32) };
 const FIXTURE = fileURLToPath(
   new URL('../../core/test/fixtures/statements/comdirect/finanzreport-2025-03-ok.pdf', import.meta.url),
 );
@@ -30,7 +32,7 @@ describe('anonymizeStatement', () => {
   });
 
   it('erkennt das comdirect-Profil', async () => {
-    const result = await anonymizeStatement(await readFile(FIXTURE), { names: [] });
+    const result = await anonymizeStatement(await readFile(FIXTURE), { names: [], secrets: FIXED });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.profile).toBe('comdirect');
@@ -50,6 +52,25 @@ describe('anonymizeStatement', () => {
     expect('pdf' in result).toBe(false);
   });
 
+  it('viele Läufe ohne falschen Alarm', async () => {
+    const pdf = await readFile(FIXTURE);
+    for (let i = 0; i < 30; i++) {
+      const result = await anonymizeStatement(pdf, { names: [] });
+      expect(result.ok, `Lauf ${i}`).toBe(true);
+    }
+  });
+
+  it('wiederholt bei festen secrets nicht und meldet das Leck jedes Mal gleich', async () => {
+    const opts = { names: ['Mustermann'], allow: new Set(['mustermann']), secrets: newSecrets() };
+    const pdf = await textPdf(SAMPLE);
+    const a = await anonymizeStatement(pdf, opts);
+    const b = await anonymizeStatement(pdf, opts);
+    expect(a.ok).toBe(false);
+    expect(b.ok).toBe(false);
+    if (a.ok || b.ok || a.reason !== 'leak' || b.reason !== 'leak') return;
+    expect(a.leaks).toBe(b.leaks);
+  });
+
   it('meldet no-text für eine Seite ohne Text', async () => {
     const result = await anonymizeStatement(await blankPdf(), { names: [] });
     expect(result).toEqual({ ok: false, reason: 'no-text' });
@@ -65,10 +86,9 @@ describe('anonymizeStatement', () => {
   });
 
   it('liefert mit gleichen secrets ein identisches layout', async () => {
-    const secrets = newSecrets();
     const pdf = await textPdf(SAMPLE);
-    const a = await anonymizeStatement(pdf, { names: ['Mustermann'], secrets });
-    const b = await anonymizeStatement(pdf, { names: ['Mustermann'], secrets });
+    const a = await anonymizeStatement(pdf, { names: ['Mustermann'], secrets: FIXED });
+    const b = await anonymizeStatement(pdf, { names: ['Mustermann'], secrets: FIXED });
     expect(a.ok && b.ok).toBe(true);
     if (!a.ok || !b.ok) return;
     expect(a.layout).toBe(b.layout);
@@ -76,7 +96,7 @@ describe('anonymizeStatement', () => {
 
   it('füllt die Saldenkette, wenn ein Profil erkannt wurde', async () => {
     const chain = new Map<string, number>();
-    const result = await anonymizeStatement(await readFile(FIXTURE), { names: [], chain });
+    const result = await anonymizeStatement(await readFile(FIXTURE), { names: [], secrets: FIXED, chain });
     expect(result.ok).toBe(true);
     expect(chain.size).toBeGreaterThan(0);
   });

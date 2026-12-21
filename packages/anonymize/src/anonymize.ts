@@ -47,13 +47,39 @@ async function readPages(bytes: Uint8Array): Promise<PageText[] | 'no-text' | 'u
   }
 }
 
+// Höchstens so viele Versuche mit frischen Schlüsseln, wenn der Leck-Test ohne echtes Leck anschlägt.
+const MAX_ATTEMPTS = 5;
+
 // Gleicher Ablauf wie die Schleife in scripts/pdf-anonymize/cli.ts, im Speicher und ohne Dateien.
+// Ohne übergebene secrets/chain (App) wird bei einem Leck mit frischen Schlüsseln wiederholt: der Leck-Test
+// schlägt sonst zufällig an, wenn die Fälschung einen Präfix des Originals trifft. Mit übergebenen Werten (CLI)
+// gibt es genau einen Versuch.
 export async function anonymizeStatement(pdf: Uint8Array, opts: AnonymizeOptions): Promise<AnonymizeResult> {
   const allow = opts.allow ?? loadAllow([]);
-  const secrets = opts.secrets ?? newSecrets();
-  const chain: ChainStore = opts.chain ?? new Map();
   const label = opts.label ?? 'auszug';
   const original = opts.original ?? 'unbekannt';
+  const fixed = opts.secrets !== undefined || opts.chain !== undefined;
+  const attempts = fixed ? 1 : MAX_ATTEMPTS;
+
+  let result: AnonymizeResult = { ok: false, reason: 'unreadable' };
+  for (let i = 0; i < attempts; i++) {
+    const secrets = opts.secrets ?? newSecrets();
+    const chain: ChainStore = opts.chain ?? new Map();
+    result = await attempt(pdf, { allow, label, original, names: opts.names }, secrets, chain);
+    if (result.ok || result.reason !== 'leak') return result;
+  }
+  return result;
+}
+
+type AttemptOptions = { names: string[]; allow: Set<string>; label: string; original: string };
+
+async function attempt(
+  pdf: Uint8Array,
+  opts: AttemptOptions,
+  secrets: Secrets,
+  chain: ChainStore,
+): Promise<AnonymizeResult> {
+  const { allow, label, original } = opts;
 
   const pages = await readPages(pdf);
   if (typeof pages === 'string') return { ok: false, reason: pages };
