@@ -62,7 +62,7 @@ function DraftFix({ draft, onAccept }: {
 
   if (!open) {
     return (
-      <button type="button" className="btn" onClick={() => setOpen(true)}>
+      <button type="button" className="btn draft-trigger" aria-expanded="false" onClick={() => setOpen(true)}>
         {t('statements.draft.fix')}
       </button>
     );
@@ -70,21 +70,23 @@ function DraftFix({ draft, onAccept }: {
 
   return (
     <div className="statement-draft">
-      <ul className="statement-accounts">
+      <ul className="draft-accounts">
         {draft.accounts.map((account, i) => {
           const values = texts[account.iban] ?? { opening: '', closing: '' };
           const opening = parsed[i]?.opening ?? null;
           const closing = parsed[i]?.closing ?? null;
           const computed = opening === null ? '–' : formatEuro(opening + account.sumCents);
           const closingShown = closing === null ? '–' : formatEuro(closing);
+          // Die Rechnung geht auf, wenn Anfangssaldo plus Umsätze den Endsaldo ergeben.
+          const balanced = opening !== null && closing !== null && opening + account.sumCents === closing;
           return (
             <li key={account.iban} className="draft-account">
               <div className="draft-account-head">
-                <span>{account.name}</span>
+                <strong>{account.name}</strong>
                 <span className="statement-period">{account.iban}</span>
               </div>
               <label className="draft-field">
-                <span>{t('statements.draft.opening')}</span>
+                <span className="account-label">{t('statements.draft.opening')}</span>
                 <input
                   type="text"
                   inputMode="decimal"
@@ -96,7 +98,7 @@ function DraftFix({ draft, onAccept }: {
                 />
               </label>
               <label className="draft-field">
-                <span>{t('statements.draft.closing')}</span>
+                <span className="account-label">{t('statements.draft.closing')}</span>
                 <input
                   type="text"
                   inputMode="decimal"
@@ -107,7 +109,7 @@ function DraftFix({ draft, onAccept }: {
                   }
                 />
               </label>
-              <p className="draft-hint">
+              <p className={balanced ? 'draft-hint balanced' : 'draft-hint'}>
                 {t('statements.draft.hint', {
                   sum: formatEuro(account.sumCents),
                   computed,
@@ -119,9 +121,11 @@ function DraftFix({ draft, onAccept }: {
         })}
       </ul>
       {failed && <p className="import-error" role="alert">{t('statements.draft.error')}</p>}
-      <button type="button" className="btn primary" disabled={!valid || busy} onClick={() => void accept()}>
-        {t('statements.draft.accept')}
-      </button>
+      <div className="draft-actions">
+        <button type="button" className="btn primary" disabled={!valid || busy} onClick={() => void accept()}>
+          {t('statements.draft.accept')}
+        </button>
+      </div>
     </div>
   );
 }
