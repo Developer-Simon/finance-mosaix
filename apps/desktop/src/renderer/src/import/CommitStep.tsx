@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react';
-import type { CommitBody, DiffAction, ImportSession, ImportsApi, CommitResult, SheetDiff } from '../api/imports';
+import type { CommitBody, RowAction, ImportSession, ImportsApi, CommitResult, SheetDiff } from '../api/imports';
 import { errorText, t } from '../i18n';
 import { Icon, type IconName } from '../shell/icons';
 import type { ScreenId } from '../shell/nav';
@@ -10,14 +10,14 @@ interface Props {
   session: ImportSession;
   body: CommitBody;
   diffs: SheetDiff[];
-  decisions: Record<string, DiffAction>;
+  decisions: Record<string, RowAction>;
   bookId: string;
   onNavigate(screen: ScreenId, month: string): void;
   onAnother(): void;
 }
 
 /** Zählt die Aktionen: Entscheidung, sonst Standardaktion der Zeile. Kontostände zählen getrennt. */
-function tally(diffs: SheetDiff[], decisions: Record<string, DiffAction>) {
+function tally(diffs: SheetDiff[], decisions: Record<string, RowAction>) {
   const counts = { added: 0, updated: 0, deleted: 0, ignored: 0, balances: 0 };
   for (const diff of diffs) {
     for (const row of diff.rows) {

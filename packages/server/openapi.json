@@ -1292,6 +1292,33 @@
               true
             ]
           },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "transactionId",
+                "date",
+                "text",
+                "correction"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "transactionId": {
+                  "type": "integer"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "correction": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
           "excel": {
             "anyOf": [
               {
@@ -1323,19 +1350,26 @@
             ]
           },
           "defaultAction": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "enum": [
-              "add",
-              "skip",
-              "ignore",
-              "take_excel",
-              "keep_app",
-              "keep",
-              "delete",
-              null
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "add",
+                  "skip",
+                  "ignore",
+                  "take_excel",
+                  "keep_app",
+                  "keep",
+                  "delete"
+                ]
+              },
+              {
+                "type": "string",
+                "pattern": "^link:\\d+$"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "allowed": {
@@ -5347,15 +5381,23 @@
                   "decisions": {
                     "type": "object",
                     "additionalProperties": {
-                      "type": "string",
-                      "enum": [
-                        "add",
-                        "skip",
-                        "ignore",
-                        "take_excel",
-                        "keep_app",
-                        "keep",
-                        "delete"
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "add",
+                            "skip",
+                            "ignore",
+                            "take_excel",
+                            "keep_app",
+                            "keep",
+                            "delete"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "pattern": "^link:\\d+$"
+                        }
                       ]
                     }
                   }

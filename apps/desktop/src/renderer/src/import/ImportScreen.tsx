@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Account, CategoryNode } from '@mosaix/core';
-import type { DiffAction, ImportSession, ImportsApi, PreviewBody, SheetDiff } from '../api/imports';
+import type { RowAction, ImportSession, ImportsApi, PreviewBody, SheetDiff } from '../api/imports';
 import type { LedgerApi } from '../api/ledger';
 import { errorText, t, useLocale, type MessageKey } from '../i18n';
 import { FileStep } from './FileStep';
@@ -22,8 +22,8 @@ const STEP_INDEX: Record<Step, number> = { file: 0, sheets: 1, review: 2, commit
 const EMPTY_MAPPING: Mapping = { sheets: {}, columns: {}, accounts: {}, bankAccounts: {} };
 
 /** Vorbelegte Entscheidungen: jede Buchung und jeder Kontostand mit Standardaktion; Konflikte bleiben offen. */
-function defaultDecisions(diffs: SheetDiff[]): Record<string, DiffAction> {
-  const out: Record<string, DiffAction> = {};
+function defaultDecisions(diffs: SheetDiff[]): Record<string, RowAction> {
+  const out: Record<string, RowAction> = {};
   for (const diff of diffs) {
     for (const row of [...diff.rows, ...diff.balances]) {
       if (row.defaultAction !== null) out[row.key] = row.defaultAction;
@@ -60,7 +60,7 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, anonymizeBridge 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [diffs, setDiffs] = useState<SheetDiff[] | null>(null);
-  const [decisions, setDecisions] = useState<Record<string, DiffAction>>({});
+  const [decisions, setDecisions] = useState<Record<string, RowAction>>({});
 
   useEffect(() => {
     let alive = true;
@@ -115,11 +115,11 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, anonymizeBridge 
     setStep('file');
   }
 
-  function onDecide(key: string, action: DiffAction) {
+  function onDecide(key: string, action: RowAction) {
     setDecisions((prev) => ({ ...prev, [key]: action }));
   }
 
-  function onDecideMany(many: Record<string, DiffAction>) {
+  function onDecideMany(many: Record<string, RowAction>) {
     setDecisions((prev) => ({ ...prev, ...many }));
   }
 

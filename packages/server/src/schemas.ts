@@ -450,6 +450,8 @@ const canonRow = {
 } as const;
 
 const diffActions = ['add', 'skip', 'ignore', 'take_excel', 'keep_app', 'keep', 'delete'] as const;
+// Verknüpfung mit einer Buchung aus einem Auszug oder einer Korrektur: `link:<id>`.
+const LINK_PATTERN = '^link:\\d+$';
 const diffStatuses = ['new', 'unchanged', 'excel_changed', 'app_changed', 'conflict', 'missing_in_excel'] as const;
 
 const diffRow = {
@@ -471,10 +473,24 @@ const diffRow = {
     previouslyDeleted: { type: 'boolean' },
     adopted: { type: 'boolean' },
     correction: { const: true },
+    links: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['transactionId', 'date', 'text', 'correction'],
+        additionalProperties: false,
+        properties: {
+          transactionId: { type: 'integer' },
+          date: { type: 'string' },
+          text: { type: 'string' },
+          correction: { type: 'boolean' },
+        },
+      },
+    },
     excel: { anyOf: [{ $ref: 'CanonRow#' }, { type: 'null' }] },
     app: { anyOf: [{ $ref: 'CanonRow#' }, { type: 'null' }] },
     base: { anyOf: [{ $ref: 'CanonRow#' }, { type: 'null' }] },
-    defaultAction: { type: ['string', 'null'], enum: [...diffActions, null] },
+    defaultAction: { anyOf: [{ type: 'string', enum: diffActions }, { type: 'string', pattern: LINK_PATTERN }, { type: 'null' }] },
     allowed: { type: 'array', items: { type: 'string', enum: diffActions } },
   },
 } as const;

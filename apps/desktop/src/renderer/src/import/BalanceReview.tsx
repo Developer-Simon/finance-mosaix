@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 import { formatCents } from '@mosaix/core/money';
-import type { BalanceDiffRow, DiffAction, DiffStatus } from '../api/imports';
+import type { BalanceDiffRow, RowAction, DiffStatus } from '../api/imports';
 import { t } from '../i18n';
 import { Icon } from '../shell/icons';
 import { SelectMenu, type MenuChoice } from '../ui/SelectMenu';
@@ -8,8 +8,8 @@ import { ROW_CLASS, STATUS_KEYS, actionLabel } from './labels';
 
 interface Props {
   balances: BalanceDiffRow[];
-  decisions: Record<string, DiffAction>;
-  onDecide(key: string, action: DiffAction): void;
+  decisions: Record<string, RowAction>;
+  onDecide(key: string, action: RowAction): void;
 }
 
 /** Alter Wert durchgestrichen vor dem neuen; ohne alten Wert (base null) nur der neue. */
@@ -48,7 +48,7 @@ export function BalanceReview({ balances, decisions, onDecide }: Props) {
             const shown = status === 'app_changed' ? b.app : (b.excel ?? b.app);
             const old = (status === 'excel_changed' || status === 'conflict') && b.base !== null ? amountOf(b.base) : undefined;
 
-            const choices: MenuChoice<DiffAction | ''>[] = [];
+            const choices: MenuChoice<RowAction | ''>[] = [];
             if (b.defaultAction === null) choices.push({ value: '', label: t('import.action.choose') });
             for (const action of b.allowed) choices.push({ value: action, label: actionLabel(action, false) });
 

@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react';
 import type { Account, CategoryNode } from '@mosaix/core';
-import type { DiffAction, DiffRow, DiffStatus, SheetDiff } from '../api/imports';
+import type { DiffAction, DiffRow, DiffStatus, RowAction, SheetDiff } from '../api/imports';
 import { t } from '../i18n';
 import { Icon } from '../shell/icons';
 import { CategoryPill } from '../ui/CategoryPill';
@@ -15,9 +15,9 @@ const CHANGED: DiffStatus[] = ['excel_changed', 'app_changed', 'conflict', 'miss
 interface Props {
   diffs: SheetDiff[];
   lookups: { categories: CategoryNode[]; accounts: Account[] };
-  decisions: Record<string, DiffAction>;
-  onDecide(key: string, action: DiffAction): void;
-  onDecideMany(decisions: Record<string, DiffAction>): void;
+  decisions: Record<string, RowAction>;
+  onDecide(key: string, action: RowAction): void;
+  onDecideMany(decisions: Record<string, RowAction>): void;
   onNext(): void;
 }
 
@@ -67,7 +67,7 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
       [v.text, v.category, v.amount].filter(Boolean).join(' · ');
     const oldCategory = old && old.category !== s.category ? old.category : '';
 
-    const choices: MenuChoice<DiffAction | ''>[] = [];
+    const choices: MenuChoice<RowAction | ''>[] = [];
     if (r.defaultAction === null) choices.push({ value: '', label: t('import.action.choose') });
     for (const action of r.allowed) choices.push({ value: action, label: actionLabel(action, r.correction === true) });
 

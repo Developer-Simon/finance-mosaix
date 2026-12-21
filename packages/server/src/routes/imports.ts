@@ -62,7 +62,10 @@ const commitBody = {
   additionalProperties: false,
   properties: {
     ...selectionProperties,
-    decisions: { type: 'object', additionalProperties: { type: 'string', enum: DIFF_ACTIONS } },
+    decisions: {
+      type: 'object',
+      additionalProperties: { anyOf: [{ type: 'string', enum: DIFF_ACTIONS }, { type: 'string', pattern: '^link:\\d+$' }] },
+    },
   },
 } as const;
 

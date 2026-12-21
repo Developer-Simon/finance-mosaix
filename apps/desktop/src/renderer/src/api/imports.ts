@@ -10,6 +10,7 @@ import type {
   ColumnProposal,
   CommitResult,
   DiffAction,
+  RowAction,
   DiffRow,
   DiffStatus,
   SheetColumn,
@@ -33,6 +34,7 @@ export type {
   ColumnProposal,
   CommitResult,
   DiffAction,
+  RowAction,
   DiffRow,
   DiffStatus,
   SheetColumn,
@@ -60,7 +62,7 @@ export interface PreviewBody {
 }
 
 export interface CommitBody extends PreviewBody {
-  decisions: Record<string, DiffAction>;
+  decisions: Record<string, RowAction>;
 }
 
 export interface ImportsApi {
