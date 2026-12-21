@@ -230,6 +230,7 @@ describe('Trade Republic: Aufbau', () => {
     expect(st.accounts[0]!.closingCents).toBe(-1000);
   });
 
+  // Datum in einer Zeile; alle Monatswörter des Dokuments.
   test.each([
     ['Jan.', '01'],
     ['Feb.', '02'],
@@ -245,7 +246,7 @@ describe('Trade Republic: Aufbau', () => {
     ['Okt.', '10'],
     ['Nov.', '11'],
     ['Dez.', '12'],
-  ])('reads the month %s as %s', (word, mm) => {
+  ])('a date on one line and the months of a year are read (%s → %s)', (word, mm) => {
     const lines = trLines({
       period: `01 ${word} 2025 - 31 ${word} 2025`,
       opening: '0,00 €',
