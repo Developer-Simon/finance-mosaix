@@ -68,7 +68,10 @@ describe('anonymize', () => {
     const reply = await handlers.anonymize(PDF_MAGIC, []);
     const id = '1700000000000';
     const folder = path.join(SUB, id);
-    expect(reply).toStrictEqual({ ok: true, layout: 'Zeile eins', replacements: 3, folder });
+    expect(reply).toStrictEqual({ ok: true, pdf: OK.pdf, replacements: 3, folder });
+    expect(reply).not.toHaveProperty('layout');
+    expect(reply).not.toHaveProperty('report');
+    expect(reply).not.toHaveProperty('items');
     expect([...fs.files.keys()].sort()).toStrictEqual(
       [
         `statement-${id}.anon.items.json`,

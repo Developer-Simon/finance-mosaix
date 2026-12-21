@@ -2,13 +2,14 @@ import { useEffect, useRef, useState, type DragEvent } from 'react';
 import type { AnonymizeReply, MosaixBridge } from '../../../preload/index';
 import { t, type MessageKey } from '../i18n';
 import { Modal } from '../ui/Modal';
+import { PdfPreview } from './PdfPreview';
 
 type Step = 'pick' | 'run' | 'ok' | 'leak' | 'sent';
 export type AnonymizeBridge = Pick<
   MosaixBridge,
   'anonymizeStatement' | 'anonymizeLeakReport' | 'anonymizeReveal' | 'anonymizeDiscard' | 'anonymizeOpenIssue'
 >;
-type Result = { folder: string; layout: string; replacements: number };
+type Result = { folder: string; pdf: Uint8Array; replacements: number };
 
 const REASON_KEYS = {
   'no-text': 'anonymize.error.noText',
@@ -104,7 +105,7 @@ export function AnonymizeDialog({ open, onClose, bridge }: { open: boolean; onCl
       setPickError(t('anonymize.error.generic'));
       setStep('pick');
     } else if (reply.ok) {
-      setResult({ folder: reply.folder, layout: reply.layout, replacements: reply.replacements });
+      setResult({ folder: reply.folder, pdf: reply.pdf, replacements: reply.replacements });
       setStep('ok');
     } else if (reply.reason === 'leak') {
       setLeaks(reply.leaks);
@@ -243,9 +244,7 @@ export function AnonymizeDialog({ open, onClose, bridge }: { open: boolean; onCl
             </div>
             <div>
               <h3>{t('anonymize.ok.previewTitle')}</h3>
-              <pre className="anon-preview" tabIndex={0} aria-label={t('anonymize.ok.previewLabel')}>
-                {result.layout}
-              </pre>
+              <PdfPreview pdf={result.pdf} label={t('anonymize.ok.previewLabel')} />
             </div>
             {actionError && <p role="alert" className="anon-warn">{t('anonymize.error.generic')}</p>}
             <div className="anon-actions">

@@ -4,6 +4,12 @@ import { AnonymizeDialog } from '../../src/renderer/src/anonymize/AnonymizeDialo
 import { de } from '../../src/renderer/src/i18n/de';
 import type { AnonymizeReply, MosaixBridge } from '../../src/preload/index';
 
+vi.mock('../../src/renderer/src/anonymize/PdfPreview', () => ({
+  PdfPreview: ({ pdf, label }: { pdf: Uint8Array; label: string }) => (
+    <div data-testid="pdf-preview" data-bytes={pdf.byteLength} aria-label={label} />
+  ),
+}));
+
 type Bridge = Pick<
   MosaixBridge,
   'anonymizeStatement' | 'anonymizeLeakReport' | 'anonymizeReveal' | 'anonymizeDiscard' | 'anonymizeOpenIssue'
@@ -46,7 +52,7 @@ function startButton() {
 }
 
 function okReply(over: Partial<Extract<AnonymizeReply, { ok: true }>> = {}): AnonymizeReply {
-  return { ok: true, layout: 'Kontoauszug Nr. 0481516', replacements: 47, folder: '/data/submissions/123', ...over };
+  return { ok: true, pdf: new Uint8Array([0x25, 0x50, 0x44, 0x46]), replacements: 47, folder: '/data/submissions/123', ...over };
 }
 
 // Bringt den Dialog mit einer PDF in den Schritt "Ergebnis" (ok).
@@ -141,16 +147,17 @@ describe('AnonymizeDialog: Fehlergründe der Bridge', () => {
 });
 
 describe('AnonymizeDialog: Erfolg', () => {
-  test('zeigt das Layout als Text im pre (kein HTML) und die Anzahl Ersetzungen', async () => {
+  test('zeigt die PDF-Vorschau mit den Bytes der anonymisierten PDF, kein Textlayout und die Anzahl Ersetzungen', async () => {
     const bridge = makeBridge();
     const { container } = renderDialog(bridge);
-    bridge.anonymizeStatement.mockResolvedValue(okReply({ layout: 'Zeile <b>x</b>', replacements: 47 }));
+    bridge.anonymizeStatement.mockResolvedValue(okReply({ pdf: new Uint8Array([9, 8, 7, 6, 5]), replacements: 47 }));
     choose(container, pdf());
     fireEvent.click(startButton());
     await screen.findByRole('heading', { name: de['anonymize.ok.title'] });
-    const pre = container.querySelector('pre')!;
-    expect(pre.textContent).toBe('Zeile <b>x</b>');
-    expect(pre.querySelector('b')).toBeNull();
+    const preview = screen.getByTestId('pdf-preview');
+    expect(preview.getAttribute('data-bytes')).toBe('5');
+    expect(preview.getAttribute('aria-label')).toBe(de['anonymize.ok.previewLabel']);
+    expect(container.querySelector('pre')).toBeNull();
     expect(screen.getByText(/47 Werte ersetzt/)).toBeTruthy();
   });
 

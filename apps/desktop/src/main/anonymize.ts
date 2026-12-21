@@ -10,7 +10,7 @@ const ISSUE_BASE =
 const FOLDER_PATTERN = /^(\d+)(?:-\d+)?$/;
 
 export type AnonymizeReply =
-  | { ok: true; layout: string; replacements: number; folder: string }
+  | { ok: true; pdf: Uint8Array; replacements: number; folder: string }
   | { ok: false; reason: 'leak'; leaks: number }
   | { ok: false; reason: 'no-text' | 'unreadable' | 'too-large' | 'not-pdf' | 'bad-input' };
 
@@ -109,7 +109,7 @@ export function createAnonymizeHandlers(deps: AnonymizeDeps) {
     }
     reserved.delete(id);
     delivered.add(folder);
-    return { ok: true, layout: result.layout, replacements: result.replacements, folder };
+    return { ok: true, pdf: result.pdf, replacements: result.replacements, folder };
   }
 
   function reveal(folder: unknown): void {
