@@ -6,7 +6,7 @@ import { loadAllow } from '../allowlist.ts';
 const ctx = (): Context => ({ secrets: { factor: 3, yearShift: 4, key: 'ab'.repeat(32) }, allow: loadAllow([]), log: new Map() });
 // Ein Item pro Wort, wie comdirect: [x, str]; Breite = 5 pt je Zeichen, Schrift 8 pt.
 const row = (y: number, ...parts: [number, string][]) => parts.map(([x, str]) => ({ str, x, y, fontSize: 8, width: str.length * 5 }));
-const page = (...items: ReturnType<typeof row>) => ({ width: 595, height: 842, items: items.flat() });
+const page = (...items: ReturnType<typeof row>[]) => ({ width: 595, height: 842, items: items.flat() });
 
 describe('groupLines', () => {
   it('verbindet Wörter mit Leerzeichen und Spalten mit Tab', () => {
