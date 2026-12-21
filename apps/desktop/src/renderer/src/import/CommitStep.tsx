@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from 'react';
-import type { CommitBody, DiffAction, ImportSession, ImportsApi, CommitResult, SheetDiff } from '../api/imports';
+import type { CommitBody, RowAction, ImportSession, ImportsApi, CommitResult, SheetDiff } from '../api/imports';
 import { errorText, t } from '../i18n';
+import { isLinkAction } from './labels';
 import { Icon, type IconName } from '../shell/icons';
 import type { ScreenId } from '../shell/nav';
 import { AnimatedNumber } from '../ui/AnimatedNumber';
@@ -10,20 +11,20 @@ interface Props {
   session: ImportSession;
   body: CommitBody;
   diffs: SheetDiff[];
-  decisions: Record<string, DiffAction>;
+  decisions: Record<string, RowAction>;
   bookId: string;
   onNavigate(screen: ScreenId, month: string): void;
   onAnother(): void;
 }
 
 /** Zählt die Aktionen: Entscheidung, sonst Standardaktion der Zeile. Kontostände zählen getrennt. */
-function tally(diffs: SheetDiff[], decisions: Record<string, DiffAction>) {
+function tally(diffs: SheetDiff[], decisions: Record<string, RowAction>) {
   const counts = { added: 0, updated: 0, deleted: 0, ignored: 0, balances: 0 };
   for (const diff of diffs) {
     for (const row of diff.rows) {
       const action = decisions[row.key] ?? row.defaultAction;
       if (action === 'add') counts.added++;
-      else if (action === 'take_excel' && row.status !== 'unchanged') counts.updated++;
+      else if ((action === 'take_excel' || isLinkAction(action)) && row.status !== 'unchanged') counts.updated++;
       else if (action === 'delete') counts.deleted++;
       else if (action === 'ignore') counts.ignored++;
     }

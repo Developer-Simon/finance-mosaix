@@ -1,4 +1,5 @@
 import type { CategoryKind } from '../db/migrations';
+import type { StatementLine } from '../statements/types';
 
 export interface Account { id: number; name: string; archived: boolean }
 export interface Category { id: number; parentId: number | null; name: string; kind: CategoryKind; sortOrder: number }
@@ -19,15 +20,25 @@ export interface TransactionInput {
   totalCents?: number | null; lines: LineInput[]; isCorrection?: boolean;
 }
 export interface BalanceValue { cents: number; expression: string | null }
+/** Herkunft eines Standes. */
+export type BalanceSource = 'manual' | 'excel' | 'statement';
+/** Auszugswert eines Standes. decided: der Auszugswert ist übernommen oder bewusst behalten. */
+export interface StatementBalance { cents: number; decided: boolean }
 /** Operationen auf Kontostände und Eröffnungen. Sie schreiben über store.ts, nicht über Buchungen. */
 export type StateOp =
-  | { type: 'setBalance'; bankAccountId: number; month: string; value: BalanceValue | null; source: 'manual' | 'excel'; excel?: BalanceValue | null }
+  | { type: 'setBalance'; bankAccountId: number; month: string; value: BalanceValue | null; source: BalanceSource; excel?: BalanceValue | null; statement?: StatementBalance }
   | { type: 'setSplit'; month: string; amounts: { accountId: number; cents: number }[] }
   | { type: 'setOpeningTotal'; month: string; cents: number; accountId: number };
+// Buchung im Batch: create = Index unter den create-Operationen des Batches.
+export type BookingRef = { create: number } | { id: number } | null;
+export type SourceRef = { statement: number; line: number } | { sourceId: number };
+export interface StatementLineInput extends StatementLine { fingerprint: string; occurrence: number; skipped: boolean; booking: BookingRef }
+export interface StatementInput { bankAccountId: number; from: string; to: string; openingCents: number; closingCents: number; fileId: number; lines: StatementLineInput[] }
 export type LedgerOp =
   | { type: 'create'; input: TransactionInput; source?: ImportSourceInput }
   | { type: 'update'; id: number; input: TransactionInput; source?: ImportSourceInput }
   | { type: 'delete'; id: number }
   | { type: 'tombstone'; month: string; excelNr: number; lastImported: string }   // „ignorieren“ ohne Buchung
+  | { type: 'importStatements'; statements: StatementInput[]; rebook: { sourceId: number; booking: BookingRef; skipped: boolean }[]; pairs: [SourceRef, SourceRef][] }
   | StateOp;
 export interface BatchResult { created: number[]; updated: number[]; deleted: number[] }

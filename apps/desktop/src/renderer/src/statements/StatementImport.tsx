@@ -1,0 +1,215 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Account, CategoryNode } from '@mosaix/core';
+import type { AccountChoices, StatementAccountProposal, StatementPlan } from '@mosaix/core/statements';
+import type { LedgerApi } from '../api/ledger';
+import type { UploadedStatement, StatementsApi } from '../api/statements';
+import { errorText, t, type MessageKey } from '../i18n';
+import { Steps } from '../ui/Steps';
+import type { ScreenId } from '../shell/nav';
+import { StatementFiles } from './StatementFiles';
+import { StatementAccounts } from './StatementAccounts';
+import { StatementReview } from './StatementReview';
+import { StatementCommit } from './StatementCommit';
+import type { Decisions } from './rowsModel';
+
+type Step = 'files' | 'accounts' | 'preview' | 'commit';
+
+const STEPS: readonly MessageKey[] = ['statements.step.files', 'statements.step.accounts', 'statements.step.review', 'statements.step.commit'];
+const STEP_INDEX: Record<Step, number> = { files: 0, accounts: 1, preview: 2, commit: 3 };
+
+/** Reihenfolge der Auszüge wie hochgeladen; eine identische Datei erscheint nur einmal. */
+function sameAccepted(a: UploadedStatement, b: UploadedStatement): boolean {
+  return a.accepted && b.accepted && a.fileName === b.fileName && JSON.stringify(a.accounts) === JSON.stringify(b.accounts);
+}
+
+/** Lädt Vorschau und Kategorien; danach zeigt die Eltern-Komponente die Prüfung. */
+function PreviewLoader({ api, ledger, importId, choices, onLoaded }: {
+  api: StatementsApi;
+  ledger: LedgerApi;
+  importId: string;
+  choices: AccountChoices;
+  onLoaded(plan: StatementPlan, categories: CategoryNode[]): void;
+}) {
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    Promise.all([api.preview(importId, choices), ledger.categories()]).then(
+      ([plan, categories]) => alive && onLoaded(plan, categories),
+      (err: unknown) => alive && setError(errorText(err)),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [api, ledger, importId, choices, onLoaded]);
+
+  if (error !== null) return <p className="statement-rejection" role="alert">{error}</p>;
+  return <p className="statement-busy" role="status">{t('statements.previewLoading')}</p>;
+}
+
+export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave }: {
+  api: StatementsApi;
+  ledger: LedgerApi;
+  onNavigate(screen: ScreenId, month: string): void;
+  /** Vom gemeinsamen Einstieg übergebene PDFs: werden sofort geprüft. */
+  initialFiles?: File[];
+  onLeave?(): void;
+}) {
+  const [step, setStep] = useState<Step>('files');
+  const [files, setFiles] = useState<UploadedStatement[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [proposals, setProposals] = useState<StatementAccountProposal[]>([]);
+  const [ledgerAccounts, setLedgerAccounts] = useState<Account[]>([]);
+  const [choices, setChoices] = useState<AccountChoices>({});
+  // Die Sitzung entsteht mit dem ersten Upload, nicht schon beim Öffnen des Reiters.
+  const importId = useRef<string | null>(null);
+  const [plan, setPlan] = useState<StatementPlan | null>(null);
+  const [categories, setCategories] = useState<CategoryNode[]>([]);
+  const [decisions, setDecisions] = useState<Decisions>({});
+  const onLoaded = useCallback((next: StatementPlan, cats: CategoryNode[]) => {
+    setPlan(next);
+    setCategories(cats);
+  }, []);
+
+  // Jede Vorschau beginnt mit frischem Plan und ohne Entscheidungen.
+  function enterPreview(next: AccountChoices) {
+    setPlan(null);
+    setDecisions({});
+    setChoices(next);
+    setStep('preview');
+  }
+
+  async function ensureImport(): Promise<string> {
+    if (importId.current === null) {
+      importId.current = (await api.start()).importId;
+    }
+    return importId.current;
+  }
+
+  async function onAdd(list: File[]) {
+    setError(null);
+    setBusy(true);
+    try {
+      const id = await ensureImport();
+      // Nacheinander, damit die Reihenfolge der Dateien und die Indizes der Sitzung stimmen.
+      for (const file of list) {
+        const result = await api.addFile(id, file);
+        setFiles((prev) => (result.accepted && prev.some((f) => sameAccepted(f, result)) ? prev : [...prev, result]));
+      }
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onRemove(index: number) {
+    const id = importId.current;
+    if (id === null) return;
+    // Der Index der Sitzung zählt nur angenommene Dateien.
+    const sessionIndex = files.slice(0, index).filter((f) => f.accepted).length;
+    setError(null);
+    try {
+      await api.removeFile(id, sessionIndex);
+      setFiles((prev) => prev.filter((_, i) => i !== index));
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
+  const started = useRef(false);
+  useEffect(() => {
+    if (initialFiles && initialFiles.length > 0 && !started.current) {
+      started.current = true;
+      void onAdd(initialFiles);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const anyAccepted = files.some((f) => f.accepted);
+
+  // Sind alle Konten schon zugeordnet, entfällt der Konten-Schritt.
+  async function onNextFiles() {
+    const id = importId.current;
+    if (id === null) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const [list, accounts] = await Promise.all([api.accounts(id), ledger.accounts()]);
+      setProposals(list);
+      setLedgerAccounts(accounts);
+      if (list.every((p) => p.settled)) {
+        enterPreview({});
+      } else {
+        setStep('accounts');
+      }
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="import-step statements">
+      <Steps steps={STEPS} current={STEP_INDEX[step]} />
+      {step === 'files' && (
+        <>
+          <StatementFiles
+            files={files}
+            busy={busy}
+            error={error}
+            onAdd={(list) => void onAdd(list)}
+            onRemove={(index) => void onRemove(index)}
+          />
+          <div className="statement-actions spread">
+            {onLeave && (
+              <button type="button" className="btn" onClick={onLeave}>{t('import.hub.cancel')}</button>
+            )}
+            <button type="button" className="btn primary" disabled={!anyAccepted || busy} onClick={() => void onNextFiles()}>
+              {t('import.next')}
+            </button>
+          </div>
+        </>
+      )}
+      {step === 'accounts' && (
+        <StatementAccounts
+          proposals={proposals}
+          ledgerAccounts={ledgerAccounts}
+          onBack={() => setStep('files')}
+          onNext={(next) => enterPreview(next)}
+        />
+      )}
+      {step === 'preview' && importId.current !== null && (plan === null ? (
+        <PreviewLoader
+          api={api}
+          ledger={ledger}
+          importId={importId.current}
+          choices={choices}
+          onLoaded={onLoaded}
+        />
+      ) : (
+        <StatementReview
+          plan={plan}
+          decisions={decisions}
+          categories={categories}
+          onChange={setDecisions}
+          onBack={() => setStep('files')}
+          onNext={() => setStep('commit')}
+        />
+      ))}
+      {step === 'commit' && importId.current !== null && plan !== null && (
+        <StatementCommit
+          api={api}
+          importId={importId.current}
+          plan={plan}
+          decisions={decisions}
+          accounts={choices}
+          onBack={() => setStep('preview')}
+          onNavigate={onNavigate}
+        />
+      )}
+    </div>
+  );
+}

@@ -11,5 +11,6 @@ export * from './ledger/accounts';
 export * from './ledger/categories';
 export * from './ledger/transactions';
 export * from './ledger/history';
+export { rememberedCategoryId, setTransferCategory, TRANSFER_CATEGORY } from './ledger/metaCategory';
 export * from './analytics';
 export * from './balances';

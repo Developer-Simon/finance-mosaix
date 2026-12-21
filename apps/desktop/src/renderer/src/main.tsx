@@ -10,6 +10,7 @@ import './styles/controls.css';
 import './styles/import.css';
 import './styles/reports.css';
 import './styles/balances.css';
+import './styles/statements.css';
 import './styles/export.css';
 import './styles/modal.css';
 import './styles/anonymize.css';

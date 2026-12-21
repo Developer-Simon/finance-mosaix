@@ -7,7 +7,7 @@ import { t, useLocale } from '../i18n';
 import { Placeholder } from '../screens/Placeholder';
 import { LedgerScreen } from '../ledger/LedgerScreen';
 import { CategoriesScreen } from '../categories/CategoriesScreen';
-import { ImportScreen } from '../import/ImportScreen';
+import { ImportHub } from '../import/ImportHub';
 import { OverviewScreen } from '../reports/OverviewScreen';
 import { TrendScreen } from '../reports/TrendScreen';
 import { FlowScreen } from '../reports/FlowScreen';
@@ -158,8 +158,8 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
             </div>
           ) : active === 'import' ? (
             <div className="content">
-              <ImportScreen
-                api={api.imports(bookId)}
+              <ImportHub
+                api={api}
                 ledger={ctx.api}
                 bookId={bookId}
                 onNavigate={(screen, target) => {

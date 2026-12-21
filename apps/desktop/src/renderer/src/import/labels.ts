@@ -1,4 +1,4 @@
-import type { DiffAction, DiffStatus, SheetColumn, SheetIssue } from '@mosaix/core/import';
+import type { DiffAction, DiffStatus, LinkAction, RowAction, SheetColumn, SheetIssue } from '@mosaix/core/import';
 import { t, type MessageKey } from '../i18n';
 
 export const STATUS_KEYS: Record<Exclude<DiffStatus, 'unchanged'>, MessageKey> = {
@@ -32,6 +32,11 @@ const CORRECTION_KEYS: Partial<Record<DiffAction, MessageKey>> = {
   take_excel: 'import.action.correction',
   add: 'import.action.newBooking',
 };
+
+/** Verknüpfung mit einer Buchung aus einem Auszug (`link:<id>`). */
+export function isLinkAction(action: RowAction | null): action is LinkAction {
+  return typeof action === 'string' && action.startsWith('link:');
+}
 
 /** Text einer Aktion; Korrektur-Zeilen bekommen ihre eigenen Bezeichnungen. */
 export function actionLabel(action: DiffAction, correction: boolean): string {

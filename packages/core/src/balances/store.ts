@@ -69,20 +69,34 @@ function assertValue(value: BalanceValue | null | undefined): void {
 function writeBalance(db: Db, op: Extract<StateOp, { type: 'setBalance' }>): void {
   assertValue(op.value);
   assertValue(op.excel);
-  const current = db.prepare('SELECT excel_cents, excel_expression FROM balance_checks WHERE bank_account_id = ? AND month = ?')
-    .get(op.bankAccountId, op.month) as { excel_cents: number | null; excel_expression: string | null } | undefined;
+  if (op.statement) assertCents(op.statement.cents);
+  const current = db.prepare(
+    `SELECT amount_cents, expression, excel_cents, excel_expression, statement_cents, statement_decided_cents
+       FROM balance_checks WHERE bank_account_id = ? AND month = ?`,
+  ).get(op.bankAccountId, op.month) as {
+    amount_cents: number | null; expression: string | null; excel_cents: number | null; excel_expression: string | null;
+    statement_cents: number | null; statement_decided_cents: number | null;
+  } | undefined;
   // excel undefined lässt den Excel-Zustand stehen, null löscht ihn.
   const keptExcel = current && current.excel_cents !== null ? { cents: current.excel_cents, expression: current.excel_expression } : null;
   const excel = op.excel === undefined ? keptExcel : op.excel;
-  if (op.value === null && excel === null) {
+  // Auszugswert: mit statement wird er gesetzt; sonst bleibt er, und ein geänderter Betrag gilt ihn als entschieden.
+  const amountCents = op.value?.cents ?? null;
+  const statementCents = op.statement ? op.statement.cents : (current?.statement_cents ?? null);
+  let decidedCents = current?.statement_decided_cents ?? null;
+  if (op.statement?.decided) decidedCents = op.statement.cents;
+  else if (!op.statement && amountCents !== (current?.amount_cents ?? null) && statementCents !== null) decidedCents = statementCents;
+
+  if (amountCents === null && excel === null && statementCents === null) {
     db.prepare('DELETE FROM balance_checks WHERE bank_account_id = ? AND month = ?').run(op.bankAccountId, op.month);
     return;
   }
   db.prepare(
-    `INSERT OR REPLACE INTO balance_checks (bank_account_id, month, amount_cents, expression, source, excel_cents, excel_expression)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-  ).run(op.bankAccountId, op.month, op.value?.cents ?? null, op.value?.expression ?? null, op.source,
-    excel?.cents ?? null, excel?.expression ?? null);
+    `INSERT OR REPLACE INTO balance_checks (bank_account_id, month, amount_cents, expression, source, excel_cents, excel_expression,
+       statement_cents, statement_decided_cents)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(op.bankAccountId, op.month, amountCents, op.value?.expression ?? null, op.source,
+    excel?.cents ?? null, excel?.expression ?? null, statementCents, decidedCents);
 }
 
 /** Schreibt eine Stand-, Aufteilungs- oder Eröffnungs-Operation. Liest op.id nicht. */

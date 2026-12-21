@@ -10,6 +10,9 @@ import type {
 
 export interface HistoryState { canUndo: boolean; canRedo: boolean }
 
+/** Gemerkte Kategorie für Umbuchungen zwischen eigenen Konten; null, wenn keine (mehr) vorhanden ist. */
+export interface TransferCategory { categoryId: number | null }
+
 export type Request = <T>(method: string, path: string, body?: unknown) => Promise<T>;
 
 export interface LedgerApi {
@@ -28,6 +31,8 @@ export interface LedgerApi {
   undo(): Promise<BatchResult & HistoryState>;
   redo(): Promise<BatchResult & HistoryState>;
   history(): Promise<HistoryState>;
+  transferCategory(): Promise<TransferCategory>;
+  setTransferCategory(categoryId: number): Promise<TransferCategory>;
 }
 
 export function createLedgerApi(request: Request, bookId: string): LedgerApi {
@@ -63,5 +68,7 @@ export function createLedgerApi(request: Request, bookId: string): LedgerApi {
     undo: () => request('POST', `${base}/undo`),
     redo: () => request('POST', `${base}/redo`),
     history: () => request('GET', `${base}/history`),
+    transferCategory: () => request('GET', `${base}/transfer-category`),
+    setTransferCategory: (categoryId) => request('PUT', `${base}/transfer-category`, { categoryId }),
   };
 }

@@ -7,16 +7,22 @@ import type { CanonRow, MappingContext } from './canon';
 import { reconcileBalances } from './balanceReconcile';
 import type { BankTarget } from './balanceReconcile';
 import type { ParsedSheet } from './types';
+import { uniqueMatches } from '../statements/match';
 
 export type DiffStatus = 'new' | 'unchanged' | 'excel_changed' | 'app_changed' | 'conflict' | 'missing_in_excel';
 export type DiffAction = 'add' | 'skip' | 'ignore' | 'take_excel' | 'keep_app' | 'keep' | 'delete';
+export type LinkAction = `link:${number}`;      // Excel-Zeile auf eine Buchung legen, wie take_excel
+export type RowAction = DiffAction | LinkAction;
+// Kandidat für eine Verknüpfung: Buchung aus einem Auszug oder offene Korrektur.
+export interface DiffLink { transactionId: number; date: string; text: string; correction: boolean }
 export interface DiffRow {
   key: string;                      // `${month}#${excelNr}` bzw. `tx:${id}` bei missing_in_excel
   sheet: string; month: string; excelNr: number | null; transactionId: number | null;
   status: DiffStatus; renumbered: boolean; previouslyDeleted: boolean; adopted: boolean;
   correction?: true;                // offene Korrektur, die mit der Excel-Zeile übernommen werden kann
+  links?: DiffLink[];               // Verknüpfungskandidaten bei Zeilen ohne Zuordnung, die Buchungen aus Auszügen treffen
   excel: CanonRow | null; app: CanonRow | null; base: CanonRow | null;
-  defaultAction: DiffAction | null; allowed: DiffAction[];
+  defaultAction: RowAction | null; allowed: DiffAction[];
 }
 // Stand aus dem Kontostandblock; key `balance:<Monat>#<Excel-Name klein>`, bei missing_in_excel `balance:<Monat>#id:<Bankkonto-Id>`.
 export interface BalanceDiffRow {
@@ -30,6 +36,7 @@ export interface SheetDiff {
 }
 
 interface Existing { tx: Transaction; excelNr: number; base: CanonRow; app: CanonRow }
+interface Booking { tx: Transaction; canon: CanonRow; net: number }
 
 const normalizedText = (text: string): string => text.trim().toLowerCase();
 const netCents = (row: CanonRow): number => row.lines.reduce((sum, line) => sum + line.cents, 0);
@@ -113,6 +120,22 @@ export function reconcileSheet(
   const openCorrections = pendingCorrections(db).filter((c) => c.date.startsWith(`${month}-`));
   const takenCorrections = new Set<number>();
 
+  // Buchungen aus Auszügen des Monats ohne Excel-Herkunft; eine Excel-Zeile mit gleichem Konto und Netto darf sie verknüpfen.
+  const statementBookings: Booking[] = (db.prepare(
+    `SELECT t.id AS id FROM transactions t
+      WHERE t.date LIKE ? AND t.is_correction = 0
+        AND t.id NOT IN (SELECT transaction_id FROM import_sources)
+        AND t.id IN (SELECT transaction_id FROM statement_sources WHERE transaction_id IS NOT NULL)
+      ORDER BY t.date, t.id`,
+  ).all(`${month}-%`) as { id: number }[])
+    .filter((row) => !adoptedTx.has(row.id))
+    .map((row) => {
+      const tx = getTransaction(db, row.id);
+      const canon = canonFromTransaction(db, tx);
+      return { tx, canon, net: netCents(canon) };
+    });
+  const linkRows: { key: string; row: DiffRow }[] = [];
+
   const rows: SheetDiff['rows'] = [];
   const counts: SheetDiff['counts'] = {
     new: 0, unchanged: 0, excel_changed: 0, app_changed: 0, conflict: 0, missing_in_excel: 0, ignored: 0,
@@ -140,10 +163,31 @@ export function reconcileSheet(
         counts.ignored++;
         return;
       }
-      const correction = typeof inc.canon.account === 'number'
-        ? openCorrections.find((c) => !adoptedTx.has(c.transactionId) && !takenCorrections.has(c.transactionId)
-          && c.accountId === inc.canon.account && c.cents === netCents(inc.canon))
-        : undefined;
+      const accountId = typeof inc.canon.account === 'number' ? inc.canon.account : null;
+      const net = netCents(inc.canon);
+      const correctionHits = accountId === null ? [] : openCorrections.filter((c) => !adoptedTx.has(c.transactionId)
+        && !takenCorrections.has(c.transactionId) && c.accountId === accountId && c.cents === net);
+      const bookingHits = accountId === null ? [] : statementBookings.filter((b) => b.tx.accountId === accountId && b.net === net);
+      if (bookingHits.length > 0) {
+        // Mehrdeutig oder eindeutig: die Entscheidung entsteht nach allen Zeilen, über die Kanten der ganzen Tabelle.
+        const links: DiffLink[] = [
+          ...bookingHits.map((b) => ({ transactionId: b.tx.id, date: b.tx.date, text: b.tx.text, correction: false })),
+          ...correctionHits.map((c) => {
+            const tx = getTransaction(db, c.transactionId);
+            return { transactionId: tx.id, date: tx.date, text: tx.text, correction: true };
+          }),
+        ];
+        const row: DiffRow = {
+          key: `${month}#${inc.excelNr}`, sheet: sheet.name, month, excelNr: inc.excelNr, transactionId: null,
+          status: 'conflict', renumbered: false, previouslyDeleted: false, adopted: false,
+          excel: inc.canon, app: null, base: null, defaultAction: null, allowed: ['add', 'skip', 'ignore'], links,
+        };
+        rows.push(row);
+        linkRows.push({ key: `row:${i}`, row });
+        counts.conflict++;
+        return;
+      }
+      const correction = correctionHits[0];
       if (correction) {
         takenCorrections.add(correction.transactionId);
         rows.push({
@@ -188,6 +232,18 @@ export function reconcileSheet(
     });
     counts[status]++;
   });
+
+  // Eindeutige Verknüpfungen: jede Buchung nur von einer Zeile, jede Zeile nur auf eine Buchung.
+  const linkEdges = new Map<string, string[]>(linkRows.map(({ key, row }) => [key, (row.links ?? []).map((l) => `tx:${l.transactionId}`)]));
+  const linkMatches = uniqueMatches(linkEdges);
+  for (const { key, row } of linkRows) {
+    const match = linkMatches.get(key);
+    if (match === undefined) continue;
+    const id = Number(match.slice('tx:'.length));
+    row.defaultAction = `link:${id}`;
+    row.transactionId = id;
+    row.app = canonFromTransaction(db, getTransaction(db, id));
+  }
 
   existing.forEach((ex, k) => {
     if (used.has(k)) return;

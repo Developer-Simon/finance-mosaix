@@ -13,7 +13,7 @@ const defaultOut = fileURLToPath(new URL('../../../packages/core/test/fixtures/s
 
 const VARIANTS: Variant[] = ['ok', 'truncated', 'balance-error'];
 
-// Alle 13 Fixtures; path ist relativ zum Ausgabeordner, ohne Endung.
+// Alle 14 Fixtures; path ist relativ zum Ausgabeordner, ohne Endung.
 /** Kompaktes JSON: je Seite ein Kopf, je Item eine Zeile (diff-freundlich, deutlich kleiner als eingerückt). */
 export function formatItems(pages: Fixture['pages']): string {
   const blocks = pages.map((page) => {
@@ -30,6 +30,7 @@ export async function allFixtures(): Promise<{ path: string; fixture: Fixture }[
     out.push({ path: `comdirect/finanzreport-2025-03-${v}`, fixture: await buildComdirect('march', v) });
   }
   out.push({ path: 'comdirect/finanzreport-2025-04-ok', fixture: await buildComdirect('april', 'ok') });
+  out.push({ path: 'comdirect/finanzreport-2025-05-ok', fixture: await buildComdirect('may', 'ok') });
   for (const v of VARIANTS) {
     out.push({ path: `trade-republic/kontoauszug-2025-03-${v}`, fixture: await buildTradeRepublic(v) });
   }

@@ -44,11 +44,15 @@ function dateLabel(date: string): string {
 function sourceLabel(source: BankRow['source']): string {
   if (source === 'excel') return t('balances.source.excel');
   if (source === 'manual') return t('balances.source.manual');
+  if (source === 'statement') return t('balances.source.statement');
   return NO_VALUE;
 }
 
-function Hints({ report }: { report: BalanceReport }) {
-  const hints: { key: string; kind: 'jump' | 'correction'; text: string }[] = [];
+function Hints({ report, onSplit }: { report: BalanceReport; onSplit(): void }) {
+  const hints: { key: string; kind: 'jump' | 'correction' | 'split'; text: string }[] = [];
+  if (report.needsSplit) {
+    hints.push({ key: 'split', kind: 'split', text: t('balances.split.hint') });
+  }
   if (report.jump !== null && report.jump.cents !== 0) {
     const amount = formatEuro(Math.abs(report.jump.cents));
     hints.push({
@@ -74,6 +78,9 @@ function Hints({ report }: { report: BalanceReport }) {
         <li key={hint.key} className={hint.kind}>
           <Icon name={hint.kind === 'jump' ? 'info' : 'alert'} />
           <span>{hint.text}</span>
+          {hint.kind === 'split' && (
+            <button type="button" className="btn" onClick={onSplit}>{t('balances.split.redo')}</button>
+          )}
         </li>
       ))}
     </ul>
@@ -138,7 +145,7 @@ export interface BalancesScreenProps {
 
 export function BalancesScreen({ bookId = '', api, ledger, month, registerActions, onOpenLedger }: BalancesScreenProps) {
   useLocale();
-  const { report, error, history, setBalance, undo, redo, reload } = useBalances(api, ledger, month);
+  const { report, error, history, setBalance, decideStatement, undo, redo, reload } = useBalances(api, ledger, month);
   const [dialog, setDialog] = useState<Dialog>(null);
   // Bankkonten mit offenem Hinweis (IBAN oder Institut fehlen, z. B. nach dem Excel-Import): Punkt am Verwalten-Knopf.
   const [hints, setHints] = useState(0);
@@ -218,7 +225,7 @@ export function BalancesScreen({ bookId = '', api, ledger, month, registerAction
       </div>
 
       {error !== null && <p className="hint" role="alert">{error}</p>}
-      <Hints report={shown} />
+      <Hints report={shown} onSplit={() => setDialog({ kind: 'split' })} />
       {shown.total.expected > 0 && <Summary report={shown} animate={intro} />}
 
       {shown.total.expected === 0 ? (
@@ -258,7 +265,12 @@ export function BalancesScreen({ bookId = '', api, ledger, month, registerAction
                 <tr><td colSpan={5} className="balances-none">{t('balances.noAccount')}</td></tr>
               )}
               {group.rows.map((row) => (
-                <BankRowLine key={row.bankAccountId} row={row} onSave={(input) => setBalance(row.bankAccountId, input)} />
+                <BankRowLine
+                  key={row.bankAccountId}
+                  row={row}
+                  onSave={(input) => setBalance(row.bankAccountId, input)}
+                  onDecide={(take) => void decideStatement(row.bankAccountId, take)}
+                />
               ))}
             </tbody>
           ))}
@@ -268,7 +280,12 @@ export function BalancesScreen({ bookId = '', api, ledger, month, registerAction
                 <th scope="rowgroup" colSpan={5}>{t('balances.unassigned')}</th>
               </tr>
               {shown.unassigned.map((row) => (
-                <BankRowLine key={row.bankAccountId} row={row} onSave={(input) => setBalance(row.bankAccountId, input)} />
+                <BankRowLine
+                  key={row.bankAccountId}
+                  row={row}
+                  onSave={(input) => setBalance(row.bankAccountId, input)}
+                  onDecide={(take) => void decideStatement(row.bankAccountId, take)}
+                />
               ))}
             </tbody>
           )}
@@ -308,12 +325,23 @@ export function BalancesScreen({ bookId = '', api, ledger, month, registerAction
   );
 }
 
-function BankRowLine({ row, onSave }: { row: BankRow; onSave(input: string): Promise<void> }) {
+function BankRowLine({ row, onSave, onDecide }: {
+  row: BankRow;
+  onSave(input: string): Promise<void>;
+  onDecide(take: boolean): void;
+}) {
   return (
     <tr className="balances-row">
       <td>{row.name}</td>
       <td className="num">
         <BalanceCell label={row.name} cents={row.cents} expression={row.expression} onSave={onSave} />
+        {row.statementCents !== null && (
+          <div className="balances-statement">
+            <span>{t('balances.statement.amount', { amount: formatEuro(row.statementCents) })}</span>
+            <button type="button" className="btn" onClick={() => onDecide(true)}>{t('balances.statement.take')}</button>
+            <button type="button" className="btn" onClick={() => onDecide(false)}>{t('balances.statement.keep')}</button>
+          </div>
+        )}
       </td>
       <td>{row.source !== null && <span className={`source-badge ${row.source}`}>{sourceLabel(row.source)}</span>}</td>
       <td />

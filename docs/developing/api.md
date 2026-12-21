@@ -117,9 +117,25 @@ The preview and commit bodies take `sheets`, `columns` and `accounts`, and the o
 | `GET` | `/api/books/{id}/exports/{year}/summary` | `previewExport` | Preview the Excel file of a year: sheets, bookings and notes, without a file |
 | `GET` | `/api/books/{id}/exports/{year}/file` | `downloadExport` | Download the workbook of a year as .xlsx |
 
+### Statement imports
+
+The import of bank statements (PDF) runs in a session, as the Excel import does. The steps are: start the session, upload the PDFs, read the accounts, preview, commit. The session is kept in memory, so an open session is lost when the server stops.
+
+| Method | Path | Operation | Purpose |
+|---|---|---|---|
+| `POST` | `/api/books/{id}/statement-imports` | `startStatementImport` | Start a statement session; an older open session of the book is discarded |
+| `POST` | `/api/books/{id}/statement-imports/{importId}/files` | `uploadStatementFile` | Check one PDF (up to 20 MB) and add it to the session if it can be read; the answer carries the reason when it is rejected |
+| `DELETE` | `/api/books/{id}/statement-imports/{importId}/files/{index}` | `deleteStatementFile` | Remove an accepted file from the session; the index counts accepted files only |
+| `GET` | `/api/books/{id}/statement-imports/{importId}/accounts` | `getStatementAccounts` | Suggest a bank account and a booking account for each IBAN of the accepted files |
+| `POST` | `/api/books/{id}/statement-imports/{importId}/preview` | `previewStatementImport` | Compare the statements with the bookings and balances, without writing anything |
+| `POST` | `/api/books/{id}/statement-imports/{importId}/commit` | `commitStatementImport` | Apply the statements as one undo step; the session is discarded |
+| `DELETE` | `/api/books/{id}/statement-imports/{importId}` | `deleteStatementImport` | Discard a session without applying it |
+
+The preview body takes `accounts`, one choice per IBAN. The commit body takes `accounts` and `decisions`, which gives one decision per statement row. A row decision can link the line to an existing booking, mark it as new or skip it, and can set the partner, the text or the category.
+
 ## Uploads
 
-Excel files are sent as the raw request body with the content type `application/octet-stream`, and the file name goes into the `x-file-name` header. Only `.xlsx` files up to 25 MB are accepted.
+Excel files are sent as the raw request body with the content type `application/octet-stream`, and the file name goes into the `x-file-name` header. Only `.xlsx` files up to 25 MB are accepted. Statement PDFs use the same format: raw body, `application/octet-stream`, `x-file-name`, up to 20 MB.
 
 ## Updating the route table
 

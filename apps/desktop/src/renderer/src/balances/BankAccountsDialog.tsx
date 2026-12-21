@@ -7,6 +7,7 @@ import { Icon, type IconName } from '../shell/icons';
 import { Modal } from '../ui/Modal';
 import { type MenuChoice, SelectMenu } from '../ui/SelectMenu';
 import { markSeen, pendingHints } from './bankHints';
+import { MergeDialog } from './MergeDialog';
 import { DialogHead } from './DialogHead';
 import { dialogErrorText } from './errorText';
 
@@ -40,6 +41,7 @@ export function BankAccountsDialog({ bookId = '', api, ledger, onClose, onChange
   const [accounts, setAccounts] = useState<BankAccount[]>([]);
   const [ledgerAccounts, setLedgerAccounts] = useState<Account[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [merge, setMerge] = useState<{ source: BankAccount; target: BankAccount } | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -111,6 +113,8 @@ export function BankAccountsDialog({ bookId = '', api, ledger, onClose, onChange
             first={index === 0}
             last={index === accounts.length - 1}
             ledgerAccounts={ledgerAccounts}
+            mergeTargets={accounts.filter((other) => other.id !== account.id && !(other.iban !== null && account.iban !== null))}
+            onMerge={(target) => setMerge({ source: account, target })}
             onMove={(direction) => move(index, direction)}
             onPatch={(patch) => void run(() => api.updateBankAccount(account.id, patch))}
             onDelete={() => void run(() => api.deleteBankAccount(account.id))}
@@ -128,6 +132,20 @@ export function BankAccountsDialog({ bookId = '', api, ledger, onClose, onChange
       <div className="actions">
         <button type="button" className="btn primary" onClick={onClose}>{t('balances.accounts.done')}</button>
       </div>
+
+      {merge !== null && (
+        <MergeDialog
+          api={api}
+          source={merge.source}
+          target={merge.target}
+          onClose={() => setMerge(null)}
+          onMerged={() => {
+            setMerge(null);
+            // Lädt die Liste neu und meldet die Änderung dem Bereich.
+            void run(async () => undefined);
+          }}
+        />
+      )}
     </Modal>
   );
 }
@@ -141,7 +159,7 @@ function ledgerChoices(ledgerAccounts: Account[], current: number | null): MenuC
   return choices;
 }
 
-function AccountRow({ account, index, hint, onSeen, first, last, ledgerAccounts, onMove, onPatch, onDelete }: {
+function AccountRow({ account, index, hint, onSeen, first, last, ledgerAccounts, mergeTargets, onMerge, onMove, onPatch, onDelete }: {
   account: BankAccount;
   index: number;
   hint: boolean;
@@ -149,6 +167,9 @@ function AccountRow({ account, index, hint, onSeen, first, last, ledgerAccounts,
   first: boolean;
   last: boolean;
   ledgerAccounts: Account[];
+  /** Konten, mit denen sich dieses zusammenlegen lässt (höchstens eine Seite mit IBAN). */
+  mergeTargets: BankAccount[];
+  onMerge(target: BankAccount): void;
   onMove(direction: -1 | 1): void;
   onPatch(patch: Partial<{ name: string; iban: string | null; institution: string | null; kind: BankAccountKind; accountId: number | null; archived: boolean }>): void;
   onDelete(): void;
@@ -227,6 +248,23 @@ function AccountRow({ account, index, hint, onSeen, first, last, ledgerAccounts,
             {textField('name', t('balances.accounts.name'))}
             {textField('institution', t('balances.accounts.institution'))}
             {textField('iban', t('balances.accounts.iban'))}
+            {mergeTargets.length > 0 && (
+              <div className="field">
+                <SelectMenu
+                  label={t('balances.accounts.merge')}
+                  className="stacked fill"
+                  value={NO_LEDGER_ACCOUNT}
+                  choices={[
+                    { value: NO_LEDGER_ACCOUNT, label: t('balances.accounts.merge') },
+                    ...mergeTargets.map((other) => ({ value: other.id, label: other.name })),
+                  ]}
+                  onChange={(id) => {
+                    const target = mergeTargets.find((other) => other.id === id);
+                    if (target) onMerge(target);
+                  }}
+                />
+              </div>
+            )}
             <div className="field">
               <SelectMenu
                 label={t('balances.accounts.kind')}

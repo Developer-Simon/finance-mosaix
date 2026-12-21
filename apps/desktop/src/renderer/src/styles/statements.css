@@ -1,0 +1,260 @@
+/* Kontoauszüge: Reiter, Dateiliste, Ablehnungen */
+
+/* Gemeinsamer Import-Einstieg */
+.import-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  /* Beim Wechsel Einstieg -> Verfahren erscheint die neue Ansicht von unten her. */
+  transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out);
+  @starting-style { opacity: 0; transform: translateY(8px); }
+}
+
+.import-hub-drop {
+  padding: 40px 32px;
+  gap: 14px;
+  transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out), transform 160ms var(--ease-out);
+}
+.import-hub-drop.dragging { transform: scale(1.01); }
+.import-hub-title { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
+
+.import-kinds { list-style: none; margin: 8px 0 0; padding: 0; display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.import-kinds li {
+  display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; min-width: 190px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--bg, transparent); font-size: 12px; color: var(--text-2);
+  transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out), transform 160ms var(--ease-out);
+}
+.import-kinds b { font-size: 13px; color: var(--text); }
+/* Beim Ziehen leuchtet die Art auf, die zur Datei passt. */
+.import-hub-drop[data-drag="excel"] .import-kinds li[data-kind="excel"],
+.import-hub-drop[data-drag="statements"] .import-kinds li[data-kind="statements"] {
+  border-color: var(--accent); background: var(--surface); transform: translateY(-2px);
+}
+.import-hub-drop[data-drag="excel"] .import-kinds li[data-kind="statements"],
+.import-hub-drop[data-drag="statements"] .import-kinds li[data-kind="excel"] { opacity: .5; }
+
+@media (prefers-reduced-motion: reduce) {
+  .import-stage { transition: opacity 160ms ease; @starting-style { opacity: 0; transform: none; } }
+  .import-hub-drop.dragging, .import-hub-drop[data-drag] .import-kinds li { transform: none; }
+}
+
+.statement-files {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.statement-busy {
+  color: var(--muted, inherit);
+  font-size: 13px;
+}
+
+.statement-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.statement-file {
+  border: 1px solid var(--line, currentColor);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.statement-file.rejected {
+  opacity: 0.85;
+}
+
+.statement-file-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.statement-file-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statement-accounts {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.statement-accounts li {
+  display: flex;
+  gap: 12px;
+}
+
+.statement-period,
+.statement-lines {
+  color: var(--muted, inherit);
+}
+
+.statement-rejection {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--danger, inherit);
+}
+
+.statement-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+.statement-actions.spread { justify-content: space-between; }
+.statement-actions.spread > :only-child { margin-left: auto; }
+
+/* Prüfung und Übernahme: Auszüge links, Umsätze rechts */
+
+.statement-review {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.statement-review-head {
+  margin: 0;
+  font-weight: 600;
+}
+
+.statement-review-grid {
+  display: grid;
+  grid-template-columns: minmax(180px, 260px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.statement-review-group h4 {
+  margin: 12px 0 6px;
+  font-size: 13px;
+}
+
+.statement-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.statement-row {
+  border: 1px solid var(--line, currentColor);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.statement-row.is-open {
+  border-color: var(--accent, currentColor);
+}
+
+.statement-row-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.statement-row-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statement-row-amount {
+  font-variant-numeric: tabular-nums;
+}
+
+.statement-row-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.statement-commit {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (max-width: 760px) {
+  .statement-review-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ── Dialoge der Kontoauszüge: Karten, feine Trennlinien, ruhige Bewegung ─────────── */
+
+.statement-accounts-step, .statement-review, .statement-commit {
+  transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out);
+  @starting-style { opacity: 0; transform: translateY(6px); }
+}
+.step-head h3 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.step-head p { margin: 2px 0 0; }
+.statement-accounts-step { display: flex; flex-direction: column; gap: 14px; }
+
+.account-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.account-card {
+  padding: 14px 16px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line);
+  transition: opacity 200ms var(--ease-out), background-color 200ms var(--ease-out);
+}
+.account-card.ignored { opacity: .55; background: transparent; }
+.account-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.account-card-head strong { font-weight: 600; }
+/* Ignorierte Konten klappen ihre Auswahl ein (grid-template-rows ist der übliche Weg für Höhe ohne feste Zahl). */
+.account-card-body { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 220ms var(--ease-out); }
+.account-card.ignored .account-card-body { grid-template-rows: 0fr; }
+.account-card-inner { overflow: hidden; min-height: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 20px; padding-top: 12px; }
+.account-card.ignored .account-card-inner { padding-top: 0; }
+.account-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.account-label { font-size: 11px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--text-2); }
+
+/* Prüfung: Auszüge als Karten, Umsätze als Liste mit Trennlinien */
+.statement-review-head { font-size: 15px; letter-spacing: -0.01em; }
+.statement-review-side .statement-file { background: var(--surface); border-color: var(--line); border-radius: 12px; }
+.statement-review-group h4 { font-size: 12px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--text-2); }
+.statement-rows { gap: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+.statement-row { border: 0; border-radius: 0; padding: 10px 14px; position: relative; transition: background-color 160ms var(--ease-out); }
+.statement-row + .statement-row { border-top: 1px solid var(--line); }
+.statement-row.is-open { background: var(--warn-soft); }
+.statement-row.is-open::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--warn); }
+.statement-row-amount { font-weight: 500; }
+.statement-row-amount.in { color: var(--income); }
+.statement-row-controls { min-width: 0; }
+
+/* Kategorie-Auswahl hängt am Fenster: keine Scrollleiste, keine verschobene Tabelle */
+.category-picker { position: relative; }
+.category-trigger { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; padding: 3px 6px; border-radius: 8px; cursor: default;
+  transition: background-color 120ms var(--ease-out), transform 120ms var(--ease-out); }
+.category-trigger:focus-visible { outline: 2px solid var(--accent); }
+.category-trigger:active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) { .category-trigger:hover { background: var(--accent-soft); } }
+.float.category-pop { padding: 0; background: none; border: 0; box-shadow: none; backdrop-filter: none; z-index: 60; }
+
+/* Übernehmen */
+.statement-commit .commit-tiles { margin: 4px 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .statement-accounts-step, .statement-review, .statement-commit { transition: opacity 160ms ease; @starting-style { opacity: 0; transform: none; } }
+  .account-card-body { transition: none; }
+  .category-trigger:active { transform: none; }
+}

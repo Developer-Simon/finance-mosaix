@@ -148,6 +148,8 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
   const [mergeFor, setMergeFor] = useState<{ id: number; anchor: Anchor; open: boolean } | null>(null);
   const [addingChildOf, setAddingChildOf] = useState<number | null>(null);
   const [addingTop, setAddingTop] = useState(false);
+  /** Gemerkte Kategorie für Umbuchungen zwischen eigenen Konten. */
+  const [transferId, setTransferId] = useState<number | null>(null);
 
   const load = useCallback(async (): Promise<void> => {
     setTree(await api.categories());
@@ -156,6 +158,14 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
   useEffect(() => {
     load().catch((err: unknown) => setError(failText(err)));
   }, [load]);
+
+  useEffect(() => {
+    // Ohne Merker bleibt die Auswahl leer; der Aufruf läuft über Promise, damit ein Fehler nicht durchschlägt.
+    Promise.resolve()
+      .then(() => api.transferCategory())
+      .then((res) => setTransferId(res.categoryId))
+      .catch(() => setTransferId(null));
+  }, [api]);
 
   function closeMenu() {
     setOpenMenu(null);
@@ -248,6 +258,7 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
           )
         ) : null}
         <EditableName name={node.name} onRename={(name) => void run(() => api.updateCategory(node.id, { name }))} />
+        {node.id === transferId && <span className="cat-badge">{t('cats.transfer.current')}</span>}
         {hasChildren && <span className="cat-count" title={t('cats.count', { n: (node as CategoryNode).children.length })}>{(node as CategoryNode).children.length}</span>}
         <button
           type="button"
@@ -288,6 +299,22 @@ export function CategoriesScreen({ api }: { api: LedgerApi }) {
             {!isTop && (
               <button type="button" role="menuitem" className="menu-item" onClick={() => { closeMenu(); setMergeFor({ id: node.id, anchor: menuAnchor, open: true }); }}>
                 <Icon name="merge" />{t('cats.merge')}
+              </button>
+            )}
+            {node.kind === 'transfer' && (
+              <button
+                type="button"
+                role="menuitem"
+                className="menu-item"
+                onClick={() => {
+                  closeMenu();
+                  void run(async () => {
+                    const res = await api.setTransferCategory(node.id);
+                    setTransferId(res.categoryId);
+                  });
+                }}
+              >
+                <Icon name="check" />{t('cats.transfer.use')}
               </button>
             )}
             <button type="button" role="menuitem" className="menu-item danger" onClick={() => { closeMenu(); void run(() => api.deleteCategory(node.id)); }}>

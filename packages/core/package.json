@@ -8,12 +8,14 @@
     "./import": "./src/import/index.ts",
     "./export": "./src/export/index.ts",
     "./metrics": "./src/analytics/metrics.ts",
-    "./months": "./src/analytics/months.ts"
+    "./months": "./src/analytics/months.ts",
+    "./statements": "./src/statements/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@mosaix/anonymize": "*",
     "better-sqlite3-multiple-ciphers": "13.2.0",
     "exceljs": "4.4.0",
     "jszip": "3.10.2"

@@ -1,13 +1,13 @@
 import { Fragment, useState } from 'react';
 import type { Account, CategoryNode } from '@mosaix/core';
-import type { DiffAction, DiffRow, DiffStatus, SheetDiff } from '../api/imports';
+import type { DiffAction, DiffRow, DiffStatus, RowAction, SheetDiff } from '../api/imports';
 import { t } from '../i18n';
 import { Icon } from '../shell/icons';
 import { CategoryPill } from '../ui/CategoryPill';
 import { SelectMenu, type MenuChoice } from '../ui/SelectMenu';
 import { BalanceReview, changedValue } from './BalanceReview';
 import { bulkDecisions } from './bulk';
-import { ROW_CLASS, STATUS_KEYS, actionLabel } from './labels';
+import { ROW_CLASS, STATUS_KEYS, actionLabel, isLinkAction } from './labels';
 import { rowSummary } from './rowView';
 
 const CHANGED: DiffStatus[] = ['excel_changed', 'app_changed', 'conflict', 'missing_in_excel'];
@@ -15,9 +15,9 @@ const CHANGED: DiffStatus[] = ['excel_changed', 'app_changed', 'conflict', 'miss
 interface Props {
   diffs: SheetDiff[];
   lookups: { categories: CategoryNode[]; accounts: Account[] };
-  decisions: Record<string, DiffAction>;
-  onDecide(key: string, action: DiffAction): void;
-  onDecideMany(decisions: Record<string, DiffAction>): void;
+  decisions: Record<string, RowAction>;
+  onDecide(key: string, action: RowAction): void;
+  onDecideMany(decisions: Record<string, RowAction>): void;
   onNext(): void;
 }
 
@@ -29,9 +29,13 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
   const sheet = diffs[selected];
   if (sheet === undefined) return <div className="review" />;
 
+  // Offen sind Konflikte und mehrdeutige Verknüpfungen (Kandidaten ohne Vorauswahl), bis eine Wahl getroffen ist.
   const openConflicts = diffs
     .flatMap((d) => [...d.rows, ...d.balances])
-    .filter((r) => r.status === 'conflict' && !decisions[r.key]).length;
+    .filter((r) => {
+      const ambiguous = 'links' in r && (r.links?.length ?? 0) > 0 && r.defaultAction === null;
+      return (r.status === 'conflict' || ambiguous) && !decisions[r.key];
+    }).length;
   const hidden = diffs.reduce(
     (n, d) => n + d.counts.unchanged + d.balances.filter((b) => b.status === 'unchanged').length,
     0,
@@ -67,9 +71,19 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
       [v.text, v.category, v.amount].filter(Boolean).join(' · ');
     const oldCategory = old && old.category !== s.category ? old.category : '';
 
-    const choices: MenuChoice<DiffAction | ''>[] = [];
+    const choices: MenuChoice<RowAction | ''>[] = [];
     if (r.defaultAction === null) choices.push({ value: '', label: t('import.action.choose') });
-    for (const action of r.allowed) choices.push({ value: action, label: actionLabel(action, r.correction === true) });
+    // Verknüpfungskandidaten zuerst; Korrekturen tragen ihre eigene Bezeichnung.
+    for (const link of r.links ?? []) {
+      choices.push({
+        value: `link:${link.transactionId}`,
+        label: link.correction ? actionLabel('take_excel', true) : t('import.link.candidate', { date: link.date, text: link.text }),
+      });
+    }
+    const linked = (r.links?.length ?? 0) > 0;
+    for (const action of r.allowed) {
+      choices.push({ value: action, label: actionLabel(action, linked || r.correction === true) });
+    }
 
     return (
       <Fragment key={r.key}>

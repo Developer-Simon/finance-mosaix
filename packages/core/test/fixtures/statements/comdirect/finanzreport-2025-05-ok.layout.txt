@@ -1,0 +1,54 @@
+            comdirect
+            comdirect   Beispielweg   1   12345   Musterstadt
+            Erika   Mustermann
+            Musterstraße   12
+            12345   Musterstadt
+            Kundennummer:   123   4567890
+            Finanzreport   Nr.   5   per   01.06.2025                                                   01.06.2025
+            Anbei   erhalten   Sie   Ihren   Finanzreport   mit   allen   Umsätzen   dieses   Zeitraums.
+            Bitte   bewahren   Sie   diesen   Report   sorgfältig   auf.
+           Finanzreport   Nr.   5   per   01.06.2025   -   Seite   2
+           Kundennummer   123   4567890
+            Kontoübersicht
+            Ihre   aktuellen   Salden               IBAN                                               Saldo in EUR
+            Girokonto                               DE89   3704   0044   0532   0130   00                 +4.998,40
+            Tagesgeld PLUS-Konto                    DE62   3704   0044   0532   0130   01                 +5.508,20
+            Depot                                                                                         +3.000,00
+            Gesamtsaldo   01.06.2025                                                                     +13.506,60
+            Girokonto                                                               Dispositionskredit   0   EUR
+            Buchungstag   Vorgang     Auftraggeber/Empfänger   Buchungstext                             Ausgang
+            Valuta      Referenz      IBAN/BIC                                                          Eingang
+            Alter   Saldo   01.05.2025                                                                    +3.404,80
+            05.05.2025   Überweisung   Beispiel   GmbH        Gehalt   05/2025                            +2.100,00
+            05.05.2025   Gutschrift   DE59   5001   0517   0760   2023   92 End-to-End-Ref.:
+                        TEST000301                            NOTPROVIDED
+            08.05.2025   Lastschrift   Bäckerei   Beispiel    Kartenzahlung   3,20   EUR                     -3,20
+            08.05.2025   Belastung    DE22   5001   0517   0755   6736   43 End-to-End-Ref.:
+                        TEST000302                            NOTPROVIDED
+            08.05.2025   Lastschrift   Bäckerei   Beispiel    Kartenzahlung   3,20   EUR                     -3,20
+            08.05.2025   Belastung    DE22   5001   0517   0755   6736   43 End-to-End-Ref.:
+                        TEST000302                            NOTPROVIDED
+           Finanzreport   Nr.   5   per   01.06.2025   -   Seite   3
+           Kundennummer   123   4567890
+            Buchungstag   Vorgang     Auftraggeber/Empfänger   Buchungstext                             Ausgang
+            Valuta      Referenz      IBAN/BIC                                                          Eingang
+            20.05.2025   Übertrag     Erika   Mustermann      Sparen                                        -500,00
+            20.05.2025   Belastung    DE62   3704   0044   0532   0130   01 End-to-End-Ref.:
+                        TEST000303                            NOTPROVIDED
+            Neuer   Saldo   01.06.2025                                                                    +4.998,40
+            Tagesgeld PLUS-Konto
+            Buchungstag   Vorgang     Auftraggeber/Empfänger   Buchungstext                             Ausgang
+            Valuta      Referenz      IBAN/BIC                                                          Eingang
+            Alter   Saldo   01.05.2025                                                                    +5.004,10
+            21.05.2025   Übertrag     Erika   Mustermann      Sparen                                       +500,00
+            21.05.2025   Gutschrift   DE89   3704   0044   0532   0130   00 End-to-End-Ref.:
+                        TEST000304                            NOTPROVIDED
+            31.05.2025   Überweisung   Beispiel   Bank        Zinsgutschrift   05/2025                       +4,10
+            31.05.2025   Gutschrift   DE93   5001   0517   0760   0423   12 End-to-End-Ref.:
+                        TEST000305                            NOTPROVIDED
+            Neuer   Saldo   01.06.2025                                                                    +5.508,20
+           Finanzreport   Nr.   5   per   01.06.2025   -   Seite   4
+           Kundennummer   123   4567890
+            Hinweise
+            Dieser   Finanzreport   ist   ein   erfundenes   Beispiel   ohne   echte   Daten.
+            Beträge   sind   in   Euro   angegeben,   Umsätze   erscheinen   in   der   Reihenfolge   ihrer   Verbuchung.

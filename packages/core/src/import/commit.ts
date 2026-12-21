@@ -5,7 +5,7 @@ import { createAccount } from '../ledger/accounts';
 import { createCategory, listCategories } from '../ledger/categories';
 import type { LedgerHistory } from '../ledger/history';
 import { getTransaction } from '../ledger/transactions';
-import type { Transaction, LedgerOp, LineInput, TransactionInput, StateOp } from '../ledger/types';
+import type { BalanceSource, Transaction, LedgerOp, LineInput, TransactionInput, StateOp } from '../ledger/types';
 import { canonFromSheetRow, canonKey } from './canon';
 import type { CanonLine, CanonRow, CategoryKey, MappingContext } from './canon';
 import { proposeAccounts, proposeColumns, saveColumnMappings } from './mapping';
@@ -13,7 +13,7 @@ import type { AccountTarget, CategoryTarget } from './mapping';
 import { reconcileSheet } from './reconcile';
 import { proposeBankAccounts } from './balanceReconcile';
 import type { BankTarget } from './balanceReconcile';
-import type { DiffAction, DiffRow, SheetDiff } from './reconcile';
+import type { DiffAction, DiffRow, LinkAction, RowAction, SheetDiff } from './reconcile';
 import type { ParsedSheet, ParsedWorkbook } from './types';
 
 export interface SheetSelection { name: string; month: string }          // month überschreibt/ersetzt die Erkennung
@@ -23,7 +23,7 @@ export interface CommitRequest {
   columns: Record<string, CategoryTarget>;    // label → Ziel; fehlende Labels → Vorschlag aus proposeColumns
   accounts: Record<string, AccountTarget>;    // Kontoname bzw. '' für „ohne Konto“
   bankAccounts?: Record<string, BankTarget>;  // Excel-Kontoname → Bankkonto; fehlt er, gilt Alias bzw. Name
-  decisions: Record<string, DiffAction>;      // DiffRow.key → Aktion; fehlende → defaultAction
+  decisions: Record<string, RowAction>;       // DiffRow.key → Aktion; fehlende → defaultAction
 }
 export interface CommitResult { created: number; updated: number; deleted: number; ignored: number; skipped: number; balances: number; backupFile: string; canUndo: boolean; canRedo: boolean }
 
@@ -158,7 +158,7 @@ function resolveCanon(canon: CanonRow, categoryIds: Map<string, number>, account
 }
 
 /** Eingabe aus der App-Buchung; Teilzeilen behalten ihre Ids und Verknüpfungen. */
-function inputFromTransaction(tx: Transaction): TransactionInput {
+export function inputFromTransaction(tx: Transaction): TransactionInput {
   return {
     date: tx.date,
     dateIsEstimated: tx.dateIsEstimated,
@@ -220,8 +220,21 @@ function accountIdOf(ctx: MappingContext, created: Map<string, number>, name: st
   return 'accountId' in target ? target.accountId : created.get(`new:${target.create.name}`)!;
 }
 
-function actionOf(row: { key: string; defaultAction: DiffAction | null; allowed: DiffAction[] }, decisions: Record<string, DiffAction>): DiffAction {
+const isLinkAction = (action: RowAction | null): action is LinkAction => typeof action === 'string' && action.startsWith('link:');
+const linkIdOf = (action: LinkAction): number => Number(action.slice('link:'.length));
+
+function actionOf(
+  row: { key: string; defaultAction: RowAction | null; allowed: DiffAction[]; links?: { transactionId: number }[] },
+  decisions: Record<string, RowAction>,
+): RowAction {
   const action = decisions[row.key] ?? row.defaultAction;
+  if (isLinkAction(action)) {
+    // Nur Buchungen aus der Vorschau dieser Zeile sind erlaubt.
+    if (!row.links?.some((link) => link.transactionId === linkIdOf(action))) {
+      throw new UnresolvedConflictsError('Die verknüpfte Buchung passt nicht zur Zeile. Bitte die Vorschau neu laden.');
+    }
+    return action;
+  }
   if (action === null || !row.allowed.includes(action)) {
     throw new UnresolvedConflictsError('Für diese Zeile fehlt eine gültige Entscheidung.');
   }
@@ -232,6 +245,10 @@ export function commitImport(db: Db, history: LedgerHistory, backup: () => strin
   // 1. Abgleich und Entscheidungen prüfen, bevor etwas geschrieben wird.
   const plan = planImport(db, req);
   const actions = plan.diffs.flatMap((diff) => diff.rows.map((row) => ({ row, action: actionOf(row, req.decisions), sheet: diff.sheet })));
+  const linkIds = actions.flatMap(({ action }) => (isLinkAction(action) ? [linkIdOf(action)] : []));
+  if (new Set(linkIds).size !== linkIds.length) {
+    throw new UnresolvedConflictsError('Dieselbe Buchung ist zweimal verknüpft.');
+  }
   const balanceActions = plan.diffs.flatMap((diff) => diff.balances.map((row) => ({ row, action: actionOf(row, req.decisions), month: diff.month })));
 
   // 2. Sicherung vor jeder Übernahme.
@@ -320,7 +337,7 @@ export function commitImport(db: Db, history: LedgerHistory, backup: () => strin
       case 'keep_app': {
         // Nur der Excel-Zustand ändert sich; der Wert in der App bleibt samt Herkunft.
         const source = (db.prepare('SELECT source FROM balance_checks WHERE bank_account_id = ? AND month = ?')
-          .get(bankAccountId, month) as { source: 'manual' | 'excel' } | undefined)?.source ?? 'manual';
+          .get(bankAccountId, month) as { source: BalanceSource } | undefined)?.source ?? 'manual';
         stateOps.push({ type: 'setBalance', bankAccountId, month, value: row.app, source, excel: row.excel });
         break;
       }
@@ -341,9 +358,13 @@ export function commitImport(db: Db, history: LedgerHistory, backup: () => strin
     const source = excel && row.excelNr !== null
       ? { fileName: req.fileName, sheetName: sheet, month: row.month, excelNr: row.excelNr, lastImported }
       : undefined;
-    const existing = row.transactionId !== null ? getTransaction(db, row.transactionId) : null;
+    // Verknüpfung wirkt wie take_excel auf die gewählte Buchung.
+    const existing = isLinkAction(action)
+      ? getTransaction(db, linkIdOf(action))
+      : row.transactionId !== null ? getTransaction(db, row.transactionId) : null;
+    const kind: DiffAction = isLinkAction(action) ? 'take_excel' : action;
 
-    switch (action) {
+    switch (kind) {
       case 'add':
         // Bei einer offenen Korrektur entsteht trotz transactionId eine neue Buchung.
         ops.push({ type: 'create', source, input: inputFromExcel(excel!, row.month, null) });

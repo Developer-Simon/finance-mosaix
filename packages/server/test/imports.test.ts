@@ -77,7 +77,20 @@ test('rejects malformed file name encodings with 400', async () => {
 test('closing the book drops import sessions; sessions expire after 30 minutes', async () => {
   let now = 0;
   const s = new ImportSessions(() => now);
-  const importId = s.create('privat', 'a.xlsx', new Uint8Array(), { sheets: [], skipped: [], sha256: '' });
+  const importId = s.create('privat', { fileName: 'a.xlsx', data: new Uint8Array(), workbook: { sheets: [], skipped: [], sha256: '' } });
   now = 30 * 60 * 1000 + 1;
   expect(() => s.get('privat', importId)).toThrow(/import_not_found|nicht gefunden/);
+});
+
+test('commit accepts only link:<id> decisions, and a link outside the preview is rejected without writing', async () => {
+  const app = await make();
+  const id = await book(app);
+  const session = (await upload(app, id)).json();
+  const sel = { sheets: [{ name: 'Juni 2026', month: '2026-06' }], columns: {}, accounts: {} };
+  const url = `/api/books/${id}/imports/${session.importId}/commit`;
+  expect((await req(app, 'POST', url, { ...sel, decisions: { '2026-06#1': 'link:abc' } })).statusCode).toBe(400);
+  const rejected = await req(app, 'POST', url, { ...sel, decisions: { '2026-06#1': 'link:999' } });
+  expect(rejected.statusCode).toBe(409);
+  expect(rejected.json().error).toBe('unresolved_conflicts');
+  expect((await req(app, 'GET', `/api/books/${id}/transactions?month=2026-06`)).json()).toHaveLength(0);
 });

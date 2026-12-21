@@ -3,6 +3,7 @@ import { balanceMonths, pendingCorrections, sumOf } from './chain';
 import type { PendingCorrection } from './chain';
 import { listBankAccounts } from './bankAccounts';
 import type { BankAccount, BankAccountKind } from './bankAccounts';
+import type { BalanceSource } from '../ledger/types';
 
 export interface BankRow {
   bankAccountId: number;
@@ -10,7 +11,9 @@ export interface BankRow {
   kind: BankAccountKind;
   cents: number | null;
   expression: string | null;
-  source: 'manual' | 'excel' | null;
+  source: BalanceSource | null;
+  /** Auszugswert, nur bei offener Abweichung zum Stand. */
+  statementCents: number | null;
 }
 
 export interface Completeness { recorded: number; expected: number }
@@ -40,6 +43,8 @@ export interface BalanceReport {
   /** Datum bis Monatsende; leer ohne Excel-Import im Buch. */
   pending: PendingCorrection[];
   correctionCategoryId: number | null;
+  /** Ein Buchungskonto mit Bankkonto hat eine Differenz und fehlt in der Aufteilung. */
+  needsSplit: boolean;
 }
 
 export interface SplitProposal {
@@ -52,7 +57,9 @@ interface CheckRow {
   bank_account_id: number;
   amount_cents: number | null;
   expression: string | null;
-  source: 'manual' | 'excel';
+  source: BalanceSource;
+  statement_cents: number | null;
+  statement_decided_cents: number | null;
 }
 
 /** Bankkonten, die im Monat erwartet werden: mit Stand, aktive ohne Stand oder mit erstem Stand bis Monat, archivierte innerhalb ihrer Stände. */
@@ -80,7 +87,7 @@ function pendingUntil(db: Db, month: string): PendingCorrection[] {
 
 export function balanceReport(db: Db, month: string): BalanceReport {
   const checks = new Map((db.prepare(
-    'SELECT bank_account_id, amount_cents, expression, source FROM balance_checks WHERE month = ?',
+    'SELECT bank_account_id, amount_cents, expression, source, statement_cents, statement_decided_cents FROM balance_checks WHERE month = ?',
   ).all(month) as CheckRow[]).map((r) => [r.bank_account_id, r]));
   const bankAccounts = listBankAccounts(db);
   const accountOf = new Map(bankAccounts.map((b) => [b.id, b.accountId]));
@@ -88,6 +95,8 @@ export function balanceReport(db: Db, month: string): BalanceReport {
   const rows: BankRow[] = expectedBankAccounts(db, month).map((bank) => {
     const check = checks.get(bank.id);
     const cents = check?.amount_cents ?? null;
+    const open = check !== undefined && cents !== null && check.statement_cents !== null
+      && check.statement_cents !== cents && check.statement_cents !== check.statement_decided_cents;
     return {
       bankAccountId: bank.id,
       name: bank.name,
@@ -95,6 +104,7 @@ export function balanceReport(db: Db, month: string): BalanceReport {
       cents,
       expression: cents === null ? null : check!.expression,
       source: cents === null ? null : check!.source,
+      statementCents: open ? check!.statement_cents : null,
     };
   });
 
@@ -141,6 +151,7 @@ export function balanceReport(db: Db, month: string): BalanceReport {
   const bookedAll = sumOf(balance.end);
   const totalComplete = rows.length > 0 && recordedAll === rows.length;
   const unassigned = rows.filter((r) => accountOf.get(r.bankAccountId) == null);
+  const canSplit = totalComplete && unassigned.length === 0 && relevant.length > 1;
 
   const jump = !balance.baseline && balance.jumpCents !== 0 && balance.jumpAccountId !== null
     ? { cents: balance.jumpCents, accountName: accounts.find((a) => a.id === balance.jumpAccountId)?.name ?? '' }
@@ -151,6 +162,12 @@ export function balanceReport(db: Db, month: string): BalanceReport {
   const correctionCategoryId = categoryId !== null && db.prepare('SELECT 1 FROM categories WHERE id = ?').get(categoryId)
     ? categoryId
     : null;
+
+  // Ein neues Konto mit Bankkonto nach einer Aufteilung: es steht noch in keiner Zeile der Aufteilung.
+  const splitAccounts = new Set((db.prepare('SELECT account_id FROM opening_split').all() as { account_id: number }[])
+    .map((r) => r.account_id));
+  const needsSplit = canSplit && splitMonth !== null
+    && groups.some((g) => g.expected > 0 && !splitAccounts.has(g.accountId) && g.diffCents !== null && g.diffCents !== 0);
 
   return {
     month,
@@ -165,10 +182,11 @@ export function balanceReport(db: Db, month: string): BalanceReport {
     },
     splitMonth,
     perAccount,
-    canSplit: totalComplete && unassigned.length === 0 && relevant.length > 1,
+    canSplit,
     jump,
     pending,
     correctionCategoryId,
+    needsSplit,
   };
 }
 

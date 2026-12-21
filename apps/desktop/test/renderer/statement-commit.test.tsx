@@ -1,0 +1,102 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, test, vi } from 'vitest';
+import type { StatementCommitResult, StatementPlan, StatementRow } from '@mosaix/core/statements';
+import type { StatementsApi } from '../../src/renderer/src/api/statements';
+import { StatementCommit } from '../../src/renderer/src/statements/StatementCommit';
+import type { Decisions } from '../../src/renderer/src/statements/rowsModel';
+import { t } from '../../src/renderer/src/i18n';
+
+const ROW: StatementRow = {
+  key: 'a',
+  bookingDate: '2026-03-02',
+  valueDate: '2026-03-02',
+  cents: -1250,
+  counterparty: 'Bäckerei',
+  counterpartyIban: null,
+  operation: 'Lastschrift',
+  purpose: 'Brot',
+  rawText: 'Brot',
+  previous: null,
+  sourceId: null,
+  text: 'Bäckerei',
+  ownTransfer: false,
+  candidates: [],
+  partners: [],
+  booking: 'new',
+  partner: null,
+  open: [],
+};
+
+const PLAN: StatementPlan = {
+  omitted: [],
+  transferCategoryId: null,
+  statements: [{
+    iban: 'DE00', name: 'Girokonto', fileName: 'a.pdf', from: '2026-03-01', to: '2026-03-31',
+    account: 3, rows: [ROW], duplicates: 0, gaps: [], stands: [],
+  }],
+};
+
+const RESULT: StatementCommitResult = {
+  created: 0, linked: 0, skipped: 1, pairs: 0, balances: 0, conflicts: 0,
+  needsSplit: false, month: '2026-03', backupFile: 'backup.db', canUndo: true, canRedo: false,
+};
+
+function rendered(commit: StatementsApi['commit'], decisions: Decisions, onNavigate = vi.fn()) {
+  const api = { commit } as unknown as StatementsApi;
+  render(
+    <StatementCommit
+      api={api}
+      importId="imp-1"
+      plan={PLAN}
+      decisions={decisions}
+      accounts={{}}
+      onBack={vi.fn()}
+      onNavigate={onNavigate}
+    />,
+  );
+  return onNavigate;
+}
+
+describe('statement commit', () => {
+  test('sends only changed decisions and shows the summary', async () => {
+    const user = userEvent.setup();
+    const commit = vi.fn(async () => RESULT);
+    const decisions: Decisions = { a: { booking: 'skip' } };
+    rendered(commit, decisions);
+
+    expect(screen.getByText(t('statements.commit.skipped')).previousElementSibling?.textContent).toBe('1');
+    await user.click(screen.getByRole('button', { name: t('statements.commit.go') }));
+
+    expect(commit).toHaveBeenCalledWith('imp-1', { accounts: {}, decisions: { a: { booking: 'skip' } } });
+    expect(await screen.findByText(t('statements.commit.done'))).toBeTruthy();
+  });
+
+  test('an error keeps the decisions', async () => {
+    const user = userEvent.setup();
+    const commit = vi.fn()
+      .mockRejectedValueOnce(new Error('fail'))
+      .mockResolvedValueOnce(RESULT);
+    const decisions: Decisions = { a: { booking: 'skip' } };
+    rendered(commit, decisions);
+
+    await user.click(screen.getByRole('button', { name: t('statements.commit.go') }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: t('statements.commit.go') }));
+    expect(commit).toHaveBeenCalledTimes(2);
+    expect(commit).toHaveBeenNthCalledWith(2, 'imp-1', { accounts: {}, decisions: { a: { booking: 'skip' } } });
+  });
+
+  test('conflicts and a needed split lead to the balances screen', async () => {
+    const user = userEvent.setup();
+    const commit = vi.fn(async () => ({ ...RESULT, conflicts: 2, needsSplit: true }));
+    const onNavigate = rendered(commit, {});
+
+    await user.click(screen.getByRole('button', { name: t('statements.commit.go') }));
+    expect(await screen.findByText(t('statements.commit.needsSplit'))).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: t('statements.commit.toBalances') }));
+
+    expect(onNavigate).toHaveBeenCalledWith('balances', '2026-03');
+  });
+});

@@ -80,6 +80,25 @@ flowchart LR
 ```
 {% endraw %}
 
+### Statement import
+
+A statement import has three steps: read, plan and commit. The first two write nothing. Each uploaded PDF is read into a session and rejected with one reason when it cannot be read.
+
+{% raw %}
+```mermaid
+flowchart LR
+  UI["Renderer"] -->|"POST .../statement-imports/:importId/files, raw PDF"| Route["routes/statements.ts"]
+  Route -->|"1 Lesen: readStatement"| Read["parser, balance check"]
+  Read --> Sess["Import session in memory"]
+  Sess -->|"2 POST .../preview: planStatements"| Plan["compares with the bookings"]
+  Sess -->|"3 POST .../commit: commitStatements"| Commit["one undo step"]
+  Commit -->|"first: backup of the book file"| Backup[("backups/id")]
+  Commit --> DB[("Book database")]
+```
+{% endraw %}
+
+The reader and the parsers are in `packages/core/src/statements/`. A PDF that is not a statement of a known bank is rejected with `unsupported`. The desktop smoke test uploads a generated PDF and expects exactly this answer, which also proves that the text layer of the packaged server can be read.
+
 ### Excel export
 
 An export is a read. The server builds the workbook from the book and sends it back as a file, and it does not keep any state.
@@ -94,11 +113,21 @@ flowchart LR
 ```
 {% endraw %}
 
+## Adding a new bank
+
+A bank is added in four places. The parser turns the text of its PDF into accounts and lines, and the fixture and the test prove that it works.
+
+1. **Parser.** Create `packages/core/src/statements/parsers/<bank>.ts` with an object that implements `StatementParser` from `types.ts`. `detect(lines)` returns true only for the layout of this bank, so that other PDFs fall through to the next parser. `parse(lines)` returns a `ParsedStatement`: the accounts with their IBAN, kind, period, opening and closing balance in cents, and their lines. A rejection throws `StatementRejectedError` with the reason, the page and the line, never with the text. `comdirect.ts` is the reference.
+2. **Fixture.** Add a generator in `scripts/pdf-anonymize/synthetic/<bank>.ts`, following `comdirect.ts`, and register it in `make-fixtures.ts`. Each bank gets three variants, `ok`, `truncated` and `balance-error`, which produce a `.pdf`, an `.items.json` and a `.layout.txt` in `packages/core/test/fixtures/statements/<bank>/`. All data is invented. The drift test in `scripts/pdf-anonymize/test/fixtures-drift.test.ts` checks that the committed files match the generator, and it counts them, so update its expected count with the new files.
+3. **Registry.** Add the parser to the `PARSERS` array in `packages/core/src/statements/parsers/index.ts`. The first parser whose `detect` returns true is used, so place a more specific layout before a more general one.
+4. **Tests.** Add cases to `packages/core/test/statement-read.test.ts`: the `ok` fixture is read, the other two variants are rejected with `balance_mismatch` and `truncated`. If the new bank is the one that the test uses as an example of an unsupported bank, pick another one.
+
 ## Where to look
 
 - Rules for bookings and undo: `packages/core/src/ledger/`.
 - Excel import: `packages/core/src/import/`. The backup and the commit are in `commit.ts`.
 - Excel export: `packages/core/src/export/`.
+- Bank statements (PDF): `packages/core/src/statements/`, with the parsers in `parsers/`. The routes are in `packages/server/src/routes/statements.ts`.
 - Reports: `packages/core/src/analytics/`.
 - Book files, passwords and backups: `packages/core/src/books/` and `packages/core/src/db/`.
 - Error codes: `packages/core/src/errors.ts` and `packages/server/src/http-errors.ts`.

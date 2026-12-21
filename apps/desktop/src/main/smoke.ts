@@ -66,6 +66,46 @@ export async function smokeBook(baseUrl: string, token: string, fetchFn: typeof 
   }
 }
 
+// Lädt ein Ein-Zeilen-PDF als Kontoauszug hoch. Es hat eine Textebene, aber keinen erkannten Bank-Parser:
+// die Antwort muss `unsupported` sein. Nur so läuft pdfjs im gebauten Server bis zur Textebene.
+// Jeder andere Grund heißt, dass die Lesekette bricht; nur der Grund wird gemeldet, nie der Inhalt.
+export async function smokeStatement(baseUrl: string, token: string, fetchFn: typeof fetch = fetch): Promise<void> {
+  const send = (method: string, path: string, opts: { json?: unknown; pdf?: Uint8Array; fileName?: string } = {}): Promise<Response> =>
+    fetchFn(`${baseUrl}${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${token}`,
+        ...(opts.pdf !== undefined ? { 'content-type': 'application/octet-stream', 'x-file-name': opts.fileName ?? 'smoke.pdf' } : {}),
+        ...(opts.json !== undefined ? { 'content-type': 'application/json' } : {}),
+      },
+      body: opts.pdf !== undefined ? Buffer.from(opts.pdf) : opts.json === undefined ? undefined : JSON.stringify(opts.json),
+      signal: AbortSignal.timeout(10000),
+    });
+
+  const created = await send('POST', '/api/books', { json: { name: 'smoke-auszug', password: SMOKE_PASSWORD } });
+  if (created.status !== 201 && created.status !== 200) {
+    throw new Error(`smoke statement create book: expected 201, got ${created.status}`);
+  }
+  const { id } = (await created.json()) as { id: string };
+
+  const started = await send('POST', `/api/books/${id}/statement-imports`);
+  if (started.status !== 201) {
+    void started.body?.cancel();
+    throw new Error(`smoke statement start import: expected 201, got ${started.status}`);
+  }
+  const { importId } = (await started.json()) as { importId: string };
+
+  const uploaded = await send('POST', `/api/books/${id}/statement-imports/${importId}/files`, { pdf: await smokePdf() });
+  if (uploaded.status !== 200) {
+    void uploaded.body?.cancel();
+    throw new Error(`smoke statement upload: expected 200, got ${uploaded.status}`);
+  }
+  const result = (await uploaded.json()) as { accepted: boolean; rejection?: { reason?: string } };
+  if (result.accepted !== false || result.rejection?.reason !== 'unsupported') {
+    throw new Error(`smoke statement upload: expected rejection unsupported, got ${result.accepted ? 'accepted' : result.rejection?.reason ?? 'no reason'}`);
+  }
+}
+
 // Ein-Zeilen-PDF im Speicher. Der Text dient nur dazu, dass die Anonymisierung etwas zu lesen hat.
 async function smokePdf(): Promise<Uint8Array> {
   const doc = await PDFDocument.create();

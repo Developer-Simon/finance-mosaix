@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Account, CategoryNode } from '@mosaix/core';
-import type { DiffAction, ImportSession, ImportsApi, PreviewBody, SheetDiff } from '../api/imports';
+import type { RowAction, ImportSession, ImportsApi, PreviewBody, SheetDiff } from '../api/imports';
 import type { LedgerApi } from '../api/ledger';
 import { errorText, t, useLocale, type MessageKey } from '../i18n';
 import { FileStep } from './FileStep';
@@ -10,9 +10,8 @@ import {
 import { resolveBankTargets } from './BankTargets';
 import { CommitStep } from './CommitStep';
 import { ReviewStep } from './ReviewStep';
-import { Icon } from '../shell/icons';
+import { Steps } from '../ui/Steps';
 import type { ScreenId } from '../shell/nav';
-import type { AnonymizeBridge } from '../anonymize/AnonymizeDialog';
 
 type Step = 'file' | 'sheets' | 'review' | 'commit';
 
@@ -22,8 +21,8 @@ const STEP_INDEX: Record<Step, number> = { file: 0, sheets: 1, review: 2, commit
 const EMPTY_MAPPING: Mapping = { sheets: {}, columns: {}, accounts: {}, bankAccounts: {} };
 
 /** Vorbelegte Entscheidungen: jede Buchung und jeder Kontostand mit Standardaktion; Konflikte bleiben offen. */
-function defaultDecisions(diffs: SheetDiff[]): Record<string, DiffAction> {
-  const out: Record<string, DiffAction> = {};
+function defaultDecisions(diffs: SheetDiff[]): Record<string, RowAction> {
+  const out: Record<string, RowAction> = {};
   for (const diff of diffs) {
     for (const row of [...diff.rows, ...diff.balances]) {
       if (row.defaultAction !== null) out[row.key] = row.defaultAction;
@@ -44,12 +43,15 @@ function previewBody(session: ImportSession, mapping: Mapping, rows: AccountRow[
   };
 }
 
-export function ImportScreen({ api, ledger, bookId, onNavigate, anonymizeBridge }: {
+export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onLeave }: {
   api: ImportsApi;
   ledger: LedgerApi;
   bookId: string;
   onNavigate(screen: ScreenId, month: string): void;
-  anonymizeBridge?: AnonymizeBridge;
+  /** Vom gemeinsamen Einstieg übergebene Datei. */
+  initialFile?: File;
+  /** Zurück zum gemeinsamen Einstieg statt zum eigenen Dateischritt. */
+  onLeave?(): void;
 }) {
   useLocale();
   const [step, setStep] = useState<Step>('file');
@@ -60,7 +62,7 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, anonymizeBridge 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [diffs, setDiffs] = useState<SheetDiff[] | null>(null);
-  const [decisions, setDecisions] = useState<Record<string, DiffAction>>({});
+  const [decisions, setDecisions] = useState<Record<string, RowAction>>({});
 
   useEffect(() => {
     let alive = true;
@@ -107,6 +109,7 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, anonymizeBridge 
   }
 
   function onAnotherFile() {
+    if (onLeave) return onLeave();
     setSession(null);
     setMapping(EMPTY_MAPPING);
     setDiffs(null);
@@ -115,31 +118,19 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, anonymizeBridge 
     setStep('file');
   }
 
-  function onDecide(key: string, action: DiffAction) {
+  function onDecide(key: string, action: RowAction) {
     setDecisions((prev) => ({ ...prev, [key]: action }));
   }
 
-  function onDecideMany(many: Record<string, DiffAction>) {
+  function onDecideMany(many: Record<string, RowAction>) {
     setDecisions((prev) => ({ ...prev, ...many }));
   }
 
   return (
     <div className="import">
-      <ol className="steps">
-        {STEPS.map((key, index) => (
-          <li key={key}>
-            <span
-              className={index === STEP_INDEX[step] ? 'on' : index < STEP_INDEX[step] ? 'done' : undefined}
-              aria-current={index === STEP_INDEX[step] ? 'step' : undefined}
-            >
-              <b aria-hidden="true">{index < STEP_INDEX[step] ? <Icon name="check" /> : index + 1}</b>
-              {t(key)}
-            </span>
-          </li>
-        ))}
-      </ol>
+      <Steps steps={STEPS} current={STEP_INDEX[step]} />
 
-      {step === 'file' && <FileStep api={api} bookId={bookId} onUploaded={onUploaded} anonymizeBridge={anonymizeBridge} />}
+      {step === 'file' && <FileStep api={api} bookId={bookId} onUploaded={onUploaded} initialFile={initialFile} />}
       {step === 'sheets' && session && (
         <MappingStep
           session={session}
@@ -150,7 +141,7 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, anonymizeBridge 
           accountRows={rows}
           busy={busy}
           error={error}
-          onBack={() => setStep('file')}
+          onBack={() => (onLeave ? onLeave() : setStep('file'))}
           onNext={() => void onNext()}
         />
       )}

@@ -62,7 +62,10 @@ const commitBody = {
   additionalProperties: false,
   properties: {
     ...selectionProperties,
-    decisions: { type: 'object', additionalProperties: { type: 'string', enum: DIFF_ACTIONS } },
+    decisions: {
+      type: 'object',
+      additionalProperties: { anyOf: [{ type: 'string', enum: DIFF_ACTIONS }, { type: 'string', pattern: '^link:\\d+$' }] },
+    },
   },
 } as const;
 
@@ -99,7 +102,7 @@ export const importRoutes: FastifyPluginAsync<ImportRoutesOptions> = async (app,
       }
       const data = request.body;
       const workbook = await parseWorkbook(data);
-      const importId = sessions.imports.create(bookId, fileName, data, workbook);
+      const importId = sessions.imports.create(bookId, { fileName, data, workbook });
       return reply.status(201).send({
         importId,
         fileName,

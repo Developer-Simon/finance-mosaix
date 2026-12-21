@@ -26,6 +26,7 @@ const STATUS_BY_CODE: Record<MosaixErrorCode, number> = {
   import_not_found: 404,
   invalid_period: 400,
   bank_account_in_use: 409,
+  bank_accounts_differ: 409,
   invalid_iban: 400,
   balances_incomplete: 409,
   nothing_to_correct: 409,

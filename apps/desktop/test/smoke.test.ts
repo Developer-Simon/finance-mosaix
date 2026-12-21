@@ -2,7 +2,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test } from 'vitest';
 import type { anonymizeStatement } from '@mosaix/anonymize';
-import { checkHealth, smokeAnonymize, smokeBook } from '../src/main/smoke';
+import { checkHealth, smokeAnonymize, smokeBook, smokeStatement } from '../src/main/smoke';
 
 type Reply = number | { status: number; body?: unknown };
 
@@ -48,6 +48,24 @@ test('smokeBook walks create, close, wrong password, open and export', async () 
 test('smokeBook fails when the wrong password opens the book', async () => {
   const fake = fakeFetch([], [created, 204, 200]);
   await expect(smokeBook('http://127.0.0.1:1', 't', fake)).rejects.toThrow(/wrong password/);
+});
+
+const unsupported = { status: 200, body: { fileName: 'smoke.pdf', accepted: false, accounts: [], rejection: { reason: 'unsupported', page: null, line: null } } };
+
+test('smokeStatement uploads a PDF and expects the rejection unsupported', async () => {
+  const calls: string[] = [];
+  const fake = fakeFetch(calls, [created, { status: 201, body: { importId: 'imp' } }, unsupported]);
+  await smokeStatement('http://127.0.0.1:1', 't', fake);
+  expect(calls).toEqual([
+    'POST /api/books', 'POST /api/books/smoke/statement-imports',
+    'POST /api/books/smoke/statement-imports/imp/files',
+  ]);
+});
+
+test('smokeStatement fails on any other rejection reason', async () => {
+  const other = { status: 200, body: { fileName: 'smoke.pdf', accepted: false, accounts: [], rejection: { reason: 'no_text', page: null, line: null } } };
+  const fake = fakeFetch([], [created, { status: 201, body: { importId: 'imp' } }, other]);
+  await expect(smokeStatement('http://127.0.0.1:1', 't', fake)).rejects.toThrow(/expected rejection unsupported, got no_text/);
 });
 
 test('smokeAnonymize passes when the anonymizer reports ok', async () => {
