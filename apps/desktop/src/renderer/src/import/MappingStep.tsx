@@ -221,7 +221,8 @@ export function MappingStep({
 }: MappingStepProps) {
   const choices = useMemo(() => categoryChoices(categories), [categories]);
   const selected = session.sheets.filter((sheet) => sheetChoice(mapping, sheet).selected);
-  const bankTargets = resolveBankTargets(session.bankAccounts, mapping.bankAccounts);
+  const booking = bookingOptions(accounts, rows, mapping);
+  const bankTargets = resolveBankTargets(session.bankAccounts, mapping.bankAccounts, booking);
   const bankValues = Object.values(bankTargets);
   const canNext = !busy
     && selected.length > 0
@@ -232,7 +233,6 @@ export function MappingStep({
     })
     && !hasBlankBankName(bankValues)
     && !hasDuplicateBank(bankValues);
-  const booking = bookingOptions(accounts, rows, mapping);
 
   const setSheet = (sheet: SheetInfo, patch: Partial<SheetChoice>) =>
     onMapping({ ...mapping, sheets: { ...mapping.sheets, [sheet.name]: { ...sheetChoice(mapping, sheet), ...patch } } });
@@ -382,6 +382,7 @@ export function MappingStep({
           <BankTargets
             proposals={session.bankAccounts}
             targets={bankTargets}
+            chosen={mapping.bankAccounts}
             bookingOptions={booking}
             onPick={(name, target) => onMapping({ ...mapping, bankAccounts: { ...mapping.bankAccounts, [name]: target } })}
           />

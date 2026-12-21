@@ -139,15 +139,17 @@ describe('ImportScreen: Datei und Zuordnung', () => {
     const savings = within(savingsRow).getByRole('textbox', { name: 'Name des neuen Bankkontos' });
     await user.clear(savings);
     await user.type(savings, 'Sparbuch');
-    await user.selectOptions(within(savingsRow).getByRole('combobox', { name: 'Buchungskonto' }), 'new:Sparkonto');
+    await user.click(within(savingsRow).getByRole('button', { name: /^Buchungskonto:/ }));
+    await user.click(screen.getByRole('option', { name: 'Sparkonto (wird angelegt)' }));
 
     const depotRow = within(card).getByText('Depot', { selector: 'td' }).closest('tr') as HTMLElement;
-    await user.selectOptions(within(depotRow).getByRole('combobox', { name: 'Ziel' }), 'skip');
+    await user.click(within(depotRow).getByRole('button', { name: /^Ziel:/ }));
+    await user.click(screen.getByRole('option', { name: 'Überspringen' }));
 
     const bookingName = screen.getByRole('textbox', { name: 'Name des neuen Kontos' });
     await user.clear(bookingName);
     await user.type(bookingName, 'Sparen');
-    expect(within(savingsRow).getByRole('combobox', { name: 'Buchungskonto' })).toHaveProperty('value', 'new:Sparen');
+    expect(within(savingsRow).getByRole('button', { name: 'Buchungskonto: Sparen (wird angelegt)' })).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: 'Weiter' }));
     expect(api.preview).toHaveBeenCalledWith(
@@ -160,6 +162,35 @@ describe('ImportScreen: Datei und Zuordnung', () => {
         },
       }),
     );
+  });
+
+  test('a new bank account gets the booking account with the most similar name', async () => {
+    const api = fakeApi({
+      upload: vi.fn(async () => ({
+        ...structuredClone(session),
+        accounts: [{ name: 'Sparkonto', target: { create: { name: 'Sparkonto' } }, source: 'new' as const }],
+        bankAccounts: [
+          { name: 'Sparkonto Sparkasse', target: { create: { name: 'Sparkonto Sparkasse', account: null } }, source: 'new' as const },
+          { name: 'Depot', target: { create: { name: 'Depot', account: null } }, source: 'new' as const },
+        ],
+      })),
+    });
+    const user = await openMapping(api);
+    const card = screen.getByRole('heading', { name: 'Bankkonten (Kontostandkontrolle)' }).closest('section') as HTMLElement;
+    const savings = within(card).getByText('Sparkonto Sparkasse', { selector: 'td' }).closest('tr') as HTMLElement;
+    expect(within(savings).getByRole('button', { name: 'Buchungskonto: Sparkonto (wird angelegt)' })).toBeTruthy();
+    expect(within(savings).getByText('Vorschlag')).toBeTruthy();
+    const depot = within(card).getByText('Depot', { selector: 'td' }).closest('tr') as HTMLElement;
+    expect(within(depot).getByRole('button', { name: 'Buchungskonto: Ohne Zuordnung' })).toBeTruthy();
+    expect(within(depot).queryByText('Vorschlag')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Weiter' }));
+    expect(api.preview).toHaveBeenCalledWith('imp-1', expect.objectContaining({
+      bankAccounts: expect.objectContaining({
+        'Sparkonto Sparkasse': { create: { name: 'Sparkonto Sparkasse', account: 'new:Sparkonto' } },
+        Depot: { create: { name: 'Depot', account: null } },
+      }),
+    }));
   });
 
   test('two names on the same bank account block the next step', async () => {
@@ -177,7 +208,8 @@ describe('ImportScreen: Datei und Zuordnung', () => {
     expect(screen.getByRole('button', { name: 'Weiter' })).toHaveProperty('disabled', true);
 
     const oldRow = screen.getByText('Giro alt', { selector: 'td' }).closest('tr') as HTMLElement;
-    await user.selectOptions(within(oldRow).getByRole('combobox', { name: 'Ziel' }), 'skip');
+    await user.click(within(oldRow).getByRole('button', { name: /^Ziel:/ }));
+    await user.click(screen.getByRole('option', { name: 'Überspringen' }));
     expect(screen.queryByText('Zwei Einträge zeigen auf dasselbe Bankkonto.')).toBeNull();
     expect(screen.getByRole('button', { name: 'Weiter' })).toHaveProperty('disabled', false);
   });

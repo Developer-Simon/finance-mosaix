@@ -1,9 +1,13 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { BalanceDiffRow, CanonRow, CommitBody, CommitResult, DiffAction, DiffRow, ImportSession, ImportsApi, SheetDiff } from '../../src/renderer/src/api/imports';
 import { CommitStep } from '../../src/renderer/src/import/CommitStep';
 import { accounts, cats } from './fixtures';
+
+/** Kacheln der Zusammenfassung als „ZahlBezeichnung“. */
+const tiles = () =>
+  within(screen.getByRole('list', { name: 'Zusammenfassung' })).getAllByRole('listitem').map((li) => li.textContent);
 
 const DARLEHN = cats[6]!.children[1]!.id;
 const KONTO = accounts[0]!.id;
@@ -113,7 +117,7 @@ describe('CommitStep', () => {
 
   test('zeigt die Zusammenfassung aus Entscheidungen und Standardaktionen', () => {
     renderCommit();
-    expect(screen.getByText('1 neu · 1 aktualisiert · 0 gelöscht · 1 ignoriert')).toBeTruthy();
+    expect(tiles()).toEqual(['1Neu', '1Aktualisiert', '0Gelöscht', '1Ignoriert']);
     expect(screen.getByRole('button', { name: '2 Änderungen übernehmen' })).toBeTruthy();
     expect(screen.getByText(/Vor der Übernahme wird eine Sicherung angelegt/)).toBeTruthy();
   });
@@ -139,7 +143,7 @@ describe('CommitStep', () => {
         onAnother={vi.fn()}
       />,
     );
-    expect(screen.getByText('1 neu · 1 aktualisiert · 0 gelöscht · 1 ignoriert · 2 Kontostände')).toBeTruthy();
+    expect(tiles()).toEqual(['1Neu', '1Aktualisiert', '0Gelöscht', '1Ignoriert', '2Kontostände']);
     expect(screen.getByRole('button', { name: '4 Änderungen übernehmen' })).toBeTruthy();
   });
 

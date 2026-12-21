@@ -2,6 +2,7 @@ import { Fragment } from 'react';
 import { formatCents } from '@mosaix/core/money';
 import type { BalanceDiffRow, DiffAction, DiffStatus } from '../api/imports';
 import { t } from '../i18n';
+import { Icon } from '../shell/icons';
 import { SelectMenu, type MenuChoice } from '../ui/SelectMenu';
 import { ROW_CLASS, STATUS_KEYS, actionLabel } from './labels';
 
@@ -30,7 +31,8 @@ export function BalanceReview({ balances, decisions, onDecide }: Props) {
 
   return (
     <section className="balance-review">
-      <h3>{t('import.balances.title')}</h3>
+      <h3><Icon name="bank" />{t('import.balances.title')}</h3>
+      <div className="review-card">
       <table className="import-table review-table">
         <thead>
           <tr>
@@ -86,6 +88,7 @@ export function BalanceReview({ balances, decisions, onDecide }: Props) {
           })}
         </tbody>
       </table>
+      </div>
     </section>
   );
 }

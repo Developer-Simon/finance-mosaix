@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import type { CommitBody, DiffAction, ImportSession, ImportsApi, CommitResult, SheetDiff } from '../api/imports';
 import { errorText, t } from '../i18n';
+import { Icon, type IconName } from '../shell/icons';
 import type { ScreenId } from '../shell/nav';
+import { AnimatedNumber } from '../ui/AnimatedNumber';
 
 interface Props {
   api: ImportsApi;
@@ -62,11 +64,16 @@ export function CommitStep({ api, session, body, diffs, decisions, bookId, onNav
 
   if (done) {
     return (
-      <div className="commit">
+      <div className="commit commit-done">
+        <svg className="commit-check" viewBox="0 0 52 52" aria-hidden="true">
+          <circle cx="26" cy="26" r="24" />
+          <path d="M15 27l8 8 14-16" />
+        </svg>
         <p className="import-done">{t('import.done')}</p>
+        <p className="commit-sub">{t('import.summary', { a: counts.added, b: counts.updated, c: counts.deleted, d: counts.ignored })}</p>
         <div className="commit-actions">
-          <button type="button" className="btn primary" onClick={() => onNavigate('ledger', diffs[0]?.month ?? '')}>
-            {t('import.toLedger')}
+          <button type="button" className="btn primary with-icon" onClick={() => onNavigate('ledger', diffs[0]?.month ?? '')}>
+            <Icon name="ledger" />{t('import.toLedger')}
           </button>
           <button type="button" className="btn" onClick={onAnother}>
             {t('import.another')}
@@ -76,17 +83,39 @@ export function CommitStep({ api, session, body, diffs, decisions, bookId, onNav
     );
   }
 
+  const tiles: { key: string; icon: IconName; value: number; label: string }[] = [
+    { key: 'added', icon: 'plus', value: counts.added, label: t('import.tile.added') },
+    { key: 'updated', icon: 'edit', value: counts.updated, label: t('import.tile.updated') },
+    { key: 'deleted', icon: 'trash', value: counts.deleted, label: t('import.tile.deleted') },
+    { key: 'ignored', icon: 'ban', value: counts.ignored, label: t('import.tile.ignored') },
+    ...(counts.balances > 0 ? [{ key: 'balances', icon: 'bank' as const, value: counts.balances, label: t('import.tile.balances') }] : []),
+  ];
+
   return (
     <div className="commit">
-      <p>
-        {t('import.summary', { a: counts.added, b: counts.updated, c: counts.deleted, d: counts.ignored })}
-        {counts.balances > 0 && ` · ${t('import.summary.balances', { n: counts.balances })}`}
-      </p>
-      <p className="hint">{t('import.commitNote')}</p>
+      <header className="commit-head">
+        <span className="dlg-badge" aria-hidden="true"><Icon name="import" /></span>
+        <div>
+          <h2>{t('import.readyTitle')}</h2>
+          <p>{session.fileName}</p>
+        </div>
+      </header>
+      <ul className="commit-tiles" aria-label={t('import.summaryLabel')}>
+        {tiles.map((tile, index) => (
+          <li key={tile.key} className={`tile ${tile.key}${tile.value === 0 ? ' zero' : ''}`} style={{ '--i': index } as CSSProperties}>
+            <Icon name={tile.icon} />
+            <strong><AnimatedNumber value={tile.value} format={String} /></strong>
+            <span>{tile.label}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="commit-note"><Icon name="info" />{t('import.commitNote')}</p>
       {error && <p className="import-error" role="alert">{error}</p>}
-      <button type="button" className="btn primary" disabled={busy} onClick={() => void onCommit()}>
-        {t('import.commit', { n: changes })}
-      </button>
+      <div className="commit-actions">
+        <button type="button" className="btn primary with-icon commit-go" disabled={busy} onClick={() => void onCommit()}>
+          <Icon name="check" />{t('import.commit', { n: changes })}
+        </button>
+      </div>
     </div>
   );
 }

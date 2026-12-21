@@ -2,6 +2,7 @@ import { Fragment, useState } from 'react';
 import type { Account, CategoryNode } from '@mosaix/core';
 import type { DiffAction, DiffRow, DiffStatus, SheetDiff } from '../api/imports';
 import { t } from '../i18n';
+import { Icon } from '../shell/icons';
 import { CategoryPill } from '../ui/CategoryPill';
 import { SelectMenu, type MenuChoice } from '../ui/SelectMenu';
 import { BalanceReview, changedValue } from './BalanceReview';
@@ -149,6 +150,7 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
       </aside>
 
       <section className="review-main">
+        <div className="review-card">
         <table className="import-table review-table">
           <thead>
             <tr>
@@ -180,15 +182,18 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
             {appOpen && appRows.map(renderRow)}
           </tbody>
         </table>
+        </div>
         <BalanceReview balances={sheet.balances} decisions={decisions} onDecide={onDecide} />
         {bulkSkipped !== null && <p className="review-hint">{t('import.bulk.skipped', { n: bulkSkipped })}</p>}
       </section>
 
       <footer className="review-foot">
         <span>{t('import.hidden', { n: hidden, m: ignored })}</span>
-        {openConflicts > 0 && <span className="review-warn">{t('import.conflictsOpen', { n: openConflicts })}</span>}
-        <button type="button" className="btn primary" disabled={openConflicts > 0} onClick={onNext}>
-          {t('import.next')}
+        {openConflicts > 0 && (
+          <span className="review-warn review-open"><Icon name="alert" />{t('import.conflictsOpen', { n: openConflicts })}</span>
+        )}
+        <button type="button" className="btn primary with-icon" disabled={openConflicts > 0} onClick={onNext}>
+          {t('import.next')}<Icon name="chevron" />
         </button>
       </footer>
     </div>
