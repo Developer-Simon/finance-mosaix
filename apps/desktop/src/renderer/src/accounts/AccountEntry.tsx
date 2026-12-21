@@ -12,6 +12,11 @@ export interface AccountEntryProps {
   index: number;
   /** Paar mit offenem Hinweis (IBAN oder Institut fehlen noch). */
   hint: boolean;
+  /** Erster und letzter Eintrag der Reihenfolge: deaktiviert den Pfeil nach oben bzw. unten. */
+  first: boolean;
+  last: boolean;
+  /** Verschiebt den Eintrag mit seinem Nachbarn. Fehlt beim Buchungskonto ohne Bankkonto. */
+  onMove?(direction: -1 | 1): void;
   /** Alle übrigen Buchungskonten, für „Zusammenführen mit“. */
   others: Account[];
   onSeen(bankId: number): void;
@@ -41,7 +46,7 @@ function secondLine(item: AccountItem, hint: boolean): string {
 }
 
 /** Ein Textfeld speichert beim Verlassen und bei Enter. Nach einem Fehler zeigt es wieder den gespeicherten Wert. */
-function TextField({ label, saved, required = false, onSave }: {
+export function TextField({ label, saved, required = false, onSave }: {
   label: string;
   saved: string;
   /** Leerer Wert wird nicht gespeichert, das Feld springt zurück. */
@@ -126,7 +131,7 @@ function AddBankForm({ presetName, onAdd }: { presetName: string; onAdd(input: B
 }
 
 /** Ein Eintrag im Dialog „Konten“: Paar, Gruppe oder Buchungskonto ohne Bankkonto. */
-export function AccountEntry({ item, index, hint, others, onSeen, onRename, onArchive, onDelete, onBankPatch, onAddBank, onMerge }: AccountEntryProps) {
+export function AccountEntry({ item, index, hint, first, last, onMove, others, onSeen, onRename, onArchive, onDelete, onBankPatch, onAddBank, onMerge }: AccountEntryProps) {
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [target, setTarget] = useState(NO_TARGET);
@@ -153,6 +158,12 @@ export function AccountEntry({ item, index, hint, others, onSeen, onRename, onAr
           <span className={hint ? 'acct-fill' : undefined}>{secondLine(item, hint)}</span>
         </div>
         <div className="acct-tools">
+          {onMove && (
+            <>
+              <button type="button" className="btn icon-only" aria-label={t('balances.accounts.up')} title={t('balances.accounts.up')} disabled={first} onClick={() => onMove(-1)}><Icon name="up" /></button>
+              <button type="button" className="btn icon-only" aria-label={t('balances.accounts.down')} title={t('balances.accounts.down')} disabled={last} onClick={() => onMove(1)}><Icon name="down" /></button>
+            </>
+          )}
           <button
             type="button"
             className="btn icon-only"
