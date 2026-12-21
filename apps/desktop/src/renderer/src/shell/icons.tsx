@@ -3,6 +3,7 @@ import type { SVGProps } from 'react';
 /** Linien-Icons auf 16×16, Farbe über currentColor. Die Navigation übernimmt die Formen aus dem Entwurf. */
 const PATHS = {
   ledger: 'M2 3h12M2 8h12M2 13h12',
+  balances: 'M2 6l6-4 6 4M3 6v6.5M6.5 6v6.5M9.5 6v6.5M13 6v6.5M2 13.5h12',
   trend: 'M2 13l4-5 3 3 5-7',
   flow: 'M2 3c6 0 6 4 12 4M2 3c6 0 6 9 12 9',
   import: 'M8 2v8M5 7l3 3 3-3M2 12v2h12v-2',

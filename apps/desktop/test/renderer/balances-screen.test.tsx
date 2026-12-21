@@ -1,0 +1,186 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { BalanceReport } from '@mosaix/core';
+import { describe, expect, test, vi } from 'vitest';
+import type { BalancesApi } from '../../src/renderer/src/api/balances';
+import { ApiError } from '../../src/renderer/src/api/client';
+import type { LedgerApi } from '../../src/renderer/src/api/ledger';
+import { BalancesScreen } from '../../src/renderer/src/balances/BalancesScreen';
+
+const GIRO_ROWS = [
+  { bankAccountId: 1, name: 'Girokonto', kind: 'giro' as const, cents: 123456, expression: null, source: 'excel' as const },
+  { bankAccountId: 2, name: 'Tagesgeld', kind: 'savings' as const, cents: 50000, expression: null, source: 'manual' as const },
+];
+
+/** Bericht mit einer Gruppe „Giro“: Bank 1.734,56 € gegen Buchungen 1.700,00 € = 34,56 € Differenz. */
+function report(month: string, overrides: Partial<BalanceReport> = {}): BalanceReport {
+  return {
+    month,
+    groups: [{
+      accountId: 1,
+      name: 'Giro',
+      rows: GIRO_ROWS,
+      recorded: 2,
+      expected: 2,
+      bankCents: 173456,
+      bookedCents: 170000,
+      diffCents: 3456,
+      correction: null,
+    }],
+    unassigned: [],
+    total: { recorded: 2, expected: 2, bankCents: 173456, bookedCents: 170000, diffCents: 3456 },
+    splitMonth: '2026-01',
+    perAccount: true,
+    canSplit: true,
+    jump: null,
+    pending: [],
+    correctionCategoryId: null,
+    ...overrides,
+  } as BalanceReport;
+}
+
+function fakeBalances(reports: Partial<BalanceReport>[] = [{}]) {
+  let call = 0;
+  const api = {
+    report: vi.fn(async (month: string) => {
+      const next = reports[Math.min(call, reports.length - 1)] ?? {};
+      call += 1;
+      return report(month, next);
+    }),
+    setBalance: vi.fn(async () => ({ canUndo: true, canRedo: false })),
+  };
+  return api as typeof api & BalancesApi;
+}
+
+function fakeLedger(): LedgerApi {
+  return {
+    history: vi.fn(async () => ({ canUndo: false, canRedo: false })),
+    undo: vi.fn(async () => ({ canUndo: false, canRedo: true })),
+    redo: vi.fn(async () => ({ canUndo: true, canRedo: false })),
+  } as unknown as LedgerApi;
+}
+
+function renderScreen(api: BalancesApi, month = '2026-06', extra: Partial<Parameters<typeof BalancesScreen>[0]> = {}) {
+  const registerActions = vi.fn();
+  const ledger = fakeLedger();
+  const view = render(
+    <BalancesScreen
+      api={api}
+      ledger={ledger}
+      month={month}
+      registerActions={registerActions}
+      onOpenLedger={() => {}}
+      {...extra}
+    />,
+  );
+  return { ...view, registerActions, ledger };
+}
+
+describe('Kontostände', () => {
+  test('shows groups, sources, difference and total', async () => {
+    renderScreen(fakeBalances());
+    const table = await screen.findByRole('table');
+    const text = table.textContent ?? '';
+    expect(text).toContain('Giro');
+    expect(text).toContain('Girokonto');
+    expect(within(table).getByText('Excel')).toBeTruthy();
+    expect(within(table).getByText('Hand')).toBeTruthy();
+    expect(text).toContain('1.734,56 €');
+    expect(text).toContain('1.700,00 €');
+    expect(text).toContain('34,56 €');
+    expect(within(table).getByText('Gesamt')).toBeTruthy();
+  });
+
+  test('an incomplete month shows "3 von 4 erfasst" instead of a difference', async () => {
+    const incomplete = {
+      groups: [{ ...report('2026-06').groups[0]!, recorded: 3, expected: 4, diffCents: null }],
+      total: { recorded: 3, expected: 4, bankCents: 173456, bookedCents: 170000, diffCents: null },
+    };
+    renderScreen(fakeBalances([incomplete]));
+    await screen.findByRole('table');
+    expect(screen.getAllByText('3 von 4 erfasst').length).toBeGreaterThan(0);
+    expect(screen.queryByText('34,56 €')).toBeNull();
+  });
+
+  test('entering an expression saves it, Escape discards it', async () => {
+    const user = userEvent.setup();
+    const api = fakeBalances();
+    renderScreen(api);
+    await user.click(await screen.findByRole('button', { name: 'Girokonto' }));
+    const input = screen.getByRole('textbox', { name: 'Girokonto' });
+    await user.clear(input);
+    await user.type(input, '100+50{Enter}');
+    await waitFor(() => expect(api.setBalance).toHaveBeenCalledWith('2026-06', 1, '100+50'));
+    expect(screen.queryByRole('textbox', { name: 'Girokonto' })).toBeNull();
+
+    api.setBalance.mockClear();
+    await user.click(screen.getByRole('button', { name: 'Girokonto' }));
+    await user.type(screen.getByRole('textbox', { name: 'Girokonto' }), '999{Escape}');
+    expect(screen.queryByRole('textbox', { name: 'Girokonto' })).toBeNull();
+    expect(api.setBalance).not.toHaveBeenCalled();
+  });
+
+  test('a rejected input keeps the editor open and shows the error', async () => {
+    const user = userEvent.setup();
+    const api = fakeBalances();
+    api.setBalance.mockRejectedValueOnce(new ApiError(400, 'invalid_amount', 'bad'));
+    renderScreen(api);
+    await user.click(await screen.findByRole('button', { name: 'Girokonto' }));
+    const input = screen.getByRole('textbox', { name: 'Girokonto' });
+    await user.clear(input);
+    await user.type(input, 'abc{Enter}');
+    expect(await screen.findByText('Der Betrag ist ungültig.')).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'Girokonto' })).toBeTruthy();
+  });
+
+  test('a late answer for the old month is ignored', async () => {
+    const pending: Record<string, (value: BalanceReport) => void> = {};
+    const api = {
+      report: vi.fn((month: string) => new Promise<BalanceReport>((resolve) => { pending[month] = resolve; })),
+      setBalance: vi.fn(),
+    } as unknown as BalancesApi;
+    const ledger = fakeLedger();
+    const view = render(
+      <BalancesScreen api={api} ledger={ledger} month="2026-05" registerActions={vi.fn()} onOpenLedger={() => {}} />,
+    );
+    view.rerender(
+      <BalancesScreen api={api} ledger={ledger} month="2026-06" registerActions={vi.fn()} onOpenLedger={() => {}} />,
+    );
+    await act(async () => {
+      pending['2026-06']!(report('2026-06', { total: { recorded: 2, expected: 2, bankCents: 1, bookedCents: 1, diffCents: 0 } }));
+    });
+    await act(async () => {
+      pending['2026-05']!(report('2026-05', { total: { recorded: 2, expected: 2, bankCents: 999999, bookedCents: 1, diffCents: 999998 } }));
+    });
+    expect(screen.getByRole('table').textContent).not.toContain('9.999,99 €');
+    expect(screen.getByRole('table').textContent).toContain('0,01 €');
+  });
+
+  test('hints for a jump and an open correction', async () => {
+    const api = fakeBalances([{
+      jump: { cents: 5000, accountName: 'Giro' },
+      pending: [{ transactionId: 7, date: '2026-06-30', accountId: 1, cents: -2000 }],
+    }]);
+    renderScreen(api);
+    expect(await screen.findByText('Excel beginnt den Juni 2026 mit 50,00 € mehr als das Ende des Vormonats.')).toBeTruthy();
+    expect(screen.getByText('Korrektur vom 30.06.2026 (-20,00 €) fehlt noch in Excel.')).toBeTruthy();
+  });
+
+  test('undo from the shell shortcut reloads the report', async () => {
+    const api = fakeBalances();
+    const { registerActions, ledger } = renderScreen(api);
+    await screen.findByRole('table');
+    const actions = registerActions.mock.calls.map((c) => c[0]).filter((a) => a !== null).at(-1) as { undo(): void };
+    expect(api.report).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      actions.undo();
+    });
+    await waitFor(() => expect(ledger.undo).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api.report).toHaveBeenCalledTimes(2));
+  });
+
+  test('without a bank account the empty state offers to create one', async () => {
+    renderScreen(fakeBalances([{ groups: [], total: { recorded: 0, expected: 0, bankCents: 0, bookedCents: 0, diffCents: null } }]));
+    expect(await screen.findByRole('button', { name: 'Bankkonto anlegen' })).toBeTruthy();
+  });
+});

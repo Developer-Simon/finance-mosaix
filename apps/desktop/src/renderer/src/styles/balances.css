@@ -1,0 +1,21 @@
+/* ── Kontostände ───────────────────────────────────────────────────────── */
+.balances { display: flex; flex-direction: column; gap: 14px; padding: 14px 24px 24px; overflow: auto; min-height: 0; }
+.balances-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.balances-undo, .balances-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.balances-hints { margin: 0; padding-left: 18px; color: var(--text-2); font-size: 13px; }
+.balances-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; color: var(--text-2); }
+.balances-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.balances-table th, .balances-table td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--line); }
+.balances-table .num { text-align: right; }
+.balances-table thead th { color: var(--text-2); font-weight: 500; font-size: 12px; }
+.balances-group th, .balances-group td { font-weight: 600; background: var(--surface-2, transparent); }
+.balances-row td:first-child { padding-left: 24px; }
+.balances-none { color: var(--text-2); padding-left: 24px; font-style: italic; }
+.balances-table tfoot th, .balances-table tfoot td { font-weight: 600; border-bottom: none; }
+.balances-reconcile { margin-left: 8px; }
+.balance-cell { background: none; border: 0; padding: 2px 4px; font: inherit; color: inherit; cursor: text; border-radius: 4px; }
+.balance-cell:hover, .balance-cell:focus-visible { background: var(--surface-2, transparent); outline: 1px solid var(--line); }
+.balance-edit { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.balance-edit input { width: 10ch; text-align: right; font: inherit; font-variant-numeric: tabular-nums; }
+.balance-edit input[aria-invalid="true"] { border-color: var(--danger, #c0392b); }
+.balance-error { color: var(--danger, #c0392b); font-size: 12px; }
