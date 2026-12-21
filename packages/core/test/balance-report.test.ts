@@ -7,6 +7,7 @@ import { migrate } from '../src/db/migrations';
 import { seedDefaults } from '../src/ledger/defaults';
 import { createAccount } from '../src/ledger/accounts';
 import { createBankAccount, updateBankAccount } from '../src/balances';
+import { orderBankAccounts } from '../src/balances/accountPairs';
 import { balanceReport, balanceSummary, expectedBankAccounts } from '../src/balances/report';
 import { applySplit } from '../src/balances/actions';
 import { LedgerHistory } from '../src/ledger/history';
@@ -160,4 +161,22 @@ test('needsSplit after a new savings account, gone after splitting again', () =>
 
   applySplit(db, history, '2026-06');
   expect(balanceReport(db, '2026-06')).toMatchObject({ needsSplit: false });
+});
+
+test('groups follow the order of their bank accounts, accounts without one come last by name', () => {
+  const db = freshDb();
+  const zeta = createAccount(db, 'Zeta').id;
+  const alpha = createAccount(db, 'Alpha').id;
+  const ohne = createAccount(db, 'Ohne Bank').id;
+  book(db, '2026-06-15', ohne, 500);
+  book(db, '2026-06-15', zeta, 500);
+  book(db, '2026-06-15', alpha, 500);
+  const first = createBankAccount(db, { name: 'Erster', accountId: zeta });
+  const second = createBankAccount(db, { name: 'Zweiter', accountId: alpha });
+  orderBankAccounts(db, [second.id, first.id]);
+  const report = balanceReport(db, '2026-06');
+  const names = report.groups.map((g) => g.name);
+  expect(names.indexOf('Alpha')).toBeLessThan(names.indexOf('Zeta'));
+  expect(names.indexOf('Zeta')).toBeLessThan(names.indexOf('Ohne Bank'));
+  expect(report.groups.find((g) => g.accountId === ohne)).toBeDefined();
 });

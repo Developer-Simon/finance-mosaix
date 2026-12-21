@@ -109,7 +109,8 @@ export function balanceReport(db: Db, month: string): BalanceReport {
   });
 
   const balance = balanceMonths(db, month, month).find((m) => m.month === month)!;
-  const accounts = db.prepare('SELECT id, name FROM accounts ORDER BY id').all() as { id: number; name: string }[];
+  // Konten ohne Bankkonto kommen nach Name (NOCASE); die Gruppen mit Bankkonto ordnet unten ihre Reihenfolge.
+  const accounts = db.prepare('SELECT id, name FROM accounts ORDER BY name COLLATE NOCASE').all() as { id: number; name: string }[];
   const assigned = new Set(bankAccounts.filter((b) => b.accountId !== null).map((b) => b.accountId));
   const relevant = accounts.filter((a) => assigned.has(a.id)
     || (balance.start.get(a.id) ?? 0) !== 0
@@ -118,6 +119,14 @@ export function balanceReport(db: Db, month: string): BalanceReport {
 
   const splitRow = db.prepare('SELECT month FROM opening_split LIMIT 1').get() as { month: string } | undefined;
   const splitMonth = splitRow?.month ?? null;
+  // Gruppen nach dem kleinsten sort_order ihrer Bankkonten (auch archivierte). Konten ohne Bankkonto stehen hinten.
+  const rank = new Map<number, number>();
+  for (const bank of bankAccounts) {
+    if (bank.accountId === null) continue;
+    rank.set(bank.accountId, Math.min(rank.get(bank.accountId) ?? Infinity, bank.sortOrder));
+  }
+  const rankOf = (accountId: number) => rank.get(accountId) ?? Infinity;
+  relevant.sort((a, b) => (rankOf(a.id) === rankOf(b.id) ? 0 : rankOf(a.id) < rankOf(b.id) ? -1 : 1));
   const perAccount = relevant.length <= 1 || (splitMonth !== null && month >= splitMonth);
 
   const pending = pendingUntil(db, month);
