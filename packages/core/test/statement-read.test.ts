@@ -156,6 +156,20 @@ describe('comdirect: Lesen', () => {
     }
   });
 
+  test('ignores the page footer inside an open section', () => {
+    const lines = linesOf('finanzreport-2025-03-ok.items.json');
+    const at = lines.findIndex((l) => l.text.includes('Stadtwerke'));
+    const item = (str: string, x: number, width: number) => ({ str, x, y: 0, fontSize: 8, width });
+    const footer: Line = {
+      page: lines[at]!.page,
+      items: [item('comdirect', 57, 30), item(' ', 87, 380), item('USt-ID: DE 137 218 896', 474, 80)],
+      text: 'comdirect\t\tUSt-ID: DE 137 218 896',
+      starts: [0],
+    };
+    lines.splice(at + 1, 0, footer, { ...footer, items: [item('60940 Musterstadt', 57, 60)], text: '60940 Musterstadt' });
+    expect(() => PARSERS[0]!.parse(lines)).not.toThrow();
+  });
+
   test('rejects an unreadable booking line with page and line only', () => {
     const lines = linesOf('finanzreport-2025-03-ok.items.json');
     mutate(lines, '-64,30', '-64,3O', 'Stadtwerke');

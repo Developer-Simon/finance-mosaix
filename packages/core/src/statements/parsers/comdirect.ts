@@ -222,6 +222,8 @@ function parse(lines: Line[]): ParsedStatement {
       continue;
     }
     if (first.startsWith('Valuta') || first.startsWith('Finanzreport') || first.startsWith('Kundennummer')) continue;
+    // Fußzeile am Seitenende ("comdirect – eine Marke der Commerzbank AG … USt-ID", darunter die Anschrift): keine Buchung.
+    if (first.startsWith('comdirect')) continue;
 
     // Abschnitt beginnt zwei bis drei Zeilen nach der Kopfzeile, die Zeile darüber ist der Kontoname.
     if (open === undefined && first.startsWith('Alter Saldo') && headerIndex >= 0 && i - headerIndex <= 3) {
