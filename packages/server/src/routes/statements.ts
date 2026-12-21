@@ -67,7 +67,11 @@ const accountChoices = {
                 type: 'object',
                 required: ['name'],
                 additionalProperties: false,
-                properties: { name: { type: 'string', minLength: 1 } },
+                // Ohne Art antwortet die Vorschau mit 409, nicht mit 400.
+                properties: {
+                  name: { type: 'string', minLength: 1 },
+                  kind: { type: ['string', 'null'], enum: ['giro', 'savings', 'broker_cash', null] },
+                },
               },
             },
           },

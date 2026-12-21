@@ -58,7 +58,8 @@ function choiceOf(p: StatementAccountProposal, row: Row, ledgerAccounts: Account
   } else if (row.bank === 'create') {
     const name = row.bankName.trim();
     if (name === '') return null;
-    bank = { create: { name } };
+    // Platzhalter: erkannte Art, sonst giro. Die Auswahl der Art folgt in Task 5.
+    bank = { create: { name, kind: p.kind ?? 'giro' } };
   } else {
     const id = idOf(row.bank);
     if (id === null) return null;

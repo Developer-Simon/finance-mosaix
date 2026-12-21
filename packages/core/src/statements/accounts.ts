@@ -7,12 +7,14 @@ import type { ParsedStatement, StatementAccount } from './types.ts';
 export interface StatementFile { fileName: string; data: Uint8Array; sha256: string; statement: ParsedStatement }
 // Buchungskonto: vorhandene Konto-ID oder ein neues Konto mit diesem Namen.
 export type LedgerTarget = number | `new:${string}`;
-export interface AccountChoice { bank: { bankAccountId: number } | { create: { name: string } }; account: LedgerTarget }
+// Neues Bankkonto: die Art kommt aus der Auswahl, nicht aus dem Auszug. Ohne Art gibt es keine Anlage.
+export interface AccountChoice { bank: { bankAccountId: number } | { create: { name: string; kind: BankAccountKind | null } }; account: LedgerTarget }
 export interface StatementAccountProposal {
   iban: string;
   name: string;
   institution: string;
   kind: BankAccountKind | null;                       // null = im Auszug nicht erkennbar, Buchungskonto offen
+  accountByKind: Record<BankAccountKind, LedgerTarget | null>; // Vorschlag je Art
   bankAccountId: number | null;                       // bekannt über IBAN
   bank: AccountChoice['bank'];
   account: LedgerTarget | null;                       // null = Auswahl nötig
@@ -54,6 +56,18 @@ export function proposeStatementAccounts(db: Db, files: StatementFile[]): Statem
   const taken = new Set(banks.map((b) => b.name.toLowerCase()));
   const active = ledger.filter((a) => !a.archived);
   const only = active.length === 1 ? active[0] : undefined;
+  const tagesgeld = ledger.find((a) => a.name.toLowerCase() === 'tagesgeld');
+  // Vorschlag je Art: Tagesgeld für savings, sonst das einzige aktive Buchungskonto.
+  const suggestionFor = (kind: BankAccountKind): LedgerTarget | null => {
+    if (kind === 'savings') return tagesgeld ? tagesgeld.id : 'new:Tagesgeld';
+    if (only !== undefined) return only.id;
+    return active.length === 0 ? 'new:Bank' : null;
+  };
+  const accountByKind: Record<BankAccountKind, LedgerTarget | null> = {
+    giro: suggestionFor('giro'),
+    savings: suggestionFor('savings'),
+    broker_cash: suggestionFor('broker_cash'),
+  };
   const seen = new Set<string>();
   const proposals: StatementAccountProposal[] = [];
 
@@ -69,30 +83,18 @@ export function proposeStatementAccounts(db: Db, files: StatementFile[]): Statem
       let name = `${acc.institution} ${acc.name}`;
       if (taken.has(name.toLowerCase())) name = `${name} ${acc.iban.slice(-4)}`;
       taken.add(name.toLowerCase());
-      bank = { create: { name } };
+      bank = { create: { name, kind: acc.kind } };
     }
     const kind = known?.kind ?? acc.kind;
     const assigned = known?.accountId ?? null;
-    let suggestion: LedgerTarget | null;
-    if (assigned !== null) {
-      suggestion = assigned;
-    } else if (kind === null) {
-      suggestion = null;
-    } else if (kind === 'savings') {
-      const tagesgeld = ledger.find((a) => a.name.toLowerCase() === 'tagesgeld');
-      suggestion = tagesgeld ? tagesgeld.id : 'new:Tagesgeld';
-    } else if (only !== undefined) {
-      suggestion = only.id;
-    } else if (active.length === 0) {
-      suggestion = 'new:Bank';
-    } else {
-      suggestion = null;
-    }
+    // Zugeordnetes Konto gewinnt; sonst der Vorschlag der erkannten Art, bei offener Art nichts.
+    const suggestion: LedgerTarget | null = assigned !== null ? assigned : (kind === null ? null : accountByKind[kind]);
     proposals.push({
       iban: acc.iban,
       name: acc.name,
       institution: acc.institution,
       kind,
+      accountByKind,
       bankAccountId: known?.id ?? null,
       bank,
       account: suggestion,
@@ -134,6 +136,9 @@ export function assertAccountChoices(db: Db, files: StatementFile[], choices: Re
       }
       claim(`id:${bank.id}`, p.iban);
     } else {
+      if ((choice.bank.create.kind ?? null) === null) {
+        throw new UnresolvedConflictsError('Für das neue Bankkonto fehlt die Art.');
+      }
       const name = normalizeName(choice.bank.create.name);
       if (banks.some((b) => b.name.toLowerCase() === name.toLowerCase())) {
         throw new DuplicateNameError('A bank account with this name already exists.');

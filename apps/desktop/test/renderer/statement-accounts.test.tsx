@@ -56,6 +56,7 @@ const SETTLED: StatementAccountProposal = {
   bankAccountId: 1,
   bank: { bankAccountId: 1 },
   account: 3,
+  accountByKind: { giro: 3, savings: 'new:Tagesgeld', broker_cash: 3 },
   withoutIban: [],
   settled: true,
 };
@@ -66,8 +67,9 @@ const SAVINGS: StatementAccountProposal = {
   institution: 'Bank',
   kind: 'savings',
   bankAccountId: null,
-  bank: { create: { name: 'Bank Tagesgeld' } },
+  bank: { create: { name: 'Bank Tagesgeld', kind: 'savings' } },
   account: 'new:Tagesgeld',
+  accountByKind: { giro: 'new:Bank', savings: 'new:Tagesgeld', broker_cash: 'new:Bank' },
   withoutIban: [],
   settled: false,
 };
@@ -78,8 +80,9 @@ const GIRO: StatementAccountProposal = {
   institution: 'Bank',
   kind: 'giro',
   bankAccountId: null,
-  bank: { create: { name: 'Bank Girokonto' } },
+  bank: { create: { name: 'Bank Girokonto', kind: 'giro' } },
   account: null,
+  accountByKind: { giro: null, savings: 'new:Tagesgeld', broker_cash: null },
   withoutIban: [],
   settled: false,
 };
@@ -90,8 +93,9 @@ const DEPOT: StatementAccountProposal = {
   institution: 'Bank',
   kind: 'broker_cash',
   bankAccountId: null,
-  bank: { create: { name: 'Depot' } },
+  bank: { create: { name: 'Depot', kind: 'broker_cash' } },
   account: null,
+  accountByKind: { giro: null, savings: 'new:Tagesgeld', broker_cash: null },
   withoutIban: [{ id: 7, name: 'Excel Depot', accountId: 4 }],
   settled: false,
 };
@@ -132,8 +136,8 @@ describe('StatementImport: Konten-Schritt', () => {
     await user.click(next());
     await vi.waitFor(() => expect(api.preview).toHaveBeenCalledTimes(1));
     expect(api.preview).toHaveBeenCalledWith('imp-1', {
-      DE11: { bank: { create: { name: 'Bank Tagesgeld' } }, account: 'new:Tagesgeld' },
-      DE22: { bank: { create: { name: 'Bank Girokonto' } }, account: 3 },
+      DE11: { bank: { create: { name: 'Bank Tagesgeld', kind: 'savings' } }, account: 'new:Tagesgeld' },
+      DE22: { bank: { create: { name: 'Bank Girokonto', kind: 'giro' } }, account: 3 },
     });
   });
 

@@ -915,13 +915,24 @@ const statementFileResult = {
 const statementAccountProposal = {
   $id: 'StatementAccountProposal',
   type: 'object',
-  required: ['iban', 'name', 'institution', 'kind', 'bankAccountId', 'bank', 'account', 'withoutIban', 'settled'],
+  required: ['iban', 'name', 'institution', 'kind', 'accountByKind', 'bankAccountId', 'bank', 'account', 'withoutIban', 'settled'],
   additionalProperties: false,
   properties: {
     iban: { type: 'string' },
     name: { type: 'string' },
     institution: { type: 'string' },
-    kind: { type: 'string', enum: ['giro', 'savings', 'broker_cash'] },
+    kind: { type: ['string', 'null'], enum: ['giro', 'savings', 'broker_cash', null] },
+    // Vorschlag je Art: Buchungskonto, `new:<Name>` oder null.
+    accountByKind: {
+      type: 'object',
+      required: ['giro', 'savings', 'broker_cash'],
+      additionalProperties: false,
+      properties: {
+        giro: { anyOf: [{ type: 'integer' }, { type: 'string' }, { type: 'null' }] },
+        savings: { anyOf: [{ type: 'integer' }, { type: 'string' }, { type: 'null' }] },
+        broker_cash: { anyOf: [{ type: 'integer' }, { type: 'string' }, { type: 'null' }] },
+      },
+    },
     bankAccountId: nullableInt,
     bank: {
       type: 'object',
@@ -930,9 +941,12 @@ const statementAccountProposal = {
         bankAccountId: { type: 'integer' },
         create: {
           type: 'object',
-          required: ['name'],
+          required: ['name', 'kind'],
           additionalProperties: false,
-          properties: { name: { type: 'string' } },
+          properties: {
+            name: { type: 'string' },
+            kind: { type: ['string', 'null'], enum: ['giro', 'savings', 'broker_cash', null] },
+          },
         },
       },
     },

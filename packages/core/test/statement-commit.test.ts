@@ -264,6 +264,41 @@ describe('Übernahme der Auszüge', () => {
     expect(bank.accountId).toBe(accountId);
   });
 
+  test('a new account gets the chosen kind, an existing one keeps its own', async () => {
+    const db = freshDb();
+    const files = [await fixtureFile(MARCH)];
+    const giroIban = files[0]!.statement.accounts.find((a) => a.kind === 'giro')!.iban;
+    const bankId = createBankAccount(db, { name: 'Alt', kind: 'savings', accountId: null }).id;
+    const choices: AccountChoices = {};
+    for (const p of proposeStatementAccounts(db, files)) {
+      if (p.settled) continue;
+      choices[p.iban] = p.iban === giroIban
+        ? { bank: { bankAccountId: bankId }, account: p.account ?? 'new:Bank' }
+        : { bank: { create: { name: 'Neu', kind: 'broker_cash' } }, account: p.account ?? 'new:Bank' };
+    }
+    commitStatements(db, new LedgerHistory(db), () => 'b', { files, accounts: choices, decisions: {} });
+    const banks = listBankAccounts(db);
+    expect(banks.find((b) => b.id === bankId)).toMatchObject({ iban: giroIban, kind: 'savings' });
+    expect(banks.filter((b) => b.name === 'Neu').every((b) => b.kind === 'broker_cash')).toBe(true);
+  });
+
+  test('a missing kind is rejected before the backup', async () => {
+    const db = freshDb();
+    const files = [await fixtureFile(MARCH)];
+    const choices: AccountChoices = {};
+    for (const p of proposeStatementAccounts(db, files)) {
+      if (p.settled) continue;
+      const name = (p.bank as { create: { name: string } }).create.name;
+      choices[p.iban] = { bank: { create: { name, kind: null } }, account: p.account ?? 'new:Bank' };
+    }
+    const spy = spyBackup();
+    expect(() => commitStatements(db, new LedgerHistory(db), spy.backup, { files, accounts: choices, decisions: {} }))
+      .toThrow(UnresolvedConflictsError);
+    expect(spy.calls()).toBe(0);
+    expect(count(db, 'SELECT COUNT(*) AS n FROM statements')).toBe(0);
+    expect(count(db, 'SELECT COUNT(*) AS n FROM bank_accounts')).toBe(0);
+  });
+
   test('the same file is stored once', async () => {
     const db = freshDb();
     const h = new LedgerHistory(db);

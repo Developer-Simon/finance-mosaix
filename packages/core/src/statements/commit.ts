@@ -104,11 +104,6 @@ export function commitStatements(db: Db, history: LedgerHistory, backup: () => s
   const needsTransfer = pairKeys.length > 0 || rows.some(({ row }) => choiceOf.get(row.key) === 'new'
     && decisionOf(row.key).categoryId === undefined && (row.ownTransfer || paired(row.key)));
 
-  // Konten ohne erkennbare Art bleiben offen: nichts wird angelegt.
-  if (proposeStatementAccounts(db, req.files).some((p) => !p.settled && p.kind === null)) {
-    throw new UnresolvedConflictsError('Für ein Konto fehlt die Art. Bitte die Kontozuordnung prüfen.');
-  }
-
   // 2. Sicherung vor jedem Schreiben.
   const backupFile = backup();
 
@@ -132,7 +127,6 @@ export function commitStatements(db: Db, history: LedgerHistory, backup: () => s
         continue;
       }
       const choice = req.accounts[proposal.iban]!;
-      if (proposal.kind === null) throw new UnresolvedConflictsError('Für ein Konto fehlt die Art.');
       if ('bankAccountId' in choice.bank) {
         const id = choice.bank.bankAccountId;
         const bank = listBankAccounts(db).find((b) => b.id === id);
@@ -146,11 +140,14 @@ export function commitStatements(db: Db, history: LedgerHistory, backup: () => s
         }
         bankIds.set(proposal.iban, id);
       } else {
+        // Angelegt wird mit der gewählten Art; ohne Art wurde schon in planStatements abgelehnt.
+        const kind = choice.bank.create.kind ?? null;
+        if (kind === null) throw new UnresolvedConflictsError('Für das neue Bankkonto fehlt die Art.');
         const created = createBankAccount(db, {
           name: choice.bank.create.name,
           iban: proposal.iban,
           institution: proposal.institution,
-          kind: proposal.kind,
+          kind,
           accountId: ledgerOf(choice.account),
         });
         bankIds.set(proposal.iban, created.id);

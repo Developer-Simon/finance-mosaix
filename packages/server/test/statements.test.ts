@@ -63,6 +63,22 @@ test('upload, map, preview, commit and undo over HTTP', async () => {
   expect((await req(app, 'GET', `/api/books/${id}/transactions?month=2025-03`)).json()).toHaveLength(0);
 });
 
+test('preview without a kind answers 409, with a kind it works', async () => {
+  const app = await make();
+  const id = await book(app);
+  const importId = await start(app, id);
+  await upload(app, id, importId, pdf('finanzreport-2025-03-ok.pdf'), 'maerz.pdf');
+  const accounts = await choicesFor(app, id, importId);
+  // Ohne Art bleibt das neue Bankkonto offen.
+  const bare = Object.fromEntries(Object.entries(accounts).map(([iban, choice]) => {
+    const bank = choice.bank as { bankAccountId?: number; create?: { name: string; kind?: string } };
+    return [iban, { ...choice, bank: bank.create ? { create: { name: bank.create.name } } : bank }];
+  }));
+  const url = `/api/books/${id}/statement-imports/${importId}/preview`;
+  expect((await req(app, 'POST', url, { accounts: bare })).statusCode).toBe(409);
+  expect((await req(app, 'POST', url, { accounts })).statusCode).toBe(200);
+});
+
 test('a rejected file does not stop the others', async () => {
   const app = await make();
   const id = await book(app);
