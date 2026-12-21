@@ -1,10 +1,10 @@
 ---
 name: Bank statement sample
-about: Send an anonymized statement from your bank so we can support it
+about: Anonymized bank statement sample, used to add support for a bank
 labels: bank-sample
 ---
 
-<!-- Deutsch: Diese Datei hast du vorher in der App anonymisiert (Import > "Auszug einsenden"). Nur diese Datei hier hineinziehen, nie das Original. -->
+<!-- Deutsch: Diese Datei wurde zuvor in der App anonymisiert (Import > „Auszug einsenden“). Nur diese Datei hier hineinziehen, nie das Original. -->
 
 ## Bank
 
@@ -26,4 +26,4 @@ Drag the anonymized `statement-….anon.pdf` from the folder the app opened into
 
 ## Check
 
-- [ ] I checked the preview in the app and found nothing private.
+- [ ] The preview in the app was checked and nothing private was found.
