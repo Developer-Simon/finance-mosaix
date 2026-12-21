@@ -41,18 +41,35 @@ test('deletes an unused account and refuses one with bookings', () => {
   expect(() => deleteAccount(db, 1)).toThrow(AccountInUseError);
 });
 
-test('merges an account into another account', () => {
+test('merge moves split, totals and bank accounts and keeps the sum', () => {
   const db = freshDb();
   const giro = createAccount(db, 'Giro');
   db.prepare("INSERT INTO transactions (date, account_id, text) VALUES ('2026-06-01', ?, 'x')").run(giro.id);
-  db.prepare("INSERT INTO opening_balances (account_id, month, amount_cents) VALUES (1, '2026-01', 1000)").run();
-  db.prepare("INSERT INTO opening_balances (account_id, month, amount_cents) VALUES (?, '2026-01', 500)").run(giro.id);
-  db.prepare("INSERT INTO opening_balances (account_id, month, amount_cents) VALUES (?, '2026-02', 300)").run(giro.id);
+  db.prepare("INSERT INTO opening_split (account_id, month, amount_cents) VALUES (1, '2026-01', 1000)").run();
+  db.prepare("INSERT INTO opening_split (account_id, month, amount_cents) VALUES (?, '2026-01', 500)").run(giro.id);
+  db.prepare("INSERT INTO opening_totals (month, amount_cents, account_id) VALUES ('2026-02', 300, ?)").run(giro.id);
+  db.prepare("INSERT INTO bank_accounts (name, account_id) VALUES ('Girokonto Bank', ?)").run(giro.id);
   mergeAccount(db, giro.id, 1);
   expect(listAccounts(db).map((a) => a.name)).toEqual(['Haushalt']);
   expect((db.prepare('SELECT count(*) AS n FROM transactions WHERE account_id = 1').get() as { n: number }).n).toBe(1);
-  expect(db.prepare('SELECT month, amount_cents FROM opening_balances WHERE account_id = 1 ORDER BY month').all())
-    .toEqual([{ month: '2026-01', amount_cents: 1500 }, { month: '2026-02', amount_cents: 300 }]);
+  expect(db.prepare('SELECT account_id, month, amount_cents FROM opening_split').all())
+    .toEqual([{ account_id: 1, month: '2026-01', amount_cents: 1500 }]);
+  expect(db.prepare('SELECT month, amount_cents, account_id FROM opening_totals').all())
+    .toEqual([{ month: '2026-02', amount_cents: 300, account_id: 1 }]);
+  expect(db.prepare('SELECT account_id FROM bank_accounts').all()).toEqual([{ account_id: 1 }]);
+});
+
+test('an account with an opening or a bank account cannot be deleted', () => {
+  const db = freshDb();
+  const opening = createAccount(db, 'Anfang');
+  db.prepare("INSERT INTO opening_totals (month, amount_cents, account_id) VALUES ('2026-01', 100, ?)").run(opening.id);
+  expect(() => deleteAccount(db, opening.id)).toThrow(AccountInUseError);
+  const split = createAccount(db, 'Aufteilung');
+  db.prepare("INSERT INTO opening_split (account_id, month, amount_cents) VALUES (?, '2026-01', 100)").run(split.id);
+  expect(() => deleteAccount(db, split.id)).toThrow(AccountInUseError);
+  const bank = createAccount(db, 'Bank');
+  db.prepare("INSERT INTO bank_accounts (name, account_id) VALUES ('Bank Giro', ?)").run(bank.id);
+  expect(() => deleteAccount(db, bank.id)).toThrow(AccountInUseError);
 });
 
 test('an archived source merged into an active target leaves the target active', () => {
