@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { anonymizeText, fakeIban, ibanIsValid, type Context } from '../rules.ts';
+import { anonymizeText, fakeIban, formatAmountLike, ibanIsValid, type Context } from '../rules.ts';
 import { loadAllow } from '../allowlist.ts';
 
 const secrets = { factor: 3, yearShift: 4, key: 'ab'.repeat(32) };
@@ -63,6 +63,22 @@ describe('anonymizeText', () => {
   });
   it('behält Umlaut-Beschriftungen aus der Positivliste', () => {
     expect(anonymizeText('Übersicht Kontoübersicht', ctx())).toBe('Übersicht Kontoübersicht');
+  });
+  it('behält Übertrag (Positivliste)', () => {
+    expect(anonymizeText('Übertrag', ctx())).toBe('Übertrag');
+  });
+});
+
+describe('formatAmountLike', () => {
+  it.each([
+    ['+1.000,00', -250, '-2,50'],
+    ['+1,00', 123456, '+1.234,56'],
+    ['-5,00', 700, '+7,00'],
+    ['5,00-', -700, '7,00-'],
+    ['0,00', 0, '0,00'],
+    ['−1,00', -100, '−1,00'],
+  ])('formatAmountLike(%s, %i) → %s', (orig, cents, expected) => {
+    expect(formatAmountLike(orig, cents)).toBe(expected);
   });
 });
 

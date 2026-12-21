@@ -6,7 +6,7 @@ buchungstag valuta wertstellung vorgang buchungstext verwendungszweck referenz a
 ausgang eingang betrag datum zeitraum seite kundennummer iban bic swift mandatsref mandatsreferenz
 gläubiger end ref lastschrift überweisung gutschrift belastung kartenzahlung
 dauerauftrag zinsen abschluss entgelt gebühr storno bargeld auszahlung einzahlung
-ihre aktuellen per eur von bis und der die das mit für zum zur über
+ihre aktuellen per eur von bis und der die das mit für zum zur über übertrag
 comdirect commerzbank trade republic scalable capital baader bank
 account statement balance opening closing date description amount transaction transactions
 incoming outgoing card payment transfer interest page booking value from total

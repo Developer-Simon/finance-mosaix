@@ -58,7 +58,16 @@ export function shiftDates(text: string, years: number): string {
 }
 
 export type Replacement = { kind: 'iban' | 'email' | 'digits' | 'code' | 'word'; original: string; replacement: string };
-export type Context = { secrets: Secrets; allow: Set<string>; log: Map<string, Replacement> };
+export type Context = {
+  secrets: Secrets;
+  allow: Set<string>;
+  log: Map<string, Replacement>;
+  // Betrag in Cent (ohne Vorzeichen) auf den Ersatzbetrag abbilden; fehlt es, wird mit secrets.factor multipliziert.
+  mapAmount?: (absCents: number) => number;
+};
+
+// Eine geänderte Stelle im Text: [start, end) wird durch replacement ersetzt.
+export type Match = { start: number; end: number; replacement: string; kind: Replacement['kind'] | 'date' | 'amount' | 'year' };
 
 const CONSONANTS = 'bcdfghjklmnprstvwz';
 const VOWELS = 'aeiou';
@@ -83,7 +92,7 @@ const DIGITS_AT = sticky(/(?<![A-Za-z0-9])\d+(?: \d+(?!\d|[.,]\d))*(?![A-Za-z0-9
 const CODE_AT = sticky(/(?<![\p{L}0-9])[\p{L}0-9]{4,}(?![\p{L}0-9])/u);
 const WORD_AT = sticky(/(?<!\p{L})\p{L}+/u);
 
-type Step = { out: string; len: number };
+type Step = { kind: Match['kind']; out: string; len: number };
 
 function matchAt(re: RegExp, text: string, i: number): string | null {
   re.lastIndex = i;
@@ -93,7 +102,55 @@ function matchAt(re: RegExp, text: string, i: number): string | null {
 
 function replaceWith(ctx: Context, kind: Replacement['kind'], original: string, replacement: string): Step {
   ctx.log.set(`${kind}:${original}`, { kind, original, replacement });
-  return { out: replacement, len: original.length };
+  return { kind, out: replacement, len: original.length };
+}
+
+const AMOUNT_FULL = /^([+\-−]?)(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})(-?)$/;
+
+// Ersetzt einen Betrag so, dass Vorzeichen-, Tausenderpunkt- und Nachstellungs-Stil des Originals erhalten bleiben.
+export function formatAmountLike(original: string, cents: number): string {
+  const m = AMOUNT_FULL.exec(original);
+  if (m === null) return original;
+  const [, lead = '', intPart = '', dec = '', trail = ''] = m;
+  const origAbs = Number(intPart.replace(/\./g, '')) * 100 + Number(dec);
+  const abs = Math.abs(cents);
+  const useDots = intPart.includes('.') || (origAbs < 100_000 && abs >= 100_000);
+  const whole = String(Math.floor(abs / 100));
+  const number = `${useDots ? groupThousands(whole) : whole},${String(abs % 100).padStart(2, '0')}`;
+  const negative = cents < 0;
+  if (lead !== '') {
+    const sign = negative ? (lead === '+' ? '-' : lead) : '+';
+    return `${sign}${number}`;
+  }
+  if (trail === '-') return `${number}${negative ? '-' : ''}`;
+  return `${negative ? '-' : ''}${number}`;
+}
+
+// Liefert alle geänderten Stellen von links nach rechts. overrides: Start-Offset -> neuer Betrag in Cent mit Vorzeichen.
+export function scanText(text: string, ctx: Context, overrides?: Map<number, number>): Match[] {
+  const matches: Match[] = [];
+  let i = 0;
+  while (i < text.length) {
+    const step = tryAt(text, i, ctx, overrides);
+    if (step !== null) {
+      const original = text.slice(i, i + step.len);
+      if (step.out !== original) matches.push({ start: i, end: i + step.len, replacement: step.out, kind: step.kind });
+      i += step.len;
+    } else {
+      i++;
+    }
+  }
+  return matches;
+}
+
+function applyMatches(text: string, matches: Match[]): string {
+  let out = '';
+  let last = 0;
+  for (const m of matches) {
+    out += text.slice(last, m.start) + m.replacement;
+    last = m.end;
+  }
+  return out + text.slice(last);
 }
 
 function fakeDigits(original: string, key: string): string {
@@ -138,7 +195,7 @@ function fakeEmailNumber(email: string, key: string): number {
   return (b[0] ?? 0) * 65536 + (b[1] ?? 0) * 256 + (b[2] ?? 0);
 }
 
-function tryAt(text: string, i: number, ctx: Context): Step | null {
+function tryAt(text: string, i: number, ctx: Context, overrides?: Map<number, number>): Step | null {
   const { secrets } = ctx;
 
   const iban = matchAt(IBAN_AT, text, i);
@@ -150,13 +207,21 @@ function tryAt(text: string, i: number, ctx: Context): Step | null {
   }
 
   const date = matchAt(DATE_AT, text, i);
-  if (date !== null) return { out: shiftDates(date, secrets.yearShift), len: date.length };
+  if (date !== null) return { kind: 'date', out: shiftDates(date, secrets.yearShift), len: date.length };
 
   const amount = matchAt(AMOUNT_AT, text, i);
-  if (amount !== null) return { out: scaleAmounts(amount, secrets.factor), len: amount.length };
+  if (amount !== null) {
+    const m = AMOUNT_FULL.exec(amount);
+    const [, lead = '', intPart = '', dec = ''] = m ?? [];
+    const absCents = Number(intPart.replace(/\./g, '')) * 100 + Number(dec);
+    const negative = lead === '-' || lead === '−' || (m?.[4] === '-');
+    const mapped = ctx.mapAmount ? ctx.mapAmount(absCents) : Math.round(absCents * secrets.factor);
+    const cents = overrides?.get(i) ?? (negative ? -mapped : mapped);
+    return { kind: 'amount', out: formatAmountLike(amount, cents), len: amount.length };
+  }
 
   const year = matchAt(YEAR_AT, text, i);
-  if (year !== null) return { out: shiftDates(year, secrets.yearShift), len: year.length };
+  if (year !== null) return { kind: 'year', out: shiftDates(year, secrets.yearShift), len: year.length };
 
   const digits = matchAt(DIGITS_AT, text, i);
   if (digits !== null && digits.replace(/ /g, '').length >= 4) {
@@ -170,7 +235,7 @@ function tryAt(text: string, i: number, ctx: Context): Step | null {
 
   const word = matchAt(WORD_AT, text, i);
   if (word !== null && word.length >= 3) {
-    if (ctx.allow.has(word.toLowerCase())) return { out: word, len: word.length };
+    if (ctx.allow.has(word.toLowerCase())) return { kind: 'word', out: word, len: word.length };
     return replaceWith(ctx, 'word', word, fakeWord(word, secrets.key));
   }
 
@@ -179,19 +244,7 @@ function tryAt(text: string, i: number, ctx: Context): Step | null {
 
 // Ein Durchlauf von links nach rechts: jede Stelle wird höchstens einmal ersetzt.
 export function anonymizeText(text: string, ctx: Context): string {
-  let out = '';
-  let i = 0;
-  while (i < text.length) {
-    const step = tryAt(text, i, ctx);
-    if (step !== null) {
-      out += step.out;
-      i += step.len;
-    } else {
-      out += text.charAt(i);
-      i++;
-    }
-  }
-  return out;
+  return applyMatches(text, scanText(text, ctx));
 }
 
 // Buchstaben werden zu Zahlen (A=10 … Z=35), dann mod 97.
