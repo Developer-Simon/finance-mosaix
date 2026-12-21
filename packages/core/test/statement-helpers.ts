@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { readStatement } from '../src/statements/read.ts';
 import { openDatabase, type Db } from '../src/db/database';
 import { migrate } from '../src/db/migrations';
 import type { StatementFile } from '../src/statements/accounts.ts';
@@ -33,4 +34,12 @@ export function account(over: Partial<StatementAccount> & { iban: string }): Sta
 export function statementFile(fileName: string, accounts: StatementAccount[]): StatementFile {
   const statement: ParsedStatement = { parser: 'test', accounts, omitted: [] };
   return { fileName, data: new Uint8Array(), sha256: fileName, statement };
+}
+
+// Echte Testauszüge aus den comdirect-Fixtures, über readStatement gelesen.
+export async function fixtureFile(name: string): Promise<StatementFile> {
+  const data = new Uint8Array(fs.readFileSync(path.join(__dirname, 'fixtures', 'statements', 'comdirect', name)));
+  const result = await readStatement(data);
+  if (!result.ok) throw new Error(`Fixture abgelehnt: ${result.rejection.reason}`);
+  return { fileName: name, data, sha256: result.sha256, statement: result.statement };
 }
