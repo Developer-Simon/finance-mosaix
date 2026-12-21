@@ -111,7 +111,8 @@ export function balanceReport(db: Db, month: string): BalanceReport {
   const perAccount = relevant.length <= 1 || (splitMonth !== null && month >= splitMonth);
 
   const pending = pendingUntil(db, month);
-  const openNow = pending.filter((p) => p.date.startsWith(`${month}-`));
+  // Gruppen zeigen die offene Korrektur des Monats auch ohne Excel-Import; `pending` bleibt import-gated.
+  const openNow = pendingCorrections(db).filter((p) => p.date.startsWith(`${month}-`));
 
   const groups: BalanceGroup[] = relevant.map((account) => {
     const groupRows = rows.filter((r) => accountOf.get(r.bankAccountId) === account.id);

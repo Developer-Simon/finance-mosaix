@@ -122,3 +122,17 @@ test('balanceSummary is null without any balance in the month', () => {
   const { db: filled } = juneExample();
   expect(balanceSummary(filled, '2026-06')).toEqual({ recorded: 4, expected: 4, diffCents: -1832 });
 });
+
+test('an open correction shows in its group without an Excel import', () => {
+  const db = freshDb();
+  const giro = createBankAccount(db, { name: 'Giro', accountId: BANK }).id;
+  book(db, '2026-06-02', BANK, 5000);
+  stand(db, giro, '2026-06', 5000);
+  const id = Number(db.prepare(
+    "INSERT INTO transactions (date, account_id, text, is_correction) VALUES ('2026-06-30', ?, 'Ausgleich', 1)",
+  ).run(BANK).lastInsertRowid);
+  db.prepare('INSERT INTO transaction_lines (transaction_id, position, amount_cents) VALUES (?, 0, -300)').run(id);
+  const report = balanceReport(db, '2026-06');
+  expect(report.pending).toEqual([]);
+  expect(report.groups[0]!.correction).toMatchObject({ transactionId: id, cents: -300, text: 'Ausgleich' });
+});
