@@ -4,7 +4,7 @@ title: "Data model"
 
 # Data model
 
-A book is one SQLite database in the file `books/<book id>.mosaix` inside the data directory. The schema is defined in `packages/core/src/db/schema/` as four SQL migrations, and the diagram below shows their tables without the timestamp columns.
+A book is one SQLite database in the file `books/<book id>.mosaix` inside the data directory. The schema is defined in `packages/core/src/db/schema/` as five SQL migrations, and the diagram below shows their tables without the timestamp columns.
 
 ## Tables
 
@@ -21,6 +21,12 @@ erDiagram
   ACCOUNTS |o--o{ BANK_ACCOUNTS : "booked to"
   BANK_ACCOUNTS ||--o{ BANK_ACCOUNT_ALIASES : "named in Excel as"
   BANK_ACCOUNTS ||--o{ BALANCE_CHECKS : has
+  BANK_ACCOUNTS ||--o{ STATEMENTS : "has"
+  STATEMENTS ||--|{ STATEMENT_SOURCES : has
+  BANK_ACCOUNTS ||--o{ STATEMENT_SOURCES : "lines of"
+  TRANSACTIONS |o--o| STATEMENT_SOURCES : "booked from"
+  STATEMENT_SOURCES |o--o| STATEMENT_SOURCES : "transfer partner"
+  IMPORT_FILES |o--o{ STATEMENTS : "read from"
   TRANSACTIONS ||--o| IMPORT_SOURCES : "imported from"
   CATEGORIES ||--o{ CATEGORY_MAPPINGS : "mapped by"
   ACCOUNTS {
@@ -73,9 +79,40 @@ erDiagram
     text month PK "YYYY-MM"
     integer amount_cents "NULL until a balance is entered"
     text expression "the formula as typed, if any"
-    text source "manual or excel"
+    text source "manual, excel or statement"
     integer excel_cents "value last taken from an Excel import"
     text excel_expression
+    integer statement_cents "closing balance read from a statement"
+    integer statement_decided_cents "statement value the user has taken over"
+  }
+  STATEMENTS {
+    integer id PK
+    integer bank_account_id FK
+    text period_from "YYYY-MM-DD"
+    text period_to "YYYY-MM-DD"
+    integer opening_cents
+    integer closing_cents
+    integer file_id FK "stored PDF, NULL once removed"
+    text imported_at
+  }
+  STATEMENT_SOURCES {
+    integer id PK
+    integer statement_id FK
+    integer bank_account_id FK
+    integer position
+    text booking_date "YYYY-MM-DD"
+    text value_date "YYYY-MM-DD"
+    integer amount_cents
+    text counterparty
+    text counterparty_iban
+    text operation
+    text purpose
+    text raw_text
+    text fingerprint "date, cents and raw text"
+    integer occurrence "counts identical lines"
+    integer transaction_id FK
+    integer skipped "0 or 1"
+    integer transfer_source_id FK
   }
   OPENING_TOTALS {
     text month PK "YYYY-MM"
@@ -131,6 +168,10 @@ erDiagram
 - A line can link to another line through `linked_line_id`, which is used for counter bookings. Deleting the other line clears the link (`ON DELETE SET NULL`).
 - A bank account can point to one booking account. Deleting that account is refused while a bank account, an opening total or an opening split still refers to it (`ON DELETE RESTRICT`).
 - A bank account has at most one balance check per month. The primary key is `(bank_account_id, month)`. A bank account with balance checks cannot be deleted (`ON DELETE RESTRICT`).
+- A statement belongs to one bank account. Its period is unique per bank account, so the same period cannot be imported twice. Deleting the bank account is refused while a statement exists (`ON DELETE RESTRICT`).
+- A statement has one or more source lines. Deleting the statement deletes its lines (`ON DELETE CASCADE`).
+- A statement source points to the transaction it was booked as. The link is unique, so one transaction has at most one statement line. Deleting the transaction clears the link (`ON DELETE SET NULL`).
+- A statement source can name the other half of a transfer (`transfer_source_id`), so that both sides of a transfer between two of the user's accounts point at each other. Deleting the partner clears the link.
 - A bank account alias maps a sheet name from an Excel file to a bank account. Deleting the bank account deletes its aliases (`ON DELETE CASCADE`).
 - An opening total has one row per month. Its `account_id` is the account that absorbs the difference between the stored total and the computed start (see below).
 - An opening split stores the start amount per account for the month in which the first balance is split across several accounts.
@@ -153,9 +194,19 @@ The booked balance of each booking account is computed in `packages/core/src/bal
 
 Open corrections are bookings with `is_correction = 1` that did not come from an Excel import. A correction is posted on the last day of its month. Corrections that an Excel import has already stored are not counted.
 
+## Statement imports
+
+Bank statements as PDF are read into `statements`, one row per account and period, with its opening and closing balance. `statement_sources` keeps each printed line with its raw text. The raw text is stored so that a line can be found again later; the fingerprint is built from the booking date, the amount in cents and the raw text, with the letter case and spaces normalized. When one statement contains the same line twice, `occurrence` numbers the copies, so `(bank_account_id, fingerprint, occurrence)` is unique. A line that is already in the book is therefore recognized on the next import and is not written twice, even when the PDF was imported in a different order.
+
+An import runs in three steps. The session lives in memory on the server and nothing is written until the last step:
+
+1. **Lesen.** Each uploaded PDF is read by `readStatement` in `packages/core/src/statements/read.ts`. The reader checks the file header, extracts the text layer with pdf.js, groups the text into lines and looks for a parser in `PARSERS`. A parser turns the lines into accounts with their lines. Then `readStatement` checks for every account that the opening balance plus the sum of the lines equals the closing balance. A file that fails a check is rejected with one reason (`not_pdf`, `damaged`, `encrypted`, `no_text`, `unsupported`, `truncated`, `balance_mismatch` or `unreadable_line`), a page and a line number. The rejection never contains the content. A file whose bytes are already accepted in the session is not added a second time.
+2. **Plan.** `planStatements` in `plan.ts` compares the accepted files with the book without writing anything. It proposes a bank account and a booking account for each IBAN, marks each line as new, already imported or a possible match of an existing booking (`match.ts`), finds the two sides of a transfer between the user's own accounts, and reports gaps between the statement and the booked balances per month.
+3. **Übernahme.** `commitStatements` in `commit.ts` writes the statements, the lines and the balance checks as one undo step, backs up the book first and then discards the session. Rows the user has linked to an existing booking keep that booking, and rows marked as skipped stay in `statement_sources` with `skipped = 1`.
+
 ## Amounts
 
-Amounts are stored as whole cents in `INTEGER` columns (`amount_cents`, `total_cents`, `balance_checks.amount_cents`, `balance_checks.excel_cents`, `opening_totals.amount_cents` and `opening_split.amount_cents`). Signed values are stored as they are, with no separate sign column.
+Amounts are stored as whole cents in `INTEGER` columns (`amount_cents`, `total_cents`, `balance_checks.amount_cents`, `balance_checks.excel_cents`, `balance_checks.statement_cents`, `balance_checks.statement_decided_cents`, `opening_totals.amount_cents`, `opening_split.amount_cents`, `statements.opening_cents`, `statements.closing_cents` and `statement_sources.amount_cents`). Signed values are stored as they are, with no separate sign column.
 
 When a user types an amount, the parser in `packages/core/src/money/` reads the input as an exact fraction (`Fraction`, with `BigInt` numerator and denominator), so that a formula such as `100/3` is evaluated without rounding errors along the way. Only the final result is rounded to cents, half away from zero. The formula as typed is kept in `expression`, so that the line can show it again. Amounts above `MAX_ABS_CENTS` (100 000 000 000 cents, one billion euros) are rejected.
 
@@ -169,6 +220,7 @@ The migrations are listed in order in `packages/core/src/db/migrations.ts`:
 | 2 | `002-split-total.ts` | Adds `total_cents` to transactions. Books from version 1 also get the default accounts and categories |
 | 3 | `003-import.ts` | Adds stored Excel files and import tombstones |
 | 4 | `004-balances.ts` | Replaces `opening_balances` with `opening_totals` and `opening_split`, adds bank accounts, aliases and balance checks, and `transactions.is_correction`. The old rows are copied: the sum per month goes to `opening_totals`, and when the first month has several accounts, its amounts go to `opening_split` |
+| 5 | `005-statements.ts` | Adds `statements` and `statement_sources`. `balance_checks` is rebuilt to allow the source `statement` and to take the columns `statement_cents` and `statement_decided_cents`; the existing rows are copied |
 
 `migrate` applies every migration above the version stored in `meta.schema_version`. Each migration runs in its own SQL transaction, and the version is written in the same transaction. A book whose version is higher than the app knows is refused with `BookTooNewError`, so an older app never writes to a newer file. When an existing book needs a migration, the registry first copies the file into the book's backup directory.
 

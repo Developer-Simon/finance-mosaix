@@ -14,7 +14,7 @@ import {
 } from 'electron';
 import { anonymizeStatement } from '@mosaix/anonymize';
 import { launchServer, ServerStartError, type ChildLike, type ForkFn, type ServerHandle } from './server-launcher';
-import { checkHealth, smokeAnonymize, smokeBook } from './smoke';
+import { checkHealth, smokeAnonymize, smokeBook, smokeStatement } from './smoke';
 import { isAllowedNavigation } from './security';
 import { createSaveFileHandler } from './save-file';
 import { createAnonymizeHandlers } from './anonymize';
@@ -152,6 +152,7 @@ async function main(): Promise<void> {
         const base = `http://127.0.0.1:${started.port}`;
         if (await checkHealth(base, token)) {
           await smokeBook(base, token);
+          await smokeStatement(base, token);
           await smokeAnonymize(anonymizeStatement);
           exitCode = 0;
         } else {
