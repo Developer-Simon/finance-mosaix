@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -41,7 +42,10 @@ beforeEach(async () => {
   expect(conv.connect(connector)).toBe(true);
   connector.setHost(conv);
 
-  sockPath = path.join(dir, 'mcp.sock');
+  // Windows braucht eine Named Pipe statt einer Datei; sonst schlägt listen mit EACCES fehl.
+  sockPath = process.platform === 'win32'
+    ? `\\\\.\\pipe\\mosaix-mcp-test-${randomBytes(8).toString('hex')}`
+    : path.join(dir, 'mcp.sock');
   sockets = [];
   clients = [];
   server = net.createServer((socket) => {

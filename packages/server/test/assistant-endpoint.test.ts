@@ -14,12 +14,14 @@ const isWindows = process.platform === 'win32';
 
 test('endpointDir nutzt Flatpak-Laufzeitverzeichnis', () => {
   const dir = endpointDir(dataDir, { XDG_RUNTIME_DIR: '/run/user/1000', FLATPAK_ID: 'de.mosaix.App' }, 'linux');
-  expect(dir).toMatch(/^\/run\/user\/1000\/app\/de\.mosaix\.App\/[0-9a-f]{8}$/);
+  expect(path.dirname(dir)).toBe(path.join('/run/user/1000', 'app', 'de.mosaix.App'));
+  expect(path.basename(dir)).toMatch(/^[0-9a-f]{8}$/);
 });
 
 test('endpointDir nutzt XDG_RUNTIME_DIR ohne Flatpak', () => {
   const dir = endpointDir(dataDir, { XDG_RUNTIME_DIR: '/run/user/1000' }, 'linux');
-  expect(dir).toMatch(/^\/run\/user\/1000\/finance-mosaix\/[0-9a-f]{8}$/);
+  expect(path.dirname(dir)).toBe(path.join('/run/user/1000', 'finance-mosaix'));
+  expect(path.basename(dir)).toMatch(/^[0-9a-f]{8}$/);
 });
 
 test('endpointDir fällt auf den Datenordner zurück', () => {

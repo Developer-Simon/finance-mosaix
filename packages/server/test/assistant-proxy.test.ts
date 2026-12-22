@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -167,7 +168,9 @@ test('fehlende Verbindungsdatei ergibt Code 1 mit fester Meldung', async () => {
 });
 
 test('toter Socket ergibt Code 1 mit fester Meldung', async () => {
-  const deadSocket = path.join(dir, 'dead.sock');
+  const deadSocket = process.platform === 'win32'
+    ? `\\\\.\\pipe\\mosaix-dead-${randomBytes(8).toString('hex')}`
+    : path.join(dir, 'dead.sock');
   fs.writeFileSync(endpoint.connectionFile, JSON.stringify({ socketPath: deadSocket, secret: endpoint.secret }));
   const stdout = collector();
   const stderr = collector();
