@@ -93,7 +93,7 @@ test('removeEndpoint löscht alle Dateien und verträgt fehlende', () => {
 });
 
 test('startCommand quotet den Pfad mit Leerzeichen und Umlauten', () => {
-  const prompt = 'Operate the chat of the app finance-mosaix: call mcp__finance-mosaix__wait_for_message right away, answer each message with mcp__finance-mosaix__send_reply, then wait again.';
+  const prompt = 'Operate the chat of the app finance-mosaix: call mcp__finance-mosaix__wait_for_message right away, answer each message with mcp__finance-mosaix__send_reply, then wait again. A waiting call may move to the background: end your turn and never call it a second time while it runs.';
   expect(startCommand('C:\\Users\\Jörg Müller\\mcp.json')).toBe(
     `claude "${prompt}" --model haiku --tools=WaitForMcpServers --strict-mcp-config --mcp-config "C:\\Users\\Jörg Müller\\mcp.json" --permission-mode default --allowedTools=mcp__finance-mosaix`,
   );

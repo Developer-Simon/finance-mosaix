@@ -10,6 +10,7 @@ export interface ToolHost {
 export type WaitResult =
   | { type: 'message'; text: string; transactionCount: number }
   | { type: 'empty' }        // Zeit je Aufruf abgelaufen, erneut warten
+  | { type: 'waiting' }      // ein wait derselben Sitzung läuft bereits, nicht erneut aufrufen
   | { type: 'closed' }       // Sitzung beendet, nicht erneut warten
   | { type: 'occupied' };    // ein anderer Agent ist verbunden
 
@@ -68,8 +69,8 @@ export class McpConnector implements AssistantConnector {
       return Promise.resolve({ type: 'occupied' });
     }
     const conn = this.connected;
-    // Ein zweites wait derselben Sitzung löst das erste ab.
-    conn.waiter?.settle({ type: 'empty' });
+    // Ein laufendes wait derselben Sitzung bleibt unberührt; der neue Aufruf endet sofort.
+    if (conn.waiter !== null) return Promise.resolve({ type: 'waiting' });
 
     if (this.pending !== null) {
       const message = this.pending;

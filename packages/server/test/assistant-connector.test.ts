@@ -92,14 +92,28 @@ test('cancel removes a message that is still waiting', async () => {
   expect(pending.result()).toEqual({ type: 'empty' });
 });
 
-test('a second wait of the same session resolves the first with empty', async () => {
+test('a second wait of the same session resolves at once with waiting and leaves the first untouched', async () => {
   const first = waitFor(claude);
   const second = waitFor(claude);
-  await first.promise;
-  expect(first.result()).toEqual({ type: 'empty' });
-  connector.deliver(MESSAGE);
   await second.promise;
-  expect(second.result()).toEqual({ type: 'message', text: 'Hallo', transactionCount: 2 });
+  expect(second.result()).toEqual({ type: 'waiting' });
+  expect(first.result()).toBeUndefined();
+  connector.deliver(MESSAGE);
+  await first.promise;
+  expect(first.result()).toEqual({ type: 'message', text: 'Hallo', transactionCount: 2 });
+});
+
+test('after the first wait settled by abort, a new wait of the same session waits normally', async () => {
+  const controller = new AbortController();
+  const aborted = connector.wait(claude, controller.signal, () => {});
+  controller.abort();
+  await aborted;
+  const next = waitFor(claude);
+  await Promise.resolve();
+  expect(next.result()).toBeUndefined();
+  connector.deliver(MESSAGE);
+  await next.promise;
+  expect(next.result()).toEqual({ type: 'message', text: 'Hallo', transactionCount: 2 });
 });
 
 test('an abort removes only the wait, the session stays connected', async () => {

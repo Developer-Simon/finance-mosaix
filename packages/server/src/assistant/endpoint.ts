@@ -47,7 +47,7 @@ export type AssistantModel = 'haiku' | 'sonnet' | 'opus';
 /** Startbefehl für Claude Code; der Pfad steht in Anführungszeichen, damit Leerzeichen funktionieren. */
 export function startCommand(configFile: string, model: AssistantModel | null = 'haiku'): string {
   const modelArg = model === null ? '' : ` --model ${model}`;
-  return `claude "Operate the chat of the app finance-mosaix: call mcp__finance-mosaix__wait_for_message right away, answer each message with mcp__finance-mosaix__send_reply, then wait again."${modelArg} --tools=WaitForMcpServers --strict-mcp-config --mcp-config "${configFile}" --permission-mode default --allowedTools=mcp__finance-mosaix`;
+  return `claude "Operate the chat of the app finance-mosaix: call mcp__finance-mosaix__wait_for_message right away, answer each message with mcp__finance-mosaix__send_reply, then wait again. A waiting call may move to the background: end your turn and never call it a second time while it runs."${modelArg} --tools=WaitForMcpServers --strict-mcp-config --mcp-config "${configFile}" --permission-mode default --allowedTools=mcp__finance-mosaix`;
 }
 
 /** Schreibt über eine temporäre Datei mit Modus 0600 und benennt sie dann um. */

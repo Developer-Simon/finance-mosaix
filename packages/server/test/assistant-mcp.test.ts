@@ -162,6 +162,19 @@ test('a second client is refused, the first keeps working', async () => {
   expect(JSON.parse(textOf(await waiting)).message).toBe('Hallo');
 });
 
+test('a second wait_for_message of the same client gets the running text, the first still gets the message', async () => {
+  const client = await connectClient();
+  const waiting = client.callTool({ name: 'wait_for_message', arguments: {} });
+  await until(() => connector.status().state === 'ready');
+
+  const second = await client.callTool({ name: 'wait_for_message', arguments: {} });
+  expect(second.isError).toBeFalsy();
+  expect(textOf(second)).toBe('A wait_for_message call is already running. Do not call it again. End your turn now; its result arrives on its own.');
+
+  conv.send('Hallo', []);
+  expect(JSON.parse(textOf(await waiting)).message).toBe('Hallo');
+});
+
 test('a message cancelled in the app gives the cancelled text on send_reply', async () => {
   const client = await connectClient();
   const waiting = client.callTool({ name: 'wait_for_message', arguments: {} });

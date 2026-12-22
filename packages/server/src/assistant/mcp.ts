@@ -7,7 +7,7 @@ import type { McpConnector, Session, WaitResult } from './connector';
 /** Text für den Agenten, wird beim Verbinden als Instruktion und als Prompt `chat` gesendet. */
 export const CHAT_PROMPT = `You are connected to the chat of Finance mosaix, a household budget app. The user types there, not here.
 
-1. Call wait_for_message. It returns when the user sends something. This can take a long time.
+1. Call wait_for_message. It returns when the user sends something. This can take a long time and may move to the background: that is normal. End your turn and wait for its result. Never call it again while a call is running.
 2. If transactionCount is above 0, call get_open_transactions to read the attached transactions and the categories.
 3. To propose categories, call suggest_categories. Use only category ids from the list. Leave out a transaction when you are not sure, and ask about it in your reply.
 4. Answer with send_reply, short and in the language of the user's message. Then call wait_for_message again.
@@ -35,6 +35,7 @@ function waitOutcome(result: WaitResult) {
   switch (result.type) {
     case 'message': return text(JSON.stringify({ message: result.text, transactionCount: result.transactionCount }));
     case 'empty': return text('No message yet. Call wait_for_message again.');
+    case 'waiting': return text('A wait_for_message call is already running. Do not call it again. End your turn now; its result arrives on its own.');
     case 'closed': return text('The chat session has ended. Stop here and do not call wait_for_message again.');
     case 'occupied': return failure('Another agent is already connected to Finance mosaix. Stop here.');
   }
