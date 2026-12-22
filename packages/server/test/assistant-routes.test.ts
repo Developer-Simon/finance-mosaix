@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AssistantUnavailableError, BookRegistry } from '@mosaix/core';
+import { AssistantUnavailableError, BookRegistry, createCategory } from '@mosaix/core';
+import { grantConsent } from '@mosaix/core/assistant';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { buildServer } from '../src/app';
 import { AssistantHub } from '../src/assistant/hub';
@@ -98,6 +99,30 @@ test('closing a book ends its conversation', async () => {
   const res = await server.inject({ method: 'POST', url: `/api/books/${id}/close`, headers: auth });
   expect(res.statusCode).toBe(204);
   expect(() => conversation.send('x', [])).toThrow(AssistantUnavailableError);
+  registry.open(id, null);
+  expect(hub!.conversation(id)).not.toBe(conversation);
+});
+
+test('deleting a category keeps the conversation entries, closing the book ends them', async () => {
+  const server = await make();
+  const id = registry.create({ name: 'Privat', password: null }).id;
+  const db = registry.get(id).db;
+  grantConsent(db, 'mcp');
+  const conversation = hub!.conversation(id);
+  // Eine Sitzung verbinden, damit die Nachricht im Verlauf steht.
+  void hub!['connector'].wait({ id: Symbol('claude'), clientName: 'claude-code' }, new AbortController().signal, () => {});
+  conversation.send('Hallo', []);
+  expect(conversation.entries).toHaveLength(1);
+
+  const categoryId = createCategory(db, { name: 'Test', parentId: null }).id;
+  const deleted = await server.inject({ method: 'DELETE', url: `/api/books/${id}/categories/${categoryId}`, headers: auth });
+  expect(deleted.statusCode).toBe(204);
+  expect(hub!.conversation(id)).toBe(conversation);
+  expect(conversation.entries).toHaveLength(1);
+
+  const res = await server.inject({ method: 'POST', url: `/api/books/${id}/close`, headers: auth });
+  expect(res.statusCode).toBe(204);
+  expect(conversation.entries).toHaveLength(0);
   registry.open(id, null);
   expect(hub!.conversation(id)).not.toBe(conversation);
 });

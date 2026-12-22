@@ -24,6 +24,8 @@ export function listen(endpoint: Endpoint, onConnection: (socket: net.Socket) =>
     server.once('error', reject);
     server.listen(endpoint.socketPath, () => {
       server.off('error', reject);
+      // Ein späterer Fehler beim Annehmen darf die App nicht beenden.
+      server.on('error', () => {});
       if (process.platform !== 'win32') fs.chmodSync(endpoint.socketPath, 0o600);
       resolve({
         close: () => new Promise<void>((done) => {

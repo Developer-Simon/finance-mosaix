@@ -5,7 +5,7 @@ import path from 'node:path';
 import { Client, ReadBuffer, serializeMessage, type Transport } from '@modelcontextprotocol/client';
 import { createCategory, migrate, openDatabase, type Db } from '@mosaix/core';
 import { Conversation, grantConsent, TOOLS, writeScope, type AttachedRow, type DataScope } from '@mosaix/core/assistant';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { McpConnector } from '../src/assistant/connector';
 import { CHAT_PROMPT, serveMcp } from '../src/assistant/mcp';
 
@@ -208,4 +208,28 @@ test('broken JSON on a socket ends only that connection', async () => {
   const client = await connectClient();
   const { tools } = await client.listTools();
   expect(tools.map((tool) => tool.name)).toContain('wait_for_message');
+});
+
+test('a host that throws gives the internal error text, without details', async () => {
+  const client = await connectClient();
+  const waiting = client.callTool({ name: 'wait_for_message', arguments: {} });
+  await until(() => connector.status().state === 'ready');
+  conv.send('Hallo', []);
+  await waiting;
+
+  vi.spyOn(conv, 'callTool').mockImplementation(() => { throw new Error('geheime Details'); });
+  const failed = await client.callTool({ name: 'get_open_transactions', arguments: {} });
+  expect(failed.isError).toBe(true);
+  expect(textOf(failed)).toBe('Internal error.');
+});
+
+test('a transport that closes itself closes the socket', async () => {
+  const raw = net.connect(sockPath);
+  sockets.push(raw);
+  raw.on('error', () => {});
+  await new Promise<void>((resolve) => raw.once('connect', resolve));
+  const closed = new Promise<void>((resolve) => raw.once('close', () => resolve()));
+  // Mehr als die Puffergrenze ohne Zeilenende: der Transport schließt sich selbst.
+  raw.write('x'.repeat(11 * 1024 * 1024));
+  await closed;
 });

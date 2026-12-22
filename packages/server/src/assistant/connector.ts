@@ -178,10 +178,11 @@ export class McpConnector implements AssistantConnector {
     if (conn.idle !== null) clearTimeout(conn.idle);
     conn.idle = null;
     conn.waiter?.settle({ type: 'closed' });
-    const delivered = conn.delivered;
+    const unanswered = conn.delivered !== null || this.pending !== null;
     conn.delivered = null;
+    this.pending = null;
     this.connected = null;
-    if (delivered !== null) this.host?.cancel();
+    if (unanswered) this.host?.cancel();
     this.onChange();
   }
 }

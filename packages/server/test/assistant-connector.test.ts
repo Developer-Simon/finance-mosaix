@@ -210,3 +210,41 @@ test('setHost(null) and release clear all timers', () => {
   expect(progress).not.toHaveBeenCalled();
   expect(vi.getTimerCount()).toBe(0);
 });
+
+test('release with a pending message clears it, cancels on the host and a new session gets nothing', async () => {
+  const controller = new AbortController();
+  void connector.wait(claude, controller.signal, () => {});
+  controller.abort();
+  connector.deliver(MESSAGE);
+  connector.release(claude);
+  expect(host.cancel).toHaveBeenCalledTimes(1);
+  const next = waitFor(other);
+  vi.advanceTimersByTime(TIMERS.callMs);
+  await next.promise;
+  expect(next.result()).toEqual({ type: 'empty' });
+});
+
+test('idle close with a pending message clears it, cancels on the host and a new session gets nothing', async () => {
+  const controller = new AbortController();
+  void connector.wait(codex, controller.signal, () => {});
+  controller.abort();
+  connector.deliver(MESSAGE);
+  vi.advanceTimersByTime(TIMERS.idleMs);
+  expect(host.cancel).toHaveBeenCalledTimes(1);
+  expect(connector.status().state).toBe('disconnected');
+  const next = waitFor(other);
+  vi.advanceTimersByTime(TIMERS.callMs);
+  await next.promise;
+  expect(next.result()).toEqual({ type: 'empty' });
+});
+
+test('an aborted wait keeps the session and the pending message', async () => {
+  const controller = new AbortController();
+  void connector.wait(claude, controller.signal, () => {});
+  controller.abort();
+  connector.deliver(MESSAGE);
+  expect(connector.status().state).toBe('ready');
+  const next = waitFor(claude);
+  await next.promise;
+  expect(next.result()).toEqual({ type: 'message', text: 'Hallo', transactionCount: 2 });
+});

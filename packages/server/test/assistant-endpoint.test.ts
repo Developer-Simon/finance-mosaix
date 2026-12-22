@@ -1,8 +1,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { beforeEach, expect, test } from 'vitest';
+import net from 'node:net';
+import { beforeEach, expect, test, vi } from 'vitest';
 import { endpointDir, prepareEndpoint, removeEndpoint, startCommand, type LaunchSpec } from '../src/assistant/endpoint';
+import { listen } from '../src/assistant/listener';
 
 let dataDir: string;
 beforeEach(() => { dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mosaix-endpoint-')); });
@@ -95,4 +97,15 @@ test('startCommand quotet den Pfad mit Leerzeichen und Umlauten', () => {
   expect(startCommand('C:\\Users\\Jörg Müller\\mcp.json')).toBe(
     `claude "${prompt}" --tools=WaitForMcpServers --strict-mcp-config --mcp-config "C:\\Users\\Jörg Müller\\mcp.json" --permission-mode default --allowedTools=mcp__finance-mosaix`,
   );
+});
+
+test('after listening, an accept error on the server does not crash the process', async () => {
+  const dir = path.join(dataDir, 'listen');
+  const endpoint = prepareEndpoint(dir, launch);
+  const create = vi.spyOn(net, 'createServer');
+  const listener = await listen(endpoint, () => {});
+  const server = create.mock.results[0]!.value as net.Server;
+  expect(() => server.emit('error', new Error('accept failed'))).not.toThrow();
+  create.mockRestore();
+  await listener.close();
 });

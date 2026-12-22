@@ -18,6 +18,7 @@ Fields may be missing because the user did not release them. Do not ask for them
 
 const WAIT_TOOL = 'wait_for_message';
 const REPLY_TOOL = 'send_reply';
+const INTERNAL_ERROR = 'Internal error.';
 const CANCELLED = 'The message was cancelled in the app. Call wait_for_message now.';
 const TOOL_ERRORS: Record<string, string> = {
   no_message: CANCELLED,
@@ -73,31 +74,35 @@ export async function serveMcp(socket: net.Socket, connector: McpConnector, vers
   }));
 
   server.setRequestHandler('tools/call', async (request, ctx) => {
-    session.clientName = server.getClientVersion()?.name ?? '';
-    const name = request.params.name;
-    const input = request.params.arguments ?? {};
+    try {
+      session.clientName = server.getClientVersion()?.name ?? '';
+      const name = request.params.name;
+      const input = request.params.arguments ?? {};
 
-    if (name === WAIT_TOOL) {
-      const progressToken = ctx.mcpReq._meta?.progressToken;
-      let count = 0;
-      const progress = () => {
-        if (progressToken === undefined) return;
-        count += 1;
-        void ctx.mcpReq.notify({ method: 'notifications/progress', params: { progressToken, progress: count } }).catch(() => {});
-      };
-      return waitOutcome(await connector.wait(session, ctx.mcpReq.signal, progress));
+      if (name === WAIT_TOOL) {
+        const progressToken = ctx.mcpReq._meta?.progressToken;
+        let count = 0;
+        const progress = () => {
+          if (progressToken === undefined) return;
+          count += 1;
+          void ctx.mcpReq.notify({ method: 'notifications/progress', params: { progressToken, progress: count } }).catch(() => {});
+        };
+        return waitOutcome(await connector.wait(session, ctx.mcpReq.signal, progress));
+      }
+
+      if (name === REPLY_TOOL) {
+        if (typeof input.text !== 'string') return failure(TOOL_ERRORS.invalid_input!);
+        return connector.reply(session, input.text)
+          ? text('Sent. Call wait_for_message now.')
+          : failure(CANCELLED);
+      }
+
+      if (!TOOLS.some((tool) => tool.name === name)) return failure(TOOL_ERRORS.unknown_tool!);
+      const result = connector.callTool(session, name, input);
+      return result.ok ? text(result.payload) : failure(TOOL_ERRORS[result.error] ?? TOOL_ERRORS.invalid_input!);
+    } catch {
+      return failure(INTERNAL_ERROR);
     }
-
-    if (name === REPLY_TOOL) {
-      if (typeof input.text !== 'string') return failure(TOOL_ERRORS.invalid_input!);
-      return connector.reply(session, input.text)
-        ? text('Sent. Call wait_for_message now.')
-        : failure(CANCELLED);
-    }
-
-    if (!TOOLS.some((tool) => tool.name === name)) return failure(TOOL_ERRORS.unknown_tool!);
-    const result = connector.callTool(session, name, input);
-    return result.ok ? text(result.payload) : failure(TOOL_ERRORS[result.error] ?? TOOL_ERRORS.invalid_input!);
   });
 
   server.setRequestHandler('prompts/list', async () => ({
@@ -110,5 +115,7 @@ export async function serveMcp(socket: net.Socket, connector: McpConnector, vers
   });
 
   socket.once('close', () => connector.release(session));
+  // Schließt sich der Transport selbst, wird auch der Socket geschlossen und die Sitzung freigegeben.
+  server.onclose = () => socket.destroy();
   await server.connect(new StdioServerTransport(socket, socket));
 }
