@@ -22,7 +22,12 @@ export class BookSessions {
   /** Kontoauszug-Importe; eine Sitzung je Buch, werden mit dem Buch verworfen. */
   readonly statements: ImportSessions<StatementImport>;
 
-  constructor(private readonly registry: BookRegistry, now: () => number = Date.now) {
+  /** onDrop läuft nur beim Schließen des Buches oder Passwortwechsel (closeBook), nicht bei jedem drop. */
+  constructor(
+    private readonly registry: BookRegistry,
+    now: () => number = Date.now,
+    private readonly onDrop?: (bookId: string) => void,
+  ) {
     this.imports = new ImportSessions<ExcelImport>(now, EXCEL_SESSION);
     this.statements = new ImportSessions<StatementImport>(now, STATEMENT_SESSION);
   }
@@ -36,9 +41,16 @@ export class BookSessions {
     return created;
   }
 
+  /** Verwirft die Historie und Importe eines Buches, etwa nach dem Löschen eines Kontos. */
   drop(bookId: string): void {
     this.histories.delete(bookId);
     this.imports.dropBook(bookId);
     this.statements.dropBook(bookId);
+  }
+
+  /** Schließt das Buch: wie drop, dazu onDrop (der Assistent beendet die Sitzung). */
+  closeBook(bookId: string): void {
+    this.drop(bookId);
+    this.onDrop?.(bookId);
   }
 }

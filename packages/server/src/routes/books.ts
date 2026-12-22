@@ -103,7 +103,7 @@ export const booksRoutes: FastifyPluginAsync<BooksRoutesOptions> = async (app, o
     },
     async (request, reply) => {
       registry.close(request.params.id);
-      sessions.drop(request.params.id);
+      sessions.closeBook(request.params.id);
       return reply.status(204).send();
     },
   );
@@ -122,7 +122,7 @@ export const booksRoutes: FastifyPluginAsync<BooksRoutesOptions> = async (app, o
     },
     async (request, reply) => {
       registry.setPassword(request.params.id, request.body.password);
-      sessions.drop(request.params.id);
+      sessions.closeBook(request.params.id);
       return reply.status(204).send();
     },
   );
