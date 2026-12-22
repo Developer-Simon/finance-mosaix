@@ -48,3 +48,21 @@ test('broken content reads as no notes', () => {
   expect(readMemory(db)).toEqual([]);
   db.close();
 });
+
+test('a removed note id is never given out again', () => {
+  const db = freshDb();
+  const first = addMemory(db, 'Erste', TODAY);
+  if (typeof first === 'string') throw new Error('Notiz nicht gespeichert');
+  expect(removeMemory(db, first.id)).toBe(true);
+  const second = addMemory(db, 'Zweite', TODAY);
+  expect(second).toMatchObject({ id: 2, text: 'Zweite' });
+  db.close();
+});
+
+test('a broken last id counts as zero and the highest existing id still wins', () => {
+  const db = freshDb();
+  db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run('assistant.memory.lastId', 'kaputt');
+  setMeta(db, '[{"id":7,"text":"Alt","created":"2031-01-01"}]');
+  expect(addMemory(db, 'Neu', TODAY)).toMatchObject({ id: 8 });
+  db.close();
+});

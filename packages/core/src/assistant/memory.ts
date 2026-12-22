@@ -7,6 +7,8 @@ export const MEMORY_LIMIT = 50;
 export const MEMORY_TEXT_LIMIT = 200;
 
 const MEMORY_KEY = 'assistant.memory';
+// Höchste je vergebene Id, damit eine gelöschte Id nie wieder ausgegeben wird.
+const LAST_ID_KEY = 'assistant.memory.lastId';
 // Steuerzeichen und die Unicode-Zeilentrenner.
 const CONTROL = /[\p{Cc}\u2028\u2029]+/gu;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -19,6 +21,13 @@ const isNote = (value: unknown): value is MemoryNote => {
 
 function writeMemory(db: Db, notes: MemoryNote[]): void {
   db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run(MEMORY_KEY, JSON.stringify(notes));
+}
+
+/** Höchste bisher vergebene Id. Kaputter Inhalt gilt als 0. */
+function readLastId(db: Db): number {
+  const row = db.prepare('SELECT value FROM meta WHERE key = ?').get(LAST_ID_KEY) as { value: string } | undefined;
+  const value = row === undefined ? NaN : Number(row.value);
+  return Number.isInteger(value) && value > 0 ? value : 0;
 }
 
 /** Alle Notizen in der Reihenfolge des Speicherns. Kaputter Inhalt gilt als leer. */
@@ -39,9 +48,10 @@ export function addMemory(db: Db, text: string, today: Date = new Date()): Memor
   if (line === '' || [...line].length > MEMORY_TEXT_LIMIT) return 'invalid';
   const notes = readMemory(db);
   if (notes.length >= MEMORY_LIMIT) return 'full';
-  const id = notes.reduce((max, note) => Math.max(max, note.id), 0) + 1;
+  const id = Math.max(readLastId(db), ...notes.map((n) => n.id)) + 1;
   const note: MemoryNote = { id, text: line, created: today.toISOString().slice(0, 10) };
   writeMemory(db, [...notes, note]);
+  db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run(LAST_ID_KEY, String(id));
   return note;
 }
 
