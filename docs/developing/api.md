@@ -137,6 +137,23 @@ When the balances of a statement do not add up, the upload answers with `accepte
 
 The preview body takes `accounts`, one choice per IBAN. A new bank account needs a `kind`; without one, the preview answers with `409`. The commit body takes `accounts` and `decisions`, which gives one decision per statement row. A row decision can link the line to an existing booking, mark it as new or skip it, and can set the partner, the text or the category.
 
+### Assistant
+
+The routes of the assistant, see [Assistant]({{ '/using/assistant.html' | relative_url }}). The first two are not bound to a book.
+
+| Method | Path | Operation | Purpose |
+|---|---|---|---|
+| `GET` | `/api/assistant` | `getAssistant` | Return the state of the assistant: available, switched on and connection |
+| `PUT` | `/api/assistant` | `setAssistantEnabled` | Switch the assistant on or off, and set the model and keeping the cache warm |
+| `GET` | `/api/books/{id}/assistant` | `getAssistantView` | Return the conversation of the assistant for a book; with `after`, the answer waits for a change |
+| `POST` | `/api/books/{id}/assistant/messages` | `sendAssistantMessage` | Send a message to the assistant, optionally with the chosen rows of the statement |
+| `POST` | `/api/books/{id}/assistant/clear` | `clearAssistantChat` | Clear the history of the assistant. With `disconnect`, the agent is disconnected as well |
+| `POST` | `/api/books/{id}/assistant/cancel` | `cancelAssistantMessage` | Cancel the running message |
+| `POST` | `/api/books/{id}/assistant/messages/{messageId}/discard` | `discardAssistantSuggestions` | Restore the rows as they were before this message, unless later messages changed them again |
+| `PUT` | `/api/books/{id}/assistant/scope` | `setAssistantScope` | Save the released fields of the assistant, per transaction field |
+| `DELETE` | `/api/books/{id}/assistant/memory/{noteId}` | `forgetAssistantNote` | Remove a remembered note. The history stays unchanged |
+| `POST` | `/api/books/{id}/assistant/sample` | `getAssistantSample` | Show what would be sent with these releases from the attachment. Changes nothing |
+
 ## Uploads
 
 Excel files are sent as the raw request body with the content type `application/octet-stream`, and the file name goes into the `x-file-name` header. Only `.xlsx` files up to 25 MB are accepted. Statement PDFs use the same format: raw body, `application/octet-stream`, `x-file-name`, up to 20 MB.

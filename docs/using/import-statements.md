@@ -45,7 +45,7 @@ The review lists the transactions of each statement. Each transaction has a choi
 
 A transaction can be linked to a booking in the same account, in the same month, with the same amount. A single match is preselected. When there are several matches, the row shows **{n} matches: choose**, for example **2 matches: choose**. **Next** stays disabled until every such row has a choice. Linking takes the date from the statement and adds the statement text to the note of the booking. The text and the categories of the booking stay.
 
-A row shows where a suggested text or category comes from. See [Suggestions and rules](suggestions.md) for the sources and how to change them.
+A row shows where a suggested text or category comes from. See [Suggestions and rules](suggestions.md) for the sources and how to change them. Suggestions of the assistant are shown as **Assistant**, see [Assistant](assistant.md).
 
 Several transactions can add up exactly to the partial amounts of one split booking. They are then not booked again. The row shows **part of Excel no. {nr}: {text}** or **part of booking of {date}: {text}**.
 

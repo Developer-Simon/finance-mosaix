@@ -24,6 +24,8 @@ For each field, the first source with a match is used:
 
 Without a match, the text is the counterparty name in a readable form, or the operation when the statement has no counterparty. The category stays empty and is shown as **No category**.
 
+With the assistant switched on, its suggestions are shown as **Assistant**. They replace the sources in this table, except an own rule, unless **Replace own rules** is on. A text or category set by hand always wins. See [Assistant](assistant.md).
+
 The label **Text: …** means that only the text comes from one of these sources. The category has no suggestion.
 
 ### Learned suggestions

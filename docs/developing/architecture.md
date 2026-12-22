@@ -113,6 +113,43 @@ flowchart LR
 ```
 {% endraw %}
 
+### Assistant
+
+The assistant is optional and off by default. The app does not call a language model. A chat agent that is already installed connects to the app through a local socket and an MCP server. The app keeps one conversation with at most one agent. The conversation lives in memory and is lost when the book is closed. Consent, the released fields and the notes are stored in the book.
+
+{% raw %}
+```mermaid
+flowchart LR
+  UI["Renderer<br/>assistant panel"] -->|"/api/books/:id/assistant, bearer token"| Routes["routes/assistant-chat.ts"]
+  Routes --> Conv["Conversation<br/>@mosaix/core/assistant"]
+  Conv -->|"AssistantConnector"| Conn["McpConnector<br/>server/src/assistant/connector.ts"]
+  Conn --> Mcp["serveMcp<br/>MCP server (mcp.ts)"]
+  Mcp --> Sock["Socket<br/>listener.ts, checks the secret"]
+  Sock --> Proxy["Proxy<br/>proxy.ts, stdio to socket"]
+  Agent["Chat agent<br/>starts the proxy"] -->|"stdio"| Proxy
+```
+{% endraw %}
+
+**Sending.** The socket is created when the assistant is switched on. Its path and a secret are written to `connection.json` and to the MCP configuration, both with mode `0600`, in the directory of the endpoint. The proxy reads `connection.json` and sends the secret as the first line. The listener compares it in constant time and closes any connection that does not match, or that sends no complete first line of at most 200 bytes within 2 seconds. Only then the MCP server takes over the socket.
+
+**Output.** Everything the agent receives about transactions goes through `projectRows`, which keeps only the released fields, and through `maskText`, which replaces IBANs, card numbers and digit strings of eight or more digits with `•••`. Category paths and earlier bookings are masked too. The notes returned by `recall` are not masked. The user is told so, see [Limits](../using/assistant.md#limits).
+
+**Long poll.** `wait_for_message` holds the call until the user sends a message. After 50 seconds without a message it returns with the text that no message is there yet, and the agent calls it again. A second `wait_for_message` while one runs is answered without waiting. An agent without an open `wait_for_message` call is marked as not responding after 30 seconds, or after 120 seconds while a message is unanswered. Claude Code is the only agent that is not disconnected after 15 minutes without a message from the app.
+
+**Tools.** The agent sees two tools for the chat itself, `wait_for_message` and `send_reply`, and the tools of `TOOLS` in `packages/core/src/assistant/tools.ts`:
+
+| Tool | Kind | Job |
+|---|---|---|
+| `get_open_transactions` | read | The attached transactions, cut to the released fields, and the book categories |
+| `recall` | read | The saved notes of the book, oldest first |
+| `remember` | change | Saves a note of at most 200 characters |
+| `forget` | change | Removes a note by its id |
+| `suggest_bookings` | suggest | Proposes a category and a booking text per transaction, into the review. Nothing is booked |
+
+A new tool needs an entry in `TOOLS`, with its kind and its input schema. The test in `packages/core/test/assistant-tools.test.ts` lists all tools with their kinds, so it has to be updated as well.
+
+**Notes.** Notes are kept in the table `meta` of the book, under the key `assistant.memory`, as one JSON list. The highest id ever given is kept under its own key, so a deleted id is not given again. A book keeps up to 50 notes of up to 200 characters. Consent, the released fields and the note switch are kept in `meta` as well.
+
 ## Adding a new bank
 
 A bank is added in four places. The parser turns the text of its PDF into accounts and lines, and the fixture and the test prove that it works.
@@ -129,6 +166,7 @@ A bank is added in four places. The parser turns the text of its PDF into accoun
 - Excel import: `packages/core/src/import/`. The backup and the commit are in `commit.ts`.
 - Excel export: `packages/core/src/export/`.
 - Bank statements (PDF): `packages/core/src/statements/`, with the parsers in `parsers/`. The routes are in `packages/server/src/routes/statements.ts`.
+- Assistant: `packages/core/src/assistant/` and `packages/server/src/assistant/`, with the routes in `packages/server/src/routes/assistant*.ts`.
 - Reports: `packages/core/src/analytics/`.
 - Book files, passwords and backups: `packages/core/src/books/` and `packages/core/src/db/`.
 - Error codes: `packages/core/src/errors.ts` and `packages/server/src/http-errors.ts`.

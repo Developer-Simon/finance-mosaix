@@ -60,6 +60,19 @@ A rejected file shows the reason, and sometimes the page and the line, for examp
 - **Cannot be deleted: there are still bookings, an opening balance or several bank accounts. Archiving is possible.**: archive the account instead.
 - **Cannot be deleted: there are still balances or statements. Archiving is possible.**: archive the bank account instead.
 
+## Messages of the assistant
+
+The agent shows these messages. See [Assistant]({{ '/using/assistant.html' | relative_url }}) for the setup.
+
+- **Finance mosaix is not running or the assistant is switched off.**: the agent cannot reach the app. Open Finance mosaix, switch on the assistant under **Assistant**, and start the agent again.
+- **Another agent is already connected to Finance mosaix. Stop here.**: only one agent can be connected at a time. End the other session, then send the start sentence again.
+- **The assistant cannot accept the message right now.**: no agent is connected, a message is still running, the message is empty, or the consent or the released fields do not allow the transactions. Check the status line, wait for the running message or cancel it, and check the consent.
+- **No agent connected**, although the command was run: the window with the command was closed, or the command was copied before the assistant was switched on. Keep the window open. If it was closed, copy the command again and run it.
+- **{name} is not responding** (shown in the warning colour): the agent no longer waits for messages. Send the start sentence to the agent again.
+- **No such file or directory**: the program reports this when the entry was pasted into a command field. Add the entry to the configuration file that the program names instead, see [Assistant]({{ '/using/assistant.html#switching-on-and-connecting' | relative_url }}).
+- The agent has no Finance mosaix tools: it started while the app was off or the assistant was switched off. Switch on the assistant and restart the program.
+- **No response for two minutes. The agent may be waiting for an answer.**: the agent may have asked a question in its own window. Answer it there.
+
 ## The app does not start
 
 - **Flatpak on Linux**: start the app from a terminal with verbose output:
