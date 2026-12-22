@@ -12,7 +12,7 @@ export interface AssistantLink {
   replaceRules: boolean;                            // Vorschläge ersetzen auch Regeln
   setStep(step: ImportStep | null): void;           // stabile Referenz; null beim Aushängen
   setReview(target: ReviewTarget | null): void;     // stabile Referenz
-  ask(count: number, byKey: boolean): void;         // öffnet und füllt vor, sendet nie
+  ask?(count: number, byKey: boolean): void;        // öffnet und füllt vor, sendet nie; fehlt, wenn ausgeblendet
 }
 
 /** Vorgabe null: ohne Shell (etwa in Tests einzelner Bildschirme) gibt es keinen Assistenten. */

@@ -20,6 +20,7 @@ import { NAV, type ScreenId } from './nav';
 import { AssistantPanel, type ReviewTarget } from '../assistant/AssistantPanel';
 import { AssistantContext, type AssistantLink, type ImportStep } from '../assistant/AssistantContext';
 import { useAssistant } from '../assistant/useAssistant';
+import { useAssistantShown } from '../assistant/visibility';
 import { useAssistantWidth } from '../assistant/width';
 import { counted } from '../assistant/fields';
 import { Icon } from './icons';
@@ -93,6 +94,7 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
   // Assistent: Text, offene Fläche und Prüfungsbezug liegen hier, damit sie Bildschirmwechsel überleben.
   const assistant = useAssistant(api, bookId);
   const assistantWidth = useAssistantWidth();
+  const [assistantShown, setAssistantShown] = useAssistantShown();
   const [assistantMounted, setAssistantMounted] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [assistantInstant, setAssistantInstant] = useState(false);
@@ -119,6 +121,14 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
     setAssistantOpen(false);
     toggle.current?.focus({ preventScroll: true });
   }, []);
+  // Ausgeblendet ist die Fläche auch geschlossen und kommt beim Einblenden nicht von selbst zurück.
+  const showAssistant = useCallback((shown: boolean) => {
+    setAssistantShown(shown);
+    if (!shown) {
+      setAssistantMounted(false);
+      setAssistantOpen(false);
+    }
+  }, [setAssistantShown]);
   const suggestions = useMemo(
     () => new Map((assistant.view?.suggestions ?? []).map(({ key, ...suggestion }) => [key, suggestion] as const)),
     [assistant.view],
@@ -132,8 +142,8 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
   }, [openAssistant, rows]);
   const replaceRules = assistant.scope?.replaceRules ?? false;
   const link = useMemo<AssistantLink>(
-    () => ({ suggestions, rows, replaceRules, setStep: setImportStep, setReview, ask }),
-    [suggestions, rows, replaceRules, ask],
+    () => ({ suggestions, rows, replaceRules, setStep: setImportStep, setReview, ask: assistantShown ? ask : undefined }),
+    [suggestions, rows, replaceRules, ask, assistantShown],
   );
 
   useEffect(() => {
@@ -195,7 +205,7 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
                   <button type="button" className="btn" aria-label={t('month.next')} title={t('month.nextHint', { key: isMac ? '⌥' : 'Alt' })} onClick={() => setMonth((m) => shiftMonth(m, 1))}>›</button>
                 </nav>
               )}
-              <button
+              {assistantShown && <button
                 type="button"
                 ref={toggle}
                 className="btn assistant-toggle"
@@ -204,7 +214,7 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
               >
                 <Icon name="sparkle" />
                 {t('assistant.title')}
-              </button>
+              </button>}
             </div>
             {active === 'ledger' ? (
               <LedgerScreen
@@ -272,7 +282,11 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
               onClose={closeAssistant}
             />
           )}
-          <SettingsModal open={settingsOpen} onClose={closeSettings} bridge={window.mosaix} assistant={assistant} />
+          <SettingsModal open={settingsOpen} onClose={closeSettings} bridge={window.mosaix}
+            assistant={assistant}
+            assistantShown={assistantShown}
+            onAssistantShown={showAssistant}
+          />
         </div>
       </AssistantContext.Provider>
     </ShellContext.Provider>

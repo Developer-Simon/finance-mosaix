@@ -12,6 +12,8 @@ type Props = {
   onClose(): void;
   bridge: Pick<MosaixBridge, 'getSettings' | 'setTheme'>;
   assistant?: Pick<AssistantControl, 'view' | 'start' | 'setEnabled' | 'setKeepCacheWarm' | 'forget'>;
+  assistantShown?: boolean;
+  onAssistantShown?(shown: boolean): void;
 };
 
 const LOCALES: Choice<Locale>[] = [
@@ -26,7 +28,7 @@ function noteDate(created: string, locale: Locale): string {
     .format(new Date(year!, month! - 1, day));
 }
 
-export function SettingsModal({ open, onClose, bridge, assistant }: Props) {
+export function SettingsModal({ open, onClose, bridge, assistant, assistantShown = true, onAssistantShown }: Props) {
   const locale = useLocale();
   const [theme, setTheme] = useState<Theme>('system');
   const [dataDir, setDataDir] = useState('');
@@ -94,6 +96,15 @@ export function SettingsModal({ open, onClose, bridge, assistant }: Props) {
               onChange={(on) => void assistant.setEnabled(on).catch(() => {})}
             />
           </div>
+          {onAssistantShown && (
+            <div className="settings-row assistant-row">
+              <span className="assistant-label">
+                {t('assistant.settings.button')}
+                <small className="hint assistant-hint">{t('assistant.settings.buttonHint')}</small>
+              </span>
+              <Switch label={t('assistant.settings.button')} checked={assistantShown} onChange={onAssistantShown} />
+            </div>
+          )}
           {assistant.view?.status.enabled === true && (
             <div className="settings-row assistant-row">
               <span className="assistant-label">

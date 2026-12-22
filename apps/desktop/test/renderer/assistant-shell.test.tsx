@@ -45,6 +45,7 @@ const input = () => screen.getByRole('textbox', { name: 'Nachricht an den Assist
 
 beforeEach(() => {
   link = null;
+  localStorage.clear();
 });
 
 test('ohne Öffnen wird die Assistenten-API nie gerufen', () => {
@@ -81,7 +82,7 @@ test('ask füllt ein leeres Feld vor und sendet nie', async () => {
   render(shell(api));
   fireEvent.click(toggle(), { detail: 1 });
   await waitFor(() => expect(link).not.toBeNull());
-  link!.ask(5, false);
+  link!.ask!(5, false);
   await waitFor(() => expect(input().value).toBe('Schlage für die 5 Umsätze ohne Kategorie passende Kategorien und kurze Buchungstexte vor.'));
   expect(client.send).not.toHaveBeenCalled();
 });
@@ -91,7 +92,7 @@ test('ask mit einem Umsatz nimmt den Einzelsatz', async () => {
   render(shell(api));
   fireEvent.click(toggle(), { detail: 1 });
   await waitFor(() => expect(link).not.toBeNull());
-  link!.ask(1, true);
+  link!.ask!(1, true);
   await waitFor(() => expect(input().value).toBe('Schlage für den Umsatz ohne Kategorie passende Kategorien und kurze Buchungstexte vor.'));
 });
 
@@ -101,7 +102,7 @@ test('ask überschreibt einen eigenen Text nicht', async () => {
   fireEvent.click(toggle(), { detail: 1 });
   fireEvent.change(input(), { target: { value: 'Eigener Text' } });
   await waitFor(() => expect(link).not.toBeNull());
-  link!.ask(5, false);
+  link!.ask!(5, false);
   expect(input().value).toBe('Eigener Text');
 });
 
@@ -146,6 +147,24 @@ test.each([
   await waitFor(() => expect(link).not.toBeNull());
   fireEvent.click(toggle(), { detail: 1 });
   await waitFor(() => expect(link!.rows).toBe('all'));
-  link!.ask(count, false);
+  link!.ask!(count, false);
   await waitFor(() => expect(input().value).toBe(text));
+});
+
+test('der Knopf lässt sich in den Einstellungen ausblenden, die Wahl bleibt gespeichert', () => {
+  const { api } = fakeApi();
+  const first = render(shell(api));
+  fireEvent.click(toggle(), { detail: 1 });
+  fireEvent.click(screen.getByRole('button', { name: 'Einstellungen' }));
+  fireEvent.click(screen.getByRole('switch', { name: 'Knopf in der Titelleiste' }));
+  expect(screen.queryByRole('button', { name: 'Assistent' })).toBeNull();
+  expect(first.container.querySelector('aside.assistant')).toBeNull();
+  expect(first.container.querySelector('.window')!.classList.contains('assistant-open')).toBe(false);
+  first.unmount();
+
+  render(shell(api));
+  expect(screen.queryByRole('button', { name: 'Assistent' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Einstellungen' }));
+  fireEvent.click(screen.getByRole('switch', { name: 'Knopf in der Titelleiste' }));
+  expect(toggle().getAttribute('aria-expanded')).toBe('false');
 });

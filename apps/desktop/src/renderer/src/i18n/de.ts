@@ -708,6 +708,8 @@ export const de = {
   'assistant.memory.delete': 'Löschen',
   'assistant.settings.label': 'Assistent',
   'assistant.settings.hint': 'Ausschalten trennt den Agenten.',
+  'assistant.settings.button': 'Knopf in der Titelleiste',
+  'assistant.settings.buttonHint': 'Ausgeschaltet verschwinden Knopf und Fläche. Die Verbindung bleibt bestehen.',
   'assistant.settings.keepWarm': 'Cache warm halten',
   'assistant.settings.keepWarmHint': 'Jedes Aufwecken kostet Tokens. Endet nach 4 Stunden ohne Nachricht.',
 } as const;
