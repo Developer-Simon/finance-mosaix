@@ -1235,6 +1235,27 @@ const ruleOverview = {
   },
 } as const;
 
+const assistantStatus = {
+  $id: 'AssistantStatus',
+  type: 'object',
+  required: ['available', 'enabled', 'connection', 'startCommand'],
+  additionalProperties: false,
+  properties: {
+    available: { type: 'boolean' },
+    enabled: { type: 'boolean' },
+    connection: {
+      type: 'object',
+      required: ['state', 'name'],
+      additionalProperties: false,
+      properties: {
+        state: { type: 'string', enum: ['disconnected', 'ready'] },
+        name: { type: ['string', 'null'] },
+      },
+    },
+    startCommand: { type: ['string', 'null'] },
+  },
+} as const;
+
 export const SCHEMAS = [
   error, bookInfo, account, category, categoryNode, line, transaction, ledgerOp, batchResult, historyState,
   categoryKeySchema, accountKeySchema, sheetIssue, categoryTarget, accountTarget, columnProposal, accountProposal,
@@ -1245,6 +1266,7 @@ export const SCHEMAS = [
   bankAccount, balanceSummary, bankRow, balanceCorrection, balanceGroup, pendingCorrection, balanceReport, splitProposal, mergePreview, transferCategory,
   statementRejection, statementFileResult, statementAccountProposal, suggestionSource, suggestion, statementRow, statementPlan, statementCommitResult,
   ruleInput, suggestionRule, learnedEntry, ruleOverview,
+  assistantStatus,
 ] as const;
 
 export function registerSchemas(app: FastifyInstance): void {

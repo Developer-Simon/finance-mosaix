@@ -1,5 +1,6 @@
 import { BookRegistry } from '@mosaix/core';
 import { buildServer } from './app';
+import { AssistantHub, launchFromEnv } from './assistant/hub';
 
 export class ConfigError extends Error {}
 
@@ -26,21 +27,26 @@ export async function startFromEnv(env: NodeJS.ProcessEnv): Promise<RunningServe
   }
 
   const registry = new BookRegistry(dataDir);
+  const version = env.MOSAIX_VERSION || '0.0.0-dev';
+  const assistant = new AssistantHub({ registry, dataDir, launch: launchFromEnv(env.MOSAIX_ASSISTANT_LAUNCH), version, env });
   const app = await buildServer({
     registry,
     token,
-    version: env.MOSAIX_VERSION || '0.0.0-dev',
+    version,
+    assistant,
     ...(env.MOSAIX_STATIC_DIR ? { staticDir: env.MOSAIX_STATIC_DIR } : {}),
     ...(env.MOSAIX_DEV_ORIGIN ? { devOrigin: env.MOSAIX_DEV_ORIGIN } : {}),
   });
 
   await app.listen({ host, port });
+  await assistant.start();
   const address = app.server.address();
   const boundPort = typeof address === 'object' && address ? address.port : port;
 
   return {
     port: boundPort,
     async stop() {
+      await assistant.stop();
       registry.closeAll();
       await app.close();
     },

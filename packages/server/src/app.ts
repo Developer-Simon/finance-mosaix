@@ -4,6 +4,7 @@ import fastifyStatic from '@fastify/static';
 import fastifySwagger from '@fastify/swagger';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { BookRegistry } from '@mosaix/core';
+import { AssistantHub } from './assistant/hub';
 import { registerAuth } from './auth';
 import { registerErrorHandler } from './http-errors';
 import { registerSchemas, API_VERSION } from './schemas';
@@ -15,6 +16,7 @@ import { statementRoutes } from './routes/statements';
 import { suggestionRoutes } from './routes/suggestions';
 import { exportRoutes } from './routes/exports';
 import { reportRoutes } from './routes/reports';
+import { assistantRoutes } from './routes/assistant';
 import { BookSessions } from './sessions';
 
 export interface ServerOptions {
@@ -26,6 +28,8 @@ export interface ServerOptions {
   allowedHostnames?: string[];
   /** Uhr für die Sitzungen; in Tests einspeisbar. */
   now?: () => number;
+  /** Assistent; ohne ihn ist er nicht verfügbar. */
+  assistant?: AssistantHub;
 }
 
 export async function buildServer(opts: ServerOptions): Promise<FastifyInstance> {
@@ -85,7 +89,8 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
       },
     },
   }, async () => ({ ok: true, version: opts.version }));
-  const sessions = new BookSessions(opts.registry, opts.now);
+  const assistant = opts.assistant ?? new AssistantHub({ registry: opts.registry, dataDir: '', launch: null, version: opts.version });
+  const sessions = new BookSessions(opts.registry, opts.now, (bookId) => assistant.dropBook(bookId));
   await app.register(booksRoutes, { registry: opts.registry, sessions });
   await app.register(ledgerRoutes, { registry: opts.registry, sessions });
   await app.register(balanceRoutes, { registry: opts.registry, sessions });
@@ -94,6 +99,7 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
   await app.register(suggestionRoutes, { registry: opts.registry, sessions });
   await app.register(reportRoutes, { registry: opts.registry });
   await app.register(exportRoutes, { registry: opts.registry });
+  await app.register(assistantRoutes, { assistant });
 
   return app;
 }
