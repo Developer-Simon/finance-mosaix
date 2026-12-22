@@ -118,7 +118,7 @@ export function StatementReview({ plan, decisions, categories, groups, kept, onK
     .map((row) => row.key)
     .filter((key) => selected.has(key) && canSelect(rowsByKey.get(key)!, decisions[key]) && !grouped.has(key));
   const chosenSum = chosen.reduce((sum, key) => sum + (rowsByKey.get(key)?.cents ?? 0), 0);
-  // Sichtbar, solange keiner seiner Zeilen eine Gruppe hat oder unwählbar ist und er nicht ausgeblendet ist.
+  // Sichtbar, solange alle Zeilen wählbar und in keiner Gruppe sind und der Vorschlag nicht ausgeblendet ist.
   const hints = (plan.groups ?? []).filter((suggestion) => !kept.has(suggestion.id) && suggestion.keys.every((key) => {
     const row = rowsByKey.get(key);
     return row !== undefined && canSelect(row, decisions[key]) && !grouped.has(key);

@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import type { CategoryNode, CombineBlock } from '@mosaix/core';
+import { formatCents } from '@mosaix/core/money';
 import type { BookingCandidate, GroupSuggestion, StatementPlan, StatementRow } from '@mosaix/core/statements';
 import { StatementReview } from '../../src/renderer/src/statements/StatementReview';
 import type { DraftGroup } from '../../src/renderer/src/statements/groupsModel';
@@ -218,6 +219,18 @@ describe('statement group hint in the review', () => {
 
     await waitFor(() => expect(groupEl()).toBeNull());
     expect(hint()).not.toBeNull();
+  });
+
+  test('the hint names the month of the template', () => {
+    const earlier: GroupSuggestion = { ...SUGGESTION, id: 'a\nb', month: '2026-03', sourceMonth: '2026-02' };
+    render(<Harness value={plan(TWO_ROWS(), [earlier])} checkGroup={() => answer()} />);
+
+    expect(hint()!.textContent).toContain(t('statements.group.hint', {
+      month: 'Februar 2026',
+      text: 'Sammelbuchung',
+      amount: formatCents(-2000),
+    }));
+    expect(hint()!.textContent).not.toContain('März');
   });
 
   test('a category missing in the book is not set', async () => {

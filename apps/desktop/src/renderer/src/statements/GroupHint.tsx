@@ -12,7 +12,8 @@ export function GroupHint({ suggestion, busy, notice, onAccept, onKeep }: {
   onAccept(): void;
   onKeep(): void;
 }) {
-  const month = formatMonth(suggestion.month, { month: 'long', year: 'numeric' });
+  // Der Monat der Vorlage, nicht der des Auszugs.
+  const month = formatMonth(suggestion.sourceMonth, { month: 'long', year: 'numeric' });
   return (
     <div className="statement-group-hint">
       <p>{t('statements.group.hint', { month, text: suggestion.text, amount: formatCents(suggestion.sumCents) })}</p>
