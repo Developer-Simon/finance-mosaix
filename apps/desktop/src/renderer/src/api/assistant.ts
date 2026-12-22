@@ -28,6 +28,7 @@ export interface AssistantView {
   suggestions: ({ key: string } & RowSuggestion)[];
   scope: DataScope;
   consent: { message: boolean; rows: boolean };     // Freigabe je Stufe
+  memory: { id: number; text: string; created: string }[];  // gemerkte Notizen, created: JJJJ-MM-TT
 }
 
 /** Anhang einer Nachricht: die angenommenen Auszüge, ihre Konten und die gewählten Zeilen. */
@@ -41,6 +42,7 @@ export interface AssistantApi {
   /** Leert den Verlauf; mit disconnect trennt sich außerdem der Agent. */
   clear(disconnect: boolean): Promise<AssistantView>;
   setScope(scope: DataScope): Promise<AssistantView>;
+  forget(noteId: number): Promise<AssistantView>;
   sample(body: { attachment: Attachment; scope: DataScope }): Promise<ScopeSample>;
   setEnabled(
     enabled: boolean,
@@ -59,6 +61,7 @@ export function createAssistantApi(request: Request, bookId: string): AssistantA
     discard: (messageId) => request('POST', `${base}/messages/${encodeURIComponent(messageId)}/discard`),
     clear: (disconnect) => request('POST', `${base}/clear`, { disconnect }),
     setScope: (scope) => request('PUT', `${base}/scope`, scope),
+    forget: (noteId) => request('DELETE', `${base}/memory/${noteId}`),
     sample: (body) => request('POST', `${base}/sample`, body),
     // Der Schalter gilt für die ganze App, nicht je Buch.
     setEnabled: (enabled, options) => request('PUT', '/api/assistant', { enabled, ...options }),

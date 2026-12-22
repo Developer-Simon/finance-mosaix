@@ -11,7 +11,7 @@ type Props = {
   open: boolean;
   onClose(): void;
   bridge: Pick<MosaixBridge, 'getSettings' | 'setTheme'>;
-  assistant?: Pick<AssistantControl, 'view' | 'start' | 'setEnabled' | 'setKeepCacheWarm'>;
+  assistant?: Pick<AssistantControl, 'view' | 'start' | 'setEnabled' | 'setKeepCacheWarm' | 'forget'>;
 };
 
 const LOCALES: Choice<Locale>[] = [
@@ -19,11 +19,20 @@ const LOCALES: Choice<Locale>[] = [
   { value: 'en', label: 'English' },
 ];
 
+/** JJJJ-MM-TT als Ortsdatum, damit die Zeitzone den Tag nicht verschiebt. */
+function noteDate(created: string, locale: Locale): string {
+  const [year, month, day] = created.split('-').map(Number);
+  return new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', year: 'numeric' })
+    .format(new Date(year!, month! - 1, day));
+}
+
 export function SettingsModal({ open, onClose, bridge, assistant }: Props) {
   const locale = useLocale();
   const [theme, setTheme] = useState<Theme>('system');
   const [dataDir, setDataDir] = useState('');
   const start = assistant?.start;
+  // Ohne geladene Ansicht ist unbekannt, ob es Notizen gibt.
+  const notes = assistant?.view?.memory;
 
   // Der Assistent startet erst, wenn sein Einstellungsdialog geöffnet wird.
   useEffect(() => {
@@ -96,6 +105,33 @@ export function SettingsModal({ open, onClose, bridge, assistant }: Props) {
                 checked={assistant.view.status.keepCacheWarm}
                 onChange={(on) => void assistant.setKeepCacheWarm(on).catch(() => {})}
               />
+            </div>
+          )}
+          {notes && (
+            <div className="assistant-notes">
+              <h4>{t('assistant.memory.title')}</h4>
+              {notes.length === 0 ? (
+                <p className="hint">{t('assistant.memory.empty')}</p>
+              ) : (
+                <ul>
+                  {notes.map((note) => (
+                    <li key={note.id} className="settings-row">
+                      <span className="assistant-label">
+                        <span id={`assistant-note-${note.id}`}>{note.text}</span>
+                        <small className="hint assistant-hint">{noteDate(note.created, locale)}</small>
+                      </span>
+                      <button
+                        type="button"
+                        className="btn"
+                        aria-describedby={`assistant-note-${note.id}`}
+                        onClick={() => void assistant.forget(note.id)}
+                      >
+                        {t('assistant.memory.delete')}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           )}
         </section>

@@ -57,7 +57,8 @@ export function t(key: MessageKey, vars?: Record<string, string | number>): stri
   let text = CATALOGS[current][key];
   if (vars) {
     for (const [name, value] of Object.entries(vars)) {
-      text = text.replaceAll(`{${name}}`, String(value));
+      // Als Funktion: sonst wirken `$&` und `$$` im Wert als Ersetzungsmuster.
+      text = text.replaceAll(`{${name}}`, () => String(value));
     }
   }
   return text;

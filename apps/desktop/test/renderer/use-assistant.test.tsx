@@ -23,7 +23,7 @@ const scope: DataScope = {
 const narrow: DataScope = { fields: { ...scope.fields, purpose: false }, examples: false, examplesMonths: 12, rows: 'uncategorised', replaceRules: false, memory: true };
 const narrower: DataScope = { fields: { ...narrow.fields, direction: false }, examples: false, examplesMonths: 12, rows: 'uncategorised', replaceRules: false, memory: true };
 const view = (over: Partial<AssistantView> = {}): AssistantView => ({
-  revision: 1, status, busy: false, entries: [], discardable: [], suggestions: [], scope, consent: { message: true, rows: true }, ...over,
+  revision: 1, status, busy: false, entries: [], discardable: [], suggestions: [], scope, consent: { message: true, rows: true }, memory: [], ...over,
 });
 
 /** Fälschung je Buch: jede Abfrage bleibt offen, bis der Test sie auflöst. */
@@ -40,6 +40,7 @@ function fakeClient() {
     discard: vi.fn<AssistantApi['discard']>().mockResolvedValue(view({ revision: 3 })),
     clear: vi.fn<AssistantApi['clear']>().mockResolvedValue(view({ revision: 3 })),
     setScope: vi.fn<AssistantApi['setScope']>(),
+    forget: vi.fn<AssistantApi['forget']>().mockResolvedValue(view({ revision: 3 })),
     sample: vi.fn<AssistantApi['sample']>().mockResolvedValue({ count: 0, withheld: 0, sample: null }),
     setEnabled: vi.fn<AssistantApi['setEnabled']>(),
   } satisfies AssistantApi;
@@ -259,6 +260,13 @@ describe('actions', () => {
     expect(env.a.client.sample).toHaveBeenCalledWith({ attachment, scope: narrow });
   });
 
+  test('forget reaches the client and takes over the view', async () => {
+    const env = await started(view({ memory: [{ id: 7, text: 'Notiz', created: '2026-12-22' }] }));
+    await act(() => env.result.current.forget(7));
+    expect(env.a.client.forget).toHaveBeenCalledWith(7);
+    expect(env.result.current.view?.memory).toEqual([]);
+  });
+
   test('settings take over the returned status and send the current switch', async () => {
     const env = await started();
     env.a.client.setEnabled
@@ -324,11 +332,12 @@ describe('api client', () => {
     await client.setScope(scope);
     await client.sample({ attachment: { importId: 'i', accounts: {}, keys: [] }, scope });
     await client.setEnabled(true, { model: null });
+    await client.forget(7);
     const base = 'http://x/api/books/b%201/assistant';
     expect(fetchFn.mock.calls.map(([url, init]) => `${init?.method} ${url}`)).toEqual([
       `GET ${base}`, `GET ${base}?after=5`, `POST ${base}/messages`, `POST ${base}/cancel`,
       `POST ${base}/messages/m%2F1/discard`, `PUT ${base}/scope`, `POST ${base}/sample`,
-      'PUT http://x/api/assistant',
+      'PUT http://x/api/assistant', `DELETE ${base}/memory/7`,
     ]);
     expect(fetchFn.mock.calls[0]![1]?.signal).toBe(signal);
     expect(fetchFn.mock.calls[7]![1]?.body).toBe('{"enabled":true,"model":null}');

@@ -22,7 +22,7 @@ const scope: DataScope = {
   examples: false, examplesMonths: 12, rows: 'uncategorised', replaceRules: false, memory: true,
 };
 const view = (over: Partial<AssistantView> = {}): AssistantView => ({
-  revision: 1, status, busy: false, entries: [], discardable: [], suggestions: [], scope, consent: { message: true, rows: true }, ...over,
+  revision: 1, status, busy: false, entries: [], discardable: [], suggestions: [], scope, consent: { message: true, rows: true }, memory: [], ...over,
 });
 const review: ReviewTarget = {
   attachment: { importId: 'imp', accounts: {}, keys: ['k1', 'k2'] },
@@ -42,6 +42,7 @@ const fake = (over: Partial<AssistantControl> = {}): AssistantControl => ({
   send: vi.fn().mockResolvedValue(true),
   cancel: vi.fn(),
   clear: vi.fn().mockResolvedValue(undefined),
+  forget: vi.fn().mockResolvedValue(undefined),
   discard: vi.fn(),
   sample: vi.fn().mockResolvedValue(sample()),
   ...over,
@@ -493,4 +494,35 @@ test('assistant texts address nobody', () => {
     expect(texts.length).toBeGreaterThan(50);
     expect(texts.filter(([, text]) => word.test(text))).toEqual([]);
   }
+});
+
+describe('memory', () => {
+  const entries: ConversationEntry[] = [{ type: 'remembered', noteId: 3, text: '<b>Sport</b> unter Freizeit' }];
+  const notes = [{ id: 3, text: '<b>Sport</b> unter Freizeit', created: '2026-12-22' }];
+
+  test('a remembered entry can be undone and then shows as removed', () => {
+    const control = fake({ view: view({ entries, memory: notes }) });
+    const { rerender } = render(<Harness control={control} />);
+    expect(screen.getByText('Gemerkt: <b>Sport</b> unter Freizeit')).toBeTruthy();
+    expect(document.querySelector('.as-log b')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Rückgängig' }));
+    expect(control.forget).toHaveBeenCalledWith(3);
+    rerender(<Harness control={fake({ view: view({ entries, memory: [] }) })} />);
+    expect(screen.getByText('Entfernt')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Rückgängig' })).toBeNull();
+  });
+
+  test('dollar patterns in a note stay as written', () => {
+    const literal: ConversationEntry[] = [{ type: 'remembered', noteId: 3, text: 'A $& B $$' }];
+    render(<Harness control={fake({ view: view({ entries: literal }) })} />);
+    expect(screen.getByText('Gemerkt: A $& B $$')).toBeTruthy();
+  });
+
+  test('the switch in the scope popover saves memory', () => {
+    const control = fake();
+    render(<Harness control={control} />);
+    fireEvent.click(scopeButton());
+    fireEvent.click(screen.getByRole('switch', { name: 'Notizen verwenden' }));
+    expect(control.setScope).toHaveBeenLastCalledWith({ ...scope, memory: false });
+  });
 });

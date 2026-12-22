@@ -19,6 +19,7 @@ export interface AssistantControl {
   cancel(): void;
   discard(messageId: string): void;
   clear(disconnect: boolean): Promise<void>;
+  forget(noteId: number): Promise<void>;
   sample(attachment: Attachment, scope: DataScope): Promise<ScopeSample>;
 }
 
@@ -203,6 +204,7 @@ export function useAssistant(api: Api, bookId: string): AssistantControl {
       cancel: () => void run((client) => client.cancel()),
       discard: (messageId: string) => void run((client) => client.discard(messageId)),
       clear: (disconnect: boolean) => run((client) => client.clear(disconnect)),
+      forget: (noteId: number) => run((client) => client.forget(noteId)),
       sample: (attachment: Attachment, scope: DataScope) => {
         const s = sessionFor(bookId);
         return s

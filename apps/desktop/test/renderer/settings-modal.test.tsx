@@ -155,8 +155,9 @@ test('der Pfad steht in einem bdi mit dir=ltr, damit der Schrägstrich vorn blei
 
 type Assistant = NonNullable<ComponentProps<typeof SettingsModal>['assistant']>;
 
-function assistantWith(status: Partial<AssistantStatus> = {}) {
+function assistantWith(status: Partial<AssistantStatus> = {}, memory?: { id: number; text: string; created: string }[]) {
   const view = {
+    memory,
     status: {
       available: true, enabled: true, connection: { state: 'disconnected', name: null }, startCommand: null,
       desktop: null, model: null, cacheExpiresAt: null, keepCacheWarm: false, ...status,
@@ -167,6 +168,7 @@ function assistantWith(status: Partial<AssistantStatus> = {}) {
     start: vi.fn(),
     setEnabled: vi.fn(async (_on: boolean) => {}),
     setKeepCacheWarm: vi.fn(async (_on: boolean) => {}),
+    forget: vi.fn(async (_noteId: number) => {}),
   } satisfies Assistant;
 }
 
@@ -205,4 +207,28 @@ test('der Schalter Cache warm halten ruft setKeepCacheWarm(true)', () => {
   render(<SettingsModal open onClose={vi.fn()} bridge={bridgeWith()} assistant={assistant} />);
   fireEvent.click(screen.getByRole('switch', { name: 'Cache warm halten' }));
   expect(assistant.setKeepCacheWarm).toHaveBeenCalledWith(true);
+});
+
+test('die Notizen stehen mit Datum in der Liste und lassen sich löschen, auch bei ausgeschaltetem Assistenten', () => {
+  const assistant = assistantWith({ enabled: false }, [
+    { id: 1, text: 'Erste <img src="x">', created: '2026-12-01' },
+    { id: 2, text: 'Zweite', created: '2026-12-22' },
+  ]);
+  render(<SettingsModal open onClose={vi.fn()} bridge={bridgeWith()} assistant={assistant} />);
+  const items = screen.getAllByRole('listitem');
+  expect(items).toHaveLength(2);
+  expect(items[0]!.textContent).toContain('Erste <img src="x">');
+  expect(items[0]!.textContent).toContain('01.12.2026');
+  expect(document.querySelector('.settings-dialog img')).toBeNull();
+  fireEvent.click(screen.getAllByRole('button', { name: 'Löschen' })[1]!);
+  expect(assistant.forget).toHaveBeenCalledWith(2);
+});
+
+test('ohne Notizen steht ein Satz da, ohne geladene Ansicht nichts', () => {
+  const { rerender } = render(
+    <SettingsModal open onClose={vi.fn()} bridge={bridgeWith()} assistant={{ ...assistantWith(), view: null }} />,
+  );
+  expect(screen.queryByText('Noch keine Notizen gespeichert.')).toBeNull();
+  rerender(<SettingsModal open onClose={vi.fn()} bridge={bridgeWith()} assistant={assistantWith({}, [])} />);
+  expect(screen.getByText('Noch keine Notizen gespeichert.')).toBeTruthy();
 });

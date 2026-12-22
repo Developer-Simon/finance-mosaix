@@ -20,7 +20,7 @@
 }
 
 /* Einstellungen: Karte, Abschnitte und Datenquelle */
-.settings-dialog { width: min(480px, 92vw); padding: 20px; }
+.settings-dialog { width: min(480px, 92vw); max-height: 92vh; overflow-y: auto; padding: 20px; }
 .settings-dialog h2 { margin: 0 0 12px; font-size: 18px; }
 .settings-dialog section { margin-top: 16px; }
 .settings-dialog h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--text-2); }
@@ -30,6 +30,11 @@
 .assistant-settings .switch { flex-shrink: 0; }
 .assistant-label { min-width: 0; }
 .assistant-hint { display: block; margin-top: 2px; }
+.assistant-notes { margin-top: 14px; }
+.assistant-notes h4 { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+.assistant-notes ul { margin: 0; padding: 0; list-style: none; max-height: 220px; overflow-y: auto; overscroll-behavior: contain; }
+.assistant-notes .assistant-label { overflow-wrap: anywhere; }
+.assistant-notes .btn { flex-shrink: 0; }
 .settings-path { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; }
 .settings-dialog fieldset { margin: 12px 0 0; padding: 0; border: 0; }
 .settings-dialog fieldset[disabled] { opacity: .5; }

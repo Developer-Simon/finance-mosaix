@@ -104,6 +104,15 @@ export function ScopePopover({ scope, attachment, load, onScope, consent }: {
           />
         </div>
       )}
+      <div className="as-sep" />
+      <label className="as-opt">
+        <span>{t('assistant.scope.memory')}<small>{t('assistant.scope.memoryHint')}</small></span>
+        <Switch
+          label={t('assistant.scope.memory')}
+          checked={scope.memory}
+          onChange={(memory) => onScope({ ...scope, memory })}
+        />
+      </label>
       {attachment && (
         <div className="as-sample">
           <b>{t('assistant.sample.title')}</b>
