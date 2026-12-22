@@ -135,13 +135,30 @@ export class Conversation {
     let changed = false;
 
     for (const [key, changes] of this.history) {
-      const top = changes.at(-1);
-      if (top?.messageId !== messageId) continue;
-      changes.pop();
-      if (top.previous === undefined) this.suggestionMap.delete(key);
-      else this.suggestionMap.set(key, top.previous);
-      if (changes.length === 0) this.history.delete(key);
+      // Die Einträge der Nachricht fallen weg. Der Stand vor ihr geht an den nächsten Eintrag, sonst an die Zeile.
+      const kept: RowChange[] = [];
+      let removed: RowChange | undefined;
+      for (const change of changes) {
+        if (change.messageId === messageId) {
+          removed ??= change;
+          continue;
+        }
+        if (removed) {
+          change.previous = removed.previous;
+          removed = undefined;
+        }
+        kept.push(change);
+      }
+      if (kept.length === changes.length) continue;
+
       changed = true;
+      if (kept.length === 0) this.history.delete(key);
+      else this.history.set(key, kept);
+      // Lag die Nachricht oben, stellt das den Stand vor ihr her. Sonst bleibt die Zeile unverändert.
+      if (removed) {
+        if (removed.previous === undefined) this.suggestionMap.delete(key);
+        else this.suggestionMap.set(key, removed.previous);
+      }
     }
 
     const index = this.log.findIndex((e) => e.type === 'reply' && e.messageId === messageId);

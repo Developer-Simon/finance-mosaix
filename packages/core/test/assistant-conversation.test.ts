@@ -227,6 +227,26 @@ test('discard keeps a later change', () => {
   expect(conv.suggestions().get(KEY_A)).toBe(b);
 });
 
+test('discarding an older message forgets its change for the newer discard', () => {
+  const { db, conv } = setup();
+  const a = categoryId(db, 'Testa');
+  const b = categoryId(db, 'Testb');
+
+  const m1 = conv.send('eins', [row()]);
+  conv.callTool(m1, 'suggest_categories', { suggestions: [{ ref: 'u1', categoryId: a }] });
+  conv.reply(m1, 'ok');
+
+  const m2 = conv.send('zwei', [row()]);
+  conv.callTool(m2, 'suggest_categories', { suggestions: [{ ref: 'u1', categoryId: b }] });
+  conv.reply(m2, 'ok');
+
+  conv.discard(m1);
+  expect(conv.suggestions().get(KEY_A)).toBe(b);
+
+  conv.discard(m2);
+  expect(conv.suggestions().get(KEY_A)).toBeUndefined();
+});
+
 test('cancel rejects late calls and keeps earlier suggestions', () => {
   const { db, connector, conv } = setup();
   const a = categoryId(db, 'Testa');
