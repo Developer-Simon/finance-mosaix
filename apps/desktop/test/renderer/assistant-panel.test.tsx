@@ -70,6 +70,29 @@ const flush = () => act(async () => {});
 
 afterEach(() => vi.useRealTimers());
 
+test('andere Agenten: Eintrag, Befehl, Argumente, Umgebung und ein Startsatz ohne Claude-Namen', async () => {
+  const user = userEvent.setup();
+  const config = JSON.stringify({ mcpServers: { 'finance-mosaix': { command: '/opt/app', args: ['proxy.js', '/run/c.json'], env: { A: '1' } } } });
+  const offline = { ...status, connection: { state: 'disconnected' as const, name: null }, desktop: { config, prompt: '/chat' } };
+  render(<Harness control={fake({ view: view({ status: offline }) })} />);
+  await user.click(screen.getByRole('button', { name: 'Andere' }));
+  const shown = [...document.querySelectorAll('.as-setup code')].map((e) => e.textContent);
+  expect(shown).toContain(config);
+  expect(shown).toContain('/opt/app');
+  expect(shown).toContain('proxy.js\n/run/c.json');
+  expect(shown).toContain('A=1');
+  const prompt = shown.find((text) => text!.includes('wait_for_message'))!;
+  expect(prompt).not.toContain('mcp__');
+});
+
+test('andere Agenten: ein unlesbarer Eintrag bleibt als Text stehen', async () => {
+  const user = userEvent.setup();
+  const offline = { ...status, connection: { state: 'disconnected' as const, name: null }, desktop: { config: 'kein json', prompt: '/chat' } };
+  render(<Harness control={fake({ view: view({ status: offline }) })} />);
+  await user.click(screen.getByRole('button', { name: 'Andere' }));
+  expect([...document.querySelectorAll('.as-setup code')].map((e) => e.textContent)).toContain('kein json');
+});
+
 describe('end of the conversation', () => {
   const at = (over: Partial<AssistantStatus>, rest: Partial<AssistantView> = {}) =>
     fake({ view: view({ status: { ...status, ...over }, ...rest }) });
