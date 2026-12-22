@@ -35,7 +35,7 @@ Files that are rejected, and imports that are not applied, are not stored.
 When a bank is not listed, a statement can be anonymized and submitted as a GitHub issue. The steps are:
 
 1. The anonymization runs on this computer. Nothing is uploaded.
-2. Each word that is not on the list of common statement words is replaced. Long numbers, IBANs, e-mail addresses and codes are replaced as well. Dates and amounts are changed.
+2. Each word of three or more characters that is not on the list of common statement words is replaced. Numbers of four or more digits, IBANs, e-mail addresses and codes are replaced as well. Dates and amounts are changed.
 3. The check looks for the own names entered in the dialog and for leftover values. If it finds one, the submission stops. The report on the finding stays in memory and is not saved.
 4. The anonymized PDF, a JSON file with the text items and a text file with the layout are saved in the folder `submissions` in the app's user data folder. The original file is not saved.
 5. **Submit as issue …** opens a prefilled GitHub issue in the browser. The file is dragged into the issue by hand. The app itself sends nothing to GitHub. The upload happens when the issue is submitted in the browser.
@@ -46,6 +46,6 @@ When a bank is not listed, a statement can be anonymized and submitted as a GitH
 ## Limits
 
 - The automatic check does not find everything. Look at the preview before submitting. Enter the own name in **Own name (optional, separate several with a comma)** before anonymizing.
-- A name that is also a word on the list of common statement words stays.
+- A name stays if it is shorter than three characters or is also a word on the list of common statement words.
 - The bank name, the layout and the labels of the statement stay readable.
 - Scanned PDFs without text are not accepted.
