@@ -76,7 +76,10 @@ test('andere Agenten: Eintrag, Befehl, Argumente, Umgebung und ein Startsatz ohn
   const offline = { ...status, connection: { state: 'disconnected' as const, name: null }, desktop: { config, prompt: '/chat' } };
   render(<Harness control={fake({ view: view({ status: offline }) })} />);
   await user.click(screen.getByRole('button', { name: 'Andere' }));
-  const shown = [...document.querySelectorAll('.as-setup code')].map((e) => e.textContent);
+  const codes = () => [...document.querySelectorAll('.as-setup code')].map((e) => e.textContent);
+  expect(codes()[0]).toContain('"type": "local"');
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Programm' }), 'generic');
+  const shown = codes();
   expect(shown).toContain(config);
   expect(shown).toContain('/opt/app');
   expect(shown).toContain('proxy.js\n/run/c.json');
