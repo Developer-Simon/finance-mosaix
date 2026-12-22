@@ -1,7 +1,11 @@
+import { useState } from 'react';
 import type { CategoryNode } from '@mosaix/core';
 import { formatCents } from '@mosaix/core/money';
 import type { PlannedStatement, RowDecision, StatementPlan } from '@mosaix/core/statements';
 import { t } from '../i18n';
+import { counted } from '../assistant/fields';
+import { Icon } from '../shell/icons';
+import { assistantRows } from './assistantRows';
 import { applyToSameParty, decide, effective, openCount, sameParty, type Decisions } from './rowsModel';
 import { StatementRowLine } from './StatementRowLine';
 
@@ -18,19 +22,47 @@ function statementNotes(statement: PlannedStatement): string[] {
   return notes;
 }
 
+/** Schlüssel → Kategorie aller Zeilen, deren Vorschlag vom Assistenten stammt. */
+function assistantCategories(plan: StatementPlan): Map<string, number> {
+  const result = new Map<string, number>();
+  for (const { key, suggestion } of plan.statements.flatMap((s) => s.rows)) {
+    if (suggestion.categorySource?.kind === 'assistant' && suggestion.categoryId !== null) result.set(key, suggestion.categoryId);
+  }
+  return result;
+}
+
+/**
+ * Verzögerung je neu eingetroffenem oder geändertem Vorschlag, in Planreihenfolge. Das Ergebnis bleibt bis zum
+ * nächsten Eintreffen stehen, damit weiteres Rendern die laufende Bewegung nicht abbricht; `settle` beendet sie
+ * bei einer eigenen Wahl. Beim ersten Rendern ist es leer.
+ */
+function useArrivals(plan: StatementPlan) {
+  const rows = assistantCategories(plan);
+  const [seen, setSeen] = useState(() => ({ rows, delays: new Map<string, number>() }));
+  if (rows.size !== seen.rows.size || [...rows].some(([key, id]) => seen.rows.get(key) !== id)) {
+    const fresh = [...rows].filter(([key, id]) => seen.rows.get(key) !== id);
+    setSeen({ rows, delays: new Map(fresh.map(([key], i) => [key, Math.min(i, 7) * 40])) });
+  }
+  const settle = () => setSeen((s) => ({ ...s, delays: new Map() }));
+  return { delays: seen.delays, settle };
+}
+
 /** Prüfung: links die Auszüge, rechts die Umsätze. Weiter erst, wenn nichts offen ist. */
-export function StatementReview({ plan, decisions, categories, onChange, onBack, onNext }: {
+export function StatementReview({ plan, decisions, categories, onChange, onBack, onNext, onAsk }: {
   plan: StatementPlan;
   decisions: Decisions;
   categories: CategoryNode[];
   onChange(next: Decisions): void;
   onBack(): void;
   onNext(): void;
+  onAsk?: (count: number, byKey: boolean) => void;
 }) {
   const all = plan.statements.flatMap((s) => s.rows);
   const duplicates = plan.statements.reduce((sum, s) => sum + s.duplicates, 0);
   const conflicts = plan.statements.reduce((sum, s) => sum + s.stands.filter((stand) => stand.conflict).length, 0);
   const open = openCount(plan, decisions);
+  const { withoutCategory } = assistantRows(plan, decisions);
+  const { delays, settle } = useArrivals(plan);
 
   // Buchung-Id → Schlüssel der Zeile, die sie gewählt hat.
   const takenLinks = new Map<number, string>();
@@ -40,14 +72,21 @@ export function StatementReview({ plan, decisions, categories, onChange, onBack,
   }
 
   function patch(key: string, change: RowDecision) {
+    settle();
     onChange(decide(plan, decisions, key, change));
   }
 
   return (
     <div className="statement-review">
-      <p className="statement-review-head">
-        {t('statements.review.head', { n: all.length, m: duplicates })}
-      </p>
+      <div className="statement-review-head">
+        <p>{t('statements.review.head', { n: all.length, m: duplicates })}</p>
+        {onAsk && withoutCategory > 0 && (
+          <button type="button" className="btn with-icon" onClick={(e) => onAsk(withoutCategory, e.detail === 0)}>
+            <Icon name="sparkle" />
+            {counted('assistant.ask', withoutCategory)}
+          </button>
+        )}
+      </div>
       <div className="statement-review-grid">
         <aside className="statement-review-side">
           <ul className="statement-list">
@@ -91,9 +130,13 @@ export function StatementReview({ plan, decisions, categories, onChange, onBack,
                       takenLinks={takenLinks}
                       categories={categories}
                       edited={edited && eff.booking === 'new'}
+                      arriveDelay={delays.get(key)}
                       partyCount={party.length}
                       onDecide={(change) => patch(key, change)}
-                      onApplyParty={() => onChange(applyToSameParty(plan, decisions, key))}
+                      onApplyParty={() => {
+                        settle();
+                        onChange(applyToSameParty(plan, decisions, key));
+                      }}
                     />
                   );
                 })}

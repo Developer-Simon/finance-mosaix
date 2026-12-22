@@ -220,7 +220,9 @@
 .account-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 
 /* Prüfung: Auszüge als Karten, Umsätze als Liste mit Trennlinien */
-.statement-review-head { font-size: 15px; letter-spacing: -0.01em; }
+.statement-review-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; font-size: 15px; letter-spacing: -0.01em; }
+.statement-review-head p { margin: 0; }
+.statement-review-head .btn { margin-left: auto; font-size: 13px; letter-spacing: 0; }
 .statement-review-side .statement-file { background: var(--surface); border-color: var(--line); border-radius: 12px; }
 .statement-review-group h4 { font-size: 12px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--text-2); }
 .statement-rows { gap: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }

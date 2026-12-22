@@ -216,3 +216,37 @@ describe('statement review', () => {
     expect(within(rowEl(0)).queryByLabelText(t('statements.row.text'))).toBeNull();
   });
 });
+
+describe('statement review: arriving assistant suggestions', () => {
+  const categories = [{ id: 5, parentId: null, name: 'Lebensmittel', kind: 'expense', sortOrder: 1, children: [] }] as unknown as CategoryNode[];
+  const keys = Array.from({ length: 12 }, (_, i) => `k${i}`);
+  const bare = plan(keys.map((key) => row(key)));
+  const suggested = plan(keys.map((key) => row(key, {
+    suggestion: { text: 'Bäckerei', textSource: null, categoryId: 5, categorySource: { kind: 'assistant' } },
+  })));
+  const props = { decisions: {}, categories, onChange: vi.fn(), onBack: vi.fn(), onNext: vi.fn() };
+  const chip = (index: number) => rowEl(index).querySelector<HTMLElement>('.chip')!;
+
+  test('a new suggestion moves in, staggered and capped', () => {
+    const view = render(<StatementReview plan={bare} {...props} />);
+    view.rerender(<StatementReview plan={suggested} {...props} />);
+
+    expect(chip(0).classList.contains('as-arrive')).toBe(true);
+    expect(chip(0).style.animationDelay).toBe('0ms');
+    expect(chip(1).style.animationDelay).toBe('40ms');
+    expect(chip(11).style.animationDelay).toBe('280ms');
+
+    // Ein weiteres Rendern bricht die laufende Bewegung nicht ab.
+    view.rerender(<StatementReview plan={{ ...suggested }} {...props} />);
+    expect(chip(11).classList.contains('as-arrive')).toBe(true);
+  });
+
+  test('nothing moves on the first render', () => {
+    const view = render(<StatementReview plan={bare} {...props} />);
+    view.rerender(<StatementReview plan={suggested} {...props} />);
+    view.unmount();
+
+    render(<StatementReview plan={suggested} {...props} />);
+    expect(document.querySelector('.as-arrive')).toBeNull();
+  });
+});
