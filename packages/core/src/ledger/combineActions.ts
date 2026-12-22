@@ -67,12 +67,22 @@ function categoryOf(tx: Transaction, source: Pick<SourceRow, 'line_id'>): number
   return position === null ? null : tx.lines[position]!.categoryId;
 }
 
-/** Trennen ist nur bei mindestens zwei Umsätzen möglich; sonst wird der Befehl ausgeblendet. */
+/**
+ * Trennen ist nur bei mindestens zwei Umsätzen möglich; sonst wird der Befehl ausgeblendet. Gesperrt ist es bei
+ * Excel-Nummer oder Verknüpfung, bei einem Umsatz ohne eindeutige Teilzeile und wenn eine Teilzeile nicht
+ * genau der Summe ihrer Umsätze entspricht (eine Teilzeile ohne Umsatz hat die Summe 0).
+ */
 function separateStateOf(db: Db, l: Loaded): SeparateState {
   if (l.sources.length < 2) return 'hidden';
-  const sum = l.sources.reduce((s, row) => s + row.amount_cents, 0);
-  if (excelSource(db, l.tx.id) !== null || l.part.linked || sum !== total(l)) return 'blocked';
-  return 'ready';
+  if (excelSource(db, l.tx.id) !== null || l.part.linked) return 'blocked';
+  const sums = new Map<number, number>();
+  for (const s of l.sources) {
+    const position = positionOf(l.tx, s);
+    if (position === null) return 'blocked';
+    sums.set(position, (sums.get(position) ?? 0) + s.amount_cents);
+  }
+  const matches = l.tx.lines.every((line, i) => line.amountCents === (sums.get(i) ?? 0));
+  return matches ? 'ready' : 'blocked';
 }
 
 /** Prüft, ob die Buchungen zusammengerechnet und getrennt werden können. Schreibt nichts. */

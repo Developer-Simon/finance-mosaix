@@ -27,6 +27,8 @@ const idOf = (db: Db, text: string): number =>
   (db.prepare('SELECT id FROM transactions WHERE text = ?').get(text) as { id: number }).id;
 const accountOf = (db: Db, id: number): number =>
   (db.prepare('SELECT account_id AS id FROM transactions WHERE id = ?').get(id) as { id: number }).id;
+const otherCategory = (db: Db): number =>
+  (db.prepare("SELECT id FROM categories WHERE name = 'Sonstiges' AND parent_id IS NOT NULL LIMIT 1").get() as { id: number }).id;
 const lebensmittel = (db: Db): number =>
   (db.prepare("SELECT id FROM categories WHERE name = 'Lebensmittel' AND parent_id IS NOT NULL").get() as { id: number }).id;
 
@@ -339,5 +341,55 @@ describe('combineTransactions', () => {
     expect(() => separateTransaction(db, h, steuer)).toThrow(CannotCombineError);
     expect(count(db, 'SELECT COUNT(*) AS n FROM transactions')).toBe(txBefore + 1);
     expect(sourceCategory(db, 99999)).toBeNull();
+  });
+  test('a booking split by hand before combining cannot be separated', () => {
+    const db = freshDb();
+    seedDefaults(db);
+    const h = new LedgerHistory(db);
+    const [zinsen, steuer] = zinsenUndSteuer(db, h);
+    const other = otherCategory(db);
+    // Der Umsatz „Zinsen“ wird von Hand auf zwei Kategorien aufgeteilt; danach wird zusammengerechnet.
+    const split = getTransaction(db, zinsen);
+    updateTransaction(db, zinsen, {
+      ...inputFromTransaction(split),
+      lines: [{ categoryId: lebensmittel(db), amountCents: 500 }, { categoryId: other, amountCents: -90 }],
+    });
+    combineTransactions(db, h, [zinsen, steuer]);
+
+    const before = sums(db);
+    expect(combineCheck(db, [zinsen]).separate).toBe('blocked');
+    expect(() => separateTransaction(db, h, zinsen)).toThrow(CannotCombineError);
+    expect(sums(db)).toEqual(before);
+  });
+
+  test('two categories separate into their own bookings', () => {
+    const db = freshDb();
+    seedDefaults(db);
+    const h = new LedgerHistory(db);
+    commitFile(db, h, 'giro.pdf', [
+      line({ bookingDate: '2025-03-03', valueDate: '2025-03-03', cents: 410, counterparty: 'Zinsen', rawText: 'ZINSEN' }),
+      line({ bookingDate: '2025-03-05', valueDate: '2025-03-05', cents: -108, counterparty: 'Steuer', rawText: 'STEUER' }),
+    ], { Zinsen: lebensmittel(db), Steuer: otherCategory(db) });
+    const [zinsen, steuer] = [idOf(db, 'Zinsen'), idOf(db, 'Steuer')];
+    combineTransactions(db, h, [zinsen, steuer]);
+    expect(getTransaction(db, zinsen).lines).toHaveLength(2);
+
+    const before = sums(db);
+    separateTransaction(db, h, zinsen);
+    expect(getTransaction(db, zinsen).lines).toMatchObject([{ categoryId: lebensmittel(db), amountCents: 410 }]);
+    expect(getTransaction(db, idOf(db, 'Steuer')).lines).toMatchObject([{ categoryId: otherCategory(db), amountCents: -108 }]);
+    expect(sums(db)).toEqual(before);
+  });
+
+  test('undo gives every source back to its booking', () => {
+    const db = freshDb();
+    seedDefaults(db);
+    const h = new LedgerHistory(db);
+    const [zinsen, steuer] = zinsenUndSteuer(db, h);
+    const links = () => db.prepare('SELECT id, transaction_id AS tx, line_id AS line FROM statement_sources ORDER BY id').all();
+    const before = links();
+    combineTransactions(db, h, [zinsen, steuer]);
+    h.undo();
+    expect(links()).toEqual(before);
   });
 });
