@@ -152,7 +152,8 @@ export function matchTransfers(db: Db, statements: PlannedStatement[], ownIbans:
     `SELECT s.id, b.iban AS iban, s.booking_date, s.amount_cents, COALESCE(s.counterparty, s.operation) AS text,
             s.counterparty_iban
        FROM statement_sources s JOIN bank_accounts b ON b.id = s.bank_account_id
-      WHERE s.transaction_id IS NOT NULL AND s.transfer_source_id IS NULL AND b.iban IS NOT NULL`,
+      WHERE s.transaction_id IS NOT NULL AND s.transfer_source_id IS NULL AND b.iban IS NOT NULL
+        AND (SELECT COUNT(*) FROM statement_sources o WHERE o.transaction_id = s.transaction_id) = 1`,
   ).all() as Stored[];
   const storedSides: Side[] = stored.map((s) => ({
     key: `source:${s.id}`, iban: s.iban, date: s.booking_date, cents: s.amount_cents, text: s.text,

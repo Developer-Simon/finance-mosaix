@@ -245,6 +245,26 @@ describe('Buchungen und Überträge zuordnen', () => {
     expect(own!.open).toEqual([]);
     expect(foreign!.ownTransfer).toBe(false);
   });
+
+  test('a line of a combined booking is no transfer partner', () => {
+    const db = freshDb();
+    const ledger = createAccount(db, 'Girokonto');
+    const bank = createBankAccount(db, { name: 'Giro', iban: GIRO, accountId: ledger.id });
+    // Eine Buchung mit zwei Umsätzen: der Übertrag von -500 und ein Kiosk über +100.
+    const tx = createTransaction(db, { date: '2025-03-05', accountId: ledger.id, text: 'Sammelbuchung', lines: [{ categoryId: null, amountCents: -400 }] });
+    storeStatement(db, bank.id, [
+      { line: line({ cents: -500, rawText: 'SPAREN', counterparty: 'Tagesgeld', counterpartyIban: TAGESGELD }), booking: { id: tx.id } },
+      { line: line({ cents: 100, rawText: 'KIOSK', counterparty: 'Kiosk', counterpartyIban: null, bookingDate: '2025-03-06' }), booking: { id: tx.id } },
+    ]);
+
+    const files = [statementFile('savings.pdf', [account({
+      iban: TAGESGELD, name: 'Tagesgeld', kind: 'savings',
+      lines: [line({ cents: 500, rawText: 'SPAREN ZURÜCK', counterparty: 'Girokonto', counterpartyIban: GIRO })],
+    })])];
+    const row = planStatements(db, files, choicesFor(db, files)).statements[0]!.rows[0]!;
+    expect(row.partner).toBeNull();
+    expect(row.partners).toEqual([]);
+  });
 });
 
 describe('uniqueMatches', () => {

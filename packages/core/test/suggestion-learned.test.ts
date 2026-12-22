@@ -1,6 +1,7 @@
 import { describe, expect, test, beforeEach } from 'vitest';
 import { createAccount } from '../src/ledger/accounts.ts';
 import { createCategory } from '../src/ledger/categories.ts';
+import { combineTransactions } from '../src/ledger/combineActions.ts';
 import { LedgerHistory } from '../src/ledger/history.ts';
 import { rememberedCategory, TRANSFER_CATEGORY } from '../src/ledger/metaCategory.ts';
 import { createTransaction, getTransaction, setImportSource, updateTransaction } from '../src/ledger/transactions.ts';
@@ -227,5 +228,24 @@ describe('Vorschläge aus Buchungen', () => {
 
     history.undo();
     expect(buildLearnedIndex(db).texts.size).toBe(0);
+  });
+
+  test('each line of a combined booking teaches its own category but no text', () => {
+    const giro = ledger(db);
+    const food = category(db, 'Lebensmittel Test');
+    const other = category(db, 'Haushalt Test');
+    commitLines(db, giro, [
+      line({ date: '2025-03-03', cents: 410, counterparty: 'ZINSEN' }),
+      line({ date: '2025-03-05', cents: -108, counterparty: 'STEUER' }),
+    ], [food, other]);
+    const sources = db.prepare('SELECT transaction_id AS id FROM statement_sources ORDER BY id').all() as { id: number }[];
+    const [kept] = combineTransactions(db, new LedgerHistory(db), sources.map((s) => s.id)).updated;
+    const combined = getTransaction(db, kept!);
+
+    // Die Zeilen der zusammengerechneten Buchung behalten je Umsatz ihre Kategorie; der Text wird nicht gelernt.
+    const index = buildLearnedIndex(db);
+    expect(index.parties.get('ZINSEN')).toEqual([booking('', food, false, combined.date)]);
+    expect(index.parties.get('STEUER')).toEqual([booking('', other, false, combined.date)]);
+    expect(index.texts.size).toBe(0);
   });
 });
