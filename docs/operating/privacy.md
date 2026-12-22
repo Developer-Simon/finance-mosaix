@@ -8,7 +8,7 @@ This page lists what the app stores, where it stores it, and when data leaves th
 
 ## Without the assistant
 
-Without the assistant, books, bank statements and suggestions stay on this computer. The app does not connect to a bank and has no cloud service of its own.
+Without the assistant, books, bank statements and suggestions stay on this computer. The app does not connect to a bank and has no cloud service of its own. With the assistant switched on, data leaves the computer through the connected agent, see [The assistant](#the-assistant).
 
 The app runs a server on this computer for its own window. By default the server listens on `127.0.0.1` only, so no other computer can reach it.
 
@@ -23,12 +23,25 @@ The book keeps these files and data:
 - The complete PDF of each bank statement that was applied, as it was received.
 - For each transaction of a statement: the counterparty, the IBAN of the counterparty, the purpose and the original text line.
 - For each Excel workbook: the last 3 versions with the same file name, as they were received.
+- The assistant's notes, its settings for the book and its consents, see [The assistant](#the-assistant).
 
 These files are part of the book file, so every backup of the book contains them too. **Undo** reverts the bookings of an import. It does not remove the stored PDF.
 
 A password encrypts the whole book, including these files. Backups made before the password was set stay unencrypted.
 
 Files that are rejected, and imports that are not applied, are not stored.
+
+## The assistant
+
+The assistant is optional and switched off by default. When it is on, the transactions, earlier bookings and notes that are released are sent to the connected agent. They do not travel through a connection of the app. The app opens no network port for the assistant. The agent reaches the app through a local socket and a secret that is stored in a file readable only by the user account.
+
+- Before the first message, the app asks for consent. Transactions need a consent of their own.
+- Released data is sent with each request that needs it. When **Use notes** is on, the agent is instructed to read the notes before its first reply in a session.
+- What the agent has received stays in its own history. Switching off, clearing the history and deleting notes do not take it back. What the agent or its provider does with it is outside the app.
+- Whether the data stays on this computer depends on the agent. It stays only if the agent runs a local model. The app cannot check which model an agent uses.
+- IBANs, card numbers and long digit strings are masked in transaction texts, earlier bookings and category names. They are not masked in the text of a message or in notes. Names of private persons are not recognized.
+
+See [Limits](../using/assistant.md#limits) on the assistant page for more.
 
 ## Submit a statement
 
