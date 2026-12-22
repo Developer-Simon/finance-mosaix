@@ -118,7 +118,7 @@ erDiagram
     text fingerprint "date, cents and raw text"
     integer occurrence "counts identical lines"
     integer transaction_id FK
-    integer line_id FK "transaction line, NULL when not booked"
+    integer line_id FK "transaction line, set for combined bookings only"
     integer skipped "0 or 1"
     integer transfer_source_id FK
   }
@@ -187,7 +187,7 @@ erDiagram
 - A statement belongs to one bank account. Its period is unique per bank account, so the same period cannot be imported twice. Deleting the bank account is refused while a statement exists (`ON DELETE RESTRICT`).
 - A statement has one or more source lines. Deleting the statement deletes its lines (`ON DELETE CASCADE`).
 - A statement source points to the transaction it was booked as. A transaction can have several statement sources, because combined bookings collect the transactions of several statement lines. Deleting the transaction clears the link (`ON DELETE SET NULL`).
-- A statement source can point to the transaction line it was booked as (`line_id`). Deleting the line clears the link (`ON DELETE SET NULL`).
+- In a combined booking, each statement source also points to the transaction line that contains it (`line_id`). In all other cases `line_id` is `NULL`. Deleting the line clears the link (`ON DELETE SET NULL`).
 - A statement source can name the other half of a transfer (`transfer_source_id`), so that both sides of a transfer between two of the user's accounts point at each other. Deleting the partner clears the link.
 - A bank account alias maps a sheet name from an Excel file to a bank account. Deleting the bank account deletes its aliases (`ON DELETE CASCADE`).
 - An account alias maps a former name of an account, or the name of an account that was merged into another one, to the account. Renaming an account keeps the old name as an alias, so an older Excel file still finds the account. Deleting the account deletes its aliases (`ON DELETE CASCADE`).
