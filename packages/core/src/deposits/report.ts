@@ -52,16 +52,16 @@ export function depositReport(db: Db, month: string, today: string): DepositRepo
   const savingsRows = savings
     .filter((account) => expected.has(account.bankAccountId) || account.stands.get(month) != null)
     .map((account) => ({
-    bankAccountId: account.bankAccountId,
-    name: account.name,
-    rateMilli: account.rateMilli,
-    standCents: account.stands.get(month) ?? null,
-    receivedCents: account.interest === null
-      ? null
-      : [...account.interest]
-        .filter(([m]) => m >= firstMonth && m <= month)
-        .reduce((sum, [, cents]) => sum + cents, 0),
-  }));
+      bankAccountId: account.bankAccountId,
+      name: account.name,
+      rateMilli: account.rateMilli,
+      standCents: account.stands.get(month) ?? null,
+      receivedCents: account.interest === null
+        ? null
+        : [...account.interest]
+          .filter(([m]) => m >= firstMonth && m <= month)
+          .reduce((sum, [, cents]) => sum + cents, 0),
+    }));
   const availableCents = savingsRows.reduce((sum, row) => sum + (row.standCents ?? 0), 0);
   const availableComplete = savingsRows.every((row) => row.standCents !== null);
 
