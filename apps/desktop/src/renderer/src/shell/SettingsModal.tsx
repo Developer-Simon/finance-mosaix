@@ -74,7 +74,7 @@ export function SettingsModal({ open, onClose, bridge, assistant }: Props) {
         <Segmented<Locale> label={t('language.label')} value={locale} choices={LOCALES} onChange={setLocale} />
       </section>
       {assistant && assistant.view?.status.available !== false && (
-        <section>
+        <section className="assistant-settings">
           <h3>{t('assistant.settings.label')}</h3>
           <div className="settings-row">
             <span className="hint">{t('assistant.settings.hint')}</span>
@@ -86,10 +86,10 @@ export function SettingsModal({ open, onClose, bridge, assistant }: Props) {
             />
           </div>
           {assistant.view?.status.enabled === true && (
-            <div className="settings-row">
-              <span>
+            <div className="settings-row assistant-row">
+              <span className="assistant-label">
                 {t('assistant.settings.keepWarm')}
-                <span className="hint"> {t('assistant.settings.keepWarmHint')}</span>
+                <small className="hint assistant-hint">{t('assistant.settings.keepWarmHint')}</small>
               </span>
               <Switch
                 label={t('assistant.settings.keepWarm')}
