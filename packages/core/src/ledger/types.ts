@@ -32,13 +32,14 @@ export type StateOp =
 // Buchung im Batch: create = Index unter den create-Operationen des Batches.
 export type BookingRef = { create: number } | { id: number } | null;
 export type SourceRef = { statement: number; line: number } | { sourceId: number };
-export interface StatementLineInput extends StatementLine { fingerprint: string; occurrence: number; skipped: boolean; booking: BookingRef }
+// line: Position der Teilzeile in der Buchung; null oder fehlend heißt keine Teilzeile.
+export interface StatementLineInput extends StatementLine { fingerprint: string; occurrence: number; skipped: boolean; booking: BookingRef; line?: number | null }
 export interface StatementInput { bankAccountId: number; from: string; to: string; openingCents: number; closingCents: number; fileId: number; lines: StatementLineInput[] }
 export type LedgerOp =
   | { type: 'create'; input: TransactionInput; source?: ImportSourceInput }
   | { type: 'update'; id: number; input: TransactionInput; source?: ImportSourceInput }
   | { type: 'delete'; id: number }
   | { type: 'tombstone'; month: string; excelNr: number; lastImported: string }   // „ignorieren“ ohne Buchung
-  | { type: 'importStatements'; statements: StatementInput[]; rebook: { sourceId: number; booking: BookingRef; skipped: boolean }[]; pairs: [SourceRef, SourceRef][] }
+  | { type: 'importStatements'; statements: StatementInput[]; rebook: { sourceId: number; booking: BookingRef; skipped: boolean; line?: number | null }[]; pairs: [SourceRef, SourceRef][] }
   | StateOp;
 export interface BatchResult { created: number[]; updated: number[]; deleted: number[] }

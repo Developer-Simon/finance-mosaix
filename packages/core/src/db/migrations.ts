@@ -8,6 +8,7 @@ import { BALANCES_SQL } from './schema/004-balances';
 import { STATEMENTS_SQL } from './schema/005-statements';
 import { ACCOUNT_ALIASES_SQL } from './schema/006-account-aliases';
 import { SUGGESTION_RULES_SQL } from './schema/007-suggestion-rules';
+import { COMBINED_SOURCES_SQL } from './schema/008-combined-sources';
 
 export interface Migration { version: number; sql: string }
 
@@ -21,6 +22,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 5, sql: STATEMENTS_SQL },
   { version: 6, sql: ACCOUNT_ALIASES_SQL },
   { version: 7, sql: SUGGESTION_RULES_SQL },
+  { version: 8, sql: COMBINED_SOURCES_SQL },
 ];
 
 export const LATEST_SCHEMA_VERSION = Math.max(...MIGRATIONS.map((m) => m.version));
