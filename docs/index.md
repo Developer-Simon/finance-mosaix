@@ -20,7 +20,7 @@ redirect_from:
       <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M9 4v16"/></svg>
     </span>
     <strong>Use</strong>
-    <span>Bookings, Excel, reports</span>
+    <span>Bookings, bank statements, Excel, reports</span>
   </a>
   <a class="entry-card" href="{{ '/developing/architecture.html' | relative_url }}">
     <span class="entry-card__icon" aria-hidden="true">
@@ -33,19 +33,21 @@ redirect_from:
 
 ## What is Finance mosaix?
 
-Finance mosaix is a household budget book for people who already keep their budget in Excel. It is a desktop app with a spreadsheet-style grid for bookings, Excel import and export for your existing ledgers, and reports for the months and years you care about. The sidebar lists the pages: bookings, categories, import, export, and the reports.
+Finance mosaix is a household budget book for people who already keep their budget in Excel. It is a desktop app with a spreadsheet-style grid for bookings, import of Excel ledgers and PDF bank statements, and export to Excel. It also shows bank balances against the bookings and reports for the months and years chosen. The sidebar lists the pages: overview, transactions, balances, reports, import, Create Excel and categories.
 
-It does not connect to your bank, it does not use a cloud service, and the Flatpak build has no network access. Your data stays on your computer.
+It does not connect to a bank and has no cloud service of its own. Data stays on the computer unless the optional assistant is used. The assistant is off by default and passes only released data to an agent that is chosen and connected by hand. The Flatpak build has no network access. A statement can also be anonymized and submitted by hand as a GitHub issue, see [Privacy]({{ '/operating/privacy.html' | relative_url }}).
 
-## How your data is stored
+## How data is stored
 
-- Each book is one file. You can encrypt a book with a password.
+- Each book is one file. A book can be encrypted with a password.
 - Finance mosaix makes a backup before every import.
-- Excel stays usable in both directions: you can import a ledger, and you can export the book back to Excel.
+- Excel stays usable in both directions: a ledger can be imported, and the book can be exported back to Excel.
+- Each applied bank statement keeps its PDF in the book, see [Privacy]({{ '/operating/privacy.html' | relative_url }}).
 
 ```mermaid
 flowchart LR
   Excel <-->|import and export| App
+  Statements["Bank statements (PDF)"] -->|import| App
   App <-->|reads and writes| Book[(Book file)]
 ```
 

@@ -11,7 +11,7 @@ This page covers passwords, the automatic backups and where the app stores the b
 A book can be encrypted with a password. The password is set when the book is created or later, in the book menu under **Password …**. The dialog title is **Set password** for a book without encryption and **Change password** for an encrypted one. The password has at least 8 characters.
 
 - **Change password** replaces the password of an encrypted book.
-- **Remove encryption** stores the book unencrypted. The app asks you to confirm first.
+- **Remove encryption** stores the book unencrypted. The app asks for confirmation first.
 - **Lock book** closes the book. An encrypted book then asks for its password again when it is opened.
 
 Before a password is set, changed or removed, the app creates a backup of the book (see below).

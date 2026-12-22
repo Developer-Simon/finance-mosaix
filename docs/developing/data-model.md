@@ -30,6 +30,7 @@ erDiagram
   IMPORT_FILES |o--o{ STATEMENTS : "read from"
   TRANSACTIONS ||--o| IMPORT_SOURCES : "imported from"
   CATEGORIES ||--o{ CATEGORY_MAPPINGS : "mapped by"
+  CATEGORIES |o--o{ SUGGESTION_RULES : "suggested by"
   ACCOUNTS {
     integer id PK
     text name "unique, case insensitive"
@@ -155,6 +156,14 @@ erDiagram
     text last_imported
     text deleted_at
   }
+  SUGGESTION_RULES {
+    integer id PK
+    text kind "exact, contains or off"
+    text pattern
+    text normalized "comparison key, unique per kind"
+    text text "suggested booking text, optional"
+    integer category_id FK "suggested category, optional"
+  }
   META {
     text key PK
     text value
@@ -183,6 +192,7 @@ erDiagram
 - An opening split stores the start amount per account for the month in which the first balance is split across several accounts.
 - An import source describes one imported transaction. Its `(month, excel_nr)` pair is unique, so one Excel row maps to at most one transaction.
 - A category mapping connects a label from an Excel file to a category.
+- A suggestion rule has a `kind`: `exact` and `contains` match a search word, and `off` switches the suggestions for a counterparty off. Each kind has at most one rule per `normalized` key (`UNIQUE (kind, normalized)`). Deleting the category of a rule clears its `category_id` (`ON DELETE SET NULL`).
 
 ## Bank accounts and balances
 
@@ -243,6 +253,7 @@ The migrations are listed in order in `packages/core/src/db/migrations.ts`:
 | 4 | `004-balances.ts` | Replaces `opening_balances` with `opening_totals` and `opening_split`, adds bank accounts, aliases and balance checks, and `transactions.is_correction`. The old rows are copied: the sum per month goes to `opening_totals`, and when the first month has several accounts, its amounts go to `opening_split` |
 | 5 | `005-statements.ts` | Adds `statements` and `statement_sources`. `balance_checks` is rebuilt to allow the source `statement` and to take the columns `statement_cents` and `statement_decided_cents`; the existing rows are copied |
 | 6 | `006-account-aliases.ts` | Adds `account_aliases`, which maps former and merged account names to an account |
+| 7 | `007-suggestion-rules.ts` | Adds `suggestion_rules`: the fixed rules for suggestions (`exact` and `contains`) and the counterparties whose suggestions are switched off (`off`) |
 
 `migrate` applies every migration above the version stored in `meta.schema_version`. Each migration runs in its own SQL transaction, and the version is written in the same transaction. A book whose version is higher than the app knows is refused with `BookTooNewError`, so an older app never writes to a newer file. When an existing book needs a migration, the registry first copies the file into the book's backup directory.
 

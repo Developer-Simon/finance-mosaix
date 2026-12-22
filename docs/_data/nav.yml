@@ -13,7 +13,7 @@
       url: "using/installation.md"
       children:
         - { label: "Linux (Flatpak)", url: "using/installation-linux.md" }
-    - { label: "Your first book", url: "using/first-book.md" }
+    - { label: "First book", url: "using/first-book.md" }
     - { label: "Categories and accounts", url: "using/categories.md" }
     - { label: "Transactions", url: "using/transactions.md" }
     - label: "Importing"

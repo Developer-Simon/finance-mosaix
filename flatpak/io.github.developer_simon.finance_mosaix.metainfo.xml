@@ -11,11 +11,11 @@
   </developer>
   <description>
     <p>
-      Finance mosaix keeps your household budget in one local ledger: bookings with splits and
+      Finance mosaix keeps the household budget in one local ledger: bookings with splits and
       counter-bookings, an Excel-like grid, and reports on top of it.
     </p>
     <p xml:lang="de">
-      Finance mosaix hält dein Haushaltsbuch in einem lokalen Hauptbuch: Buchungen mit Splits und
+      Finance mosaix hält das Haushaltsbuch in einem lokalen Hauptbuch: Buchungen mit Splits und
       Gegenbuchungen, ein Excel-ähnliches Raster und Auswertungen darauf.
     </p>
     <ul>
@@ -23,14 +23,20 @@
       <li xml:lang="de">Buchungen mit Splits, Gegenbuchungen und Rückgängig</li>
       <li>Import of Excel ledgers with a three-way reconcile</li>
       <li xml:lang="de">Import von Excel-Haushaltsbüchern mit einem Drei-Wege-Abgleich</li>
+      <li>Import of PDF bank statements of comdirect, Trade Republic and Scalable Capital, with a review before booking</li>
+      <li xml:lang="de">Import von PDF-Kontoauszügen von comdirect, Trade Republic und Scalable Capital, mit Prüfung vor dem Buchen</li>
+      <li>Bank balances compared with the bookings of each month</li>
+      <li xml:lang="de">Kontostände im Vergleich mit den Buchungen je Monat</li>
       <li>Export to Excel through the system dialog</li>
       <li xml:lang="de">Export nach Excel über den Systemdialog</li>
+      <li>Optional assistant that suggests categories and booking texts through a chat agent that is already installed, off by default</li>
+      <li xml:lang="de">Optionaler Assistent, der Kategorien und Buchungstexte über einen bereits installierten Chat-Agenten vorschlägt, standardmäßig ausgeschaltet</li>
     </ul>
     <p>
-      Everything stays on your machine.
+      Data stays on the computer unless the optional assistant is used. The assistant is off by default.
     </p>
     <p xml:lang="de">
-      Alles bleibt auf deinem Rechner.
+      Daten bleiben auf dem Rechner, außer der optionale Assistent wird genutzt. Der Assistent ist standardmäßig ausgeschaltet.
     </p>
   </description>
   <launchable type="desktop-id">io.github.developer_simon.finance_mosaix.desktop</launchable>

@@ -154,6 +154,16 @@ The routes of the assistant, see [Assistant]({{ '/using/assistant.html' | relati
 | `DELETE` | `/api/books/{id}/assistant/memory/{noteId}` | `forgetAssistantNote` | Remove a remembered note. The history stays unchanged |
 | `POST` | `/api/books/{id}/assistant/sample` | `getAssistantSample` | Show what would be sent with these releases from the attachment. Changes nothing |
 
+### Suggestion rules
+
+| Method | Path | Operation | Purpose |
+|---|---|---|---|
+| `GET` | `/api/books/{id}/suggestion-rules` | `listSuggestionRules` | List the fixed rules, the learned entries and the switched-off counterparties |
+| `POST` | `/api/books/{id}/suggestion-rules` | `createSuggestionRule` | Create a fixed rule. It needs a search word and a text or a category |
+| `PUT` | `/api/books/{id}/suggestion-rules/{ruleId}` | `updateSuggestionRule` | Change a fixed rule |
+| `DELETE` | `/api/books/{id}/suggestion-rules/{ruleId}` | `deleteSuggestionRule` | Delete a fixed rule. A switched-off counterparty is active again afterwards |
+| `POST` | `/api/books/{id}/suggestion-rules/disabled` | `disableSuggestions` | Switch off the suggestions for a counterparty. A second call returns the same entry |
+
 ## Uploads
 
 Excel files are sent as the raw request body with the content type `application/octet-stream`, and the file name goes into the `x-file-name` header. Only `.xlsx` files up to 25 MB are accepted. Statement PDFs use the same format: raw body, `application/octet-stream`, `x-file-name`, up to 20 MB.
