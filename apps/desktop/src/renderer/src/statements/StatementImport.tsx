@@ -86,6 +86,8 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
   const target = useMemo(() => {
     if (step !== 'preview' || shown === null || importId.current === null) return null;
     const { keys, withoutCategory } = assistantRows(shown, decisions);
+    // Ohne passende Zeile geht nur die Nachricht hinaus.
+    if (keys.length === 0) return null;
     return { attachment: { importId: importId.current, accounts: choices, keys }, withoutCategory };
   }, [step, shown, decisions, choices]);
   useEffect(() => setReview?.(target), [setReview, target]);

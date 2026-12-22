@@ -28,12 +28,12 @@ const PLAN: StatementPlan = {
   }],
 };
 
-function setup(withContext = true) {
+function setup(withContext = true, plan: StatementPlan = PLAN) {
   const api = {
     start: vi.fn(async () => ({ importId: 'imp-1' })),
     addFile: vi.fn(async () => ({ fileName: 'a.pdf', accepted: true, accounts: [], rejection: null, draft: null })),
     accounts: vi.fn(async () => []),
-    preview: vi.fn(async () => PLAN),
+    preview: vi.fn(async () => plan),
     commit: vi.fn(async () => ({
       created: 1, linked: 0, skipped: 0, pairs: 0, balances: 0, conflicts: 0,
       needsSplit: false, month: '2026-03', backupFile: 'backup.db', canUndo: true, canRedo: false,
@@ -83,6 +83,17 @@ describe('StatementImport und Assistent', () => {
     await user.click(screen.getByRole('button', { name: t('import.back') }));
     setReview.mockClear();
     view.unmount();
+    expect(setReview).toHaveBeenLastCalledWith(null);
+  });
+
+  test('attaches nothing when no row matches', async () => {
+    const user = userEvent.setup();
+    const learned = { ...ROW.suggestion, categoryId: 5, categorySource: { kind: 'learned' as const, count: 2 } };
+    const { setReview } = setup(true, {
+      ...PLAN,
+      statements: [{ ...PLAN.statements[0]!, rows: [{ ...ROW, suggestion: learned }] }],
+    });
+    await toReview(user);
     expect(setReview).toHaveBeenLastCalledWith(null);
   });
 
