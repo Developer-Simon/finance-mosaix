@@ -45,6 +45,8 @@ The review lists the transactions of each statement. Each transaction has a choi
 
 A transaction can be linked to a booking in the same account, in the same month, with the same amount. A single match is preselected. When there are several matches, the row shows **{n} matches: choose**, for example **2 matches: choose**. **Next** stays disabled until every such row has a choice. Linking takes the date from the statement and adds the statement text to the note of the booking. The text and the categories of the booking stay.
 
+A row shows where a suggested text or category comes from. See [Suggestions and rules](suggestions.md) for the sources and how to change them.
+
 Several transactions can add up exactly to the partial amounts of one split booking. They are then not booked again. The row shows **part of Excel no. {nr}: {text}** or **part of booking of {date}: {text}**.
 
 A transfer is a transaction with the opposite amount on another own bank account, at most 5 days apart, with the matching IBAN when the statement names one. A transfer without a chosen category shows **Own accounts**. When the other statement is missing, the row shows **Transfer, counterpart still missing**.

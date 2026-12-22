@@ -21,6 +21,7 @@
       children:
         - { label: "Bank statements (PDF)", url: "using/import-statements.md" }
         - { label: "Excel", url: "using/import-excel.md" }
+    - { label: "Suggestions and rules", url: "using/suggestions.md" }
     - { label: "Creating Excel", url: "using/export.md" }
     - label: "Reports"
       url: "using/reports.md"
