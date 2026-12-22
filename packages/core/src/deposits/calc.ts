@@ -1,0 +1,123 @@
+import type { Credit, DepositData, DepositTerms, InterestEntry, StandAt } from './types';
+
+const DAY_MS = 86_400_000;
+const pad = (n: number): string => String(n).padStart(2, '0');
+export const monthOf = (date: string): string => date.slice(0, 7);
+
+/** Verschiebt ein Datum um Monate. Gibt es den Tag im Zielmonat nicht, gilt der letzte Tag. */
+export function addMonths(date: string, count: number): string {
+  const index = Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1 + count;
+  const year = Math.floor(index / 12);
+  const month = index - year * 12;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return `${year}-${pad(month + 1)}-${pad(Math.min(Number(date.slice(8, 10)), lastDay))}`;
+}
+
+export function addDays(date: string, count: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + count * DAY_MS).toISOString().slice(0, 10);
+}
+
+export const maturityOf = (terms: DepositTerms): string => addMonths(terms.start, terms.months);
+
+/** Betrag × Zinssatz × Monate / 12, kaufmännisch auf Cent gerundet. rateMilli: 2750 = 2,75 %. */
+export function interestCents(cents: number, rateMilli: number, months: number): number {
+  const divisor = 1_200_000n;
+  return Number((BigInt(cents) * BigInt(rateMilli) * BigInt(months) * 2n + divisor) / (divisor * 2n));
+}
+
+/** Zinsgutschriften nach Vertrag, aufsteigend. Die letzte liegt immer auf der Fälligkeit. */
+export function creditsOf(terms: DepositTerms): Credit[] {
+  if (terms.mode === 'end') {
+    return [{ date: maturityOf(terms), cents: interestCents(terms.principalCents, terms.rateMilli, terms.months) }];
+  }
+  const credits: Credit[] = [];
+  let base = terms.principalCents;
+  for (let done = 0; done < terms.months;) {
+    const part = Math.min(12, terms.months - done);
+    done += part;
+    const cents = interestCents(base, terms.rateMilli, part);
+    credits.push({ date: addMonths(terms.start, done), cents });
+    if (terms.mode === 'compound') base += cents;
+  }
+  return credits;
+}
+
+/** Tag der Rückzahlung: früheste verknüpfte Rückzahlung, sonst von Hand beendet, sonst null. */
+export function closeDateOf(data: DepositData): string | null {
+  const dates = data.links.filter((l) => l.role === 'repayment').map((l) => l.date).sort();
+  return dates[0] ?? data.deposit.closedOn;
+}
+
+export function isDue(data: DepositData, today: string): boolean {
+  const { terms } = data.deposit;
+  return terms !== null && closeDateOf(data) === null && maturityOf(terms) <= today;
+}
+
+/** Fortgerechneter Stand: letzter echter Stand vor `month` (oder Anlagebetrag) plus passende Gutschriften. */
+function carried(data: DepositData, month: string, include: (credit: Credit) => boolean): number {
+  const { terms } = data.deposit;
+  const real = data.stands
+    .filter((s) => s.value !== null && s.month < month)
+    .sort((a, b) => (a.month < b.month ? 1 : -1))[0];
+  const base = real?.value?.cents ?? terms?.principalCents ?? 0;
+  if (terms === null || terms.mode === 'payout') return base;
+  return creditsOf(terms)
+    .filter((c) => (real === undefined || monthOf(c.date) > real.month) && include(c))
+    .reduce((sum, c) => sum + c.cents, base);
+}
+
+/** Stand am Ende des Monats. */
+export function standAt(data: DepositData, month: string): StandAt {
+  const { terms } = data.deposit;
+  const close = closeDateOf(data);
+  const none: StandAt = { cents: 0, expression: null, kind: 'computed' };
+  if (close !== null && month >= monthOf(close)) return none;
+  if (terms !== null && month < monthOf(terms.start)) return none;
+  const real = data.stands.find((s) => s.month === month && s.value !== null);
+  if (real?.value) return { cents: real.value.cents, expression: real.value.expression, kind: real.source };
+  return { cents: carried(data, month, (c) => monthOf(c.date) <= month), expression: null, kind: 'computed' };
+}
+
+/** Stand unmittelbar vor `date`, immer ohne die Gutschrift zur Fälligkeit. */
+export function standBefore(data: DepositData, date: string): number {
+  const { terms } = data.deposit;
+  const maturity = terms === null ? null : maturityOf(terms);
+  const month = monthOf(maturity !== null && maturity < date ? maturity : date);
+  return carried(data, month, (c) => c.date < date && c.date !== maturity);
+}
+
+/** Eine Gutschrift gilt als gebucht, wenn eine Zinsbuchung 5 Tage davor bis 31 Tage danach verknüpft ist. */
+export function creditIsLinked(data: DepositData, credit: Credit): boolean {
+  return data.links.some((l) => l.role === 'interest' && l.date >= addDays(credit.date, -5) && l.date <= addDays(credit.date, 31));
+}
+
+/** Erhaltene und erwartete Zinsen, nach Monat sortiert. */
+export function interestOf(data: DepositData, today: string): InterestEntry[] {
+  const { terms } = data.deposit;
+  const close = closeDateOf(data);
+  const entries: InterestEntry[] = data.links
+    .filter((l) => l.role === 'interest')
+    .map((l) => ({ month: monthOf(l.date), cents: l.cents, received: true }));
+  const repaid = data.links.filter((l) => l.role === 'repayment');
+  if (repaid.length > 0 && close !== null) {
+    const cents = repaid.reduce((sum, l) => sum + l.cents, 0) - standBefore(data, close);
+    if (cents !== 0) entries.push({ month: monthOf(close), cents, received: true });
+  }
+  if (terms !== null) {
+    const maturity = maturityOf(terms);
+    for (const credit of creditsOf(terms)) {
+      if (close !== null && credit.date > close) continue;
+      if (terms.mode === 'payout') {
+        if (creditIsLinked(data, credit) || (credit.date === maturity && repaid.length > 0)) continue;
+        entries.push({ month: monthOf(credit.date), cents: credit.cents, received: false });
+      } else if (credit.date === maturity) {
+        // Mit verknüpfter Rückzahlung zählt oben der überwiesene Betrag.
+        if (repaid.length > 0) continue;
+        entries.push({ month: monthOf(credit.date), cents: credit.cents, received: close !== null });
+      } else {
+        entries.push({ month: monthOf(credit.date), cents: credit.cents, received: credit.date <= today });
+      }
+    }
+  }
+  return entries.sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : 0));
+}
