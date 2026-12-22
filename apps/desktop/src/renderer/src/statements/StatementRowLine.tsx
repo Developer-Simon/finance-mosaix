@@ -18,9 +18,11 @@ function bookingValue(booking: BookingChoice | null): string {
   return `link:${booking.link}`;
 }
 
-/** Alle Kategorien als Auswahl, Unterkategorien mit Pfad. */
+/** Buchbare Kategorien als Auswahl: Unterkategorien mit Pfad, Hauptkategorien nur ohne Unterkategorien. */
 function categoryChoices(categories: CategoryNode[]): Choice[] {
-  return categories.flatMap((main) => [main, ...main.children]).map((c) => ({ id: c.id, label: categoryPath(c.id, categories) }));
+  return categories
+    .flatMap((main) => (main.children.length === 0 ? [main] : main.children))
+    .map((c) => ({ id: c.id, label: categoryPath(c.id, categories) }));
 }
 
 /** Eine Zeile der Prüfung: Buchung, Übertrag, Text und Kategorie. */

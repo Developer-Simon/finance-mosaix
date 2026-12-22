@@ -151,6 +151,21 @@ describe('statement review', () => {
     expect((screen.getByRole('button', { name: t('import.next') }) as HTMLButtonElement).disabled).toBe(false);
   });
 
+  test('the category choices offer subcategories and bookable main categories, never a main category with children', async () => {
+    const user = userEvent.setup();
+    const categories = [
+      { id: 1, parentId: null, name: 'Wohnen', kind: 'expense', sortOrder: 1, children: [{ id: 2, parentId: 1, name: 'Strom', kind: 'expense', sortOrder: 1, children: [] }] },
+      { id: 3, parentId: null, name: 'Lebensmittel', kind: 'expense', sortOrder: 2, children: [] },
+    ] as unknown as CategoryNode[];
+    render(<Harness value={plan([row('a')])} categories={categories} />);
+
+    await user.click(within(rowEl(0)).getByRole('button', { name: t('statements.row.category') }));
+    const names = screen.getAllByRole('option').map((option) => option.textContent);
+    expect(names).toContain('Wohnen / Strom');
+    expect(names).toContain('Lebensmittel');
+    expect(names).not.toContain('Wohnen');
+  });
+
   test('shows the bank party, the suggested text and the source', () => {
     const categories = [{ id: 5, parentId: null, name: 'Lebensmittel', kind: 'expense', sortOrder: 1, children: [] }] as unknown as CategoryNode[];
     const value = plan([row('a', {

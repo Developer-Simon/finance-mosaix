@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { createCategory, listCategories } from '../src/ledger/categories';
+import { createCategory } from '../src/ledger/categories';
 import { openTransactionsPayload, suggestCategories, TOOLS } from '../src/assistant/tools';
 import type { AttachedRow, DataScope } from '../src/assistant/types';
 import { freshDb } from './statement-helpers';
@@ -24,8 +24,24 @@ test('payload parses and categories carry Parent > Child paths', () => {
   expect(payload.transactions).toHaveLength(1);
   expect(payload.transactions[0].ref).toBe('u1');
   expect(payload.categories.map((c: { path: string }) => c.path)).toContain('Testeltern > Testkind');
-  expect(payload.categories.map((c: { path: string }) => c.path)).toContain('Testeltern');
+  expect(payload.categories.map((c: { path: string }) => c.path)).not.toContain('Testeltern');
   expect(payload).not.toHaveProperty('examples');
+  db.close();
+});
+
+test('main categories with children are not offered, leaf main categories are', () => {
+  const db = freshDb();
+  const parent = createCategory(db, { name: 'Testeltern', parentId: null });
+  createCategory(db, { name: 'Testkind', parentId: parent.id });
+  const alone = createCategory(db, { name: 'Testallein', parentId: null });
+
+  const payload = JSON.parse(openTransactionsPayload(db, [row()], scope()));
+  const paths = payload.categories.map((c: { path: string }) => c.path);
+  expect(paths).toContain('Testeltern > Testkind');
+  expect(paths).toContain('Testallein');
+  expect(paths).not.toContain('Testeltern');
+  expect(payload.categories.map((c: { id: number }) => c.id)).toContain(alone.id);
+  expect(payload.categories.map((c: { id: number }) => c.id)).not.toContain(parent.id);
   db.close();
 });
 
@@ -57,7 +73,7 @@ test('suggestCategories returns null for bad shapes', () => {
 test('suggestCategories rejects an unknown ref and an unknown category id', () => {
   const db = freshDb();
   const rows = [row({ key: 'DE89370400440532013000|a|0' }), row({ key: 'DE89370400440532013000|b|1' })];
-  const valid = listCategories(db)[0]!.id;
+  const valid = createCategory(db, { name: 'Testblatt', parentId: null }).id;
 
   const outcome = suggestCategories(db, rows, {
     suggestions: [
@@ -78,13 +94,26 @@ test('suggestCategories rejects an unknown ref and an unknown category id', () =
   db.close();
 });
 
+test('suggestCategories rejects a main category that has subcategories', () => {
+  const db = freshDb();
+  const parent = createCategory(db, { name: 'Testeltern', parentId: null });
+  createCategory(db, { name: 'Testkind', parentId: parent.id });
+  const outcome = suggestCategories(db, [row({ key: 'DE89370400440532013000|a|0' })], {
+    suggestions: [{ ref: 'u1', categoryId: parent.id }],
+  });
+  expect(outcome!.accepted).toEqual([]);
+  expect(JSON.parse(outcome!.payload).results).toEqual([{ ref: 'u1', accepted: false, reason: 'main_category' }]);
+  db.close();
+});
+
 test('the last valid suggestion for a ref wins', () => {
   const db = freshDb();
-  const [first, second] = listCategories(db);
+  const first = createCategory(db, { name: 'Testblatt a', parentId: null });
+  const second = createCategory(db, { name: 'Testblatt b', parentId: null });
   const outcome = suggestCategories(db, [row({ key: 'DE89370400440532013000|a|0' })], {
-    suggestions: [{ ref: 'u1', categoryId: first!.id }, { ref: 'u1', categoryId: second!.id }],
+    suggestions: [{ ref: 'u1', categoryId: first.id }, { ref: 'u1', categoryId: second.id }],
   });
-  expect(outcome!.accepted).toEqual([{ key: 'DE89370400440532013000|a|0', categoryId: second!.id }]);
+  expect(outcome!.accepted).toEqual([{ key: 'DE89370400440532013000|a|0', categoryId: second.id }]);
   db.close();
 });
 

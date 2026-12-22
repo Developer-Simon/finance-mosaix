@@ -98,7 +98,7 @@ test('every entry type, suggestions and discardable ids are serialized', async (
   connect();
   const conversation = hub.conversation(id);
   const { db } = registry.get(id);
-  const category = db.prepare("SELECT id FROM categories WHERE kind = 'expense' LIMIT 1").get() as { id: number };
+  const category = db.prepare("SELECT id FROM categories WHERE kind = 'expense' AND parent_id IS NOT NULL LIMIT 1").get() as { id: number };
   const row = { key: 'k1', counterparty: 'Laden', operation: '', purpose: 'Einkauf', cents: -100, date: '2026-01-02', accountName: 'Giro', mergedText: false };
   const first = conversation.send('Eins', [row]);
   const sent = conversation.callTool(first, 'get_open_transactions', {});
@@ -257,7 +257,7 @@ test('the whole way: upload, preview, send with two keys, suggest, reply, discar
   const id = book('Privat');
   connect();
   const f = await importFile(id);
-  const categoryId = (registry.get(id).db.prepare("SELECT id FROM categories WHERE kind = 'expense' LIMIT 1").get() as { id: number }).id;
+  const categoryId = (registry.get(id).db.prepare("SELECT id FROM categories WHERE kind = 'expense' AND parent_id IS NOT NULL LIMIT 1").get() as { id: number }).id;
   const keys = f.keys.slice(0, 2);
 
   const sent = await post(`/api/books/${id}/assistant/messages`, { text: 'Bitte ordnen', attachment: attachment(f, keys), consent: false });
@@ -324,7 +324,7 @@ test('a new preview, a deleted session and a commit clear the suggestions; a run
   await make();
   const id = book('Privat');
   connect();
-  const categoryId = (registry.get(id).db.prepare("SELECT id FROM categories WHERE kind = 'expense' LIMIT 1").get() as { id: number }).id;
+  const categoryId = (registry.get(id).db.prepare("SELECT id FROM categories WHERE kind = 'expense' AND parent_id IS NOT NULL LIMIT 1").get() as { id: number }).id;
 
   // Sendet mit Anhang und ordnet die Zeile zu. Antwortet nur, wenn reply true ist.
   const suggestFor = async (f: Awaited<ReturnType<typeof importFile>>, text: string, reply: boolean) => {
