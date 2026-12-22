@@ -9,6 +9,7 @@ import type { StatementAccount, StatementLine } from './types.ts';
 import { partyKey } from '../suggestions/keywords.ts';
 import { disabledParties } from '../suggestions/rules.ts';
 import type { Suggestion } from '../suggestions/types.ts';
+import type { GroupSuggestion } from './groupSuggestions.ts';
 
 export type BookingChoice = 'new' | 'skip' | { link: number };
 export interface RowDecision { booking?: BookingChoice; partner?: string | null; text?: string; categoryId?: number | null }
@@ -48,7 +49,7 @@ export interface PlannedStatement {
   gaps: Gap[];
   stands: MonthStand[];
 }
-export interface StatementPlan { statements: PlannedStatement[]; omitted: string[]; transferCategoryId: number | null }
+export interface StatementPlan { statements: PlannedStatement[]; omitted: string[]; transferCategoryId: number | null; groups?: GroupSuggestion[] }
 
 // Zeitraum eines Auszugs für die Lückenprüfung.
 interface Span { from: string; to: string; opening: number; closing: number }
