@@ -14,10 +14,10 @@ function findRow(plan: StatementPlan, key: string): StatementRow | undefined {
   return allRows(plan).find((row) => row.key === key);
 }
 
-// Auswählbar ist nur eine wirksam neue Zeile ohne Übertrag.
+// Auswählbar ist nur eine wirksam neue Zeile ohne Übertrag und ohne offene Frage.
 export function canSelect(row: StatementRow, decision: RowDecision | undefined): boolean {
   const eff = effective(row, decision);
-  return eff.booking === 'new' && !eff.transfer;
+  return eff.booking === 'new' && !eff.transfer && !eff.open;
 }
 
 // Eine Gruppe aus den Schlüsseln. Kandidaten aus `taken` entfallen; genau einer verknüpft,

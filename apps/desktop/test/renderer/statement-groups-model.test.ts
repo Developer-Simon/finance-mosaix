@@ -81,6 +81,18 @@ describe('statement groups model', () => {
     expect(canSelect(linked, { booking: 'new' })).toBe(true);
   });
 
+  test('a row with an open transfer question cannot be selected', () => {
+    // Neu gebucht, aber die Gegenseite fehlt noch: in einer Gruppe ließe sich das nicht mehr klären.
+    const openPartner = row('a', {
+      partners: [{ key: 'b', iban: 'DE02', date: '2026-03-02', text: 'Umbuchung' }],
+      open: ['partner'],
+    });
+
+    expect(canSelect(openPartner, undefined)).toBe(false);
+    // Mit einer Entscheidung über die Gegenseite ist die Zeile wieder frei.
+    expect(canSelect(openPartner, { partner: null })).toBe(true);
+  });
+
   test('one candidate links, several stay open, taken ones drop out', () => {
     const a = row('a');
     const b = row('b');

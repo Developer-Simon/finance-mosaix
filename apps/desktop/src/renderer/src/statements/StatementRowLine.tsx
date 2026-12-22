@@ -1,6 +1,6 @@
 import type { CategoryNode } from '@mosaix/core';
 import { formatCents } from '@mosaix/core/money';
-import type { BookingChoice, RowDecision, StatementPlan, StatementRow } from '@mosaix/core/statements';
+import type { BookingCandidate, BookingChoice, RowDecision, StatementPlan, StatementRow } from '@mosaix/core/statements';
 import type { Choice } from '../ledger/ChoiceEditor';
 import { CategoryPicker } from './CategoryPicker';
 import { categoryPath } from '../ledger/listModel';
@@ -13,10 +13,17 @@ import { suggestionLabels } from './suggestionLabel';
 import type { Arrival } from './useArrivals';
 
 /** Wert der Buchungswahl im Auswahlmenü: „new“, „skip“, „link:<Id>“ oder „“ (offen). */
-function bookingValue(booking: BookingChoice | null): string {
+export function bookingValue(booking: BookingChoice | null): string {
   if (booking === null) return '';
   if (typeof booking === 'string') return booking;
   return `link:${booking.link}`;
+}
+
+/** Beschriftung eines Buchungskandidaten im Auswahlmenü, mit Excel-Nr. oder Datum. */
+export function candidateLabel(c: BookingCandidate): string {
+  return c.excelNr !== null
+    ? t('statements.row.link', { nr: c.excelNr, text: c.text })
+    : t('statements.row.linkDate', { date: c.date, text: c.text });
 }
 
 /** Buchbare Kategorien als Auswahl: Unterkategorien mit Pfad, Hauptkategorien nur ohne Unterkategorien. */
@@ -27,7 +34,7 @@ function categoryChoices(categories: CategoryNode[]): Choice[] {
 }
 
 /** Eine Zeile der Prüfung: Buchung, Übertrag, Text und Kategorie. */
-export function StatementRowLine({ plan, row, decision, takenLinks, categories, edited, arrival, partyCount, onDecide, onApplyParty }: {
+export function StatementRowLine({ plan, row, decision, takenLinks, categories, edited, arrival, partyCount, select, member, grouped, onDecide, onApplyParty }: {
   plan: StatementPlan;
   row: StatementRow;
   decision: RowDecision | undefined;
@@ -40,12 +47,20 @@ export function StatementRowLine({ plan, row, decision, takenLinks, categories, 
   arrival: Arrival | undefined;
   /** Anzahl weiterer neu gebuchter Zeilen mit derselben Gegenpartei. */
   partyCount: number;
+  /** Kontrollkästchen zum Zusammenrechnen; fehlt, wenn die Zeile nicht wählbar ist. */
+  select?: { checked: boolean; disabled: boolean; onToggle(checked: boolean): void; inputRef(el: HTMLInputElement | null): void };
+  /** Zeile einer Gruppe: ohne Buchungs-, Übertrags- und Textwahl. 'linked' auch ohne Kategorie. */
+  member?: 'new' | 'linked';
+  /** Schlüssel gruppierter Zeilen; sie sind keine Übertragspartner. */
+  grouped?: ReadonlySet<string>;
   onDecide(patch: RowDecision): void;
   onApplyParty(): void;
 }) {
   const eff = effective(row, decision);
   const isNew = eff.booking === 'new';
   const isPair = eff.partner !== null;
+  // Zeilen einer Gruppe behalten nur Kategorie und Quellen.
+  const editable = member === undefined;
 
   const bookingChoices: MenuChoice<string>[] = [
     { value: 'new', label: t('statements.row.new') },
@@ -63,12 +78,7 @@ export function StatementRowLine({ plan, row, decision, takenLinks, categories, 
         const owner = takenLinks.get(c.transactionId);
         return owner === undefined || owner === row.key;
       })
-      .map((c): MenuChoice<string> => ({
-        value: `link:${c.transactionId}`,
-        label: c.excelNr !== null
-          ? t('statements.row.link', { nr: c.excelNr, text: c.text })
-          : t('statements.row.linkDate', { date: c.date, text: c.text }),
-      })),
+      .map((c): MenuChoice<string> => ({ value: `link:${c.transactionId}`, label: candidateLabel(c) })),
   ];
   if (eff.booking === null) {
     bookingChoices.unshift({ value: '', label: t('statements.row.open', { n: row.candidates.length }) });
@@ -76,12 +86,15 @@ export function StatementRowLine({ plan, row, decision, takenLinks, categories, 
 
   const accountName = (iban: string) => plan.statements.find((s) => s.iban === iban)?.name ?? iban;
   const partnerOpen = eff.partner === null && row.open.includes('partner');
+  // Gruppierte Zeilen sind keine Übertragspartner.
   const partnerChoices: MenuChoice<string>[] = [
     { value: 'none', label: t('statements.row.noTransfer') },
-    ...row.partners.map((p): MenuChoice<string> => ({
-      value: p.key,
-      label: t('statements.row.transfer', { account: accountName(p.iban), date: p.date }),
-    })),
+    ...row.partners
+      .filter((p) => !grouped?.has(p.key))
+      .map((p): MenuChoice<string> => ({
+        value: p.key,
+        label: t('statements.row.transfer', { account: accountName(p.iban), date: p.date }),
+      })),
   ];
   if (partnerOpen) partnerChoices.unshift({ value: '', label: t('statements.row.transferOpen') });
 
@@ -100,6 +113,17 @@ export function StatementRowLine({ plan, row, decision, takenLinks, categories, 
   return (
     <li className={`statement-row${eff.open ? ' is-open' : ''}`}>
       <div className="statement-row-main">
+        {select && (
+          <input
+            type="checkbox"
+            className="row-check"
+            aria-label={t('statements.group.select', { text: row.text })}
+            checked={select.checked}
+            disabled={select.disabled}
+            ref={select.inputRef}
+            onChange={(event) => select.onToggle(event.target.checked)}
+          />
+        )}
         <span className="statement-period">{row.bookingDate}</span>
         <span className="statement-row-text">{row.text}</span>
         <span className={row.cents > 0 ? 'statement-row-amount in' : 'statement-row-amount'}>{formatCents(row.cents)}</span>
@@ -107,91 +131,97 @@ export function StatementRowLine({ plan, row, decision, takenLinks, categories, 
         {row.previous === 'skipped' && <span className="chip none">{t('statements.row.skipped')}</span>}
       </div>
       {details !== row.text && <p className="statement-row-details">{details}</p>}
-      <div className="statement-row-controls">
-        <SelectMenu
-          label={t('statements.row.column.booking')}
-          hideLabel
-          value={bookingValue(eff.booking)}
-          choices={bookingChoices}
-          onChange={(value) => {
-            if (value === '') return;
-            if (value === 'new' || value === 'skip') onDecide({ booking: value });
-            else onDecide({ booking: { link: Number(value.slice(5)) } });
-          }}
-        />
-        {row.partners.length > 0 && (
-          <SelectMenu
-            label={t('statements.row.column.transfer')}
-            hideLabel
-            value={eff.partner ?? (partnerOpen ? '' : 'none')}
-            choices={partnerChoices}
-            onChange={(value) => {
-              if (value === '') return;
-              onDecide({ partner: value === 'none' ? null : value });
-            }}
-          />
-        )}
-        {row.partners.length === 0 && row.ownTransfer && eff.partner === null && (
-          <span className="statement-period">{t('statements.row.transferNoPartner')}</span>
-        )}
-        {isNew ? (
-          <>
-            <input
-              type="text"
-              className="cat-input"
-              aria-label={t('statements.row.text')}
-              value={eff.text}
-              onChange={(event) => onDecide({ text: event.target.value })}
+      {member !== 'linked' && (
+        <div className="statement-row-controls">
+          {editable && (
+            <SelectMenu
+              label={t('statements.row.column.booking')}
+              hideLabel
+              value={bookingValue(eff.booking)}
+              choices={bookingChoices}
+              onChange={(value) => {
+                if (value === '') return;
+                if (value === 'new' || value === 'skip') onDecide({ booking: value });
+                else onDecide({ booking: { link: Number(value.slice(5)) } });
+              }}
             />
-            <CategoryPicker
-              label={t('statements.row.category')}
-              choices={categoryChoices(categories)}
-              noneLabel={t('statements.review.noCategory')}
-              onPick={(id) => onDecide({ categoryId: id })}
-              onNone={() => onDecide({ categoryId: null })}
-            >
+          )}
+          {editable && row.partners.length > 0 && (
+            <SelectMenu
+              label={t('statements.row.column.transfer')}
+              hideLabel
+              value={eff.partner ?? (partnerOpen ? '' : 'none')}
+              choices={partnerChoices}
+              onChange={(value) => {
+                if (value === '') return;
+                onDecide({ partner: value === 'none' ? null : value });
+              }}
+            />
+          )}
+          {editable && row.partners.length === 0 && row.ownTransfer && eff.partner === null && (
+            <span className="statement-period">{t('statements.row.transferNoPartner')}</span>
+          )}
+          {isNew ? (
+            <>
+              {editable && (
+                <input
+                  type="text"
+                  className="cat-input"
+                  aria-label={t('statements.row.text')}
+                  value={eff.text}
+                  onChange={(event) => onDecide({ text: event.target.value })}
+                />
+              )}
+              <CategoryPicker
+                label={t('statements.row.category')}
+                choices={categoryChoices(categories)}
+                noneLabel={t('statements.review.noCategory')}
+                onPick={(id) => onDecide({ categoryId: id })}
+                onNone={() => onDecide({ categoryId: null })}
+              >
+                <CategoryPill
+                  // Neuer Schlüssel je Vorschlag: Ein geänderter Vorschlag bewegt sich erneut.
+                  key={arriving ? eff.categoryId : 'still'}
+                  categoryId={eff.categoryId}
+                  label={categoryLabel}
+                  tree={categories}
+                  missing={eff.categoryId === null && !eff.transfer}
+                  className={arriving ? 'as-arrive' : undefined}
+                  style={arriving ? delay : undefined}
+                />
+              </CategoryPicker>
+              {sources.map((source) => {
+                const moving = source.assistant && textArriving;
+                return (
+                  <span
+                    // Neuer Schlüssel je Text: Ein geänderter Vorschlag bewegt sich erneut.
+                    key={`${source.textOnly}:${moving ? eff.text : 'still'}`}
+                    className={`statement-source${source.assistant ? ' assistant' : ''}${moving ? ' as-arrive' : ''}`}
+                    style={moving ? delay : undefined}
+                  >
+                    {source.assistant && <Icon name="sparkle" />}
+                    {source.label}
+                  </span>
+                );
+              })}
+              {editable && edited && partyCount > 0 && (
+                <button type="button" className="btn" onClick={onApplyParty}>
+                  {t('statements.review.applyParty', { n: partyCount, party: row.text })}
+                </button>
+              )}
+            </>
+          ) : (
+            isPair && (
               <CategoryPill
-                // Neuer Schlüssel je Vorschlag: Ein geänderter Vorschlag bewegt sich erneut.
-                key={arriving ? eff.categoryId : 'still'}
-                categoryId={eff.categoryId}
-                label={categoryLabel}
+                categoryId={plan.transferCategoryId}
+                label={t('statements.row.ownAccounts')}
                 tree={categories}
-                missing={eff.categoryId === null && !eff.transfer}
-                className={arriving ? 'as-arrive' : undefined}
-                style={arriving ? delay : undefined}
+                missing={plan.transferCategoryId === null}
               />
-            </CategoryPicker>
-            {sources.map((source) => {
-              const moving = source.assistant && textArriving;
-              return (
-                <span
-                  // Neuer Schlüssel je Text: Ein geänderter Vorschlag bewegt sich erneut.
-                  key={`${source.textOnly}:${moving ? eff.text : 'still'}`}
-                  className={`statement-source${source.assistant ? ' assistant' : ''}${moving ? ' as-arrive' : ''}`}
-                  style={moving ? delay : undefined}
-                >
-                  {source.assistant && <Icon name="sparkle" />}
-                  {source.label}
-                </span>
-              );
-            })}
-            {edited && partyCount > 0 && (
-              <button type="button" className="btn" onClick={onApplyParty}>
-                {t('statements.review.applyParty', { n: partyCount, party: row.text })}
-              </button>
-            )}
-          </>
-        ) : (
-          isPair && (
-            <CategoryPill
-              categoryId={plan.transferCategoryId}
-              label={t('statements.row.ownAccounts')}
-              tree={categories}
-              missing={plan.transferCategoryId === null}
-            />
-          )
-        )}
-      </div>
+            )
+          )}
+        </div>
+      )}
     </li>
   );
 }
