@@ -1,4 +1,5 @@
 import type { BookInfo } from '@mosaix/core';
+import { createAssistantApi, type AssistantApi } from './assistant';
 import { createBalancesApi, type BalancesApi } from './balances';
 import { createExportsApi, type ExportsApi } from './exports';
 import { createImportsApi, type ImportsApi } from './imports';
@@ -34,6 +35,7 @@ export interface Api {
   exports(bookId: string): ExportsApi;
   balances(bookId: string): BalancesApi;
   statements(bookId: string): StatementsApi;
+  assistant(bookId: string): AssistantApi;
 }
 
 export type BinaryRequest = (path: string) => Promise<Uint8Array>;
@@ -44,9 +46,10 @@ function apiErrorFrom(status: number, data: unknown): ApiError {
 }
 
 export function createApi(conn: Connection, fetchFn: typeof fetch = fetch): Api {
-  const request: Request = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+  const request: Request = async <T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> => {
     const headers: Record<string, string> = { authorization: `Bearer ${conn.token}` };
     const init: RequestInit = { method, headers };
+    if (signal) init.signal = signal;
     if (body !== undefined) {
       headers['content-type'] = 'application/json';
       init.body = JSON.stringify(body);
@@ -85,5 +88,6 @@ export function createApi(conn: Connection, fetchFn: typeof fetch = fetch): Api 
     exports: (bookId) => createExportsApi(request, requestBinary, bookId),
     balances: (bookId) => createBalancesApi(request, bookId),
     statements: (bookId) => createStatementsApi(conn, request, bookId, fetchFn),
+    assistant: (bookId) => createAssistantApi(request, bookId),
   };
 }

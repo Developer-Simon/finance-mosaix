@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
+import type { AssistantApi } from '../../src/renderer/src/api/assistant';
 import { ApiError, type Api } from '../../src/renderer/src/api/client';
 import type { BalancesApi } from '../../src/renderer/src/api/balances';
 import type { ExportsApi } from '../../src/renderer/src/api/exports';
@@ -24,6 +25,7 @@ const fakeApi = (over: Partial<Api> = {}): Api => ({
   exports: vi.fn(() => ({}) as ExportsApi),
   balances: vi.fn(() => ({}) as BalancesApi),
   statements: vi.fn(() => ({}) as StatementsApi),
+  assistant: vi.fn(() => ({}) as AssistantApi),
   reports: vi.fn(() => ({ overview: () => new Promise(() => {}) }) as unknown as ReportsApi),
   ...over,
 });

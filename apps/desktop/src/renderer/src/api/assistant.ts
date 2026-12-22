@@ -1,0 +1,63 @@
+import type { ConversationEntry, DataScope, ScopeSample } from '@mosaix/core/assistant';
+import type { AccountChoices } from '@mosaix/core/statements';
+import type { Request } from './ledger';
+
+export type { ConversationEntry, DataScope, ScopeSample };
+
+export type AssistantModel = 'haiku' | 'sonnet' | 'opus';
+
+/** Spiegel von AssistantStatus im Server. */
+export interface AssistantStatus {
+  available: boolean;
+  enabled: boolean;
+  connection: { state: 'disconnected' | 'ready'; name: string | null };
+  startCommand: string | null;
+  desktop: { config: string; prompt: string } | null;
+  model: AssistantModel | null;
+  cacheExpiresAt: string | null;
+  keepCacheWarm: boolean;
+}
+
+/** Spiegel der Ansicht des Gesprächs zu einem Buch. */
+export interface AssistantView {
+  revision: number;
+  status: AssistantStatus;
+  busy: boolean;
+  entries: ConversationEntry[];
+  discardable: string[];
+  suggestions: { key: string; categoryId: number }[];
+  scope: DataScope;
+  consent: boolean;
+}
+
+/** Anhang einer Nachricht: die angenommenen Auszüge, ihre Konten und die gewählten Zeilen. */
+export interface Attachment { importId: string; accounts: AccountChoices; keys: string[] }
+
+export interface AssistantApi {
+  view(after: number | null, signal: AbortSignal): Promise<AssistantView>;
+  send(body: { text: string; attachment: Attachment | null; consent: boolean }): Promise<AssistantView>;
+  cancel(): Promise<AssistantView>;
+  discard(messageId: string): Promise<AssistantView>;
+  setScope(scope: DataScope): Promise<AssistantView>;
+  sample(body: { attachment: Attachment; scope: DataScope }): Promise<ScopeSample>;
+  setEnabled(
+    enabled: boolean,
+    options?: { model?: AssistantModel | null; keepCacheWarm?: boolean },
+  ): Promise<AssistantStatus>;
+}
+
+export function createAssistantApi(request: Request, bookId: string): AssistantApi {
+  const base = `/api/books/${encodeURIComponent(bookId)}/assistant`;
+
+  return {
+    view: (after, signal) =>
+      request('GET', after === null ? base : `${base}?after=${after}`, undefined, signal),
+    send: (body) => request('POST', `${base}/messages`, body),
+    cancel: () => request('POST', `${base}/cancel`),
+    discard: (messageId) => request('POST', `${base}/messages/${encodeURIComponent(messageId)}/discard`),
+    setScope: (scope) => request('PUT', `${base}/scope`, scope),
+    sample: (body) => request('POST', `${base}/sample`, body),
+    // Der Schalter gilt für die ganze App, nicht je Buch.
+    setEnabled: (enabled, options) => request('PUT', '/api/assistant', { enabled, ...options }),
+  };
+}

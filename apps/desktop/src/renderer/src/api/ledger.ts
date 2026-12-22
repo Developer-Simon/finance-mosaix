@@ -15,7 +15,7 @@ export interface HistoryState { canUndo: boolean; canRedo: boolean }
 /** Gemerkte Kategorie für Umbuchungen zwischen eigenen Konten; null, wenn keine (mehr) vorhanden ist. */
 export interface TransferCategory { categoryId: number | null }
 
-export type Request = <T>(method: string, path: string, body?: unknown) => Promise<T>;
+export type Request = <T>(method: string, path: string, body?: unknown, signal?: AbortSignal) => Promise<T>;
 
 export interface LedgerApi {
   accounts(): Promise<Account[]>;
