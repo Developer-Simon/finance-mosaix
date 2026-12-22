@@ -94,9 +94,10 @@ export class AssistantHub {
     const { db } = this.registry.get(bookId);
     this.detach();
     const conversation = new Conversation(db, () => this.notify());
+    // Vorher setzen: connect meldet Änderungen, und ein Listener darf das Gespräch dann lesen.
+    this.current = { bookId, conversation };
     conversation.connect(this.connector);
     this.connector.setHost(conversation);
-    this.current = { bookId, conversation };
     this.notify();
     return conversation;
   }

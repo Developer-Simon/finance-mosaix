@@ -209,3 +209,14 @@ test('overlapping switch calls leave no socket server behind', async () => {
   await hub.setEnabled(false);
   expect(opened.open - before.open).toBe(opened.closed - before.closed);
 });
+
+test('a change listener may read the conversation of the book', async () => {
+  const hub = hubWith();
+  const id = registry.create({ name: 'Privat', password: null }).id;
+  hub.onChange(() => { hub.conversation(id); });
+  const conversation = hub.conversation(id);
+  expect(hub.conversation(id)).toBe(conversation);
+  const status = await hub.setEnabled(true);
+  expect(status).toMatchObject({ enabled: true });
+  expect(hub.status().startCommand).toEqual(expect.any(String));
+});
