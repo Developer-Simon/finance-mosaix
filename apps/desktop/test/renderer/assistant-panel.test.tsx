@@ -75,10 +75,10 @@ test('andere Agenten: Eintrag, Befehl, Argumente, Umgebung und ein Startsatz ohn
   const config = JSON.stringify({ mcpServers: { 'finance-mosaix': { command: '/opt/app', args: ['proxy.js', '/run/c.json'], env: { A: '1' } } } });
   const offline = { ...status, connection: { state: 'disconnected' as const, name: null }, desktop: { config, prompt: '/chat' } };
   render(<Harness control={fake({ view: view({ status: offline }) })} />);
-  await user.click(screen.getByRole('button', { name: 'Andere' }));
-  const codes = () => [...document.querySelectorAll('.as-setup code')].map((e) => e.textContent);
+  const codes = () => [...document.querySelectorAll('[data-open="true"] code')].map((e) => e.textContent);
+  await user.click(screen.getByRole('button', { name: /GitHub Copilot/ }));
   expect(codes()[0]).toContain('"type": "local"');
-  await user.selectOptions(screen.getByRole('combobox', { name: 'Programm' }), 'generic');
+  await user.click(screen.getByRole('button', { name: /Anderes Programm/ }));
   const shown = codes();
   expect(shown).toContain(config);
   expect(shown).toContain('/opt/app');
@@ -92,8 +92,8 @@ test('andere Agenten: ein unlesbarer Eintrag bleibt als Text stehen', async () =
   const user = userEvent.setup();
   const offline = { ...status, connection: { state: 'disconnected' as const, name: null }, desktop: { config: 'kein json', prompt: '/chat' } };
   render(<Harness control={fake({ view: view({ status: offline }) })} />);
-  await user.click(screen.getByRole('button', { name: 'Andere' }));
-  expect([...document.querySelectorAll('.as-setup code')].map((e) => e.textContent)).toContain('kein json');
+  await user.click(screen.getByRole('button', { name: /Anderes Programm/ }));
+  expect([...document.querySelectorAll('[data-open="true"] code')].map((e) => e.textContent)).toContain('kein json');
 });
 
 test('ein stummer Agent steht als „antwortet nicht“ mit Hinweis da', () => {
@@ -129,11 +129,19 @@ describe('end of the conversation', () => {
     render(<Harness control={control} text="Hallo" />);
     expect(screen.getByText('claude --model haiku')).toBeTruthy();
     expect(sendButton().disabled).toBe(true);
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Modell' }), 'Keine Vorgabe');
+    expect(screen.getByText(de['assistant.setup.mcp'])).toBeTruthy();
+    // Claude zuerst und offen, Codex als Zweites.
+    const rows = [...document.querySelectorAll('.as-program > button')];
+    expect(rows.slice(0, 2).map((row) => row.querySelector('.as-program-name')!.textContent)).toEqual(['Claude', 'OpenAI Codex']);
+    expect(rows[0]!.getAttribute('aria-expanded')).toBe('true');
+    await user.click(screen.getByRole('button', { name: 'Standard' }));
     expect(control.setModel).toHaveBeenCalledWith(null);
-    await user.click(screen.getByRole('button', { name: 'Claude Desktop' }));
+    await user.click(screen.getByRole('button', { name: 'Desktop-App' }));
     expect(screen.getByText('/chat')).toBeTruthy();
-    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Modell' })).toBeNull();
+    await user.click(rows[1]!);
+    expect(rows[0]!.getAttribute('aria-expanded')).toBe('false');
+    expect(rows[1]!.getAttribute('aria-expanded')).toBe('true');
   });
 
   test('copy shows the confirmation for 1.5 seconds', async () => {

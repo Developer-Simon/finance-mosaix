@@ -127,11 +127,40 @@ aside.assistant.instant, .window aside.assistant.instant { transition:none; }
 .as-msg-me { white-space:pre-wrap; overflow-wrap:anywhere; }
 .as-msg-ai { overflow-wrap:anywhere; }
 .as-reply ul, .as-reply ol { margin:0 0 8px; padding-left:20px; }
-.as-setup .segmented { display:grid; margin-bottom:14px; }
-/* Drei Anschlussarten müssen auch in die schmale Fläche passen. */
-.as-setup .segmented button { padding:4px 2px; font-size:12px; }
-.as-setup label { display:flex; align-items:center; gap:8px; margin-bottom:6px; color:var(--text-2); }
-.as-setup select { font:inherit; color:var(--text); background:var(--surface); border:1px solid var(--line-strong); border-radius:7px; padding:3px 6px; }
+.as-setup .segmented { display:grid; margin-bottom:12px; }
+.as-setup .segmented button { padding:4px 6px; font-size:12px; }
+.as-label { display:block; margin-bottom:4px; font-size:12px; color:var(--text-2); }
+.as-way .segmented { margin-bottom:0; }
+.as-setup small.as-hint { margin-bottom:12px; }
+
+/* Programmliste: eine Gruppe von Zeilen, jede klappt unter sich auf. */
+.as-setup .as-programs { list-style:none; margin:0; padding:0; border:1px solid var(--line); border-radius:12px; background:var(--surface); overflow:clip; }
+.as-program + .as-program { border-top:1px solid var(--line); }
+.as-program > button { all:unset; box-sizing:border-box; display:grid; grid-template-columns:1fr auto; column-gap:10px;
+  width:100%; padding:9px 12px; cursor:default; transition:background-color 150ms ease; }
+.as-program > button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.as-program > button:active { background:var(--line); transition:none; }
+.as-program-name { font-weight:600; }
+.as-program-cost { grid-column:1; font-size:11.5px; line-height:1.4; color:var(--text-2); }
+.as-program > button .as-chev { grid-column:2; grid-row:1 / span 2; align-self:center; width:11px; height:11px; color:var(--text-3);
+  transition:transform 200ms var(--ease-out); }
+.as-program[data-open="true"] > button .as-chev { transform:rotate(90deg); }
+.as-program-body { display:grid; grid-template-rows:0fr; visibility:hidden;
+  transition:grid-template-rows 240ms var(--ease-out), visibility 0s 240ms; }
+.as-program[data-open="true"] > .as-program-body { grid-template-rows:1fr; visibility:visible;
+  transition:grid-template-rows 240ms var(--ease-out); }
+.as-program-body > div { min-height:0; overflow:hidden; }
+.as-program-content { padding:4px 12px 12px; opacity:0; transition:opacity 160ms ease; }
+.as-program[data-open="true"] .as-program-content { opacity:1; }
+@starting-style { .as-program[data-open="true"] .as-program-content { opacity:0; } }
+/* Auf der Zeilenfläche heben sich die Befehlsfelder mit dem Fensterhintergrund ab. */
+.as-program .as-cmd { background:var(--bg); }
+.as-program ol + small { margin-top:10px; }
+.as-setup .as-programs + small { margin-top:8px; }
+@media (prefers-reduced-motion:reduce) {
+  .as-program-body, .as-program[data-open="true"] > .as-program-body { transition:none; }
+  .as-program > button .as-chev { transition:none; }
+}
 .as-sent pre { margin:0 10px 8px; padding:8px; border-radius:8px; background:var(--bg); white-space:pre-wrap; overflow-wrap:anywhere;
   font:11.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; max-height:220px; overflow:auto; }
 .as-sent details > summary { padding:6px 10px; }

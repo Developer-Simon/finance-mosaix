@@ -90,7 +90,8 @@ export function ChatLog({ control, enableRef }: { control: AssistantControl; ena
 
   useLayoutEffect(() => {
     const el = log.current!;
-    if (nearEnd.current || ownCount > own.current) {
+    // Ohne Verlauf bleibt der Anfang stehen: die Einrichtung beginnt oben mit der Erklärung.
+    if (entries.length > 0 && (nearEnd.current || ownCount > own.current)) {
       el.scrollTop = el.scrollHeight;
       nearEnd.current = true;
     }

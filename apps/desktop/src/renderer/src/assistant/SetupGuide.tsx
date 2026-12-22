@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { AssistantModel, AssistantStatus } from '../api/assistant';
+import { Icon } from '../shell/icons';
 import { Segmented } from '../ui/Segmented';
 import { t } from '../i18n';
-import { OTHER_AGENTS, serverEntry, snippet } from './otherAgents';
+import { OTHER_AGENTS, serverEntry, snippet, type OtherAgent, type OtherAgentId } from './otherAgents';
 
 const MODELS: readonly AssistantModel[] = ['haiku', 'sonnet', 'opus'];
 const COPIED_MS = 1500;
@@ -31,18 +32,11 @@ function Command({ text }: { text: string }) {
   );
 }
 
-function OtherAgents({ config }: { config: string }) {
-  const [agent, setAgent] = useState(OTHER_AGENTS[0]!);
+function AgentSetup({ agent, config }: { agent: OtherAgent; config: string }) {
   const entry = serverEntry(config);
   const env = entry ? Object.entries(entry.env).map(([key, value]) => `${key}=${value}`).join('\n') : '';
   return (
     <>
-      <label>
-        {t('assistant.setup.other.agent')}
-        <select value={agent.id} onChange={(e) => setAgent(OTHER_AGENTS.find((a) => a.id === e.target.value) ?? agent)}>
-          {OTHER_AGENTS.map((a) => <option key={a.id} value={a.id}>{a.name || t('assistant.setup.other.generic')}</option>)}
-        </select>
-      </label>
       {agent.id === 'lmstudio' && <p>{t('assistant.setup.other.local')}</p>}
       <ol>
         <li>
@@ -72,53 +66,118 @@ function OtherAgents({ config }: { config: string }) {
   );
 }
 
-export function SetupGuide({ status, onModel }: {
-  status: AssistantStatus;
-  onModel(model: AssistantModel | null): void;
-}) {
-  const [agent, setAgent] = useState<'code' | 'desktop' | 'other'>('code');
+/** Claude: Terminal (Claude Code) und Desktop-App unter einem Eintrag. */
+function ClaudeSetup({ status, onModel }: SetupProps) {
+  const [way, setWay] = useState<'code' | 'desktop'>('code');
+  const model = status.model ?? 'none';
   return (
-    <div className="as-setup as-state">
-      <h3>{t('assistant.setup.title')}</h3>
-      <p>{t('assistant.setup.text')}</p>
-      <Segmented<'code' | 'desktop' | 'other'>
-        label={t('assistant.setup.title')}
-        value={agent}
+    <>
+      <Segmented<'code' | 'desktop'>
+        label={t('assistant.setup.claude.way')}
+        value={way}
         choices={[
-          { value: 'code', label: 'Claude Code' },
-          { value: 'desktop', label: 'Claude Desktop' },
-          { value: 'other', label: t('assistant.setup.other') },
+          { value: 'code', label: t('assistant.setup.claude.code') },
+          { value: 'desktop', label: t('assistant.setup.claude.desktop') },
         ]}
-        onChange={setAgent}
+        onChange={setWay}
       />
-      {agent === 'code' && status.startCommand !== null && (
-        <>
+      {way === 'code' && status.startCommand !== null && (
+        <div className="as-way">
+          <span className="as-label">{t('assistant.model.label')}</span>
+          <Segmented<AssistantModel | 'none'>
+            label={t('assistant.model.label')}
+            value={model}
+            choices={[...MODELS, 'none' as const].map((m) => ({ value: m, label: t(`assistant.model.${m}`) }))}
+            onChange={(m) => onModel(m === 'none' ? null : m)}
+          />
+          <small className="as-hint">{t(`assistant.model.hint.${model}`)}</small>
           <b>{t('assistant.setup.code.step')}</b>
-          {/* Natives Menü: ein schwebendes läge wegen backdrop-filter der Fläche falsch. */}
-          <label>
-            {t('assistant.model.label')}
-            <select
-              value={status.model ?? ''}
-              onChange={(e) => onModel(MODELS.find((m) => m === e.target.value) ?? null)}
-            >
-              {MODELS.map((m) => <option key={m} value={m}>{t(`assistant.model.${m}`)}</option>)}
-              <option value="">{t('assistant.model.none')}</option>
-            </select>
-          </label>
           <Command text={status.startCommand} />
-          <small>{t('assistant.setup.code.note')} {t('assistant.setup.history')}</small>
-        </>
+          <small>{t('assistant.setup.claude.code.cost')} {t('assistant.setup.code.note')} {t('assistant.setup.history')}</small>
+        </div>
       )}
-      {agent === 'desktop' && status.desktop !== null && (
-        <>
+      {way === 'desktop' && status.desktop !== null && (
+        <div className="as-way">
           <ol>
             <li><b>{t('assistant.setup.desktop.config')}</b><Command key="config" text={status.desktop.config} /></li>
             <li><b>{t('assistant.setup.desktop.prompt')}</b><Command key="prompt" text={status.desktop.prompt} /></li>
           </ol>
-          <small>{t('assistant.setup.desktop.note')} {t('assistant.setup.history')}</small>
-        </>
+          <small>{t('assistant.setup.claude.desktop.cost')} {t('assistant.setup.desktop.note')} {t('assistant.setup.history')}</small>
+        </div>
       )}
-      {agent === 'other' && status.desktop !== null && <OtherAgents config={status.desktop.config} />}
+    </>
+  );
+}
+
+/** Aufklappbare Zeile. Geschlossener Inhalt bleibt fürs Zuklappen stehen, ist aber unsichtbar und nicht erreichbar. */
+function Program({ id, name, cost, open, onToggle, children }: {
+  id: string;
+  name: string;
+  cost: string;
+  open: boolean;
+  onToggle(): void;
+  children: ReactNode;
+}) {
+  const body = `as-program-${id}`;
+  // Erst beim ersten Öffnen aufbauen: verdeckte Anleitungen gehören nicht in die Seite.
+  const [used, setUsed] = useState(open);
+  if (open && !used) setUsed(true);
+  return (
+    <li className="as-program" data-open={open}>
+      <button type="button" aria-expanded={open} aria-controls={body} onClick={onToggle}>
+        <span className="as-program-name">{name}</span>
+        <span className="as-program-cost">{cost}</span>
+        <Icon name="chevron" className="icon as-chev" />
+      </button>
+      <div
+        id={body}
+        className="as-program-body"
+        aria-hidden={!open}
+        onTransitionEnd={(e) => {
+          // Klappt eine Zeile darüber zu, kann die gewählte aus dem Blick rutschen.
+          if (open && e.target === e.currentTarget && e.propertyName === 'grid-template-rows') {
+            e.currentTarget.parentElement?.scrollIntoView?.({ block: 'nearest' });
+          }
+        }}
+      >
+        <div>{used && <div className="as-program-content">{children}</div>}</div>
+      </div>
+    </li>
+  );
+}
+
+interface SetupProps {
+  status: AssistantStatus;
+  onModel(model: AssistantModel | null): void;
+}
+
+export function SetupGuide({ status, onModel }: SetupProps) {
+  const [open, setOpen] = useState<'claude' | OtherAgentId | null>('claude');
+  const toggle = (id: 'claude' | OtherAgentId) => setOpen((current) => (current === id ? null : id));
+  const config = status.desktop?.config;
+  return (
+    <div className="as-setup as-state">
+      <h3>{t('assistant.setup.title')}</h3>
+      <p>{t('assistant.setup.mcp')}</p>
+      <p>{t('assistant.setup.text')}</p>
+      <ul className="as-programs" aria-label={t('assistant.setup.programs')}>
+        <Program id="claude" name="Claude" cost={t('assistant.cost.claude')} open={open === 'claude'} onToggle={() => toggle('claude')}>
+          <ClaudeSetup status={status} onModel={onModel} />
+        </Program>
+        {config !== undefined && OTHER_AGENTS.map((agent) => (
+          <Program
+            key={agent.id}
+            id={agent.id}
+            name={agent.name || t('assistant.setup.other.generic')}
+            cost={t(`assistant.cost.${agent.id}`)}
+            open={open === agent.id}
+            onToggle={() => toggle(agent.id)}
+          >
+            <AgentSetup agent={agent} config={config} />
+          </Program>
+        ))}
+      </ul>
+      <small>{t('assistant.cost.note')}</small>
     </div>
   );
 }

@@ -12,8 +12,8 @@ export interface OtherAgent {
 }
 
 export const OTHER_AGENTS: readonly OtherAgent[] = [
-  { id: 'copilot', name: 'GitHub Copilot', file: '~/.copilot/mcp-config.json', format: 'copilot' },
   { id: 'codex', name: 'OpenAI Codex', file: '~/.codex/config.toml', format: 'toml' },
+  { id: 'copilot', name: 'GitHub Copilot', file: '~/.copilot/mcp-config.json', format: 'copilot' },
   { id: 'antigravity', name: 'Google Antigravity', file: '~/.gemini/config/mcp_config.json', format: 'mcpServers' },
   { id: 'goose', name: 'Goose', file: '~/.config/goose/config.yaml', format: 'yaml' },
   { id: 'lmstudio', name: 'LM Studio', file: '~/.lmstudio/mcp.json', format: 'mcpServers' },
