@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import type { LedgerOp, Transaction } from '@mosaix/core';
-import { t, useLocale } from '../i18n';
+import type { CombineBlock, LedgerOp, SeparateState, Transaction } from '@mosaix/core';
+import { t, useLocale, type MessageKey } from '../i18n';
 import { Icon } from '../shell/icons';
 import { MonthGrid } from '../shell/MonthGrid';
 import { Popover, useDismiss } from '../ui/Popover';
 import { deleteOps, duplicateOps, moveToMonthOp } from './rowActions';
 
 const EDGE = 8;
+/** Grund unter einem gesperrten Eintrag: klein und gedämpft, ohne eigene CSS-Datei. */
+const REASON_STYLE = { display: 'block', fontSize: '0.85em', opacity: 0.7 } as const;
 
 interface Point { x: number; y: number }
 
@@ -14,24 +16,34 @@ interface Point { x: number; y: number }
  * Kontextmenü zur Zeile (bzw. Markierung). Wächst aus dem Klickpunkt; weicht am Fensterrand nach links oben aus.
  * Jede Aktion ergibt genau einen `onOps`-Aufruf, also einen Undo-Schritt.
  */
-export function RowMenu({ at, targets, month, onSplit, onOps, onClose }: {
+export function RowMenu({ at, targets, month, check, onSplit, onOps, onCombine, onSeparate, onClose }: {
   at: Point | null;
   targets: Transaction[];
   month: string;
+  check(ids: number[]): Promise<{ combine: CombineBlock | null; separate: SeparateState }>;
   onSplit(tx: Transaction): void;
   onOps(ops: LedgerOp[]): void;
+  onCombine(txs: Transaction[]): void;
+  onSeparate(tx: Transaction): void;
   onClose(): void;
 }) {
   useLocale();
   const [view, setView] = useState<'items' | 'move'>('items');
   const [pos, setPos] = useState<Point | null>(null);
+  const [answer, setAnswer] = useState<{ combine: CombineBlock | null; separate: SeparateState } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  // Aktuelle Prüfung und Ziele; der Öffnen-Effekt liest sie, ohne bei jedem Render neu zu fragen.
+  const checkRef = useRef({ check, ids: targets.map((tx) => tx.id) });
+  checkRef.current = { check, ids: targets.map((tx) => tx.id) };
   // Fokus vor dem Öffnen; kommt beim Schließen per Escape oder Aktion dorthin zurück.
   const opener = useRef<HTMLElement | null>(null);
   // Welcher Öffnen-Vorgang den ersten Eintrag bereits fokussiert hat.
   const focusedFor = useRef<object | null>(null);
   const open = at !== null;
   const single = targets.length === 1 ? targets[0] : undefined;
+  const combineOk = answer !== null && answer.combine === null;
+  const separateShown = single !== undefined && answer !== null && answer.separate !== 'hidden';
+  const separateOk = answer?.separate === 'ready';
 
   const restoreFocus = useCallback(() => opener.current?.focus?.(), []);
   // Escape (byKey) gibt den Fokus zurück, ein Klick außerhalb nicht: dort hat der Nutzer schon woanders hingeklickt.
@@ -46,6 +58,25 @@ export function RowMenu({ at, targets, month, onSplit, onOps, onClose }: {
     if (at === null) return;
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setView('items');
+  }, [at]);
+
+  // Einmal pro Öffnen prüfen. Eine Antwort nach dem Schließen (oder nach einem neuen Öffnen) wird verworfen.
+  useEffect(() => {
+    setAnswer(null);
+    if (at === null) return;
+    let live = true;
+    const { check: ask, ids } = checkRef.current;
+    ask(ids).then(
+      (res) => {
+        if (live) setAnswer(res);
+      },
+      () => {
+        // Fehler: „Zusammenrechnen“ bleibt gesperrt, „Trennen“ fehlt.
+      },
+    );
+    return () => {
+      live = false;
+    };
   }, [at]);
 
   // Erst nach dem Platzieren (sichtbar) fokussieren, sonst nimmt ein verstecktes Element den Fokus nicht an.
@@ -104,6 +135,39 @@ export function RowMenu({ at, targets, month, onSplit, onOps, onClose }: {
             >
               <Icon name="split" />{t('ledger.splitAction')}
             </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="menu-item"
+              disabled={!combineOk}
+              onClick={() => {
+                if (!combineOk) return;
+                restoreFocus();
+                onClose();
+                onCombine(targets);
+              }}
+            >
+              <Icon name="combine" />
+              <span>{t('ledger.menu.combine')}</span>
+              {answer?.combine ? <span className="menu-reason" style={REASON_STYLE}>{t(`combine.block.${answer.combine}` as MessageKey)}</span> : null}
+            </button>
+            {separateShown && (
+              <button
+                type="button"
+                role="menuitem"
+                className="menu-item"
+                disabled={!separateOk}
+                onClick={() => {
+                  if (!separateOk || single === undefined) return;
+                  onClose();
+                  onSeparate(single);
+                }}
+              >
+                <Icon name="split" />
+                <span>{t('ledger.menu.separate')}</span>
+                {answer?.separate === 'blocked' ? <span className="menu-reason" style={REASON_STYLE}>{t('combine.separateBlocked')}</span> : null}
+              </button>
+            )}
             <button
               type="button"
               role="menuitem"

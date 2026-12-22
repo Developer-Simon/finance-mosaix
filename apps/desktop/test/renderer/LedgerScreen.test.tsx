@@ -4,6 +4,7 @@ import type { BalancesApi } from '../../src/renderer/src/api/balances';
 import type { LedgerApi } from '../../src/renderer/src/api/ledger';
 import type { LedgerOp, Transaction } from '@mosaix/core';
 import { LedgerScreen } from '../../src/renderer/src/ledger/LedgerScreen';
+import { ApiError } from '../../src/renderer/src/api/client';
 import { accounts, cats, mkTx } from './fixtures';
 
 vi.mock('../../src/renderer/src/ledger/ListGrid', async () => {
@@ -11,13 +12,14 @@ vi.mock('../../src/renderer/src/ledger/ListGrid', async () => {
   type Props = {
     transactions: Transaction[];
     focusNewRow?: number;
+    selectTx?: { id: number; n: number };
     onOps(ops: LedgerOp[], info: { skipped: number }): void;
     onSelectionChange(info: { rows: number[]; amountCents: number | null }): void;
     onRowMenu(row: number, at: { x: number; y: number }): void;
   };
   return {
     ListGrid: (props: Props) =>
-      createElement('div', { 'data-testid': 'list', 'data-focus': props.focusNewRow ?? '' },
+      createElement('div', { 'data-testid': 'list', 'data-focus': props.focusNewRow ?? '', 'data-select': props.selectTx ? `${props.selectTx.id}:${props.selectTx.n}` : '' },
         createElement('button', { onClick: () => props.onRowMenu(1, { x: 120, y: 80 }) }, 'stub-context'),
         createElement('button', { onClick: () => props.onSelectionChange({ rows: [0, 1], amountCents: -150 }) }, 'stub-select-two'),
         createElement('button', { onClick: () => props.onOps([], { skipped: 2 }) }, 'stub-skipped'),
@@ -52,6 +54,9 @@ function fakeApi(over: { canUndo?: boolean } = {}) {
     batch: vi.fn().mockResolvedValue({ created: [], updated: [1], deleted: [], canUndo: true, canRedo: false }),
     createAccount: vi.fn(async (input: { name: string }) => ({ id: 9, name: input.name, archived: false })),
     undo: vi.fn(), redo: vi.fn(),
+    combineCheck: vi.fn(async () => ({ combine: null, separate: 'hidden' })),
+    combine: vi.fn(async () => ({ created: [], updated: [1], deleted: [2], canUndo: true, canRedo: false })),
+    separate: vi.fn(),
   };
   return api as unknown as LedgerApi & typeof api;
 }
@@ -131,6 +136,29 @@ describe('LedgerScreen', () => {
     renderScreen(fakeApi({ canUndo: false }));
     await screen.findByText(/2 Buchungen/);
     expect((screen.getByRole('button', { name: 'Rückgängig' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  test('combining calls the API, reloads and selects the remaining booking', async () => {
+    const api = fakeApi();
+    renderScreen(api);
+    await screen.findByText(/2 Buchungen/);
+    fireEvent.click(screen.getByRole('button', { name: 'stub-select-two' }));
+    fireEvent.click(screen.getByRole('button', { name: 'stub-context' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Zusammenrechnen/ }));
+    await waitFor(() => expect(api.combine).toHaveBeenCalledWith([1, 2]));
+    await waitFor(() => expect(screen.getByTestId('list').getAttribute('data-select')).toBe('1:1'));
+    expect(api.transactions.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  test('a failed combine shows the message', async () => {
+    const api = fakeApi();
+    api.combine.mockRejectedValueOnce(new ApiError(409, 'cannot_combine', 'Diese Buchungen lassen sich nicht zusammenrechnen oder trennen.'));
+    renderScreen(api);
+    await screen.findByText(/2 Buchungen/);
+    fireEvent.click(screen.getByRole('button', { name: 'stub-select-two' }));
+    fireEvent.click(screen.getByRole('button', { name: 'stub-context' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Zusammenrechnen/ }));
+    expect(await screen.findByText('Diese Buchungen lassen sich nicht zusammenrechnen oder trennen.')).toBeTruthy();
   });
 
   test('add button raises focusNewRow for the grid', () => {

@@ -81,9 +81,12 @@ export function ListGrid(props: {
   /** Rechtsklick auf eine Zelle; `at` in Fensterkoordinaten. */
   onRowMenu(row: number, at: { x: number; y: number }): void;
   focusNewRow?: number;
+  /** Markiert die Zeile der Buchung, sobald sie geladen ist; ein neues `n` löst erneut aus. */
+  selectTx?: { id: number; n: number };
 }) {
-  const { transactions, lookups, defaultAccountId, onOps, onError, onSelectionChange, onOpenSplit, onRowMenu, focusNewRow } = props;
+  const { transactions, lookups, defaultAccountId, onOps, onError, onSelectionChange, onOpenSplit, onRowMenu, focusNewRow, selectTx } = props;
   const gridRef = useRef<DataEditorRef>(null);
+  const handledSelect = useRef<number | undefined>(undefined);
   const columnOf = useRef(new WeakMap<object, ListColumn>());
   const rowOf = useRef(new WeakMap<object, number>());
   // Zeile des gerade geöffneten Kategorie-Editors; gesetzt in provideEditor, bevor der Editor rendert.
@@ -107,6 +110,14 @@ export function ListGrid(props: {
     });
     gridRef.current?.scrollTo(col, row);
   }, []);
+
+  useEffect(() => {
+    if (!selectTx || handledSelect.current === selectTx.n) return;
+    const row = transactions.findIndex((tx) => tx.id === selectTx.id);
+    if (row < 0) return;
+    handledSelect.current = selectTx.n;
+    focusRow(row);
+  }, [selectTx, transactions, focusRow]);
 
   const createBlank = useCallback(async (): Promise<number | undefined> => {
     const result = await onOps([{
