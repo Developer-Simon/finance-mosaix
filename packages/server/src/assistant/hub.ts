@@ -37,6 +37,8 @@ export class AssistantHub {
   private endpoint: Endpoint | null = null;
   private listener: Listener | null = null;
   private current: { bookId: string; conversation: Conversation } | null = null;
+  /** Reihe für Start, Ein/Aus und Stopp: sie laufen nie gleichzeitig. */
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor(opts: AssistantHubOptions) {
     this.registry = opts.registry;
@@ -49,28 +51,32 @@ export class AssistantHub {
   }
 
   /** Öffnet den Endpunkt, wenn er zuletzt eingeschaltet war. Scheitert das, startet der Server trotzdem aus. */
-  async start(): Promise<void> {
-    if (!this.enabled) return;
-    try {
-      await this.open();
-    } catch {
-      this.enabled = false;
-      this.notify();
-    }
+  start(): Promise<void> {
+    return this.serial(async () => {
+      if (!this.enabled) return;
+      try {
+        await this.open();
+      } catch {
+        this.enabled = false;
+        this.notify();
+      }
+    });
   }
 
   /** Schaltet ein oder aus und merkt sich den Zustand für den nächsten Start. */
-  async setEnabled(enabled: boolean): Promise<AssistantStatus> {
-    if (enabled) {
-      if (this.listener === null) await this.open();
-      this.enabled = true;
-    } else {
-      await this.close();
-      this.enabled = false;
-    }
-    if (this.launch !== null) writeEnabled(this.dataDir, this.enabled);
-    this.notify();
-    return this.status();
+  setEnabled(enabled: boolean): Promise<AssistantStatus> {
+    return this.serial(async () => {
+      if (enabled) {
+        if (this.listener === null) await this.open();
+        this.enabled = true;
+      } else {
+        await this.close();
+        this.enabled = false;
+      }
+      if (this.launch !== null) writeEnabled(this.dataDir, this.enabled);
+      this.notify();
+      return this.status();
+    });
   }
 
   status(): AssistantStatus {
@@ -108,8 +114,15 @@ export class AssistantHub {
   }
 
   /** Beendet den Hub vor dem Schließen der Bücher. Der gespeicherte Zustand bleibt. */
-  async stop(): Promise<void> {
-    await this.close();
+  stop(): Promise<void> {
+    return this.serial(() => this.close());
+  }
+
+  /** Führt fn nach dem bisherigen Schritt aus; ein Fehler bricht die Reihe nicht ab. */
+  private serial<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(fn);
+    this.queue = run.catch(() => undefined);
+    return run;
   }
 
   private async open(): Promise<void> {

@@ -6,8 +6,22 @@ import { fileURLToPath } from 'node:url';
 import { AssistantUnavailableError, BookNotOpenError, BookRegistry } from '@mosaix/core';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { AssistantHub, launchFromEnv } from '../src/assistant/hub';
+
+// Zählt, wie oft ein Socket-Server geöffnet und geschlossen wird.
+const opened = vi.hoisted(() => ({ open: 0, closed: 0 }));
+vi.mock('../src/assistant/listener', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('../src/assistant/listener')>();
+  return {
+    ...mod,
+    listen: async (...args: Parameters<typeof mod.listen>) => {
+      const listener = await mod.listen(...args);
+      opened.open += 1;
+      return { close: async () => { opened.closed += 1; return listener.close(); } };
+    },
+  };
+});
 import type { LaunchSpec } from '../src/assistant/endpoint';
 
 const PROXY = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'assistant', 'proxy-bin.ts');
@@ -185,4 +199,13 @@ test('MOSAIX_ASSISTANT_LAUNCH is read, broken JSON counts as absent', () => {
   expect(launchFromEnv('{kaputt')).toBeNull();
   expect(launchFromEnv(JSON.stringify({ command: 'x', args: [1], env: {} }))).toBeNull();
   expect(launchFromEnv(undefined)).toBeNull();
+});
+
+test('overlapping switch calls leave no socket server behind', async () => {
+  const hub = hubWith();
+  const before = { ...opened };
+  await Promise.all([hub.setEnabled(true), hub.setEnabled(true)]);
+  expect(opened.open - before.open).toBe(1);
+  await hub.setEnabled(false);
+  expect(opened.open - before.open).toBe(opened.closed - before.closed);
 });
