@@ -98,7 +98,11 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
   await app.register(ledgerRoutes, { registry: opts.registry, sessions });
   await app.register(balanceRoutes, { registry: opts.registry, sessions });
   await app.register(importRoutes, { registry: opts.registry, sessions });
-  await app.register(statementRoutes, { registry: opts.registry, sessions });
+  await app.register(statementRoutes, {
+    registry: opts.registry,
+    sessions,
+    onRowsReset: (bookId) => assistant.active(bookId)?.releaseRows(),
+  });
   await app.register(suggestionRoutes, { registry: opts.registry, sessions });
   await app.register(reportRoutes, { registry: opts.registry });
   await app.register(exportRoutes, { registry: opts.registry });
@@ -106,6 +110,7 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
   await app.register(assistantChatRoutes, {
     registry: opts.registry,
     assistant,
+    sessions,
     ...(opts.assistantWaitMs === undefined ? {} : { waitMs: opts.assistantWaitMs }),
   });
 

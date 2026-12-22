@@ -1280,6 +1280,52 @@ const entry = (type: string, properties: Record<string, object>) => ({
 const text = { type: 'string' } as const;
 const flag = { type: 'boolean' } as const;
 
+// Freigaben je Umsatzfeld und Beispiele; für Ansicht, Speichern und Probe.
+export const dataScope = {
+  type: 'object',
+  required: ['fields', 'examples'],
+  additionalProperties: false,
+  properties: {
+    fields: {
+      type: 'object',
+      required: ['counterparty', 'purpose', 'direction', 'amount', 'date', 'account'],
+      additionalProperties: false,
+      properties: { counterparty: flag, purpose: flag, direction: flag, amount: flag, date: flag, account: flag },
+    },
+    examples: flag,
+  },
+} as const;
+
+const scopeSample = {
+  $id: 'ScopeSample',
+  type: 'object',
+  required: ['count', 'withheld', 'sample'],
+  additionalProperties: false,
+  properties: {
+    count: { type: 'integer' },
+    withheld: { type: 'integer' },
+    sample: {
+      anyOf: [
+        {
+          type: 'object',
+          required: ['ref'],
+          additionalProperties: false,
+          properties: {
+            ref: { type: 'string' },
+            counterparty: { type: 'string' },
+            purpose: { type: 'string' },
+            direction: { type: 'string', enum: ['in', 'out'] },
+            amount: { type: 'string' },
+            date: { type: 'string' },
+            account: { type: 'string' },
+          },
+        },
+        { type: 'null' },
+      ],
+    },
+  },
+} as const;
+
 const assistantView = {
   $id: 'AssistantView',
   type: 'object',
@@ -1310,20 +1356,7 @@ const assistantView = {
         properties: { key: text, categoryId: { type: 'integer' } },
       },
     },
-    scope: {
-      type: 'object',
-      required: ['fields', 'examples'],
-      additionalProperties: false,
-      properties: {
-        fields: {
-          type: 'object',
-          required: ['counterparty', 'purpose', 'direction', 'amount', 'date', 'account'],
-          additionalProperties: false,
-          properties: { counterparty: flag, purpose: flag, direction: flag, amount: flag, date: flag, account: flag },
-        },
-        examples: flag,
-      },
-    },
+    scope: dataScope,
     consent: flag,
   },
 } as const;
@@ -1338,7 +1371,7 @@ export const SCHEMAS = [
   bankAccount, balanceSummary, bankRow, balanceCorrection, balanceGroup, pendingCorrection, balanceReport, splitProposal, mergePreview, transferCategory,
   statementRejection, statementFileResult, statementAccountProposal, suggestionSource, suggestion, statementRow, statementPlan, statementCommitResult,
   ruleInput, suggestionRule, learnedEntry, ruleOverview,
-  assistantStatus, assistantView,
+  assistantStatus, assistantView, scopeSample,
 ] as const;
 
 export function registerSchemas(app: FastifyInstance): void {

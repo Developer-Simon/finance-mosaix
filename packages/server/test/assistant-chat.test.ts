@@ -32,13 +32,14 @@ afterEach(async () => {
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
-async function make(opts: { waitMs?: number; launch?: LaunchSpec | null; dir?: string } = {}) {
+async function make(opts: { waitMs?: number; launch?: LaunchSpec | null; dir?: string; now?: () => number } = {}) {
   hub = new AssistantHub({
     registry, dataDir: opts.dir ?? dataDir, launch: opts.launch === undefined ? LAUNCH : opts.launch, version: '0.0.0-test', env: {},
   });
   app = await buildServer({
     registry, token: TOKEN, version: '0.0.0-test', assistant: hub,
     ...(opts.waitMs === undefined ? {} : { assistantWaitMs: opts.waitMs }),
+    ...(opts.now === undefined ? {} : { now: opts.now }),
   });
   return app;
 }
@@ -221,4 +222,210 @@ test('the desktop config matches mcp.json and hides the secret, also with Window
 
   await hub.setEnabled(false);
   expect(hub.status().desktop).toBeNull();
+});
+
+// Kontoauszug-Anhang: Sitzung über die Auszug-Routen, dann Nachrichten mit Zeilen.
+const COMDIRECT = path.join(__dirname, '../../core/test/fixtures/statements/comdirect');
+const post = (url: string, payload?: object) => app!.inject({ method: 'POST', url, headers: auth, payload });
+const put = (url: string, payload: object) => app!.inject({ method: 'PUT', url, headers: auth, payload });
+
+async function importFile(id: string) {
+  const importId = (await post(`/api/books/${id}/statement-imports`)).json().importId as string;
+  const up = await app!.inject({
+    method: 'POST',
+    url: `/api/books/${id}/statement-imports/${importId}/files`,
+    payload: fs.readFileSync(path.join(COMDIRECT, 'finanzreport-2025-03-ok.pdf')),
+    headers: { ...auth, 'content-type': 'application/octet-stream', 'x-file-name': 'maerz.pdf' },
+  });
+  expect(up.statusCode).toBe(200);
+  const proposals = (await app!.inject({ url: `/api/books/${id}/statement-imports/${importId}/accounts`, headers: auth })).json() as {
+    iban: string; bank: object; account: number | string | null; settled: boolean;
+  }[];
+  const accounts: Record<string, { bank: object; account: number | string }> = {};
+  for (const p of proposals) if (!p.settled) accounts[p.iban] = { bank: p.bank, account: p.account ?? 'new:Girokonto' };
+  const preview = (await post(`/api/books/${id}/statement-imports/${importId}/preview`, { accounts })).json() as {
+    statements: { rows: { key: string }[] }[];
+  };
+  const keys = preview.statements.flatMap((s) => s.rows.map((r) => r.key));
+  return { importId, accounts, keys, ibans: proposals.map((p) => p.iban) };
+}
+
+const attachment = (f: { importId: string; accounts: object }, keys: string[]) => ({ importId: f.importId, accounts: f.accounts, keys });
+
+test('the whole way: upload, preview, send with two keys, suggest, reply, discard', async () => {
+  await make();
+  const id = book('Privat');
+  connect();
+  const f = await importFile(id);
+  const categoryId = (registry.get(id).db.prepare("SELECT id FROM categories WHERE kind = 'expense' LIMIT 1").get() as { id: number }).id;
+  const keys = f.keys.slice(0, 2);
+
+  const sent = await post(`/api/books/${id}/assistant/messages`, { text: 'Bitte ordnen', attachment: attachment(f, keys), consent: false });
+  expect(sent.statusCode, sent.body).toBe(200);
+  const conversation = hub.active(id)!;
+  const messageId = conversation.entries.find((e) => e.type === 'user')!.id;
+  expect(messageId).toBe('m1');
+
+  const open = conversation.callTool(messageId, 'get_open_transactions', {});
+  const refs = JSON.parse((open as { payload: string }).payload).transactions.map((t: { ref: string }) => t.ref);
+  conversation.callTool(messageId, 'suggest_categories', { suggestions: refs.map((ref: string) => ({ ref, categoryId })) });
+  conversation.reply(messageId, 'Fertig');
+
+  const body = (await view(id)).json();
+  expect(body.suggestions.map((s: { key: string }) => s.key).sort()).toEqual([...keys].sort());
+  expect(body.discardable).toEqual(['m1']);
+
+  const discarded = (await post(`/api/books/${id}/assistant/messages/m1/discard`)).json();
+  expect(discarded).toMatchObject({ suggestions: [], discardable: [] });
+});
+
+test('without consent the send answers 409 and does not deliver', async () => {
+  await make();
+  const id = registry.create({ name: 'Ohne', password: null }).id;
+  connect();
+  const deliver = vi.spyOn(hub['connector'], 'deliver');
+  const refused = await post(`/api/books/${id}/assistant/messages`, { text: 'Hallo', attachment: null, consent: false });
+  expect(refused.statusCode).toBe(409);
+  expect(deliver).not.toHaveBeenCalled();
+
+  const granted = await post(`/api/books/${id}/assistant/messages`, { text: 'Hallo', attachment: null, consent: true });
+  expect(granted.statusCode).toBe(200);
+  expect(granted.json()).toMatchObject({ consent: true, busy: true });
+  expect(deliver).toHaveBeenCalledTimes(1);
+
+  hub.active(id)!.reply('m1', 'Antwort');
+  const again = await post(`/api/books/${id}/assistant/messages`, { text: 'Noch einmal', attachment: null, consent: false });
+  expect(again.statusCode).toBe(200);
+});
+
+test('an unknown key answers 404 without echoing keys or IBANs', async () => {
+  await make();
+  const id = book('Privat');
+  connect();
+  const f = await importFile(id);
+  const res = await post(`/api/books/${id}/assistant/messages`, { text: 'Hallo', attachment: attachment(f, ['gibt-es-nicht']), consent: false });
+  expect(res.statusCode).toBe(404);
+  for (const secret of [...f.keys, ...f.ibans]) expect(res.body).not.toContain(secret);
+});
+
+test('an expired statement session answers 404 import_not_found', async () => {
+  let clock = 1_000_000;
+  await make({ now: () => clock });
+  const id = book('Privat');
+  connect();
+  const f = await importFile(id);
+  clock += 9 * 60 * 60 * 1000;
+  const res = await post(`/api/books/${id}/assistant/messages`, { text: 'Hallo', attachment: attachment(f, f.keys.slice(0, 1)), consent: false });
+  expect(res.statusCode).toBe(404);
+  expect(res.json()).toMatchObject({ error: 'import_not_found' });
+});
+
+test('a new preview, a deleted session and a commit clear the suggestions; a running message with rows is cancelled', async () => {
+  await make();
+  const id = book('Privat');
+  connect();
+  const categoryId = (registry.get(id).db.prepare("SELECT id FROM categories WHERE kind = 'expense' LIMIT 1").get() as { id: number }).id;
+
+  // Sendet mit Anhang und ordnet die Zeile zu. Antwortet nur, wenn reply true ist.
+  const suggestFor = async (f: Awaited<ReturnType<typeof importFile>>, text: string, reply: boolean) => {
+    await post(`/api/books/${id}/assistant/messages`, { text, attachment: attachment(f, f.keys.slice(0, 1)), consent: false });
+    const conversation = hub.active(id)!;
+    const messageId = conversation.entries.filter((e) => e.type === 'user').at(-1)!.id;
+    const open = conversation.callTool(messageId, 'get_open_transactions', {});
+    const refs = JSON.parse((open as { payload: string }).payload).transactions.map((t: { ref: string }) => t.ref);
+    conversation.callTool(messageId, 'suggest_categories', { suggestions: refs.map((ref: string) => ({ ref, categoryId })) });
+    if (reply) conversation.reply(messageId, 'Fertig');
+    return messageId;
+  };
+
+  // Neue Vorschau: die laufende Nachricht mit Anhang endet als abgebrochen, die Vorschläge verfallen.
+  const a = await importFile(id);
+  const running = await suggestFor(a, 'Eins', false);
+  expect((await view(id)).json().suggestions.length).toBeGreaterThan(0);
+  expect((await post(`/api/books/${id}/statement-imports/${a.importId}/preview`, { accounts: a.accounts })).statusCode).toBe(200);
+  let body = (await view(id)).json();
+  expect(body.suggestions).toEqual([]);
+  expect(body.entries).toContainEqual({ type: 'cancelled', messageId: running });
+
+  // Gelöschte Sitzung.
+  const b = await importFile(id);
+  await suggestFor(b, 'Zwei', true);
+  expect((await view(id)).json().suggestions.length).toBeGreaterThan(0);
+  expect((await app!.inject({ method: 'DELETE', url: `/api/books/${id}/statement-imports/${b.importId}`, headers: auth })).statusCode).toBe(204);
+  expect((await view(id)).json().suggestions).toEqual([]);
+
+  // Übernahme.
+  const c = await importFile(id);
+  await suggestFor(c, 'Drei', true);
+  expect((await view(id)).json().suggestions.length).toBeGreaterThan(0);
+  const decisions: Record<string, object> = {};
+  const plan = (await post(`/api/books/${id}/statement-imports/${c.importId}/preview`, { accounts: c.accounts })).json() as {
+    statements: { rows: { key: string; booking?: string; open: string[] }[] }[];
+  };
+  for (const row of plan.statements.flatMap((s) => s.rows)) decisions[row.key] = { booking: row.booking ?? 'new', ...(row.open.includes('partner') ? { partner: null } : {}) };
+  const commit = await post(`/api/books/${id}/statement-imports/${c.importId}/commit`, { accounts: c.accounts, decisions });
+  expect(commit.statusCode, commit.body).toBe(200);
+  body = (await view(id)).json();
+  expect(body.suggestions).toEqual([]);
+});
+
+test('a saved scope is shown, and a sample with another scope changes nothing', async () => {
+  await make();
+  const id = book('Privat');
+  connect();
+  const f = await importFile(id);
+  const before = (await view(id)).json();
+  const scope = { fields: { counterparty: true, purpose: false, direction: false, amount: true, date: false, account: false }, examples: false };
+
+  const saved = await put(`/api/books/${id}/assistant/scope`, scope);
+  expect(saved.statusCode).toBe(200);
+  expect(saved.json()).toMatchObject({ scope });
+
+  const other = { fields: { counterparty: false, purpose: false, direction: false, amount: false, date: true, account: true }, examples: true };
+  const sample = await post(`/api/books/${id}/assistant/sample`, { attachment: attachment(f, f.keys.slice(0, 2)), scope: other });
+  expect(sample.statusCode).toBe(200);
+  expect(sample.json()).toMatchObject({ count: 2 });
+  const after = (await view(id)).json();
+  expect(after.scope).toEqual(scope);
+  expect(after.entries).toEqual(before.entries);
+});
+
+test('an incomplete body answers 400 and a second message while busy answers 409', async () => {
+  await make();
+  const id = book('Privat');
+  connect();
+  const f = await importFile(id);
+  const empty = await post(`/api/books/${id}/assistant/messages`, { text: '   ', attachment: null, consent: false });
+  expect(empty.statusCode).toBe(400);
+  const partial = await post(`/api/books/${id}/assistant/messages`, { text: 'Hallo', attachment: { importId: f.importId, accounts: f.accounts }, consent: false });
+  expect(partial.statusCode).toBe(400);
+
+  expect((await post(`/api/books/${id}/assistant/messages`, { text: 'Erste', attachment: null, consent: false })).statusCode).toBe(200);
+  expect((await post(`/api/books/${id}/assistant/messages`, { text: 'Zweite', attachment: null, consent: false })).statusCode).toBe(409);
+});
+
+test('a scope change ends a waiting poll at once', async () => {
+  await make({ waitMs: 5000 });
+  const id = book('Privat');
+  const revision = (await view(id)).json().revision;
+  const wait = vi.spyOn(hub, 'waitForChange');
+  const started = Date.now();
+  const pending = view(id, revision);
+  await vi.waitFor(() => expect(wait).toHaveBeenCalled());
+  const scope = { fields: { counterparty: true, purpose: true, direction: true, amount: true, date: false, account: false }, examples: false };
+  await put(`/api/books/${id}/assistant/scope`, scope);
+  const res = await pending;
+  expect(res.json().revision).toBeGreaterThan(revision);
+  expect(Date.now() - started).toBeLessThan(2000);
+});
+
+test('cancel ends the running message', async () => {
+  await make();
+  const id = book('Privat');
+  connect();
+  await post(`/api/books/${id}/assistant/messages`, { text: 'Hallo', attachment: null, consent: false });
+  const cancelled = await post(`/api/books/${id}/assistant/cancel`);
+  expect(cancelled.statusCode).toBe(200);
+  expect(cancelled.json()).toMatchObject({ busy: false });
+  expect(cancelled.json().entries).toContainEqual({ type: 'cancelled', messageId: 'm1' });
 });

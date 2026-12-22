@@ -129,6 +129,11 @@ export class AssistantHub {
     return this.current?.bookId === bookId ? this.current.conversation : null;
   }
 
+  /** Meldet eine Änderung von außen, etwa Freigaben oder Einwilligung: offene Abfragen antworten sofort. */
+  changed(): void {
+    this.notify();
+  }
+
   /** Endet bei einer Änderung nach dem Stand after, nach timeoutMs, mit signal oder mit stop. */
   waitForChange(after: number, timeoutMs: number, signal: AbortSignal): Promise<void> {
     if (after !== this.changes || signal.aborted || this.stopped) return Promise.resolve();

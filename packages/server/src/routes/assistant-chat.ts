@@ -1,12 +1,19 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { BookNotFoundError, BookNotOpenError, type BookRegistry } from '@mosaix/core';
-import { hasConsent, readScope, type ConversationEntry, type DataScope } from '@mosaix/core/assistant';
+import {
+  attachRows, grantConsent, hasConsent, readScope, scopeSample, writeScope,
+  type AttachedRow, type Conversation, type ConversationEntry, type DataScope, type ScopeSample,
+} from '@mosaix/core/assistant';
+import { planStatements, type AccountChoices } from '@mosaix/core/statements';
 import type { AssistantHub, AssistantStatus } from '../assistant/hub';
-import { errorResponses as errors } from '../schemas';
+import type { BookSessions } from '../sessions';
+import { dataScope, errorResponses as errors } from '../schemas';
+import { accountChoices } from './statements';
 
 export interface AssistantChatRoutesOptions {
   registry: BookRegistry;
   assistant: AssistantHub;
+  sessions: BookSessions;
   waitMs?: number;
 }
 
@@ -21,6 +28,9 @@ export interface AssistantView {
   consent: boolean;                                     // hasConsent(db, 'mcp')
 }
 
+/** Anhang einer Nachricht: die angenommenen Auszüge, ihre Konten und die gewählten Zeilen. */
+export interface Attachment { importId: string; accounts: AccountChoices; keys: string[] }
+
 const WAIT_MS = 25_000;
 
 const bookParams = {
@@ -29,14 +39,85 @@ const bookParams = {
   properties: { id: { type: 'string' } },
 } as const;
 
+const messageParams = {
+  type: 'object',
+  required: ['id', 'messageId'],
+  properties: { id: { type: 'string' }, messageId: { type: 'string' } },
+} as const;
+
 const viewQuery = {
   type: 'object',
   additionalProperties: false,
   properties: { after: { type: 'integer' } },
 } as const;
 
+const attachmentSchema = {
+  type: 'object',
+  required: ['importId', 'accounts', 'keys'],
+  additionalProperties: false,
+  properties: {
+    importId: { type: 'string' },
+    accounts: accountChoices,
+    keys: { type: 'array', items: { type: 'string' } },
+  },
+} as const;
+
+const messageBody = {
+  type: 'object',
+  required: ['text', 'attachment', 'consent'],
+  additionalProperties: false,
+  properties: {
+    // Mindestens ein Zeichen, das kein Leerzeichen ist.
+    text: { type: 'string', minLength: 1, maxLength: 4000, pattern: '\\S' },
+    attachment: { anyOf: [attachmentSchema, { type: 'null' }] },
+    consent: { type: 'boolean' },
+  },
+} as const;
+
+const sampleBody = {
+  type: 'object',
+  required: ['attachment', 'scope'],
+  additionalProperties: false,
+  properties: { attachment: attachmentSchema, scope: dataScope },
+} as const;
+
 export const assistantChatRoutes: FastifyPluginAsync<AssistantChatRoutesOptions> = async (app, opts) => {
-  const { registry, assistant, waitMs = WAIT_MS } = opts;
+  const { registry, assistant, sessions, waitMs = WAIT_MS } = opts;
+
+  // Ein unbekanntes Buch ist 404, ein geschlossenes 409 (aus registry.get).
+  const openBook = (id: string) => {
+    if (!registry.list().some((book) => book.id === id)) throw new BookNotFoundError();
+    return registry.get(id);
+  };
+
+  // Das Gespräch des Buches; wechselt das aktive Buch wie die Abfrage.
+  const conversationOf = (id: string): Conversation => {
+    openBook(id);
+    return assistant.conversation(id);
+  };
+
+  // Zeilen des Anhangs, in der Reihenfolge des Plans. Unbekannte Schlüssel werfen 404 ohne Schlüssel.
+  const rowsOf = (id: string, attachment: Attachment): AttachedRow[] => {
+    const { db } = registry.get(id);
+    const session = sessions.statements.get(id, attachment.importId);
+    const plan = planStatements(db, session.files, attachment.accounts);
+    return attachRows(db, plan, session.files, attachment.keys);
+  };
+
+  const viewOf = (id: string, conversation: Conversation): AssistantView => {
+    const { db } = registry.get(id);
+    const entries = [...conversation.entries];
+    return {
+      revision: assistant.revision,
+      status: assistant.status(),
+      busy: conversation.busy,
+      entries,
+      discardable: entries.flatMap((e) => (e.type === 'user' && conversation.canDiscard(e.id) ? [e.id] : [])),
+      suggestions: [...conversation.suggestions()].map(([key, categoryId]) => ({ key, categoryId })),
+      scope: readScope(db),
+      consent: hasConsent(db, 'mcp'),
+    };
+  };
 
   app.get<{ Params: { id: string }; Querystring: { after?: number } }>(
     '/api/books/:id/assistant',
@@ -55,9 +136,7 @@ export const assistantChatRoutes: FastifyPluginAsync<AssistantChatRoutesOptions>
     },
     async (request): Promise<AssistantView> => {
       const { id } = request.params;
-      // Ein unbekanntes Buch ist 404, ein geschlossenes 409 (aus conversation).
-      if (!registry.list().some((book) => book.id === id)) throw new BookNotFoundError();
-      const conversation = assistant.conversation(id);
+      const conversation = conversationOf(id);
 
       const { after } = request.query;
       if (after === assistant.revision) {
@@ -73,18 +152,114 @@ export const assistantChatRoutes: FastifyPluginAsync<AssistantChatRoutesOptions>
         if (assistant.active(id) !== conversation) throw new BookNotOpenError();
       }
 
-      const { db } = registry.get(id);
-      const entries = [...conversation.entries];
-      return {
-        revision: assistant.revision,
-        status: assistant.status(),
-        busy: conversation.busy,
-        entries,
-        discardable: entries.flatMap((e) => (e.type === 'user' && conversation.canDiscard(e.id) ? [e.id] : [])),
-        suggestions: [...conversation.suggestions()].map(([key, categoryId]) => ({ key, categoryId })),
-        scope: readScope(db),
-        consent: hasConsent(db, 'mcp'),
-      };
+      return viewOf(id, conversation);
+    },
+  );
+
+  app.post<{ Params: { id: string }; Body: { text: string; attachment: Attachment | null; consent: boolean } }>(
+    '/api/books/:id/assistant/messages',
+    {
+      schema: {
+        params: bookParams,
+        body: messageBody,
+        operationId: 'sendAssistantMessage',
+        summary: 'Schickt eine Nachricht an den Assistenten, optional mit gewählten Zeilen des Kontoauszugs.',
+        tags: ['assistant'],
+        response: {
+          200: { description: 'Die Ansicht nach dem Senden', $ref: 'AssistantView#' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request): Promise<AssistantView> => {
+      const { id } = request.params;
+      const { text, attachment, consent } = request.body;
+      const conversation = conversationOf(id);
+      const rows = attachment === null ? [] : rowsOf(id, attachment);
+      if (consent) {
+        grantConsent(registry.get(id).db, 'mcp');
+        assistant.changed();
+      }
+      conversation.send(text, rows);
+      return viewOf(id, conversation);
+    },
+  );
+
+  app.post<{ Params: { id: string } }>(
+    '/api/books/:id/assistant/cancel',
+    {
+      schema: {
+        params: bookParams,
+        operationId: 'cancelAssistantMessage',
+        summary: 'Bricht die laufende Nachricht ab.',
+        tags: ['assistant'],
+        response: { 200: { description: 'Die Ansicht nach dem Abbruch', $ref: 'AssistantView#' }, ...errors(401, 403, 404, 409) },
+      },
+    },
+    async (request): Promise<AssistantView> => {
+      const { id } = request.params;
+      const conversation = conversationOf(id);
+      conversation.cancel();
+      return viewOf(id, conversation);
+    },
+  );
+
+  app.post<{ Params: { id: string; messageId: string } }>(
+    '/api/books/:id/assistant/messages/:messageId/discard',
+    {
+      schema: {
+        params: messageParams,
+        operationId: 'discardAssistantSuggestions',
+        summary: 'Stellt die Zeilen vor dieser Nachricht her, soweit spätere Nachrichten sie nicht erneut geändert haben.',
+        tags: ['assistant'],
+        response: { 200: { description: 'Die Ansicht nach dem Verwerfen', $ref: 'AssistantView#' }, ...errors(401, 403, 404, 409) },
+      },
+    },
+    async (request): Promise<AssistantView> => {
+      const { id, messageId } = request.params;
+      const conversation = conversationOf(id);
+      conversation.discard(messageId);
+      return viewOf(id, conversation);
+    },
+  );
+
+  app.put<{ Params: { id: string }; Body: DataScope }>(
+    '/api/books/:id/assistant/scope',
+    {
+      schema: {
+        params: bookParams,
+        body: dataScope,
+        operationId: 'setAssistantScope',
+        summary: 'Speichert die Freigaben je Umsatzfeld für den Assistenten.',
+        tags: ['assistant'],
+        response: { 200: { description: 'Die Ansicht mit den neuen Freigaben', $ref: 'AssistantView#' }, ...errors(400, 401, 403, 404, 409) },
+      },
+    },
+    async (request): Promise<AssistantView> => {
+      const { id } = request.params;
+      const conversation = conversationOf(id);
+      writeScope(registry.get(id).db, request.body);
+      assistant.changed();
+      return viewOf(id, conversation);
+    },
+  );
+
+  app.post<{ Params: { id: string }; Body: { attachment: Attachment; scope: DataScope } }>(
+    '/api/books/:id/assistant/sample',
+    {
+      schema: {
+        params: bookParams,
+        body: sampleBody,
+        operationId: 'getAssistantSample',
+        summary: 'Zeigt, was mit diesen Freigaben vom Anhang an den Assistenten ginge. Ändert nichts.',
+        tags: ['assistant'],
+        response: { 200: { description: 'Anzahl, zurückgehaltene Zeilen und die erste Zeile', $ref: 'ScopeSample#' }, ...errors(400, 401, 403, 404, 409) },
+      },
+    },
+    async (request): Promise<ScopeSample> => {
+      const { id } = request.params;
+      openBook(id);
+      return scopeSample(rowsOf(id, request.body.attachment), request.body.scope);
     },
   );
 };
