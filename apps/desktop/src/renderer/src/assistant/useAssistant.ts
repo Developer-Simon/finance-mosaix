@@ -97,10 +97,13 @@ export function useAssistant(api: Api, bookId: string): AssistantControl {
     void (async () => {
       while (!signal.aborted) {
         try {
-          const view = await session.client.view(session.view?.revision ?? null, signal);
+          const after = session.view?.revision ?? null;
+          const view = await session.client.view(after, signal);
           if (signal.aborted) return;
           session.pollError = null;
-          apply(session, view);
+          // Unter after fällt der Server nur nach einem Neustart: dann gilt sein neuer Stand.
+          if (after !== null && view.revision < after) session.view = view;
+          else apply(session, view);
           render();
         } catch (error) {
           if (signal.aborted) return;

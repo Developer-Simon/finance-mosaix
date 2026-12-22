@@ -91,12 +91,30 @@ describe('long poll', () => {
     expect(env.a.polls[1]!.after).toBe(4);
   });
 
-  test('drops a view older than the shown one', async () => {
-    const env = await started(view({ revision: 4 }));
+  test('drops a poll answer overtaken by an action', async () => {
+    const env = await started(view({ revision: 2 }));
+    act(() => env.result.current.cancel());
+    await flush();
     env.a.polls[1]!.resolve(view({ revision: 2, busy: true }));
     await flush();
-    expect(env.result.current.view?.revision).toBe(4);
+    expect(env.result.current.view?.revision).toBe(3);
     expect(env.result.current.view?.busy).toBe(false);
+  });
+
+  test('takes over the view of a restarted server', async () => {
+    const env = await started(view({ revision: 7 }));
+    env.a.polls[1]!.resolve(view({ revision: 1, busy: true }));
+    await flush();
+    expect(env.result.current.view?.revision).toBe(1);
+    expect(env.result.current.view?.busy).toBe(true);
+    expect(env.a.polls[2]!.after).toBe(1);
+  });
+
+  test('drops an older view from an action', async () => {
+    const env = await started(view({ revision: 7 }));
+    act(() => env.result.current.cancel());
+    await flush();
+    expect(env.result.current.view?.revision).toBe(7);
   });
 
   test('waits two seconds after an error and tries again', async () => {
