@@ -10,6 +10,8 @@ import { errorResponses as errors } from '../schemas';
 export interface StatementRoutesOptions {
   registry: BookRegistry;
   sessions: BookSessions;
+  /** Der Abgleich der Zeilen ist überholt: Sitzung angelegt, Vorschau, Übernahme oder gelöscht. */
+  onRowsReset: (bookId: string) => void;
 }
 
 const MAX_PDF_BYTES = 20 * 1024 * 1024;
@@ -40,7 +42,7 @@ const uploadHeaders = {
 } as const;
 
 // Buchungskonto je IBAN: Bankkonto per ID oder Neuanlage, Buchungskonto per ID oder `new:<Name>`.
-const accountChoices = {
+export const accountChoices = {
   type: 'object',
   additionalProperties: {
     anyOf: [
@@ -190,7 +192,7 @@ function draftResult(file: StatementFile) {
 }
 
 export const statementRoutes: FastifyPluginAsync<StatementRoutesOptions> = async (app, opts) => {
-  const { registry, sessions } = opts;
+  const { registry, sessions, onRowsReset } = opts;
 
   const db = (id: string) => registry.get(id).db;
 
@@ -218,6 +220,7 @@ export const statementRoutes: FastifyPluginAsync<StatementRoutesOptions> = async
       const bookId = request.params.id;
       db(bookId); // wirft, wenn das Buch nicht offen ist
       const importId = sessions.statements.create(bookId, { files: [], drafts: new Map() });
+      onRowsReset(bookId);
       return reply.status(201).send({ importId });
     },
   );
@@ -385,7 +388,9 @@ export const statementRoutes: FastifyPluginAsync<StatementRoutesOptions> = async
     async (request) => {
       const { id, importId } = request.params;
       const session = sessions.statements.get(id, importId);
-      return attachSuggestions(db(id), planStatements(db(id), session.files, request.body.accounts));
+      const plan = attachSuggestions(db(id), planStatements(db(id), session.files, request.body.accounts));
+      onRowsReset(id);
+      return plan;
     },
   );
 
@@ -413,6 +418,7 @@ export const statementRoutes: FastifyPluginAsync<StatementRoutesOptions> = async
         decisions: request.body.decisions,
       });
       sessions.statements.drop(id, importId);
+      onRowsReset(id);
       return result;
     },
   );
@@ -430,6 +436,7 @@ export const statementRoutes: FastifyPluginAsync<StatementRoutesOptions> = async
     },
     async (request, reply) => {
       sessions.statements.drop(request.params.id, request.params.importId);
+      onRowsReset(request.params.id);
       return reply.status(204).send();
     },
   );

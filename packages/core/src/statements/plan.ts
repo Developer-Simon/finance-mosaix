@@ -7,6 +7,7 @@ import { matchBookings, matchTransfers } from './match.ts';
 import { fingerprintOf } from './store.ts';
 import type { StatementAccount, StatementLine } from './types.ts';
 import { partyKey } from '../suggestions/keywords.ts';
+import { disabledParties } from '../suggestions/rules.ts';
 import type { Suggestion } from '../suggestions/types.ts';
 
 export type BookingChoice = 'new' | 'skip' | { link: number };
@@ -22,6 +23,7 @@ export interface StatementRow extends StatementLine {
   sourceId: number | null;
   text: string;                                       // Gegenpartei, sonst Vorgang
   party: string;                                      // partyKey der Zeile, '' möglich
+  suggestionsOff: boolean;                            // Gegenpartei ist abgeschaltet; nie bei leerem party
   suggestion: Suggestion;                             // Vorschlag; ohne attachSuggestions nur der Rohtext
   ownTransfer: boolean;
   candidates: BookingCandidate[];
@@ -91,6 +93,7 @@ export function planStatements(db: Db, allFiles: StatementFile[], allChoices: Ac
   assertAccountChoices(db, files, choices);
   const proposals = proposeStatementAccounts(db, files);
   const byIban = new Map(proposals.map((p) => [p.iban, p]));
+  const off = disabledParties(db);
   const storedLine = db.prepare(
     `SELECT s.id, s.transaction_id, s.skipped FROM statement_sources s
        JOIN bank_accounts b ON b.id = s.bank_account_id
@@ -133,13 +136,15 @@ export function planStatements(db: Db, allFiles: StatementFile[], allChoices: Ac
       }
       seen.add(key);
       const previous = stored ? (stored.skipped === 1 ? 'skipped' : 'deleted') : null;
+      const party = partyKey({ counterparty: line.counterparty, operation: line.operation });
       rows.push({
         ...line,
         key,
         previous,
         sourceId: stored?.id ?? null,
         text: line.counterparty ? line.counterparty : line.operation,
-        party: partyKey({ counterparty: line.counterparty, operation: line.operation }),
+        party,
+        suggestionsOff: party !== '' && off.has(party),
         suggestion: { text: line.counterparty ? line.counterparty : line.operation, textSource: null, categoryId: null, categorySource: null },
         ownTransfer: false,
         candidates: [],

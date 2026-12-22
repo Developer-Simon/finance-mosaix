@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Account, CategoryNode } from '@mosaix/core';
 import type { AccountChoices, StatementAccountProposal, StatementPlan } from '@mosaix/core/statements';
+import { AssistantContext, type ImportStep } from '../assistant/AssistantContext';
+import type { RowSuggestion } from '../api/assistant';
 import type { LedgerApi } from '../api/ledger';
 import type { DraftBalances, UploadedStatement, StatementsApi } from '../api/statements';
 import { errorText, t, type MessageKey } from '../i18n';
@@ -11,11 +13,11 @@ import { StatementAccounts } from './StatementAccounts';
 import { StatementReview } from './StatementReview';
 import { StatementCommit } from './StatementCommit';
 import type { Decisions } from './rowsModel';
-
-type Step = 'files' | 'accounts' | 'preview' | 'commit';
+import { assistantRows, withAssistant } from './assistantRows';
 
 const STEPS: readonly MessageKey[] = ['statements.step.files', 'statements.step.accounts', 'statements.step.review', 'statements.step.commit'];
-const STEP_INDEX: Record<Step, number> = { files: 0, accounts: 1, preview: 2, commit: 3 };
+const NO_SUGGESTIONS: ReadonlyMap<string, RowSuggestion> = new Map();
+const STEP_INDEX: Record<ImportStep, number> = { files: 0, accounts: 1, preview: 2, commit: 3 };
 
 /** Reihenfolge der Auszüge wie hochgeladen; eine identische Datei erscheint nur einmal. */
 function sameAccepted(a: UploadedStatement, b: UploadedStatement): boolean {
@@ -55,7 +57,7 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
   initialFiles?: File[];
   onLeave?(): void;
 }) {
-  const [step, setStep] = useState<Step>('files');
+  const [step, setStep] = useState<ImportStep>('files');
   const [files, setFiles] = useState<UploadedStatement[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,6 +73,36 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
     setPlan(next);
     setCategories(cats);
   }, []);
+
+  const assistant = useContext(AssistantContext);
+  const suggestions = assistant?.suggestions ?? NO_SUGGESTIONS;
+  const setReview = assistant?.setReview;
+  const setStepReport = assistant?.setStep;
+  const mode = assistant?.rows ?? 'uncategorised';
+  const replaceRules = assistant?.replaceRules ?? false;
+  const shown = useMemo(
+    () => plan && withAssistant(plan, suggestions, categories, replaceRules),
+    [plan, suggestions, categories, replaceRules],
+  );
+  // „Weiter“ friert Vorschläge und die Wahl zu Regeln ein: Was danach eintrifft, wird nicht gebucht.
+  const [frozen, setFrozen] = useState({ suggestions: NO_SUGGESTIONS, replaceRules: false });
+  const committed = useMemo(
+    () => plan && withAssistant(plan, frozen.suggestions, categories, frozen.replaceRules),
+    [plan, frozen, categories],
+  );
+
+  useEffect(() => setStepReport?.(step), [setStepReport, step]);
+  useEffect(() => () => setStepReport?.(null), [setStepReport]);
+
+  const target = useMemo(() => {
+    if (step !== 'preview' || shown === null || importId.current === null) return null;
+    const { keys, count } = assistantRows(shown, decisions, mode);
+    // Ohne passende Zeile geht nur die Nachricht hinaus.
+    if (keys.length === 0) return null;
+    return { attachment: { importId: importId.current, accounts: choices, keys }, count };
+  }, [step, shown, decisions, choices, mode]);
+  useEffect(() => setReview?.(target), [setReview, target]);
+  useEffect(() => () => setReview?.(null), [setReview]);
 
   // Jede Vorschau beginnt mit frischem Plan und ohne Entscheidungen.
   function enterPreview(next: AccountChoices) {
@@ -191,7 +223,7 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
           onNext={(next) => enterPreview(next)}
         />
       )}
-      {step === 'preview' && importId.current !== null && (plan === null ? (
+      {step === 'preview' && importId.current !== null && (shown === null ? (
         <PreviewLoader
           api={api}
           ledger={ledger}
@@ -201,19 +233,24 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
         />
       ) : (
         <StatementReview
-          plan={plan}
+          plan={shown}
           decisions={decisions}
           categories={categories}
+          mode={mode}
           onChange={setDecisions}
           onBack={() => setStep('files')}
-          onNext={() => setStep('commit')}
+          onNext={() => {
+            setFrozen({ suggestions, replaceRules });
+            setStep('commit');
+          }}
+          onAsk={assistant?.ask}
         />
       ))}
-      {step === 'commit' && importId.current !== null && plan !== null && (
+      {step === 'commit' && importId.current !== null && committed !== null && (
         <StatementCommit
           api={api}
           importId={importId.current}
-          plan={plan}
+          plan={committed}
           decisions={decisions}
           accounts={choices}
           onBack={() => setStep('preview')}

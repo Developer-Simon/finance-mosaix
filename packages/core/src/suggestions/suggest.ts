@@ -1,6 +1,7 @@
 import type { Db } from '../db/database';
 import { KEYWORDS, partyKey } from './keywords';
 import { buildLearnedIndex, latestText, majorityCategory } from './learned';
+import { disabledParties } from './rules';
 import { containsWords, displayName, foldWords, normalizeParty } from './normalize';
 import type { LearnedBooking, LearnedIndex, PartialSuggestion, SuggestInput, Suggester, Suggestion, SuggestionSource } from './types';
 
@@ -167,8 +168,7 @@ export function defaultSuggesters(db: Db): Suggester[] {
  */
 export async function suggestAll(db: Db, inputs: readonly SuggestInput[], suggesters: Suggester[] = defaultSuggesters(db)): Promise<Suggestion[]> {
   if (inputs.length === 0) return [];
-  const off = new Set((db.prepare("SELECT normalized FROM suggestion_rules WHERE kind = 'off'").all() as { normalized: string }[])
-    .map((r) => r.normalized));
+  const off = disabledParties(db);
   const results: PartialSuggestion[][] = [];
   for (const suggester of suggesters) results.push(await suggester.suggest(inputs));
 

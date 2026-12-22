@@ -120,6 +120,8 @@
 /* Prüfung und Übernahme: Auszüge links, Umsätze rechts */
 
 .statement-review {
+  /* Die Breite zählt, nicht das Fenster: Die Assistent-Fläche nimmt ihr Platz weg. */
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -196,9 +198,9 @@
   gap: 12px;
 }
 
-@media (max-width: 760px) {
+@container (max-width: 640px) {
   .statement-review-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -220,7 +222,9 @@
 .account-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 
 /* Prüfung: Auszüge als Karten, Umsätze als Liste mit Trennlinien */
-.statement-review-head { font-size: 15px; letter-spacing: -0.01em; }
+.statement-review-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; font-size: 15px; letter-spacing: -0.01em; }
+.statement-review-head p { margin: 0; }
+.statement-review-head .btn { margin-left: auto; font-size: 13px; letter-spacing: 0; }
 .statement-review-side .statement-file { background: var(--surface); border-color: var(--line); border-radius: 12px; }
 .statement-review-group h4 { font-size: 12px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--text-2); }
 .statement-rows { gap: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
@@ -231,6 +235,7 @@
 .statement-row-amount { font-weight: 500; }
 .statement-row-amount.in { color: var(--income); }
 .statement-row-controls { min-width: 0; }
+.statement-row-controls .cat-input { flex: 1 1 160px; min-width: 140px; }
 
 /* Quelle des Vorschlags neben der Kategorie: klein und gedämpft */
 .statement-source {

@@ -15,6 +15,8 @@ afterEach(() => {
 const api = {
   ledger: () => ({ categories: async () => [] }),
   reports: () => ({ overview: () => new Promise(() => {}) }),
+  // Die Einstellungen starten den Assistenten; der bleibt ohne Antworten.
+  assistant: () => ({ view: () => new Promise(() => {}) }),
 } as unknown as Api;
 
 test('switches the whole shell between German and English in the settings', async () => {

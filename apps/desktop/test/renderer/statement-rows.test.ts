@@ -27,6 +27,7 @@ function row(key: string, overrides: Partial<StatementRow> = {}): StatementRow {
     sourceId: null,
     text: 'Bäckerei Test',
     party: 'BAECKEREI TEST',
+    suggestionsOff: false,
     suggestion: { text: 'Bäckerei Test', textSource: null, categoryId: null, categorySource: null },
     ownTransfer: false,
     candidates: [],

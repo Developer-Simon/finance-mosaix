@@ -1,14 +1,19 @@
 import { useEffect, useState } from 'react';
 import type { MosaixBridge, Theme } from '../../../preload/index';
 import { setLocale, t, useLocale, type Locale } from '../i18n';
+import type { AssistantControl } from '../assistant/useAssistant';
 import { Modal } from '../ui/Modal';
 import { Segmented, type Choice } from '../ui/Segmented';
+import { Switch } from '../ui/Switch';
 import { withThemeTransition } from '../ui/themeTransition';
 
 type Props = {
   open: boolean;
   onClose(): void;
   bridge: Pick<MosaixBridge, 'getSettings' | 'setTheme'>;
+  assistant?: Pick<AssistantControl, 'view' | 'start' | 'setEnabled' | 'setKeepCacheWarm' | 'forget'>;
+  assistantShown?: boolean;
+  onAssistantShown?(shown: boolean): void;
 };
 
 const LOCALES: Choice<Locale>[] = [
@@ -16,10 +21,25 @@ const LOCALES: Choice<Locale>[] = [
   { value: 'en', label: 'English' },
 ];
 
-export function SettingsModal({ open, onClose, bridge }: Props) {
+/** JJJJ-MM-TT als Ortsdatum, damit die Zeitzone den Tag nicht verschiebt. */
+function noteDate(created: string, locale: Locale): string {
+  const [year, month, day] = created.split('-').map(Number);
+  return new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', year: 'numeric' })
+    .format(new Date(year!, month! - 1, day));
+}
+
+export function SettingsModal({ open, onClose, bridge, assistant, assistantShown = true, onAssistantShown }: Props) {
   const locale = useLocale();
   const [theme, setTheme] = useState<Theme>('system');
   const [dataDir, setDataDir] = useState('');
+  const start = assistant?.start;
+  // Ohne geladene Ansicht ist unbekannt, ob es Notizen gibt.
+  const notes = assistant?.view?.memory;
+
+  // Der Assistent startet erst, wenn sein Einstellungsdialog geöffnet wird.
+  useEffect(() => {
+    if (open) start?.();
+  }, [open, start]);
 
   // Die Bridge wird nur bei geöffnetem Dialog angefasst; so bleibt die Shell ohne Bridge (Tests) lauffähig.
   useEffect(() => {
@@ -64,6 +84,71 @@ export function SettingsModal({ open, onClose, bridge }: Props) {
         <h3>{t('language.label')}</h3>
         <Segmented<Locale> label={t('language.label')} value={locale} choices={LOCALES} onChange={setLocale} />
       </section>
+      {assistant && assistant.view?.status.available !== false && (
+        <section className="assistant-settings">
+          <h3>{t('assistant.settings.label')}</h3>
+          {onAssistantShown && (
+            <div className="settings-row assistant-row">
+              <span className="assistant-label">
+                {t('assistant.settings.button')}
+                <small className="hint assistant-hint">{t('assistant.settings.buttonHint')}</small>
+              </span>
+              <Switch label={t('assistant.settings.button')} checked={assistantShown} onChange={onAssistantShown} />
+            </div>
+          )}
+          {assistantShown && (
+            <div className="settings-row">
+              <span className="hint">{t('assistant.settings.hint')}</span>
+              {/* Ein Fehler zeigt der Assistent selbst; der Schalter folgt der letzten Antwort. */}
+              <Switch
+                label={t('assistant.settings.label')}
+                checked={assistant.view?.status.enabled === true}
+                onChange={(on) => void assistant.setEnabled(on).catch(() => {})}
+              />
+            </div>
+          )}
+          {assistantShown && assistant.view?.status.enabled === true && (
+            <div className="settings-row assistant-row">
+              <span className="assistant-label">
+                {t('assistant.settings.keepWarm')}
+                <small className="hint assistant-hint">{t('assistant.settings.keepWarmHint')}</small>
+              </span>
+              <Switch
+                label={t('assistant.settings.keepWarm')}
+                checked={assistant.view.status.keepCacheWarm}
+                onChange={(on) => void assistant.setKeepCacheWarm(on).catch(() => {})}
+              />
+            </div>
+          )}
+          {notes && (
+            <div className="assistant-notes">
+              <h4>{t('assistant.memory.title')}</h4>
+              {notes.length === 0 ? (
+                <p className="hint">{t('assistant.memory.empty')}</p>
+              ) : (
+                <ul>
+                  {notes.map((note) => (
+                    <li key={note.id} className="settings-row">
+                      <span className="assistant-label">
+                        <span id={`assistant-note-${note.id}`}>{note.text}</span>
+                        <small className="hint assistant-hint">{noteDate(note.created, locale)}</small>
+                      </span>
+                      <button
+                        type="button"
+                        className="btn"
+                        aria-describedby={`assistant-note-${note.id}`}
+                        onClick={() => void assistant.forget(note.id)}
+                      >
+                        {t('assistant.memory.delete')}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </section>
+      )}
       <section>
         <h3>{t('settings.dataSource')}</h3>
         <div className="settings-row">

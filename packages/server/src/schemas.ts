@@ -1025,7 +1025,7 @@ const suggestionSource = {
   required: ['kind'],
   additionalProperties: false,
   properties: {
-    kind: { type: 'string', enum: ['rule', 'learned', 'excel', 'booking', 'keyword'] },
+    kind: { type: 'string', enum: ['rule', 'learned', 'excel', 'booking', 'keyword', 'assistant'] },
     count: { type: 'integer' },
     text: { type: 'string' },
     word: { type: 'string' },
@@ -1050,7 +1050,7 @@ const statementRow = {
   type: 'object',
   required: [
     'key', 'previous', 'sourceId', 'bookingDate', 'valueDate', 'cents', 'counterparty', 'counterpartyIban',
-    'operation', 'purpose', 'rawText', 'text', 'party', 'suggestion', 'ownTransfer', 'candidates', 'containedIn', 'partners', 'booking', 'partner', 'open',
+    'operation', 'purpose', 'rawText', 'text', 'party', 'suggestionsOff', 'suggestion', 'ownTransfer', 'candidates', 'containedIn', 'partners', 'booking', 'partner', 'open',
   ],
   additionalProperties: false,
   properties: {
@@ -1067,6 +1067,7 @@ const statementRow = {
     rawText: { type: 'string' },
     text: { type: 'string' },
     party: { type: 'string' },
+    suggestionsOff: { type: 'boolean' },
     suggestion: { $ref: 'Suggestion#' },
     ownTransfer: { type: 'boolean' },
     candidates: { type: 'array', items: statementCandidate },
@@ -1238,7 +1239,7 @@ const ruleOverview = {
 const assistantStatus = {
   $id: 'AssistantStatus',
   type: 'object',
-  required: ['available', 'enabled', 'connection', 'startCommand'],
+  required: ['available', 'enabled', 'connection', 'startCommand', 'desktop', 'model', 'cacheExpiresAt', 'keepCacheWarm'],
   additionalProperties: false,
   properties: {
     available: { type: 'boolean' },
@@ -1250,9 +1251,133 @@ const assistantStatus = {
       properties: {
         state: { type: 'string', enum: ['disconnected', 'ready'] },
         name: { type: ['string', 'null'] },
+        stale: { type: 'boolean' },
       },
     },
     startCommand: { type: ['string', 'null'] },
+    desktop: {
+      anyOf: [
+        {
+          type: 'object',
+          required: ['config', 'prompt'],
+          additionalProperties: false,
+          properties: { config: { type: 'string' }, prompt: { type: 'string' } },
+        },
+        { type: 'null' },
+      ],
+    },
+    model: { type: ['string', 'null'], enum: ['haiku', 'sonnet', 'opus', null] },
+    cacheExpiresAt: { type: ['string', 'null'] },
+    keepCacheWarm: { type: 'boolean' },
+  },
+} as const;
+
+const entry = (type: string, properties: Record<string, object>) => ({
+  type: 'object',
+  required: ['type', ...Object.keys(properties)],
+  additionalProperties: false,
+  properties: { type: { type: 'string', const: type }, ...properties },
+});
+const text = { type: 'string' } as const;
+const flag = { type: 'boolean' } as const;
+
+// Freigaben je Umsatzfeld, Beispiele mit Zeitraum, Umsatzauswahl und Regeln ersetzen; für Ansicht, Speichern und Probe.
+export const dataScope = {
+  type: 'object',
+  required: ['fields', 'examples', 'examplesMonths', 'rows', 'replaceRules', 'memory'],
+  additionalProperties: false,
+  properties: {
+    fields: {
+      type: 'object',
+      required: ['counterparty', 'purpose', 'direction', 'amount', 'date', 'account'],
+      additionalProperties: false,
+      properties: { counterparty: flag, purpose: flag, direction: flag, amount: flag, date: flag, account: flag },
+    },
+    examples: flag,
+    examplesMonths: { anyOf: [{ type: 'integer', enum: [3, 12] }, { type: 'null' }] },
+    rows: { type: 'string', enum: ['uncategorised', 'all'] },
+    replaceRules: flag,
+    memory: flag,
+  },
+} as const;
+
+const scopeSample = {
+  $id: 'ScopeSample',
+  type: 'object',
+  required: ['count', 'withheld', 'sample'],
+  additionalProperties: false,
+  properties: {
+    count: { type: 'integer' },
+    withheld: { type: 'integer' },
+    sample: {
+      anyOf: [
+        {
+          type: 'object',
+          required: ['ref'],
+          additionalProperties: false,
+          properties: {
+            ref: { type: 'string' },
+            counterparty: { type: 'string' },
+            purpose: { type: 'string' },
+            direction: { type: 'string', enum: ['in', 'out'] },
+            amount: { type: 'string' },
+            date: { type: 'string' },
+            account: { type: 'string' },
+          },
+        },
+        { type: 'null' },
+      ],
+    },
+  },
+} as const;
+
+const assistantView = {
+  $id: 'AssistantView',
+  type: 'object',
+  required: ['revision', 'status', 'busy', 'entries', 'discardable', 'suggestions', 'scope', 'consent', 'memory'],
+  additionalProperties: false,
+  properties: {
+    revision: { type: 'integer' },
+    status: { $ref: 'AssistantStatus#' },
+    busy: flag,
+    entries: {
+      type: 'array',
+      items: {
+        anyOf: [
+          entry('user', { id: text, text }),
+          entry('sent', { messageId: text, tool: text, payload: text }),
+          entry('reply', { messageId: text, text, suggestionCount: { type: 'integer' }, discarded: flag }),
+          entry('cancelled', { messageId: text }),
+          entry('remembered', { noteId: { type: 'integer' }, text }),
+        ],
+      },
+    },
+    discardable: { type: 'array', items: text },
+    suggestions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['key'],
+        additionalProperties: false,
+        properties: { key: text, categoryId: { type: 'integer' }, text },
+      },
+    },
+    scope: dataScope,
+    consent: {
+      type: 'object',
+      required: ['message', 'rows'],
+      additionalProperties: false,
+      properties: { message: flag, rows: flag },
+    },
+    memory: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['id', 'text', 'created'],
+        additionalProperties: false,
+        properties: { id: { type: 'integer' }, text, created: text },
+      },
+    },
   },
 } as const;
 
@@ -1266,7 +1391,7 @@ export const SCHEMAS = [
   bankAccount, balanceSummary, bankRow, balanceCorrection, balanceGroup, pendingCorrection, balanceReport, splitProposal, mergePreview, transferCategory,
   statementRejection, statementFileResult, statementAccountProposal, suggestionSource, suggestion, statementRow, statementPlan, statementCommitResult,
   ruleInput, suggestionRule, learnedEntry, ruleOverview,
-  assistantStatus,
+  assistantStatus, assistantView, scopeSample,
 ] as const;
 
 export function registerSchemas(app: FastifyInstance): void {

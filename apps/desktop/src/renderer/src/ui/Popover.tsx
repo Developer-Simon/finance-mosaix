@@ -36,14 +36,16 @@ export const Popover = forwardRef<HTMLDivElement, {
   style?: CSSProperties;
   origin?: string;
   role?: string;
+  label?: string;
   children: ReactNode;
-}>(function Popover({ open, instant = false, className = '', style, origin = 'top left', role, children }, ref) {
+}>(function Popover({ open, instant = false, className = '', style, origin = 'top left', role, label, children }, ref) {
   const present = usePresence(open, EXIT_MS);
   if (!present) return null;
   return (
     <div
       ref={ref}
       role={role}
+      aria-label={label}
       className={`float ${open ? '' : 'closing'} ${instant ? 'instant' : ''} ${className}`}
       style={{ transformOrigin: origin, ...style }}
     >

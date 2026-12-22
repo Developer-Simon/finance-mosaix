@@ -17,6 +17,7 @@ interface LearnRow {
   category_id: number | null;
   statement_id: number | null;
   excel_id: number | null;
+  date: string;
 }
 
 const add = (map: Map<string, LearnedBooking[]>, key: string, booking: LearnedBooking): void => {
@@ -32,7 +33,7 @@ const add = (map: Map<string, LearnedBooking[]>, key: string, booking: LearnedBo
 export function buildLearnedIndex(db: Db): LearnedIndex {
   const transferId = rememberedCategoryId(db, TRANSFER_CATEGORY.key);
   const rows = db.prepare(
-    `SELECT t.text, t.is_correction, s.id AS statement_id, s.transfer_source_id, s.counterparty, s.operation,
+    `SELECT t.text, t.date, t.is_correction, s.id AS statement_id, s.transfer_source_id, s.counterparty, s.operation,
             (SELECT COUNT(*) FROM transaction_lines l WHERE l.transaction_id = t.id) AS line_count,
             (SELECT l.category_id FROM transaction_lines l WHERE l.transaction_id = t.id ORDER BY l.position, l.id LIMIT 1) AS category_id,
             i.transaction_id AS excel_id
@@ -50,7 +51,7 @@ export function buildLearnedIndex(db: Db): LearnedIndex {
     const categoryId = row.line_count === 1 ? row.category_id : null;
     if (categoryId !== null && categoryId === transferId) continue;
 
-    const booking: LearnedBooking = { text: row.text, categoryId, fromExcel: row.excel_id !== null };
+    const booking: LearnedBooking = { text: row.text, categoryId, fromExcel: row.excel_id !== null, date: row.date };
     // Auszugsbuchungen lernen nach Gegenpartei, auch ohne Kategorie oder geteilt; ohne Schlüssel gar nichts.
     if (row.statement_id !== null) {
       const key = partyKey({ counterparty: row.counterparty, operation: row.operation ?? '' });

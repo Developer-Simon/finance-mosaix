@@ -12,12 +12,34 @@ function sourceText(source: SuggestionSource): string {
     case 'excel': return t('statements.source.excel', { text: source.text });
     case 'booking': return t('statements.source.booking', { text: source.text });
     case 'keyword': return t('statements.source.keyword', { word: source.word });
+    case 'assistant': return t('statements.source.assistant');
   }
 }
 
-/** Quelle neben der Kategorie. Stammt nur der Text aus einer Stufe, dann „Text: …“. Null, wenn keine Quelle gilt. */
-export function suggestionLabel(eff: EffectiveRow): string | null {
-  if (eff.categorySource !== null) return sourceText(eff.categorySource);
-  if (eff.textSource !== null) return t('statements.source.text', { source: sourceText(eff.textSource) });
-  return null;
+export interface SourceLabel {
+  label: string;
+  /** Vom Assistenten: hervorgehoben. */
+  assistant: boolean;
+  /** Gilt nur für den Text: „Text: …“. */
+  textOnly: boolean;
+}
+
+/**
+ * Quellen neben der Kategorie: die der Kategorie, sonst „Text: …“. Ein Text vom Assistenten steht auch neben
+ * einer anderen Quelle der Kategorie.
+ */
+export function suggestionLabels({ categorySource, textSource }: EffectiveRow): SourceLabel[] {
+  const labels: SourceLabel[] = [];
+  if (categorySource !== null) {
+    labels.push({ label: sourceText(categorySource), assistant: categorySource.kind === 'assistant', textOnly: false });
+  }
+  const byAssistant = textSource?.kind === 'assistant';
+  if (textSource !== null && (categorySource === null || (byAssistant && categorySource.kind !== 'assistant'))) {
+    labels.push({
+      label: t('statements.source.text', { source: sourceText(textSource) }),
+      assistant: byAssistant,
+      textOnly: true,
+    });
+  }
+  return labels;
 }

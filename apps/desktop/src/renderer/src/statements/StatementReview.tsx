@@ -2,8 +2,12 @@ import type { CategoryNode } from '@mosaix/core';
 import { formatCents } from '@mosaix/core/money';
 import type { PlannedStatement, RowDecision, StatementPlan } from '@mosaix/core/statements';
 import { t } from '../i18n';
+import { counted } from '../assistant/fields';
+import { Icon } from '../shell/icons';
+import { assistantRows } from './assistantRows';
 import { applyToSameParty, decide, effective, openCount, sameParty, type Decisions } from './rowsModel';
 import { StatementRowLine } from './StatementRowLine';
+import { useArrivals } from './useArrivals';
 
 /** Hinweise je Auszug: Lücken (Salden), Kontostände und ungelesene Dateien. */
 function statementNotes(statement: PlannedStatement): string[] {
@@ -19,18 +23,23 @@ function statementNotes(statement: PlannedStatement): string[] {
 }
 
 /** Prüfung: links die Auszüge, rechts die Umsätze. Weiter erst, wenn nichts offen ist. */
-export function StatementReview({ plan, decisions, categories, onChange, onBack, onNext }: {
+export function StatementReview({ plan, decisions, categories, mode = 'uncategorised', onChange, onBack, onNext, onAsk }: {
   plan: StatementPlan;
   decisions: Decisions;
   categories: CategoryNode[];
+  /** Welche Zeilen der Assistent bekommt. */
+  mode?: 'uncategorised' | 'all';
   onChange(next: Decisions): void;
   onBack(): void;
   onNext(): void;
+  onAsk?: (count: number, byKey: boolean) => void;
 }) {
   const all = plan.statements.flatMap((s) => s.rows);
   const duplicates = plan.statements.reduce((sum, s) => sum + s.duplicates, 0);
   const conflicts = plan.statements.reduce((sum, s) => sum + s.stands.filter((stand) => stand.conflict).length, 0);
   const open = openCount(plan, decisions);
+  const { count } = assistantRows(plan, decisions, mode);
+  const { arrivals, settle } = useArrivals(plan);
 
   // Buchung-Id → Schlüssel der Zeile, die sie gewählt hat.
   const takenLinks = new Map<number, string>();
@@ -40,14 +49,21 @@ export function StatementReview({ plan, decisions, categories, onChange, onBack,
   }
 
   function patch(key: string, change: RowDecision) {
+    settle();
     onChange(decide(plan, decisions, key, change));
   }
 
   return (
     <div className="statement-review">
-      <p className="statement-review-head">
-        {t('statements.review.head', { n: all.length, m: duplicates })}
-      </p>
+      <div className="statement-review-head">
+        <p>{t('statements.review.head', { n: all.length, m: duplicates })}</p>
+        {onAsk && count > 0 && (
+          <button type="button" className="btn with-icon" onClick={(e) => onAsk(count, e.detail === 0)}>
+            <Icon name="sparkle" />
+            {counted('assistant.ask', count)}
+          </button>
+        )}
+      </div>
       <div className="statement-review-grid">
         <aside className="statement-review-side">
           <ul className="statement-list">
@@ -91,9 +107,13 @@ export function StatementReview({ plan, decisions, categories, onChange, onBack,
                       takenLinks={takenLinks}
                       categories={categories}
                       edited={edited && eff.booking === 'new'}
+                      arrival={arrivals.get(key)}
                       partyCount={party.length}
                       onDecide={(change) => patch(key, change)}
-                      onApplyParty={() => onChange(applyToSameParty(plan, decisions, key))}
+                      onApplyParty={() => {
+                        settle();
+                        onChange(applyToSameParty(plan, decisions, key));
+                      }}
                     />
                   );
                 })}

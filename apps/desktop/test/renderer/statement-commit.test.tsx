@@ -21,6 +21,7 @@ const ROW: StatementRow = {
   sourceId: null,
   text: 'Bäckerei',
   party: 'BAECKEREI',
+  suggestionsOff: false,
   suggestion: { text: 'Bäckerei', textSource: null, categoryId: null, categorySource: null },
   ownTransfer: false,
   candidates: [],

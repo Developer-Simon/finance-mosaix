@@ -24,6 +24,7 @@ function row(key: string, overrides: Partial<StatementRow> = {}): StatementRow {
     sourceId: null,
     text: 'Bäckerei',
     party: 'BAECKEREI',
+    suggestionsOff: false,
     suggestion: { text: 'Bäckerei', textSource: null, categoryId: null, categorySource: null },
     ownTransfer: false,
     candidates: [],
@@ -150,6 +151,21 @@ describe('statement review', () => {
     expect((screen.getByRole('button', { name: t('import.next') }) as HTMLButtonElement).disabled).toBe(false);
   });
 
+  test('the category choices offer subcategories and bookable main categories, never a main category with children', async () => {
+    const user = userEvent.setup();
+    const categories = [
+      { id: 1, parentId: null, name: 'Wohnen', kind: 'expense', sortOrder: 1, children: [{ id: 2, parentId: 1, name: 'Strom', kind: 'expense', sortOrder: 1, children: [] }] },
+      { id: 3, parentId: null, name: 'Lebensmittel', kind: 'expense', sortOrder: 2, children: [] },
+    ] as unknown as CategoryNode[];
+    render(<Harness value={plan([row('a')])} categories={categories} />);
+
+    await user.click(within(rowEl(0)).getByRole('button', { name: t('statements.row.category') }));
+    const names = screen.getAllByRole('option').map((option) => option.textContent);
+    expect(names).toContain('Wohnen / Strom');
+    expect(names).toContain('Lebensmittel');
+    expect(names).not.toContain('Wohnen');
+  });
+
   test('shows the bank party, the suggested text and the source', () => {
     const categories = [{ id: 5, parentId: null, name: 'Lebensmittel', kind: 'expense', sortOrder: 1, children: [] }] as unknown as CategoryNode[];
     const value = plan([row('a', {
@@ -213,5 +229,72 @@ describe('statement review', () => {
 
     expect(within(rowEl(0)).getByText(t('statements.row.contained', { nr: 12, text: 'Invest' }))).toBeTruthy();
     expect(within(rowEl(0)).queryByLabelText(t('statements.row.text'))).toBeNull();
+  });
+});
+
+describe('statement review: arriving assistant suggestions', () => {
+  const categories = [{ id: 5, parentId: null, name: 'Lebensmittel', kind: 'expense', sortOrder: 1, children: [] }] as unknown as CategoryNode[];
+  const keys = Array.from({ length: 12 }, (_, i) => `k${i}`);
+  const bare = plan(keys.map((key) => row(key)));
+  const suggested = plan(keys.map((key) => row(key, {
+    suggestion: { text: 'Bäckerei', textSource: null, categoryId: 5, categorySource: { kind: 'assistant' } },
+  })));
+  const props = { decisions: {}, categories, onChange: vi.fn(), onBack: vi.fn(), onNext: vi.fn() };
+  const chip = (index: number) => rowEl(index).querySelector<HTMLElement>('.chip')!;
+
+  test('a new suggestion moves in, staggered and capped', () => {
+    const view = render(<StatementReview plan={bare} {...props} />);
+    view.rerender(<StatementReview plan={suggested} {...props} />);
+
+    expect(chip(0).classList.contains('as-arrive')).toBe(true);
+    expect(chip(0).style.animationDelay).toBe('0ms');
+    expect(chip(1).style.animationDelay).toBe('40ms');
+    expect(chip(11).style.animationDelay).toBe('280ms');
+
+    // Ein weiteres Rendern bricht die laufende Bewegung nicht ab.
+    view.rerender(<StatementReview plan={{ ...suggested }} {...props} />);
+    expect(chip(11).classList.contains('as-arrive')).toBe(true);
+  });
+
+  test('nothing moves on the first render', () => {
+    const view = render(<StatementReview plan={bare} {...props} />);
+    view.rerender(<StatementReview plan={suggested} {...props} />);
+    view.unmount();
+
+    render(<StatementReview plan={suggested} {...props} />);
+    expect(document.querySelector('.as-arrive')).toBeNull();
+  });
+
+  test('a new text suggestion without a category moves in at the source', () => {
+    const withText = (value: string) => plan([row('k0', {
+      suggestion: { text: value, textSource: { kind: 'assistant' }, categoryId: null, categorySource: null },
+    })]);
+    const source = () => rowEl(0).querySelector<HTMLElement>('.statement-source')!;
+    const view = render(<StatementReview plan={plan([row('k0')])} {...props} />);
+    view.rerender(<StatementReview plan={withText('Brot')} {...props} />);
+    expect(source().classList.contains('as-arrive')).toBe(true);
+    expect(source().style.animationDelay).toBe('0ms');
+    expect(chip(0).classList.contains('as-arrive')).toBe(false);
+
+    // Ein geänderter Text bewegt sich erneut: neues Element.
+    const before = source();
+    view.rerender(<StatementReview plan={withText('Brötchen')} {...props} />);
+    expect(source()).not.toBe(before);
+    expect(source().classList.contains('as-arrive')).toBe(true);
+  });
+
+  test('a learned category keeps its source next to the assistant text', () => {
+    const value = plan([row('k0', {
+      suggestion: {
+        text: 'Brot', textSource: { kind: 'assistant' }, categoryId: 5, categorySource: { kind: 'learned', count: 2 },
+      },
+    })]);
+    render(<StatementReview plan={value} {...props} />);
+    const [learned, assistant] = [...rowEl(0).querySelectorAll('.statement-source')];
+    expect(learned!.textContent).toBe(t('statements.source.learned', { n: 2 }));
+    expect(learned!.querySelector('svg')).toBeNull();
+    expect(assistant!.textContent).toBe(t('statements.source.text', { source: t('statements.source.assistant') }));
+    expect(assistant!.classList.contains('assistant')).toBe(true);
+    expect(assistant!.querySelector('svg')).not.toBeNull();
   });
 });

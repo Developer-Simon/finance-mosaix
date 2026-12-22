@@ -17,6 +17,7 @@ import { suggestionRoutes } from './routes/suggestions';
 import { exportRoutes } from './routes/exports';
 import { reportRoutes } from './routes/reports';
 import { assistantRoutes } from './routes/assistant';
+import { assistantChatRoutes } from './routes/assistant-chat';
 import { BookSessions } from './sessions';
 
 export interface ServerOptions {
@@ -30,6 +31,8 @@ export interface ServerOptions {
   now?: () => number;
   /** Assistent; ohne ihn ist er nicht verfügbar. */
   assistant?: AssistantHub;
+  /** Höchste Wartezeit der Gesprächsabfrage; in Tests einspeisbar. */
+  assistantWaitMs?: number;
 }
 
 export async function buildServer(opts: ServerOptions): Promise<FastifyInstance> {
@@ -95,11 +98,21 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
   await app.register(ledgerRoutes, { registry: opts.registry, sessions });
   await app.register(balanceRoutes, { registry: opts.registry, sessions });
   await app.register(importRoutes, { registry: opts.registry, sessions });
-  await app.register(statementRoutes, { registry: opts.registry, sessions });
+  await app.register(statementRoutes, {
+    registry: opts.registry,
+    sessions,
+    onRowsReset: (bookId) => assistant.active(bookId)?.releaseRows(),
+  });
   await app.register(suggestionRoutes, { registry: opts.registry, sessions });
   await app.register(reportRoutes, { registry: opts.registry });
   await app.register(exportRoutes, { registry: opts.registry });
   await app.register(assistantRoutes, { assistant });
+  await app.register(assistantChatRoutes, {
+    registry: opts.registry,
+    assistant,
+    sessions,
+    ...(opts.assistantWaitMs === undefined ? {} : { waitMs: opts.assistantWaitMs }),
+  });
 
   return app;
 }

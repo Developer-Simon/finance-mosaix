@@ -172,8 +172,8 @@ test('callTool and reply refer to the last delivered message', async () => {
   const waiting = waitFor(claude);
   connector.deliver(MESSAGE);
   await waiting.promise;
-  expect(connector.callTool(claude, 'suggest_categories', { suggestions: [] })).toEqual({ ok: true, payload: '{}' });
-  expect(host.callTool).toHaveBeenCalledWith('m1', 'suggest_categories', { suggestions: [] });
+  expect(connector.callTool(claude, 'suggest_bookings', { suggestions: [] })).toEqual({ ok: true, payload: '{}' });
+  expect(host.callTool).toHaveBeenCalledWith('m1', 'suggest_bookings', { suggestions: [] });
   expect(connector.reply(claude, 'Fertig')).toBe(true);
   expect(host.reply).toHaveBeenCalledWith('m1', 'Fertig');
   expect(connector.reply(claude, 'Noch einmal')).toBe(false);
@@ -261,4 +261,162 @@ test('an aborted wait keeps the session and the pending message', async () => {
   const next = waitFor(claude);
   await next.promise;
   expect(next.result()).toEqual({ type: 'message', text: 'Hallo', transactionCount: 2 });
+});
+
+const MINUTE = 60_000;
+const expiresIn = () => Date.parse(connector.cacheExpiresAt()!) - Date.now();
+
+test('the cache window follows every request of the connected Claude Code', async () => {
+  expect(connector.cacheExpiresAt()).toBeNull();
+  const waiting = waitFor(claude);
+  expect(expiresIn()).toBe(60 * MINUTE);
+  vi.advanceTimersByTime(10 * MINUTE);
+  expect(expiresIn()).toBe(50 * MINUTE);
+
+  onChange.mockClear();
+  connector.deliver(MESSAGE);
+  await waiting.promise;
+  expect(expiresIn()).toBe(60 * MINUTE);
+  expect(onChange).toHaveBeenCalled();
+
+  for (const act of [() => connector.callTool(claude, 'get_open_transactions', {}), () => connector.reply(claude, 'Fertig')]) {
+    vi.advanceTimersByTime(MINUTE);
+    onChange.mockClear();
+    act();
+    expect(expiresIn()).toBe(60 * MINUTE);
+    expect(onChange).toHaveBeenCalled();
+  }
+});
+
+test('progress, abort and an occupied session leave the cache window alone', async () => {
+  const controller = new AbortController();
+  const waiting = connector.wait(claude, controller.signal, () => {});
+  vi.advanceTimersByTime(10 * MINUTE);
+  onChange.mockClear();
+  await peek(other);
+  connector.callTool(other, 'get_open_transactions', {});
+  connector.reply(other, 'x');
+  controller.abort();
+  await waiting;
+  expect(expiresIn()).toBe(50 * MINUTE);
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+test('other clients have no cache window', () => {
+  void connector.wait(codex, signal(), () => {});
+  expect(connector.cacheExpiresAt()).toBeNull();
+});
+
+test('without keepCacheWarm the wait of Claude Code never ends by itself', () => {
+  const waiting = waitFor(claude);
+  vi.advanceTimersByTime(6 * 60 * MINUTE);
+  expect(waiting.result()).toBeUndefined();
+});
+
+test('keepCacheWarm ends the wait 55 minutes after the last activity', async () => {
+  connector.setKeepCacheWarm(true);
+  const waiting = waitFor(claude);
+  vi.advanceTimersByTime(30 * MINUTE);
+  connector.callTool(claude, 'get_open_transactions', {});
+  await vi.advanceTimersByTimeAsync(55 * MINUTE - 1);
+  expect(waiting.result()).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(waiting.result()).toEqual({ type: 'empty' });
+  expect(expiresIn()).toBe(60 * MINUTE);
+});
+
+/** Ruft wait wie ein Agent neu auf und zählt, wie oft es in der Zeitspanne leer endet. */
+async function wakes(minutes: number): Promise<number> {
+  let count = 0;
+  let waiting = waitFor(claude);
+  for (let i = 0; i < minutes; i++) {
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    if (waiting.result() === undefined) continue;
+    expect(waiting.result()).toEqual({ type: 'empty' });
+    count += 1;
+    waiting = waitFor(claude);
+  }
+  return count;
+}
+
+test('after four hours without a message from the app nothing wakes, a new message resets the limit', async () => {
+  connector.setKeepCacheWarm(true);
+  // Aufwecken bei 55, 110, 165 und 220 Minuten.
+  expect(await wakes(10 * 60)).toBe(4);
+  connector.deliver(MESSAGE);
+  await Promise.resolve();
+  connector.reply(claude, 'Fertig');
+  expect(await wakes(10 * 60)).toBe(4);
+});
+
+test('switching keepCacheWarm acts on an open wait', async () => {
+  const waiting = waitFor(claude);
+  vi.advanceTimersByTime(20 * MINUTE);
+  connector.setKeepCacheWarm(true);
+  connector.setKeepCacheWarm(false);
+  await vi.advanceTimersByTimeAsync(40 * MINUTE);
+  expect(waiting.result()).toBeUndefined();
+  connector.setKeepCacheWarm(true);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(waiting.result()).toEqual({ type: 'empty' });
+});
+
+test('keepCacheWarm leaves other clients unchanged', async () => {
+  const patient = new McpConnector(() => {}, { ...TIMERS, callMs: 2 * 60 * MINUTE, idleMs: 3 * 60 * MINUTE });
+  patient.setKeepCacheWarm(true);
+  let result: WaitResult | undefined;
+  void patient.wait(codex, signal(), () => {}).then((r) => { result = r; });
+  await vi.advanceTimersByTimeAsync(60 * MINUTE);
+  expect(result).toBeUndefined();
+  patient.release(codex);
+});
+
+test('the end of the session clears the keep-warm timer', () => {
+  connector.setKeepCacheWarm(true);
+  void connector.wait(claude, signal(), () => {});
+  connector.release(claude);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test('warm times and the clock can be injected', async () => {
+  let time = 1_000_000;
+  const own = new McpConnector(() => {}, { warmMs: 1000, warmLimitMs: 5000 }, () => time);
+  own.setKeepCacheWarm(true);
+  const waiting = own.wait(claude, signal(), () => {});
+  expect(own.cacheExpiresAt()).toBe(new Date(time + 60 * MINUTE).toISOString());
+  time += 1000;
+  vi.advanceTimersByTime(1000);
+  await expect(waiting).resolves.toEqual({ type: 'empty' });
+  own.release(claude);
+});
+
+test('ohne neues wait gilt der Agent nach 30 Sekunden als stumm, ein neues wait hebt das auf', async () => {
+  void waitFor(codex);
+  await vi.advanceTimersByTimeAsync(TIMERS.callMs);        // das wait endet leer
+  await vi.advanceTimersByTimeAsync(29_000);
+  expect(connector.status()).toEqual({ state: 'ready', name: 'codex' });
+  onChange.mockClear();
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(connector.status()).toEqual({ state: 'ready', name: 'codex', stale: true });
+  expect(onChange).toHaveBeenCalled();
+  void waitFor(codex);
+  expect(connector.status()).toEqual({ state: 'ready', name: 'codex' });
+});
+
+test('während einer Nachricht gilt der Agent erst nach 120 Sekunden ohne Anfrage als stumm', async () => {
+  const first = waitFor(claude);
+  connector.deliver(MESSAGE);
+  await first.promise;
+  await vi.advanceTimersByTimeAsync(119_000);
+  expect(connector.status().stale).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(connector.status().stale).toBe(true);
+  connector.reply(claude, 'Antwort');
+  expect(connector.status().stale).toBeUndefined();
+});
+
+test('ein offenes wait von Claude Code ist nie stumm', async () => {
+  void waitFor(claude);
+  await vi.advanceTimersByTimeAsync(2 * 60 * 60_000);
+  expect(connector.status()).toEqual({ state: 'ready', name: 'Claude Code' });
 });

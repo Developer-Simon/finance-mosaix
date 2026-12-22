@@ -5,10 +5,12 @@ import type { Choice } from '../ledger/ChoiceEditor';
 import { CategoryPicker } from './CategoryPicker';
 import { categoryPath } from '../ledger/listModel';
 import { t } from '../i18n';
+import { Icon } from '../shell/icons';
 import { CategoryPill } from '../ui/CategoryPill';
 import { SelectMenu, type MenuChoice } from '../ui/SelectMenu';
 import { effective } from './rowsModel';
-import { suggestionLabel } from './suggestionLabel';
+import { suggestionLabels } from './suggestionLabel';
+import type { Arrival } from './useArrivals';
 
 /** Wert der Buchungswahl im Auswahlmenü: „new“, „skip“, „link:<Id>“ oder „“ (offen). */
 function bookingValue(booking: BookingChoice | null): string {
@@ -17,13 +19,15 @@ function bookingValue(booking: BookingChoice | null): string {
   return `link:${booking.link}`;
 }
 
-/** Alle Kategorien als Auswahl, Unterkategorien mit Pfad. */
+/** Buchbare Kategorien als Auswahl: Unterkategorien mit Pfad, Hauptkategorien nur ohne Unterkategorien. */
 function categoryChoices(categories: CategoryNode[]): Choice[] {
-  return categories.flatMap((main) => [main, ...main.children]).map((c) => ({ id: c.id, label: categoryPath(c.id, categories) }));
+  return categories
+    .flatMap((main) => (main.children.length === 0 ? [main] : main.children))
+    .map((c) => ({ id: c.id, label: categoryPath(c.id, categories) }));
 }
 
 /** Eine Zeile der Prüfung: Buchung, Übertrag, Text und Kategorie. */
-export function StatementRowLine({ plan, row, decision, takenLinks, categories, edited, partyCount, onDecide, onApplyParty }: {
+export function StatementRowLine({ plan, row, decision, takenLinks, categories, edited, arrival, partyCount, onDecide, onApplyParty }: {
   plan: StatementPlan;
   row: StatementRow;
   decision: RowDecision | undefined;
@@ -32,6 +36,8 @@ export function StatementRowLine({ plan, row, decision, takenLinks, categories, 
   categories: CategoryNode[];
   /** Text oder Kategorie wurden auf dieser Zeile geändert. */
   edited: boolean;
+  /** Gesetzt, wenn ein Vorschlag des Assistenten eben eingetroffen ist. */
+  arrival: Arrival | undefined;
   /** Anzahl weiterer neu gebuchter Zeilen mit derselben Gegenpartei. */
   partyCount: number;
   onDecide(patch: RowDecision): void;
@@ -83,7 +89,11 @@ export function StatementRowLine({ plan, row, decision, takenLinks, categories, 
   const categoryLabel = eff.categoryId !== null
     ? categoryPath(eff.categoryId, categories)
     : t(eff.transfer ? 'statements.row.ownAccounts' : 'statements.review.noCategory');
-  const source = isNew ? suggestionLabel(eff) : null;
+  const sources = isNew ? suggestionLabels(eff) : [];
+  // Es bewegt sich, was neu ist: die Kategorie selbst, bei neuem Text allein dessen Quelle.
+  const arriving = arrival?.category === true && eff.categorySource?.kind === 'assistant';
+  const textArriving = !arriving && arrival?.text === true && eff.textSource?.kind === 'assistant';
+  const delay = arrival ? { animationDelay: `${arrival.delay}ms` } : undefined;
   // Vorgang und Verwendungszweck helfen beim Eintragen von Hand; die ganze Auszugszeile, wenn beide nichts ergänzen.
   const details = [row.operation, row.purpose].filter((part) => part !== '' && part !== row.text).join(' · ') || row.rawText;
 
@@ -140,9 +150,31 @@ export function StatementRowLine({ plan, row, decision, takenLinks, categories, 
               onPick={(id) => onDecide({ categoryId: id })}
               onNone={() => onDecide({ categoryId: null })}
             >
-              <CategoryPill categoryId={eff.categoryId} label={categoryLabel} tree={categories} missing={eff.categoryId === null && !eff.transfer} />
+              <CategoryPill
+                // Neuer Schlüssel je Vorschlag: Ein geänderter Vorschlag bewegt sich erneut.
+                key={arriving ? eff.categoryId : 'still'}
+                categoryId={eff.categoryId}
+                label={categoryLabel}
+                tree={categories}
+                missing={eff.categoryId === null && !eff.transfer}
+                className={arriving ? 'as-arrive' : undefined}
+                style={arriving ? delay : undefined}
+              />
             </CategoryPicker>
-            {source !== null && <span className="statement-source">{source}</span>}
+            {sources.map((source) => {
+              const moving = source.assistant && textArriving;
+              return (
+                <span
+                  // Neuer Schlüssel je Text: Ein geänderter Vorschlag bewegt sich erneut.
+                  key={`${source.textOnly}:${moving ? eff.text : 'still'}`}
+                  className={`statement-source${source.assistant ? ' assistant' : ''}${moving ? ' as-arrive' : ''}`}
+                  style={moving ? delay : undefined}
+                >
+                  {source.assistant && <Icon name="sparkle" />}
+                  {source.label}
+                </span>
+              );
+            })}
             {edited && partyCount > 0 && (
               <button type="button" className="btn" onClick={onApplyParty}>
                 {t('statements.review.applyParty', { n: partyCount, party: row.text })}

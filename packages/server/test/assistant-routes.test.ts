@@ -57,7 +57,8 @@ test('GET reports the switched-off state', async () => {
   const res = await server.inject({ url: '/api/assistant', headers: auth });
   expect(res.statusCode).toBe(200);
   expect(res.json()).toEqual({
-    available: true, enabled: false, connection: { state: 'disconnected', name: null }, startCommand: null,
+    available: true, enabled: false, connection: { state: 'disconnected', name: null }, startCommand: null, desktop: null,
+    model: 'haiku', cacheExpiresAt: null, keepCacheWarm: false,
   });
 });
 
@@ -89,6 +90,24 @@ test('PUT without a launch spec answers 409', async () => {
 test('PUT rejects a body without a boolean', async () => {
   const server = await make();
   const res = await server.inject({ method: 'PUT', url: '/api/assistant', payload: { enabled: 'ja' }, headers: auth });
+  expect(res.statusCode).toBe(400);
+});
+
+test('PUT stores model and keepCacheWarm and keeps them when omitted', async () => {
+  const server = await make();
+  const put = (payload: object) => server.inject({ method: 'PUT', url: '/api/assistant', payload, headers: auth });
+  const on = await put({ enabled: true, model: 'opus', keepCacheWarm: true });
+  expect(on.json()).toMatchObject({ model: 'opus', keepCacheWarm: true, startCommand: expect.stringContaining('--model opus') });
+  expect((await put({ enabled: true })).json()).toMatchObject({ model: 'opus', keepCacheWarm: true });
+  const none = await put({ enabled: true, model: null });
+  expect(none.json()).toMatchObject({ model: null, keepCacheWarm: true });
+  expect(none.json().startCommand).not.toContain('--model');
+  expect(none.json().desktop.config).not.toContain('opus');
+});
+
+test('PUT rejects an unknown model', async () => {
+  const server = await make();
+  const res = await server.inject({ method: 'PUT', url: '/api/assistant', payload: { enabled: true, model: 'gpt' }, headers: auth });
   expect(res.statusCode).toBe(400);
 });
 

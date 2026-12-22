@@ -2651,7 +2651,8 @@
               "learned",
               "excel",
               "booking",
-              "keyword"
+              "keyword",
+              "assistant"
             ]
           },
           "count": {
@@ -2722,6 +2723,7 @@
           "rawText",
           "text",
           "party",
+          "suggestionsOff",
           "suggestion",
           "ownTransfer",
           "candidates",
@@ -2791,6 +2793,9 @@
           },
           "party": {
             "type": "string"
+          },
+          "suggestionsOff": {
+            "type": "boolean"
           },
           "suggestion": {
             "$ref": "#/components/schemas/Suggestion"
@@ -3274,7 +3279,11 @@
           "available",
           "enabled",
           "connection",
-          "startCommand"
+          "startCommand",
+          "desktop",
+          "model",
+          "cacheExpiresAt",
+          "keepCacheWarm"
         ],
         "additionalProperties": false,
         "properties": {
@@ -3304,6 +3313,9 @@
                   "string",
                   "null"
                 ]
+              },
+              "stale": {
+                "type": "boolean"
               }
             }
           },
@@ -3311,6 +3323,406 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "desktop": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "config",
+                  "prompt"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "config": {
+                    "type": "string"
+                  },
+                  "prompt": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "haiku",
+              "sonnet",
+              "opus",
+              null
+            ]
+          },
+          "cacheExpiresAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "keepCacheWarm": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AssistantView": {
+        "type": "object",
+        "required": [
+          "revision",
+          "status",
+          "busy",
+          "entries",
+          "discardable",
+          "suggestions",
+          "scope",
+          "consent",
+          "memory"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AssistantStatus"
+          },
+          "busy": {
+            "type": "boolean"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "id",
+                    "text"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "user"
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "messageId",
+                    "tool",
+                    "payload"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "sent"
+                      ]
+                    },
+                    "messageId": {
+                      "type": "string"
+                    },
+                    "tool": {
+                      "type": "string"
+                    },
+                    "payload": {
+                      "type": "string"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "messageId",
+                    "text",
+                    "suggestionCount",
+                    "discarded"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "reply"
+                      ]
+                    },
+                    "messageId": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "suggestionCount": {
+                      "type": "integer"
+                    },
+                    "discarded": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "messageId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "cancelled"
+                      ]
+                    },
+                    "messageId": {
+                      "type": "string"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "noteId",
+                    "text"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "remembered"
+                      ]
+                    },
+                    "noteId": {
+                      "type": "integer"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "discardable": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "key"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "categoryId": {
+                  "type": "integer"
+                },
+                "text": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "scope": {
+            "type": "object",
+            "required": [
+              "fields",
+              "examples",
+              "examplesMonths",
+              "rows",
+              "replaceRules",
+              "memory"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "fields": {
+                "type": "object",
+                "required": [
+                  "counterparty",
+                  "purpose",
+                  "direction",
+                  "amount",
+                  "date",
+                  "account"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "counterparty": {
+                    "type": "boolean"
+                  },
+                  "purpose": {
+                    "type": "boolean"
+                  },
+                  "direction": {
+                    "type": "boolean"
+                  },
+                  "amount": {
+                    "type": "boolean"
+                  },
+                  "date": {
+                    "type": "boolean"
+                  },
+                  "account": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "examples": {
+                "type": "boolean"
+              },
+              "examplesMonths": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "enum": [
+                      3,
+                      12
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "rows": {
+                "type": "string",
+                "enum": [
+                  "uncategorised",
+                  "all"
+                ]
+              },
+              "replaceRules": {
+                "type": "boolean"
+              },
+              "memory": {
+                "type": "boolean"
+              }
+            }
+          },
+          "consent": {
+            "type": "object",
+            "required": [
+              "message",
+              "rows"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "message": {
+                "type": "boolean"
+              },
+              "rows": {
+                "type": "boolean"
+              }
+            }
+          },
+          "memory": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "text",
+                "created"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "created": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ScopeSample": {
+        "type": "object",
+        "required": [
+          "count",
+          "withheld",
+          "sample"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "withheld": {
+            "type": "integer"
+          },
+          "sample": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "ref"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "ref": {
+                    "type": "string"
+                  },
+                  "counterparty": {
+                    "type": "string"
+                  },
+                  "purpose": {
+                    "type": "string"
+                  },
+                  "direction": {
+                    "type": "string",
+                    "enum": [
+                      "in",
+                      "out"
+                    ]
+                  },
+                  "amount": {
+                    "type": "string"
+                  },
+                  "date": {
+                    "type": "string"
+                  },
+                  "account": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         }
@@ -9605,7 +10017,7 @@
       },
       "put": {
         "operationId": "setAssistantEnabled",
-        "summary": "Schaltet den Assistenten ein oder aus.",
+        "summary": "Schaltet den Assistenten ein oder aus und setzt Modell und Warmhalten.",
         "tags": [
           "assistant"
         ],
@@ -9621,6 +10033,21 @@
                 "additionalProperties": false,
                 "properties": {
                   "enabled": {
+                    "type": "boolean"
+                  },
+                  "model": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "haiku",
+                      "sonnet",
+                      "opus",
+                      null
+                    ]
+                  },
+                  "keepCacheWarm": {
                     "type": "boolean"
                   }
                 }
@@ -9661,6 +10088,1103 @@
           },
           "403": {
             "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/assistant": {
+      "get": {
+        "operationId": "getAssistantView",
+        "summary": "Liefert das Gespräch des Assistenten zu einem Buch; mit after wartet die Antwort auf eine Änderung.",
+        "tags": [
+          "assistant"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "query",
+            "name": "after",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Die Ansicht des Gesprächs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/assistant/messages": {
+      "post": {
+        "operationId": "sendAssistantMessage",
+        "summary": "Schickt eine Nachricht an den Assistenten, optional mit gewählten Zeilen des Kontoauszugs.",
+        "tags": [
+          "assistant"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "text",
+                  "attachment",
+                  "consent"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000,
+                    "pattern": "\\S"
+                  },
+                  "attachment": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "importId",
+                          "accounts",
+                          "keys"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "importId": {
+                            "type": "string"
+                          },
+                          "accounts": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "ignore"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "ignore": {
+                                      "type": "boolean",
+                                      "enum": [
+                                        true
+                                      ]
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "bank",
+                                    "account"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "bank": {
+                                      "oneOf": [
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "bankAccountId"
+                                          ],
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "bankAccountId": {
+                                              "type": "integer"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "create"
+                                          ],
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "create": {
+                                              "type": "object",
+                                              "required": [
+                                                "name"
+                                              ],
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "name": {
+                                                  "type": "string",
+                                                  "minLength": 1
+                                                },
+                                                "kind": {
+                                                  "type": [
+                                                    "string",
+                                                    "null"
+                                                  ],
+                                                  "enum": [
+                                                    "giro",
+                                                    "savings",
+                                                    "broker_cash",
+                                                    null
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    "account": {
+                                      "anyOf": [
+                                        {
+                                          "type": "integer"
+                                        },
+                                        {
+                                          "type": "string",
+                                          "pattern": "^new:"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          "keys": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "consent": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Die Ansicht nach dem Senden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/assistant/clear": {
+      "post": {
+        "operationId": "clearAssistantChat",
+        "summary": "Leert den Verlauf des Assistenten. Mit disconnect trennt sich außerdem der Agent.",
+        "tags": [
+          "assistant"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "disconnect"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "disconnect": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Die Ansicht nach dem Leeren",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/assistant/cancel": {
+      "post": {
+        "operationId": "cancelAssistantMessage",
+        "summary": "Bricht die laufende Nachricht ab.",
+        "tags": [
+          "assistant"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Die Ansicht nach dem Abbruch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/assistant/messages/{messageId}/discard": {
+      "post": {
+        "operationId": "discardAssistantSuggestions",
+        "summary": "Stellt die Zeilen vor dieser Nachricht her, soweit spätere Nachrichten sie nicht erneut geändert haben.",
+        "tags": [
+          "assistant"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "messageId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Die Ansicht nach dem Verwerfen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/assistant/scope": {
+      "put": {
+        "operationId": "setAssistantScope",
+        "summary": "Speichert die Freigaben je Umsatzfeld für den Assistenten.",
+        "tags": [
+          "assistant"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "fields",
+                  "examples",
+                  "examplesMonths",
+                  "rows",
+                  "replaceRules",
+                  "memory"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "fields": {
+                    "type": "object",
+                    "required": [
+                      "counterparty",
+                      "purpose",
+                      "direction",
+                      "amount",
+                      "date",
+                      "account"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "counterparty": {
+                        "type": "boolean"
+                      },
+                      "purpose": {
+                        "type": "boolean"
+                      },
+                      "direction": {
+                        "type": "boolean"
+                      },
+                      "amount": {
+                        "type": "boolean"
+                      },
+                      "date": {
+                        "type": "boolean"
+                      },
+                      "account": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "examples": {
+                    "type": "boolean"
+                  },
+                  "examplesMonths": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "enum": [
+                          3,
+                          12
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "rows": {
+                    "type": "string",
+                    "enum": [
+                      "uncategorised",
+                      "all"
+                    ]
+                  },
+                  "replaceRules": {
+                    "type": "boolean"
+                  },
+                  "memory": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Die Ansicht mit den neuen Freigaben",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/assistant/memory/{noteId}": {
+      "delete": {
+        "operationId": "forgetAssistantNote",
+        "summary": "Entfernt eine gemerkte Notiz des Assistenten. Der Verlauf bleibt unberührt.",
+        "tags": [
+          "assistant"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "noteId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Die Ansicht ohne die Notiz",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/assistant/sample": {
+      "post": {
+        "operationId": "getAssistantSample",
+        "summary": "Zeigt, was mit diesen Freigaben vom Anhang an den Assistenten ginge. Ändert nichts.",
+        "tags": [
+          "assistant"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "attachment",
+                  "scope"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "attachment": {
+                    "type": "object",
+                    "required": [
+                      "importId",
+                      "accounts",
+                      "keys"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "importId": {
+                        "type": "string"
+                      },
+                      "accounts": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "ignore"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "ignore": {
+                                  "type": "boolean",
+                                  "enum": [
+                                    true
+                                  ]
+                                }
+                              }
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "bank",
+                                "account"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "bank": {
+                                  "oneOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "bankAccountId"
+                                      ],
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "bankAccountId": {
+                                          "type": "integer"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "create"
+                                      ],
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "create": {
+                                          "type": "object",
+                                          "required": [
+                                            "name"
+                                          ],
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "name": {
+                                              "type": "string",
+                                              "minLength": 1
+                                            },
+                                            "kind": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ],
+                                              "enum": [
+                                                "giro",
+                                                "savings",
+                                                "broker_cash",
+                                                null
+                                              ]
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  ]
+                                },
+                                "account": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "pattern": "^new:"
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "keys": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  "scope": {
+                    "type": "object",
+                    "required": [
+                      "fields",
+                      "examples",
+                      "examplesMonths",
+                      "rows",
+                      "replaceRules",
+                      "memory"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "fields": {
+                        "type": "object",
+                        "required": [
+                          "counterparty",
+                          "purpose",
+                          "direction",
+                          "amount",
+                          "date",
+                          "account"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "counterparty": {
+                            "type": "boolean"
+                          },
+                          "purpose": {
+                            "type": "boolean"
+                          },
+                          "direction": {
+                            "type": "boolean"
+                          },
+                          "amount": {
+                            "type": "boolean"
+                          },
+                          "date": {
+                            "type": "boolean"
+                          },
+                          "account": {
+                            "type": "boolean"
+                          }
+                        }
+                      },
+                      "examples": {
+                        "type": "boolean"
+                      },
+                      "examplesMonths": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "enum": [
+                              3,
+                              12
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "rows": {
+                        "type": "string",
+                        "enum": [
+                          "uncategorised",
+                          "all"
+                        ]
+                      },
+                      "replaceRules": {
+                        "type": "boolean"
+                      },
+                      "memory": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Anzahl, zurückgehaltene Zeilen und die erste Zeile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeSample"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
             "content": {
               "application/json": {
                 "schema": {

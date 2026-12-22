@@ -1,4 +1,4 @@
-import { createContext, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { LedgerApi } from '../api/ledger';
 import type { ReportsApi } from '../api/reports';
 import type { Api } from '../api/client';
@@ -17,6 +17,13 @@ import { MonthPicker } from './MonthPicker';
 import { SettingsModal } from './SettingsModal';
 import { Sidebar } from './Sidebar';
 import { NAV, type ScreenId } from './nav';
+import { AssistantPanel, type ReviewTarget } from '../assistant/AssistantPanel';
+import { AssistantContext, type AssistantLink, type ImportStep } from '../assistant/AssistantContext';
+import { useAssistant } from '../assistant/useAssistant';
+import { useAssistantShown } from '../assistant/visibility';
+import { useAssistantWidth } from '../assistant/width';
+import { counted } from '../assistant/fields';
+import { Icon } from './icons';
 
 /** Erst auf der Exportseite wird die Export-API erzeugt; so bleiben Shells ohne Export-API lauffähig. */
 function ExportPage({ api, bookId }: { api: Api; bookId: string }) {
@@ -84,6 +91,67 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
   }, []);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
 
+  // Assistent: Text, offene Fläche und Prüfungsbezug liegen hier, damit sie Bildschirmwechsel überleben.
+  const assistant = useAssistant(api, bookId);
+  const assistantWidth = useAssistantWidth();
+  const [assistantShown, setAssistantShown] = useAssistantShown();
+  const [assistantMounted, setAssistantMounted] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistantInstant, setAssistantInstant] = useState(false);
+  const [assistantText, setAssistantText] = useState('');
+  const [review, setReview] = useState<ReviewTarget | null>(null);
+  // Kein Zurücksetzen beim Buchwechsel: Der Import meldet Wechsel und Aushängen selbst.
+  const [importStep, setImportStep] = useState<ImportStep | null>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const startAssistant = assistant.start;
+  // Ein Buchwechsel leert Text und Prüfungsbezug schon beim ersten Rendern des neuen Buchs.
+  const [textBook, setTextBook] = useState(bookId);
+  if (textBook !== bookId) {
+    setTextBook(bookId);
+    setAssistantText('');
+    setReview(null);
+  }
+  const openAssistant = useCallback((byKey: boolean) => {
+    setAssistantMounted(true);
+    setAssistantInstant(byKey);
+    setAssistantOpen(true);
+    startAssistant();
+  }, [startAssistant]);
+  const closeAssistant = useCallback(() => {
+    setAssistantOpen(false);
+    toggle.current?.focus({ preventScroll: true });
+  }, []);
+  // Ausblenden schaltet den Assistenten aus. Scheitert das, bleibt er sichtbar, damit kein Agent unbemerkt verbunden ist.
+  const disableAssistant = assistant.setEnabled;
+  const showAssistant = useCallback((shown: boolean) => {
+    if (shown) {
+      setAssistantShown(true);
+      return;
+    }
+    void disableAssistant(false).then((done) => {
+      if (!done) return;
+      setAssistantShown(false);
+      setAssistantMounted(false);
+      setAssistantOpen(false);
+    });
+  }, [disableAssistant, setAssistantShown]);
+  const suggestions = useMemo(
+    () => new Map((assistant.view?.suggestions ?? []).map(({ key, ...suggestion }) => [key, suggestion] as const)),
+    [assistant.view],
+  );
+  // Füllt nur ein leeres Feld vor; gesendet wird nie.
+  const rows = assistant.scope?.rows ?? 'uncategorised';
+  const ask = useCallback((count: number, byKey: boolean) => {
+    openAssistant(byKey);
+    const prompt = rows === 'all' ? 'assistant.promptAll' : 'assistant.prompt';
+    setAssistantText((text) => (text.trim() === '' ? counted(prompt, count) : text));
+  }, [openAssistant, rows]);
+  const replaceRules = assistant.scope?.replaceRules ?? false;
+  const link = useMemo<AssistantLink>(
+    () => ({ suggestions, rows, replaceRules, setStep: setImportStep, setReview, ask: assistantShown ? ask : undefined }),
+    [suggestions, rows, replaceRules, ask, assistantShown],
+  );
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // Solange ein Dialog offen ist, gehören Kürzel ihm; auch bei Fokus auf body.
@@ -119,81 +187,114 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
 
   return (
     <ShellContext.Provider value={ctx}>
-      <div className="window">
-        <Sidebar
-          active={active}
-          onNavigate={setActive}
-          bookSwitcher={bookSwitcher}
-          bookName={bookName}
-          encrypted={bookEncrypted}
-          onSettings={() => setSettingsOpen(true)}
-        />
-        <main>
-          <div className="toolbar">
-            <h1>{title}</h1>
-            {MONTH_SCREENS.has(active) && (
-              <nav className="month-nav">
-                <button type="button" className="btn" aria-label={t('month.prev')} title={t('month.prevHint', { key: isMac ? '⌥' : 'Alt' })} onClick={() => setMonth((m) => shiftMonth(m, -1))}>‹</button>
-                <MonthPicker month={month} onChange={setMonth} reports={ctx.reports} />
-                <button type="button" className="btn" aria-label={t('month.next')} title={t('month.nextHint', { key: isMac ? '⌥' : 'Alt' })} onClick={() => setMonth((m) => shiftMonth(m, 1))}>›</button>
-              </nav>
-            )}
-          </div>
-          {active === 'ledger' ? (
-            <LedgerScreen
-              api={ctx.api}
-              bookId={bookId}
-              balances={() => api.balances(bookId)}
-              month={month}
-              onMonthHint={keepMonth}
-              registerActions={registerActions}
-            />
-          ) : active === 'balances' ? (
-            <div className="content">
-              <BalancesPage
-                api={api}
+      <AssistantContext.Provider value={link}>
+        <div
+          className={['window', assistantOpen && 'assistant-open', assistantWidth.resizing && 'assistant-resizing']
+            .filter(Boolean).join(' ')}
+          style={{ '--assistant-width': `${assistantWidth.width}px` } as CSSProperties}
+        >
+          <Sidebar
+            active={active}
+            onNavigate={setActive}
+            bookSwitcher={bookSwitcher}
+            bookName={bookName}
+            encrypted={bookEncrypted}
+            onSettings={() => setSettingsOpen(true)}
+          />
+          <main>
+            <div className="toolbar">
+              <h1>{title}</h1>
+              {MONTH_SCREENS.has(active) && (
+                <nav className="month-nav">
+                  <button type="button" className="btn" aria-label={t('month.prev')} title={t('month.prevHint', { key: isMac ? '⌥' : 'Alt' })} onClick={() => setMonth((m) => shiftMonth(m, -1))}>‹</button>
+                  <MonthPicker month={month} onChange={setMonth} reports={ctx.reports} />
+                  <button type="button" className="btn" aria-label={t('month.next')} title={t('month.nextHint', { key: isMac ? '⌥' : 'Alt' })} onClick={() => setMonth((m) => shiftMonth(m, 1))}>›</button>
+                </nav>
+              )}
+              {assistantShown && <button
+                type="button"
+                ref={toggle}
+                className="btn assistant-toggle"
+                aria-expanded={assistantOpen}
+                onClick={(e) => (assistantOpen ? closeAssistant() : openAssistant(e.detail === 0))}
+              >
+                <Icon name="sparkle" />
+                {t('assistant.title')}
+              </button>}
+            </div>
+            {active === 'ledger' ? (
+              <LedgerScreen
+                api={ctx.api}
                 bookId={bookId}
+                balances={() => api.balances(bookId)}
                 month={month}
-                ledger={ctx.api}
+                onMonthHint={keepMonth}
                 registerActions={registerActions}
-                onOpenLedger={() => setActive('ledger')}
               />
-            </div>
-          ) : active === 'categories' ? (
-            <div className="content">
-              <CategoriesScreen api={ctx.api} />
-            </div>
-          ) : active === 'import' ? (
-            <div className="content">
-              <ImportHub
-                api={api}
-                ledger={ctx.api}
-                bookId={bookId}
-                onNavigate={(screen, target) => {
-                  setMonth(target);
-                  setActive(screen);
-                }}
-                anonymizeBridge={window.mosaix}
-              />
-            </div>
-          ) : active === 'export' ? (
-            <div className="content">
-              <ExportPage api={api} bookId={bookId} />
-            </div>
-          ) : active === 'overview' ? (
-            <OverviewScreen key={bookId} api={ctx.reports} ledger={ctx.api} month={month} setMonth={setMonth} onOpenBalances={() => setActive('balances')} />
-          ) : active === 'trend' ? (
-            <TrendScreen key={bookId} api={ctx.reports} ledger={ctx.api} month={month} />
-          ) : active === 'flow' ? (
-            <FlowScreen key={bookId} api={ctx.reports} ledger={ctx.api} month={month} />
-          ) : (
-            <div className="content">
-              <Placeholder screen={title} />
-            </div>
+            ) : active === 'balances' ? (
+              <div className="content">
+                <BalancesPage
+                  api={api}
+                  bookId={bookId}
+                  month={month}
+                  ledger={ctx.api}
+                  registerActions={registerActions}
+                  onOpenLedger={() => setActive('ledger')}
+                />
+              </div>
+            ) : active === 'categories' ? (
+              <div className="content">
+                <CategoriesScreen api={ctx.api} />
+              </div>
+            ) : active === 'import' ? (
+              <div className="content">
+                <ImportHub
+                  api={api}
+                  ledger={ctx.api}
+                  bookId={bookId}
+                  onNavigate={(screen, target) => {
+                    setMonth(target);
+                    setActive(screen);
+                  }}
+                  anonymizeBridge={window.mosaix}
+                />
+              </div>
+            ) : active === 'export' ? (
+              <div className="content">
+                <ExportPage api={api} bookId={bookId} />
+              </div>
+            ) : active === 'overview' ? (
+              <OverviewScreen key={bookId} api={ctx.reports} ledger={ctx.api} month={month} setMonth={setMonth} onOpenBalances={() => setActive('balances')} />
+            ) : active === 'trend' ? (
+              <TrendScreen key={bookId} api={ctx.reports} ledger={ctx.api} month={month} />
+            ) : active === 'flow' ? (
+              <FlowScreen key={bookId} api={ctx.reports} ledger={ctx.api} month={month} />
+            ) : (
+              <div className="content">
+                <Placeholder screen={title} />
+              </div>
+            )}
+          </main>
+          {assistantMounted && (
+            <AssistantPanel
+              open={assistantOpen}
+              instant={assistantInstant}
+              control={assistant}
+              size={assistantWidth}
+              review={review}
+              step={importStep}
+              text={assistantText}
+              onText={setAssistantText}
+              onClose={closeAssistant}
+            />
           )}
-        </main>
-        <SettingsModal open={settingsOpen} onClose={closeSettings} bridge={window.mosaix} />
-      </div>
+          <SettingsModal open={settingsOpen} onClose={closeSettings} bridge={window.mosaix}
+            assistant={assistant}
+            assistantShown={assistantShown}
+            onAssistantShown={showAssistant}
+          />
+        </div>
+      </AssistantContext.Provider>
     </ShellContext.Provider>
   );
 }

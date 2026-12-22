@@ -171,7 +171,8 @@ test('without a launch spec the assistant is unavailable', async () => {
   const hub = hubWith(null);
   await hub.start();
   expect(hub.status()).toEqual({
-    available: false, enabled: false, connection: { state: 'disconnected', name: null }, startCommand: null,
+    available: false, enabled: false, connection: { state: 'disconnected', name: null }, startCommand: null, desktop: null,
+    model: 'haiku', cacheExpiresAt: null, keepCacheWarm: false,
   });
   await expect(hub.setEnabled(true)).rejects.toMatchObject({ code: 'assistant_unavailable' });
   expect(fs.existsSync(path.join(dataDir, 'assistant-settings.json'))).toBe(false);
@@ -192,6 +193,36 @@ test('a broken settings file counts as switched off', async () => {
   const hub = hubWith();
   await hub.start();
   expect(hub.status()).toMatchObject({ available: true, enabled: false, startCommand: null });
+});
+
+test('model and keepCacheWarm survive a restart; null stays null', async () => {
+  const first = hubWith();
+  await first.setEnabled(true, { model: null, keepCacheWarm: true });
+  await first.stop();
+
+  const second = hubWith();
+  expect(second.status()).toMatchObject({ model: null, keepCacheWarm: true });
+  await second.start();
+  expect(second.status().startCommand).not.toContain('--model');
+  await second.setEnabled(false, { model: 'sonnet' });
+  expect(hubWith().status()).toMatchObject({ enabled: false, model: 'sonnet', keepCacheWarm: true });
+});
+
+test('an unknown stored model counts as the default', () => {
+  fs.writeFileSync(path.join(dataDir, 'assistant-settings.json'), JSON.stringify({ enabled: false, model: 'gpt', keepCacheWarm: 'ja' }));
+  expect(hubWith().status()).toMatchObject({ model: 'haiku', keepCacheWarm: false });
+});
+
+test('a connected Claude Code reports when the prompt cache expires', async () => {
+  const hub = hubWith();
+  await hub.setEnabled(true);
+  const agent = await connectAgent('claude-code');
+  const before = Date.now();
+  startWaiting(agent);
+  await until(() => hub.status().connection.state === 'ready');
+  const expires = Date.parse(hub.status().cacheExpiresAt!);
+  expect(expires).toBeGreaterThanOrEqual(before + 60 * 60_000);
+  expect(expires).toBeLessThanOrEqual(Date.now() + 60 * 60_000);
 });
 
 test('MOSAIX_ASSISTANT_LAUNCH is read, broken JSON counts as absent', () => {

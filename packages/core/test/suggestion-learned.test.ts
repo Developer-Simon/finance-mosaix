@@ -49,7 +49,7 @@ function manual(db: Db, accountId: number, date: string, text: string, categoryI
   }).id;
 }
 
-const booking = (text: string, categoryId: number | null, fromExcel = false): LearnedBooking => ({ text, categoryId, fromExcel });
+const booking = (text: string, categoryId: number | null, fromExcel = false, date = '2025-03-03'): LearnedBooking => ({ text, categoryId, fromExcel, date });
 
 let db: Db;
 beforeEach(() => {
@@ -64,9 +64,9 @@ describe('Vorschläge aus Buchungen', () => {
     manual(db, giro, '2025-03-05', 'Bäckerei Schmidt', rewe);
 
     const index = buildLearnedIndex(db);
-    expect(index.parties.get('REWE MARKT')).toEqual([booking('REWE Markt', rewe)]);
+    expect(index.parties.get('REWE MARKT')).toEqual([booking('REWE Markt', rewe, false, '2025-03-03')]);
     expect(index.texts.has('REWE MARKT')).toBe(false);
-    expect(index.texts.get('BAECKEREI SCHMIDT')).toEqual([booking('Bäckerei Schmidt', rewe)]);
+    expect(index.texts.get('BAECKEREI SCHMIDT')).toEqual([booking('Bäckerei Schmidt', rewe, false, '2025-03-05')]);
     expect(index.parties.has('BAECKEREI SCHMIDT')).toBe(false);
   });
 
@@ -129,8 +129,8 @@ describe('Vorschläge aus Buchungen', () => {
     manual(db, giro, '2025-03-05', 'Geldautomat Hauptstr', null);
 
     const index = buildLearnedIndex(db);
-    expect(index.texts.get('SAMMELZAHLUNG WOCHENEINKAUF')).toEqual([booking('Sammelzahlung Wocheneinkauf', null)]);
-    expect(index.texts.get('GELDAUTOMAT HAUPTSTR')).toEqual([booking('Geldautomat Hauptstr', null)]);
+    expect(index.texts.get('SAMMELZAHLUNG WOCHENEINKAUF')).toEqual([booking('Sammelzahlung Wocheneinkauf', null, false, '2025-03-04')]);
+    expect(index.texts.get('GELDAUTOMAT HAUPTSTR')).toEqual([booking('Geldautomat Hauptstr', null, false, '2025-03-05')]);
     expect(getTransaction(db, split.id).lines).toHaveLength(2);
     expect([...index.parties.values()].flat()).toEqual([]);
   });
@@ -176,7 +176,7 @@ describe('Vorschläge aus Buchungen', () => {
 
     const index = buildLearnedIndex(db);
     const bookings = index.parties.get('KIOSK NORD')!;
-    expect(bookings).toEqual([booking('Kiosk Nord Filiale', null), booking('KIOSK NORD', null)]);
+    expect(bookings).toEqual([booking('Kiosk Nord Filiale', null, false, '2025-03-04'), booking('KIOSK NORD', null, false, '2025-03-03')]);
     expect(latestText(bookings)).toBe('Kiosk Nord Filiale');
     expect([...index.parties.values()].flat()).toHaveLength(2);
     expect(index.texts.size).toBe(0);
@@ -223,7 +223,7 @@ describe('Vorschläge aus Buchungen', () => {
     });
     const changed = buildLearnedIndex(db);
     expect(changed.texts.has('ALTE BAECKEREI')).toBe(false);
-    expect(changed.texts.get('NEUE BAECKEREI')).toEqual([booking('Neue Bäckerei', other)]);
+    expect(changed.texts.get('NEUE BAECKEREI')).toEqual([booking('Neue Bäckerei', other, false, '2025-03-05')]);
 
     history.undo();
     expect(buildLearnedIndex(db).texts.size).toBe(0);

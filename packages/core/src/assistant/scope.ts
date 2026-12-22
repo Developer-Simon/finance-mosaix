@@ -10,9 +10,24 @@ const FIELD_KEYS: ScopeField[] = ['counterparty', 'purpose', 'direction', 'amoun
 export const DEFAULT_SCOPE: DataScope = {
   fields: { counterparty: true, purpose: true, direction: true, amount: false, date: false, account: false },
   examples: false,
+  examplesMonths: 12,
+  rows: 'uncategorised',
+  replaceRules: false,
+  memory: true,
 };
 
-const copyScope = (scope: DataScope): DataScope => ({ fields: { ...scope.fields }, examples: scope.examples });
+/** Freigabestufe: „message“ erlaubt eine Nachricht ohne Umsätze, „rows“ erlaubt Umsätze. */
+export type ConsentLevel = 'message' | 'rows';
+
+const copyScope = (scope: DataScope): DataScope => ({ ...scope, fields: { ...scope.fields } });
+
+/** Neue Werte je Stück prüfen. Ungültige Werte fallen auf die Vorgabe zurück, ohne den Rest zu verwerfen. */
+const readNewValues = (parsed: Record<string, unknown>): Pick<DataScope, 'examplesMonths' | 'rows' | 'replaceRules' | 'memory'> => ({
+  examplesMonths: parsed.examplesMonths === null ? null : parsed.examplesMonths === 3 || parsed.examplesMonths === 12 ? parsed.examplesMonths : DEFAULT_SCOPE.examplesMonths,
+  rows: parsed.rows === 'all' || parsed.rows === 'uncategorised' ? parsed.rows : DEFAULT_SCOPE.rows,
+  replaceRules: typeof parsed.replaceRules === 'boolean' ? parsed.replaceRules : DEFAULT_SCOPE.replaceRules,
+  memory: typeof parsed.memory === 'boolean' ? parsed.memory : DEFAULT_SCOPE.memory,
+});
 
 /** Liest die Freigaben aus meta. Fehlt ein Eintrag oder ist er unvollständig, gelten die Vorgaben. */
 export function readScope(db: Db): DataScope {
@@ -25,12 +40,14 @@ export function readScope(db: Db): DataScope {
     return copyScope(DEFAULT_SCOPE);
   }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return copyScope(DEFAULT_SCOPE);
-  const { fields, examples } = parsed as { fields?: Record<string, unknown>; examples?: unknown };
-  if (typeof fields !== 'object' || fields === null || typeof examples !== 'boolean') return copyScope(DEFAULT_SCOPE);
+  const record = parsed as Record<string, unknown>;
+  const fields = record.fields as Record<string, unknown> | undefined;
+  if (typeof fields !== 'object' || fields === null || typeof record.examples !== 'boolean') return copyScope(DEFAULT_SCOPE);
   if (!FIELD_KEYS.every((key) => typeof fields[key] === 'boolean')) return copyScope(DEFAULT_SCOPE);
   return {
     fields: Object.fromEntries(FIELD_KEYS.map((key) => [key, fields[key] as boolean])) as Record<ScopeField, boolean>,
-    examples,
+    examples: record.examples,
+    ...readNewValues(record),
   };
 }
 
@@ -56,14 +73,20 @@ function readConsent(db: Db): string[] {
   }
 }
 
-/** Wahr, wenn die Anschlussart bestätigt ist. */
-export function hasConsent(db: Db, connector: string): boolean {
-  return readConsent(db).includes(connector);
+// Ein alter Eintrag ohne Stufe gilt für beide Stufen.
+const consentKey = (connector: string, level: ConsentLevel): string => (level === 'rows' ? connector : `${connector}:message`);
+
+/** Wahr, wenn die Anschlussart auf dieser Stufe bestätigt ist. Vorgabe: Umsätze. */
+export function hasConsent(db: Db, connector: string, level: ConsentLevel = 'rows'): boolean {
+  const list = readConsent(db);
+  if (level === 'message') return list.includes(connector) || list.includes(consentKey(connector, 'message'));
+  return list.includes(connector);
 }
 
-/** Bestätigt eine Anschlussart. Ein kaputter Eintrag wird dabei neu geschrieben. */
-export function grantConsent(db: Db, connector: string): void {
+/** Bestätigt eine Anschlussart auf einer Stufe. Ein kaputter Eintrag wird dabei neu geschrieben. Vorgabe: Umsätze. */
+export function grantConsent(db: Db, connector: string, level: ConsentLevel = 'rows'): void {
   const list = readConsent(db);
-  if (!list.includes(connector)) list.push(connector);
+  const key = consentKey(connector, level);
+  if (!list.includes(key)) list.push(key);
   db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run(CONSENT_KEY, JSON.stringify(list));
 }
