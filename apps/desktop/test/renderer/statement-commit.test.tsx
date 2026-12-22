@@ -5,6 +5,7 @@ import type { StatementCommitResult, StatementPlan, StatementRow } from '@mosaix
 import type { StatementsApi } from '../../src/renderer/src/api/statements';
 import { StatementCommit } from '../../src/renderer/src/statements/StatementCommit';
 import type { Decisions } from '../../src/renderer/src/statements/rowsModel';
+import type { DraftGroup } from '../../src/renderer/src/statements/groupsModel';
 import { t } from '../../src/renderer/src/i18n';
 
 const ROW: StatementRow = {
@@ -41,19 +42,35 @@ const PLAN: StatementPlan = {
   }],
 };
 
+const SECOND: StatementRow = {
+  ...ROW,
+  key: 'b',
+  cents: -750,
+  text: 'Kiosk',
+  suggestion: { text: 'Kiosk', textSource: null, categoryId: null, categorySource: null },
+};
+
+const PAIR: StatementPlan = {
+  ...PLAN,
+  statements: [{ ...PLAN.statements[0]!, rows: [ROW, SECOND] }],
+};
+
+const GROUP: DraftGroup = { id: 'a\nb', keys: ['a', 'b'], text: 'Bäckerei', booking: 'new', candidates: [] };
+
 const RESULT: StatementCommitResult = {
   created: 0, linked: 0, skipped: 1, pairs: 0, balances: 0, conflicts: 0,
   needsSplit: false, month: '2026-03', backupFile: 'backup.db', canUndo: true, canRedo: false,
 };
 
-function rendered(commit: StatementsApi['commit'], decisions: Decisions, onNavigate = vi.fn()) {
+function rendered(commit: StatementsApi['commit'], decisions: Decisions, onNavigate = vi.fn(), groups: DraftGroup[] = [], plan: StatementPlan = PLAN) {
   const api = { commit } as unknown as StatementsApi;
   render(
     <StatementCommit
       api={api}
       importId="imp-1"
-      plan={PLAN}
+      plan={plan}
       decisions={decisions}
+      groups={groups}
       accounts={{}}
       onBack={vi.fn()}
       onNavigate={onNavigate}
@@ -74,6 +91,22 @@ describe('statement commit', () => {
 
     expect(commit).toHaveBeenCalledWith('imp-1', { accounts: {}, decisions: { a: { booking: 'skip' } } });
     expect(await screen.findByText(t('statements.commit.done'))).toBeTruthy();
+  });
+
+  test('the commit counts a group once and sends it', async () => {
+    const user = userEvent.setup();
+    const commit = vi.fn(async () => RESULT);
+    rendered(commit, {}, vi.fn(), [GROUP], PAIR);
+
+    // Zwei Zeilen, eine Buchung.
+    expect(screen.getByText(t('statements.commit.new')).previousElementSibling?.textContent).toBe('1');
+    await user.click(screen.getByRole('button', { name: t('statements.commit.go') }));
+
+    expect(commit).toHaveBeenCalledWith('imp-1', {
+      accounts: {},
+      decisions: { a: { text: 'Bäckerei', categoryId: null }, b: { text: 'Kiosk', categoryId: null } },
+      groups: [{ keys: ['a', 'b'], text: 'Bäckerei', booking: 'new' }],
+    });
   });
 
   test('commits the shown text and category', async () => {

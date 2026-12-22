@@ -2,10 +2,13 @@ import { useState } from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
-import type { CombineBlock, CategoryNode } from '@mosaix/core';
-import type { BookingCandidate, StatementPlan, StatementRow } from '@mosaix/core/statements';
+import type { Account, CombineBlock, CategoryNode } from '@mosaix/core';
+import type { BookingCandidate, StatementAccountProposal, StatementPlan, StatementRow } from '@mosaix/core/statements';
 import { formatCents } from '@mosaix/core/money';
 import { StatementReview } from '../../src/renderer/src/statements/StatementReview';
+import { StatementImport } from '../../src/renderer/src/statements/StatementImport';
+import type { LedgerApi } from '../../src/renderer/src/api/ledger';
+import type { StatementsApi, UploadedStatement } from '../../src/renderer/src/api/statements';
 import type { DraftGroup } from '../../src/renderer/src/statements/groupsModel';
 import type { Decisions } from '../../src/renderer/src/statements/rowsModel';
 import { t } from '../../src/renderer/src/i18n';
@@ -355,5 +358,72 @@ describe('statement groups in the review', () => {
     expect(input.value).toBe('Miete März');
     expect(within(groupEl()!).queryByText('Miete März')).toBeNull();
     expect(groupEl()!.getAttribute('aria-label')).toBe('Miete März');
+  });
+});
+
+/** Ein Konto ohne Vorauswahl, das den Konten-Schritt zeigt. */
+const SAVINGS: StatementAccountProposal = {
+  iban: 'DE11',
+  name: 'Tagesgeld',
+  institution: 'Bank',
+  kind: 'savings',
+  bankAccountId: null,
+  bank: { create: { name: 'Bank Tagesgeld', kind: 'savings' } },
+  account: 'new:Tagesgeld',
+  accountByKind: { giro: 'new:Bank', savings: 'new:Tagesgeld', broker_cash: 'new:Bank' },
+  withoutIban: [],
+  banks: [],
+  settled: false,
+};
+
+const LEDGER: Account[] = [{ id: 3, name: 'Giro', archived: false }];
+
+describe('statement groups and the account step', () => {
+  test('going back to the accounts drops the groups', async () => {
+    const user = userEvent.setup();
+    const accepted: UploadedStatement = {
+      fileName: 'a.pdf',
+      accepted: true,
+      accounts: [{ iban: 'DE11', name: 'Tagesgeld', from: '2026-03-01', to: '2026-03-31', lines: 2 }],
+      rejection: null,
+      draft: null,
+    };
+    const rows = plan([row('a'), row('b', { text: 'Kiosk', cents: -750 })]);
+    const api = {
+      start: vi.fn(async () => ({ importId: 'imp-1' })),
+      addFile: vi.fn(async () => accepted),
+      removeFile: vi.fn(async () => {}),
+      accounts: vi.fn(async () => [SAVINGS]),
+      preview: vi.fn(async () => rows),
+      group: vi.fn(async () => ({ block: null, candidates: [] })),
+      commit: vi.fn(async (_id: string, _body: unknown) => ({ created: 1, linked: 0, skipped: 0, pairs: 0, balances: 0, conflicts: 0, needsSplit: false, month: '2026-03', backupFile: 'b.db', canUndo: true, canRedo: false })),
+      discard: vi.fn(async () => {}),
+    };
+    const ledger = { categories: vi.fn(async () => CATEGORIES), accounts: vi.fn(async () => LEDGER) } as unknown as LedgerApi;
+    render(<StatementImport api={api as unknown as StatementsApi} ledger={ledger} onNavigate={vi.fn()} />);
+
+    // Datei, Konten, Vorschau.
+    await user.upload(screen.getByLabelText(t('statements.choose')), new File(['%PDF'], 'a.pdf', { type: 'application/pdf' }));
+    await screen.findByText('a.pdf');
+    await user.click(screen.getByRole('button', { name: t('import.next') }));
+    await user.click(await screen.findByRole('button', { name: t('import.next') }));
+    await screen.findByRole('checkbox', { name: t('statements.group.select', { text: 'Bäckerei' }) });
+
+    // Zwei Zeilen zu einer Gruppe, dann zurück zu den Konten.
+    await user.click(rowCheck('Bäckerei'));
+    await user.click(rowCheck('Kiosk'));
+    await combine(user);
+    await user.click(screen.getByRole('button', { name: t('import.back') }));
+    await user.click(screen.getByRole('button', { name: t('import.next') }));
+    await user.click(await screen.findByRole('button', { name: t('import.next') }));
+
+    // Die Vorschau beginnt ohne Gruppe.
+    await screen.findByRole('checkbox', { name: t('statements.group.select', { text: 'Bäckerei' }) });
+    expect(groupEl()).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: t('import.next') }));
+    await user.click(await screen.findByRole('button', { name: t('statements.commit.go') }));
+    expect(api.commit).toHaveBeenCalledTimes(1);
+    expect(api.commit.mock.calls[0]![1]).not.toHaveProperty('groups');
   });
 });

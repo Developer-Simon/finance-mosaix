@@ -110,6 +110,7 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
   function enterPreview(next: AccountChoices) {
     setPlan(null);
     setDecisions({});
+    setGroups([]);
     setChoices(next);
     setStep('preview');
   }
@@ -263,6 +264,7 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
           importId={importId.current}
           plan={committed}
           decisions={decisions}
+          groups={groups}
           accounts={choices}
           onBack={() => setStep('preview')}
           onNavigate={onNavigate}
