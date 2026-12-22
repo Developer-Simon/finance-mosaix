@@ -38,6 +38,8 @@ These bookings do not teach a category:
 - corrections,
 - split bookings. A split booking teaches its text only.
 
+A combined booking teaches the category of each of its transactions, but not its text.
+
 ### Keywords
 
 Keywords for expenses match outgoing amounts only. Keywords for income match incoming amounts only.
@@ -45,6 +47,12 @@ Keywords for expenses match outgoing amounts only. Keywords for income match inc
 ### Changing a suggestion
 
 After a change to a row, the row shows **Apply to all {n} transactions from {party}**. The button applies the change to the other transactions of the same counterparty in the same import.
+
+## Combination suggestions
+
+When the transactions of a new import belong to counterparties that were combined in an earlier month, the review can suggest the same combination. The reference is the most recent earlier month in which all counterparties of the transactions occur. If they were combined in that month, the review asks **Combine as in {month}?** and takes over the text and the categories. Categories that were set by hand stay.
+
+No combination is suggested when the number of transactions differs for a counterparty, when a row has no recognizable counterparty, or when suggestions are turned off for one of them, see [Rules](#rules). **Keep separate** hides the hint for this import. Nothing is combined without confirmation.
 
 ## Rules
 

@@ -45,6 +45,8 @@ The review lists the transactions of each statement. Each transaction has a choi
 
 A transaction can be linked to a booking in the same account, in the same month, with the same amount. A single match is preselected. When there are several matches, the row shows **{n} matches: choose**, for example **2 matches: choose**. **Next** stays disabled until every such row has a choice. Linking takes the date from the statement and adds the statement text to the note of the booking. The text and the categories of the booking stay.
 
+Several new rows can be combined into one booking. Each new row without a transfer has a checkbox. Once a row is selected, a bar shows the number and the total of the selection, with the buttons **Combine** and **Clear selection**. The group gets a text, and each row keeps its own category. The row shows **Becomes one amount** or **Becomes {n} partial amounts** to show the result. When a booking in the same account and month has the total amount, it is preselected as the link. When there are several such bookings, one of them must be chosen. **Separate** dissolves the group. In the last step, a group counts as one booking. Rows from two statements of the same account can be combined as well.
+
 A row shows where a suggested text or category comes from. See [Suggestions and rules](suggestions.md) for the sources and how to change them. Suggestions of the assistant are shown as **Assistant**, see [Assistant](assistant.md).
 
 Several transactions can add up exactly to the partial amounts of one split booking. They are then not booked again. The row shows **part of Excel no. {nr}: {text}** or **part of booking of {date}: {text}**.

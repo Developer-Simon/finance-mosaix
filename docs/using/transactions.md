@@ -37,6 +37,19 @@ A split divides one booking into partial amounts, each with its own category. Op
 
 In the split area, the **Total amount** is set. Click **Add partial amount** to add a part and choose its category. The remainder shows what is still not assigned. Click **Apply** to save, or **Cancel split** to remove the split.
 
+## Combining bookings
+
+Several bookings can be combined into one. Select at least two rows, open the context menu and choose **Combine**. When the bookings cannot be combined, the menu shows the reason instead. The bookings must be in the same account and in the same month. Transfers, correction bookings and counter-bookings cannot be combined.
+
+The result depends on the categories:
+
+- Bookings with the same category give one amount. It is written as a formula, for example `=4.10-1.08`.
+- Bookings with different categories give one partial amount per category.
+
+The date and the text come from the largest of the bookings, and the notes are joined. Combining is one undo step, so **Undo** reverts it.
+
+**Separate** appears only for a booking that was made from at least two statement transactions. It creates one booking for each transaction. **Separate** is blocked when the amounts no longer match the transactions, or when the booking is linked with Excel or a counter-booking. A booking entered by hand can only be separated again with **Undo**.
+
 ## Counter-bookings
 
 A partial amount can be linked to a partial of a booking imported from Excel, which is a counter-booking. Click **link …** on a partial and search with **Search counter-booking**. The linked partial takes the opposite amount of its counter-booking, so the two always match. Only partials with the same category can be linked, and links cannot be chained. **Remove link** breaks the link again.
