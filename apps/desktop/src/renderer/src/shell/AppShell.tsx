@@ -18,7 +18,7 @@ import { SettingsModal } from './SettingsModal';
 import { Sidebar } from './Sidebar';
 import { NAV, type ScreenId } from './nav';
 import { AssistantPanel, type ReviewTarget } from '../assistant/AssistantPanel';
-import { AssistantContext, type AssistantLink } from '../assistant/AssistantContext';
+import { AssistantContext, type AssistantLink, type ImportStep } from '../assistant/AssistantContext';
 import { useAssistant } from '../assistant/useAssistant';
 import { counted } from '../assistant/fields';
 import { Icon } from './icons';
@@ -96,6 +96,8 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
   const [assistantInstant, setAssistantInstant] = useState(false);
   const [assistantText, setAssistantText] = useState('');
   const [review, setReview] = useState<ReviewTarget | null>(null);
+  // Kein Zurücksetzen beim Buchwechsel: Der Import meldet Wechsel und Aushängen selbst.
+  const [importStep, setImportStep] = useState<ImportStep | null>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const startAssistant = assistant.start;
   // Ein Buchwechsel leert Text und Prüfungsbezug schon beim ersten Rendern des neuen Buchs.
@@ -116,7 +118,7 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
     toggle.current?.focus({ preventScroll: true });
   }, []);
   const suggestions = useMemo(
-    () => new Map((assistant.view?.suggestions ?? []).map((s) => [s.key, s.categoryId] as const)),
+    () => new Map((assistant.view?.suggestions ?? []).map(({ key, ...suggestion }) => [key, suggestion] as const)),
     [assistant.view],
   );
   // Füllt nur ein leeres Feld vor; gesendet wird nie.
@@ -124,7 +126,12 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
     openAssistant(byKey);
     setAssistantText((text) => (text.trim() === '' ? counted('assistant.prompt', count) : text));
   }, [openAssistant]);
-  const link = useMemo<AssistantLink>(() => ({ suggestions, setReview, ask }), [suggestions, ask]);
+  const rows = assistant.scope?.rows ?? 'uncategorised';
+  const replaceRules = assistant.scope?.replaceRules ?? false;
+  const link = useMemo<AssistantLink>(
+    () => ({ suggestions, rows, replaceRules, setStep: setImportStep, setReview, ask }),
+    [suggestions, rows, replaceRules, ask],
+  );
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -251,6 +258,7 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
               instant={assistantInstant}
               control={assistant}
               review={review}
+              step={importStep}
               text={assistantText}
               onText={setAssistantText}
               onClose={closeAssistant}

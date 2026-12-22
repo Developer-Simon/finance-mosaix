@@ -57,9 +57,12 @@ export function Composer({ open, control, review, text, onText, inputRef }: {
     }
   };
 
+  // Umsätze brauchen eine eigene Freigabe; ohne Anhang reicht die für Nachrichten.
+  const consented = view !== null && (attachment ? view.consent.rows : view.consent.message);
+
   const submit = (byKey: boolean) => {
     if (!ready) return;
-    if (view!.consent) void send(false);
+    if (consented) void send(false);
     else setPicker({ consent: true, instant: byKey });
   };
 
@@ -124,7 +127,7 @@ export function Composer({ open, control, review, text, onText, inputRef }: {
             attachment={attachment}
             load={control.sample}
             onScope={control.setScope}
-            consent={picker?.consent && !view?.consent
+            consent={picker?.consent && !consented
               ? { allowed: ready, onCancel: () => close(true), onAllow: () => void send(true) }
               : null}
           />

@@ -18,6 +18,7 @@ export interface AssistantControl {
   send(text: string, attachment: Attachment | null, consent: boolean): Promise<boolean>;
   cancel(): void;
   discard(messageId: string): void;
+  clear(disconnect: boolean): Promise<void>;
   sample(attachment: Attachment, scope: DataScope): Promise<ScopeSample>;
 }
 
@@ -117,12 +118,12 @@ export function useAssistant(api: Api, bookId: string): AssistantControl {
   }, [started, bookId, sessionFor, apply]);
 
   const actions = useMemo(() => {
-    const run = (call: (client: AssistantApi) => Promise<AssistantView>) => {
+    const run = (call: (client: AssistantApi) => Promise<AssistantView>): Promise<void> => {
       const s = sessionFor(bookId);
-      if (!s) return;
+      if (!s) return Promise.resolve();
       s.actionError = null;
       render();
-      call(s.client).then((view) => apply(s, view), (error: unknown) => fail(s, error));
+      return call(s.client).then((view) => apply(s, view), (error: unknown) => fail(s, error));
     };
 
     const changeSettings = (
@@ -199,8 +200,9 @@ export function useAssistant(api: Api, bookId: string): AssistantControl {
           s.sending = false;
         }
       },
-      cancel: () => run((client) => client.cancel()),
-      discard: (messageId: string) => run((client) => client.discard(messageId)),
+      cancel: () => void run((client) => client.cancel()),
+      discard: (messageId: string) => void run((client) => client.discard(messageId)),
+      clear: (disconnect: boolean) => run((client) => client.clear(disconnect)),
       sample: (attachment: Attachment, scope: DataScope) => {
         const s = sessionFor(bookId);
         return s

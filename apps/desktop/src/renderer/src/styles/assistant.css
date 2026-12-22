@@ -106,7 +106,7 @@ aside.assistant.instant, .window aside.assistant.instant { transition:none; }
 /* Quelle „Assistent“ und neu eintreffende Vorschläge in der Prüfung */
 .statement-source.assistant { display:inline-flex; align-items:center; gap:4px; color:var(--accent); font-weight:500; }
 .statement-source .icon { width:11px; height:11px; }
-.chip.as-arrive { animation:as-arrive 260ms var(--ease-out) backwards; }
+.chip.as-arrive, .statement-source.as-arrive { animation:as-arrive 260ms var(--ease-out) backwards; }
 @keyframes as-arrive { from { opacity:0; transform:scale(.94); } }
-@media (prefers-reduced-motion:reduce) { .chip.as-arrive { animation:none; } }
+@media (prefers-reduced-motion:reduce) { .chip.as-arrive, .statement-source.as-arrive { animation:none; } }
 .as-cache { margin:0; padding:0 18px 8px; }

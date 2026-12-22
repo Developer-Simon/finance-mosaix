@@ -264,4 +264,37 @@ describe('statement review: arriving assistant suggestions', () => {
     render(<StatementReview plan={suggested} {...props} />);
     expect(document.querySelector('.as-arrive')).toBeNull();
   });
+
+  test('a new text suggestion without a category moves in at the source', () => {
+    const withText = (value: string) => plan([row('k0', {
+      suggestion: { text: value, textSource: { kind: 'assistant' }, categoryId: null, categorySource: null },
+    })]);
+    const source = () => rowEl(0).querySelector<HTMLElement>('.statement-source')!;
+    const view = render(<StatementReview plan={plan([row('k0')])} {...props} />);
+    view.rerender(<StatementReview plan={withText('Brot')} {...props} />);
+    expect(source().classList.contains('as-arrive')).toBe(true);
+    expect(source().style.animationDelay).toBe('0ms');
+    expect(chip(0).classList.contains('as-arrive')).toBe(false);
+
+    // Ein geänderter Text bewegt sich erneut: neues Element.
+    const before = source();
+    view.rerender(<StatementReview plan={withText('Brötchen')} {...props} />);
+    expect(source()).not.toBe(before);
+    expect(source().classList.contains('as-arrive')).toBe(true);
+  });
+
+  test('a learned category keeps its source next to the assistant text', () => {
+    const value = plan([row('k0', {
+      suggestion: {
+        text: 'Brot', textSource: { kind: 'assistant' }, categoryId: 5, categorySource: { kind: 'learned', count: 2 },
+      },
+    })]);
+    render(<StatementReview plan={value} {...props} />);
+    const [learned, assistant] = [...rowEl(0).querySelectorAll('.statement-source')];
+    expect(learned!.textContent).toBe(t('statements.source.learned', { n: 2 }));
+    expect(learned!.querySelector('svg')).toBeNull();
+    expect(assistant!.textContent).toBe(t('statements.source.text', { source: t('statements.source.assistant') }));
+    expect(assistant!.classList.contains('assistant')).toBe(true);
+    expect(assistant!.querySelector('svg')).not.toBeNull();
+  });
 });

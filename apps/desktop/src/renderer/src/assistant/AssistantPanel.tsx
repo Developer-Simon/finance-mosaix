@@ -2,12 +2,13 @@ import { useEffect, useReducer, useRef } from 'react';
 import type { Attachment } from '../api/assistant';
 import { Icon } from '../shell/icons';
 import { t } from '../i18n';
+import type { ImportStep } from './AssistantContext';
 import { ChatLog } from './ChatLog';
 import { Composer } from './Composer';
 import { counted } from './fields';
 import type { AssistantControl } from './useAssistant';
 
-export interface ReviewTarget { attachment: Attachment; withoutCategory: number }
+export interface ReviewTarget { attachment: Attachment; count: number }
 
 const MINUTE = 60_000;
 const WARN_MS = 10 * MINUTE;
@@ -31,6 +32,7 @@ export function AssistantPanel({ open, instant, control, review, text, onText, o
   instant: boolean;                                   // per Tastatur geöffnet
   control: AssistantControl;
   review: ReviewTarget | null;
+  step: ImportStep | null;                            // null außerhalb des Auszugs-Imports
   text: string;
   onText(text: string): void;
   onClose(): void;

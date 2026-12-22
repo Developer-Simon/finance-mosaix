@@ -1,7 +1,8 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Account, CategoryNode } from '@mosaix/core';
 import type { AccountChoices, StatementAccountProposal, StatementPlan } from '@mosaix/core/statements';
-import { AssistantContext } from '../assistant/AssistantContext';
+import { AssistantContext, type ImportStep } from '../assistant/AssistantContext';
+import type { RowSuggestion } from '../api/assistant';
 import type { LedgerApi } from '../api/ledger';
 import type { DraftBalances, UploadedStatement, StatementsApi } from '../api/statements';
 import { errorText, t, type MessageKey } from '../i18n';
@@ -14,11 +15,9 @@ import { StatementCommit } from './StatementCommit';
 import type { Decisions } from './rowsModel';
 import { assistantRows, withAssistant } from './assistantRows';
 
-type Step = 'files' | 'accounts' | 'preview' | 'commit';
-
 const STEPS: readonly MessageKey[] = ['statements.step.files', 'statements.step.accounts', 'statements.step.review', 'statements.step.commit'];
-const NO_SUGGESTIONS: ReadonlyMap<string, number> = new Map();
-const STEP_INDEX: Record<Step, number> = { files: 0, accounts: 1, preview: 2, commit: 3 };
+const NO_SUGGESTIONS: ReadonlyMap<string, RowSuggestion> = new Map();
+const STEP_INDEX: Record<ImportStep, number> = { files: 0, accounts: 1, preview: 2, commit: 3 };
 
 /** Reihenfolge der Auszüge wie hochgeladen; eine identische Datei erscheint nur einmal. */
 function sameAccepted(a: UploadedStatement, b: UploadedStatement): boolean {
@@ -58,7 +57,7 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
   initialFiles?: File[];
   onLeave?(): void;
 }) {
-  const [step, setStep] = useState<Step>('files');
+  const [step, setStep] = useState<ImportStep>('files');
   const [files, setFiles] = useState<UploadedStatement[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -78,18 +77,30 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
   const assistant = useContext(AssistantContext);
   const suggestions = assistant?.suggestions ?? NO_SUGGESTIONS;
   const setReview = assistant?.setReview;
-  const shown = useMemo(() => plan && withAssistant(plan, suggestions, categories), [plan, suggestions, categories]);
-  // „Weiter“ friert die Vorschläge ein: Was danach eintrifft, wird nicht gebucht.
-  const [frozen, setFrozen] = useState(NO_SUGGESTIONS);
-  const committed = useMemo(() => plan && withAssistant(plan, frozen, categories), [plan, frozen, categories]);
+  const setStepReport = assistant?.setStep;
+  const mode = assistant?.rows ?? 'uncategorised';
+  const replaceRules = assistant?.replaceRules ?? false;
+  const shown = useMemo(
+    () => plan && withAssistant(plan, suggestions, categories, replaceRules),
+    [plan, suggestions, categories, replaceRules],
+  );
+  // „Weiter“ friert Vorschläge und die Wahl zu Regeln ein: Was danach eintrifft, wird nicht gebucht.
+  const [frozen, setFrozen] = useState({ suggestions: NO_SUGGESTIONS, replaceRules: false });
+  const committed = useMemo(
+    () => plan && withAssistant(plan, frozen.suggestions, categories, frozen.replaceRules),
+    [plan, frozen, categories],
+  );
+
+  useEffect(() => setStepReport?.(step), [setStepReport, step]);
+  useEffect(() => () => setStepReport?.(null), [setStepReport]);
 
   const target = useMemo(() => {
     if (step !== 'preview' || shown === null || importId.current === null) return null;
-    const { keys, withoutCategory } = assistantRows(shown, decisions);
+    const { keys, count } = assistantRows(shown, decisions, mode);
     // Ohne passende Zeile geht nur die Nachricht hinaus.
     if (keys.length === 0) return null;
-    return { attachment: { importId: importId.current, accounts: choices, keys }, withoutCategory };
-  }, [step, shown, decisions, choices]);
+    return { attachment: { importId: importId.current, accounts: choices, keys }, count };
+  }, [step, shown, decisions, choices, mode]);
   useEffect(() => setReview?.(target), [setReview, target]);
   useEffect(() => () => setReview?.(null), [setReview]);
 
@@ -225,10 +236,11 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
           plan={shown}
           decisions={decisions}
           categories={categories}
+          mode={mode}
           onChange={setDecisions}
           onBack={() => setStep('files')}
           onNext={() => {
-            setFrozen(suggestions);
+            setFrozen({ suggestions, replaceRules });
             setStep('commit');
           }}
           onAsk={assistant?.ask}

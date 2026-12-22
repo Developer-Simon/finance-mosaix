@@ -23,7 +23,7 @@ const scope: DataScope = {
 const narrow: DataScope = { fields: { ...scope.fields, purpose: false }, examples: false, examplesMonths: 12, rows: 'uncategorised', replaceRules: false };
 const narrower: DataScope = { fields: { ...narrow.fields, direction: false }, examples: false, examplesMonths: 12, rows: 'uncategorised', replaceRules: false };
 const view = (over: Partial<AssistantView> = {}): AssistantView => ({
-  revision: 1, status, busy: false, entries: [], discardable: [], suggestions: [], scope, consent: true, ...over,
+  revision: 1, status, busy: false, entries: [], discardable: [], suggestions: [], scope, consent: { message: true, rows: true }, ...over,
 });
 
 /** Fälschung je Buch: jede Abfrage bleibt offen, bis der Test sie auflöst. */
@@ -38,6 +38,7 @@ function fakeClient() {
     send: vi.fn<AssistantApi['send']>().mockResolvedValue(view({ revision: 3 })),
     cancel: vi.fn<AssistantApi['cancel']>().mockResolvedValue(view({ revision: 3 })),
     discard: vi.fn<AssistantApi['discard']>().mockResolvedValue(view({ revision: 3 })),
+    clear: vi.fn<AssistantApi['clear']>().mockResolvedValue(view({ revision: 3 })),
     setScope: vi.fn<AssistantApi['setScope']>(),
     sample: vi.fn<AssistantApi['sample']>().mockResolvedValue({ count: 0, withheld: 0, sample: null }),
     setEnabled: vi.fn<AssistantApi['setEnabled']>(),
@@ -333,3 +334,18 @@ describe('api client', () => {
     expect(fetchFn.mock.calls[7]![1]?.body).toBe('{"enabled":true,"model":null}');
   });
 });
+
+test('clear passes the disconnect switch and shows the answer', async () => {
+  const env = await started();
+  await act(() => env.result.current.clear(true));
+  expect(env.a.client.clear).toHaveBeenCalledWith(true);
+  expect(env.result.current.view!.revision).toBe(3);
+});
+
+test('a failed clear shows the error', async () => {
+  const env = await started();
+  env.a.client.clear.mockRejectedValue(new ApiError(409, 'book_not_open', 'closed'));
+  await act(() => env.result.current.clear(false));
+  expect(env.result.current.error).not.toBeNull();
+});
+

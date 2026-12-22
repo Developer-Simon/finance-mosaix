@@ -2,6 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import type { CategoryNode } from '@mosaix/core';
+import type { RowSuggestion } from '@mosaix/core/assistant';
 import type { StatementPlan, StatementRow } from '@mosaix/core/statements';
 import { AssistantContext, type AssistantLink } from '../../src/renderer/src/assistant/AssistantContext';
 import type { LedgerApi } from '../../src/renderer/src/api/ledger';
@@ -28,6 +29,9 @@ const PLAN: StatementPlan = {
   }],
 };
 
+type Options = Partial<Pick<AssistantLink, 'rows' | 'replaceRules'>>;
+const category = (categoryId: number) => new Map([['a', { categoryId }]]);
+
 function setup(withContext = true, plan: StatementPlan = PLAN) {
   const api = {
     start: vi.fn(async () => ({ importId: 'imp-1' })),
@@ -42,8 +46,11 @@ function setup(withContext = true, plan: StatementPlan = PLAN) {
   const ledger = { categories: vi.fn(async () => categories), accounts: vi.fn(async () => []) } as unknown as LedgerApi;
   const setReview = vi.fn();
   const ask = vi.fn();
-  const tree = (suggestions: ReadonlyMap<string, number>) => {
-    const link: AssistantLink = { suggestions, setReview, ask };
+  const setStep = vi.fn();
+  const tree = (suggestions: ReadonlyMap<string, RowSuggestion>, options: Options = {}) => {
+    const link: AssistantLink = {
+      suggestions, rows: 'uncategorised', replaceRules: false, setStep, setReview, ask, ...options,
+    };
     return (
       <AssistantContext.Provider value={withContext ? link : null}>
         <StatementImport api={api as unknown as StatementsApi} ledger={ledger} onNavigate={vi.fn()} />
@@ -51,8 +58,9 @@ function setup(withContext = true, plan: StatementPlan = PLAN) {
     );
   };
   const view = render(tree(new Map()));
-  const suggest = (map: ReadonlyMap<string, number>) => act(() => view.rerender(tree(map)));
-  return { api, setReview, ask, suggest, view };
+  const suggest = (map: ReadonlyMap<string, RowSuggestion>, options?: Options) =>
+    act(() => view.rerender(tree(map, options)));
+  return { api, setReview, setStep, ask, suggest, view };
 }
 
 async function toReview(user: ReturnType<typeof userEvent.setup>) {
@@ -73,7 +81,7 @@ describe('StatementImport und Assistent', () => {
     await toReview(user);
     expect(setReview).toHaveBeenLastCalledWith({
       attachment: { importId: 'imp-1', accounts: {}, keys: ['a'] },
-      withoutCategory: 1,
+      count: 1,
     });
     await user.click(askButton()!);
     expect(ask).toHaveBeenCalledWith(1, false);
@@ -110,7 +118,7 @@ describe('StatementImport und Assistent', () => {
     await toReview(user);
     await user.click(next());
 
-    await suggest(new Map([['a', 5]]));
+    await suggest(category(5));
     await user.click(screen.getByRole('button', { name: t('statements.commit.go') }));
     expect(api.commit).toHaveBeenCalledWith('imp-1', {
       accounts: {},
@@ -123,7 +131,7 @@ describe('StatementImport und Assistent', () => {
     const { api, suggest } = setup();
     await toReview(user);
     await user.click(next());
-    await suggest(new Map([['a', 5]]));
+    await suggest(category(5));
 
     await user.click(screen.getByRole('button', { name: t('import.back') }));
     expect(screen.getByText(t('statements.source.assistant')).className).toBe('statement-source assistant');
@@ -132,6 +140,74 @@ describe('StatementImport und Assistent', () => {
     expect(api.commit).toHaveBeenCalledWith('imp-1', {
       accounts: {},
       decisions: { a: { text: 'Bäckerei', categoryId: 5 } },
+    });
+  });
+
+  test('every step is reported, unmounting reports null', async () => {
+    const user = userEvent.setup();
+    const { setStep, setReview, view } = setup();
+    expect(setStep).toHaveBeenLastCalledWith('files');
+    await toReview(user);
+    expect(setStep).toHaveBeenLastCalledWith('preview');
+    await user.click(next());
+    expect(setStep).toHaveBeenLastCalledWith('commit');
+    await user.click(screen.getByRole('button', { name: t('import.back') }));
+    await user.click(screen.getByRole('button', { name: t('import.back') }));
+    expect(setStep).toHaveBeenLastCalledWith('files');
+    expect(setReview).toHaveBeenLastCalledWith(null);
+    view.unmount();
+    expect(setStep).toHaveBeenLastCalledWith(null);
+  });
+
+  test('the accounts step is reported', async () => {
+    const user = userEvent.setup();
+    const { api, setStep } = setup();
+    api.accounts.mockResolvedValue([
+      {
+        iban: 'DE00', name: 'Girokonto', institution: 'Bank', kind: 'giro', bankAccountId: null,
+        bank: { create: { name: 'Girokonto', kind: 'giro' } }, account: null,
+        accountByKind: { giro: null, savings: null, broker_cash: null }, withoutIban: [], banks: [], settled: false,
+      },
+    ] as never);
+    await user.upload(screen.getByLabelText(t('statements.choose')), [new File(['%PDF'], 'a.pdf', { type: 'application/pdf' })]);
+    await user.click(next());
+    expect(setStep).toHaveBeenLastCalledWith('accounts');
+  });
+
+  test('in mode all a learned row is attached and counted', async () => {
+    const user = userEvent.setup();
+    const learned = { ...ROW.suggestion, categoryId: 5, categorySource: { kind: 'learned' as const, count: 2 } };
+    const { setReview, ask, suggest } = setup(true, {
+      ...PLAN,
+      statements: [{ ...PLAN.statements[0]!, rows: [{ ...ROW, suggestion: learned }] }],
+    });
+    await toReview(user);
+    expect(askButton()).toBeNull();
+    await suggest(new Map(), { rows: 'all' });
+    expect(setReview).toHaveBeenLastCalledWith({
+      attachment: { importId: 'imp-1', accounts: {}, keys: ['a'] },
+      count: 1,
+    });
+    await user.click(askButton()!);
+    expect(ask).toHaveBeenCalledWith(1, false);
+  });
+
+  test('next freezes whether rules are replaced', async () => {
+    const user = userEvent.setup();
+    const rule = { text: 'Miete', textSource: { kind: 'rule' as const }, categoryId: null, categorySource: null };
+    const { api, suggest } = setup(true, {
+      ...PLAN,
+      statements: [{ ...PLAN.statements[0]!, rows: [{ ...ROW, suggestion: rule }] }],
+    });
+    await toReview(user);
+    const suggestion = new Map([['a', { text: 'Brot' }]]);
+    await suggest(suggestion, { replaceRules: true });
+    await user.click(next());
+    await suggest(suggestion, { replaceRules: false });
+    await user.click(screen.getByRole('button', { name: t('statements.commit.go') }));
+    expect(api.commit).toHaveBeenCalledWith('imp-1', {
+      accounts: {},
+      decisions: { a: { text: 'Brot', categoryId: null } },
     });
   });
 });

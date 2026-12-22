@@ -113,3 +113,21 @@ test('ein Buchwechsel leert Text und Verlauf', async () => {
   rerender(shell(api, 'andere'));
   await waitFor(() => expect(input().value).toBe(''));
 });
+
+test('die Vorschläge der Ansicht und die Vorgaben stehen im Kontext', async () => {
+  const { api, client } = fakeApi();
+  const scope = { fields: {}, examples: false, examplesMonths: 12, rows: 'all', replaceRules: true };
+  client.view.mockResolvedValueOnce({
+    revision: 1, busy: false, entries: [], discardable: [], scope, consent: { message: true, rows: true },
+    status: { available: true, enabled: false, connection: { state: 'disconnected', name: null } },
+    suggestions: [{ key: 'a', categoryId: 5 }, { key: 'b', text: 'Brot' }],
+  } as never);
+  render(shell(api));
+  await waitFor(() => expect(link).not.toBeNull());
+  expect(link!.rows).toBe('uncategorised');
+  expect(link!.replaceRules).toBe(false);
+  fireEvent.click(toggle(), { detail: 1 });
+  await waitFor(() => expect(link!.rows).toBe('all'));
+  expect(link!.replaceRules).toBe(true);
+  expect([...link!.suggestions]).toEqual([['a', { categoryId: 5 }], ['b', { text: 'Brot' }]]);
+});

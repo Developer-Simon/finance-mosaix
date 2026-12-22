@@ -20,11 +20,11 @@ const scope: DataScope = {
   examples: false, examplesMonths: 12, rows: 'uncategorised', replaceRules: false,
 };
 const view = (over: Partial<AssistantView> = {}): AssistantView => ({
-  revision: 1, status, busy: false, entries: [], discardable: [], suggestions: [], scope, consent: true, ...over,
+  revision: 1, status, busy: false, entries: [], discardable: [], suggestions: [], scope, consent: { message: true, rows: true }, ...over,
 });
 const review: ReviewTarget = {
   attachment: { importId: 'imp', accounts: {}, keys: ['k1', 'k2'] },
-  withoutCategory: 2,
+  count: 2,
 };
 const sample = (over: Partial<ScopeSample> = {}): ScopeSample => ({
   count: 2, withheld: 0, sample: { ref: 'u1', counterparty: 'Muster AG' }, ...over,
@@ -39,6 +39,7 @@ const fake = (over: Partial<AssistantControl> = {}): AssistantControl => ({
   setScope: vi.fn(),
   send: vi.fn().mockResolvedValue(true),
   cancel: vi.fn(),
+  clear: vi.fn().mockResolvedValue(undefined),
   discard: vi.fn(),
   sample: vi.fn().mockResolvedValue(sample()),
   ...over,
@@ -50,7 +51,7 @@ function Harness({ control, review: target = null, text: initial = '', open = tr
   const [text, setText] = useState(initial);
   return (
     <AssistantPanel
-      open={open} instant={false} control={control} review={target}
+      open={open} instant={false} control={control} review={target} step={null}
       text={text} onText={setText} onClose={vi.fn()}
     />
   );
@@ -149,13 +150,21 @@ describe('end of the conversation', () => {
 describe('composer', () => {
   test('the first message asks for release', async () => {
     const user = userEvent.setup();
-    const control = fake({ view: view({ consent: false }) });
+    const control = fake({ view: view({ consent: { message: true, rows: false } }) });
     render(<Harness control={control} review={review} text="Hallo" />);
     await user.click(sendButton());
     expect(control.send).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Freigeben und senden' }));
     expect(control.send).toHaveBeenCalledWith('Hallo', review.attachment, true);
     expect(input().value).toBe('');
+  });
+
+  test('without rows the release for the message is enough', async () => {
+    const user = userEvent.setup();
+    const control = fake({ view: view({ consent: { message: true, rows: false } }) });
+    render(<Harness control={control} text="Hallo" />);
+    await user.click(sendButton());
+    expect(control.send).toHaveBeenCalledWith('Hallo', null, false);
   });
 
   test('a double click sends once and does not cancel', async () => {

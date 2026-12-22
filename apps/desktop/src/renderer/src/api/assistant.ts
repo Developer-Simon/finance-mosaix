@@ -1,8 +1,8 @@
-import type { ConversationEntry, DataScope, ScopeSample } from '@mosaix/core/assistant';
+import type { ConversationEntry, DataScope, RowSuggestion, ScopeSample } from '@mosaix/core/assistant';
 import type { AccountChoices } from '@mosaix/core/statements';
 import type { Request } from './ledger';
 
-export type { ConversationEntry, DataScope, ScopeSample };
+export type { ConversationEntry, DataScope, RowSuggestion, ScopeSample };
 
 export type AssistantModel = 'haiku' | 'sonnet' | 'opus';
 
@@ -25,9 +25,9 @@ export interface AssistantView {
   busy: boolean;
   entries: ConversationEntry[];
   discardable: string[];
-  suggestions: { key: string; categoryId: number }[];
+  suggestions: ({ key: string } & RowSuggestion)[];
   scope: DataScope;
-  consent: boolean;
+  consent: { message: boolean; rows: boolean };     // Freigabe je Stufe
 }
 
 /** Anhang einer Nachricht: die angenommenen Auszüge, ihre Konten und die gewählten Zeilen. */
@@ -38,6 +38,8 @@ export interface AssistantApi {
   send(body: { text: string; attachment: Attachment | null; consent: boolean }): Promise<AssistantView>;
   cancel(): Promise<AssistantView>;
   discard(messageId: string): Promise<AssistantView>;
+  /** Leert den Verlauf; mit disconnect trennt sich außerdem der Agent. */
+  clear(disconnect: boolean): Promise<AssistantView>;
   setScope(scope: DataScope): Promise<AssistantView>;
   sample(body: { attachment: Attachment; scope: DataScope }): Promise<ScopeSample>;
   setEnabled(
@@ -55,6 +57,7 @@ export function createAssistantApi(request: Request, bookId: string): AssistantA
     send: (body) => request('POST', `${base}/messages`, body),
     cancel: () => request('POST', `${base}/cancel`),
     discard: (messageId) => request('POST', `${base}/messages/${encodeURIComponent(messageId)}/discard`),
+    clear: (disconnect) => request('POST', `${base}/clear`, { disconnect }),
     setScope: (scope) => request('PUT', `${base}/scope`, scope),
     sample: (body) => request('POST', `${base}/sample`, body),
     // Der Schalter gilt für die ganze App, nicht je Buch.
