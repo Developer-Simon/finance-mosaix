@@ -164,7 +164,7 @@ export function RowMenu({ at, targets, month, check, onSplit, onOps, onCombine, 
                   onSeparate(single);
                 }}
               >
-                <Icon name="split" />
+                <Icon name="separate" />
                 <span className="menu-text">
                   <span className="menu-label">{t('ledger.menu.separate')}</span>
                   {answer?.separate === 'blocked' ? <span className="menu-reason">{t('combine.separateBlocked')}</span> : null}

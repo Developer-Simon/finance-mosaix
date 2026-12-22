@@ -225,11 +225,8 @@ describe('statement group hint in the review', () => {
     const earlier: GroupSuggestion = { ...SUGGESTION, id: 'a\nb', month: '2026-03', sourceMonth: '2026-02' };
     render(<Harness value={plan(TWO_ROWS(), [earlier])} checkGroup={() => answer()} />);
 
-    expect(hint()!.textContent).toContain(t('statements.group.hint', {
-      month: 'Februar 2026',
-      text: 'Sammelbuchung',
-      amount: formatCents(-2000),
-    }));
+    expect(hint()!.textContent).toContain(t('statements.group.hint', { month: 'Februar 2026' }));
+    expect(hint()!.textContent).toContain(t('statements.group.hintDetail', { text: 'Sammelbuchung', amount: formatCents(-2000) }));
     expect(hint()!.textContent).not.toContain('März');
   });
 

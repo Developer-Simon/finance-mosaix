@@ -45,7 +45,7 @@
 }
 
 .statement-busy {
-  color: var(--muted, inherit);
+  color: var(--text-2);
   font-size: 13px;
 }
 
@@ -99,7 +99,7 @@
 
 .statement-period,
 .statement-lines {
-  color: var(--muted, inherit);
+  color: var(--text-2);
 }
 
 .statement-rejection {
@@ -236,12 +236,14 @@
 .statement-row-amount { font-weight: 500; }
 .statement-row-amount.in { color: var(--income); }
 .statement-row-controls { min-width: 0; }
-.statement-row-controls .cat-input { flex: 1 1 160px; min-width: 140px; }
+.statement-row-controls .cat-input { flex: 1 1 160px; min-width: 140px; border-color: var(--line-strong); box-shadow: none;
+  transition: border-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out); }
+.statement-row-controls .cat-input:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 
 /* Quelle des Vorschlags neben der Kategorie: klein und gedämpft */
 .statement-source {
   font-size: 0.85em;
-  color: var(--muted, inherit);
+  color: var(--text-2);
   white-space: nowrap;
 }
 
@@ -307,8 +309,11 @@
 .statement-row-details { margin: 0; font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; user-select: text; }
 
 /* Zusammenrechnen: Auswahl, Gruppe und Leiste */
-.row-check { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
-.row-check:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Die Kopfzeile bis zum Betrag gehört zum Kästchen; die Fläche reicht bis an den Zeilenrand. */
+.row-select { display: flex; flex: 1 1 auto; align-items: center; gap: 10px; min-width: 0; margin: -10px 0 -6px -14px; padding: 10px 0 6px 14px; }
+/* Mit der Tastatur erreichte Felder bleiben über dem Sockel sichtbar. */
+.statement-review-rows :is(input, button) { scroll-margin-block: 24px 140px; }
+.statement-row:has(.row-select > :checked) { background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .statement-group { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px 14px; background: var(--accent-soft); }
 .statement-group:focus { outline: none; }
 .statement-group:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -319,12 +324,23 @@
 .statement-group-rows { list-style: none; margin: 4px 0 0 12px; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .statement-group-result { font-size: 12px; font-weight: 400; color: var(--text-2); }
 .statement-group > .statement-row-main > .statement-row-amount { margin-left: auto; }
-.statement-review-dock { position: sticky; bottom: 0; z-index: 5; display: grid; gap: 8px; }
-.statement-review-dock .review-foot { position: static; }
-.statement-group-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 14px;
-  border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); font-variant-numeric: tabular-nums; }
-.statement-group-bar [role='status'] { margin-right: auto; }
+/* Ein Sockel aus einem Material: Die Auswahl klappt darin über der Navigation auf. */
+.statement-review-dock { position: sticky; bottom: 0; z-index: 5; border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 86%, transparent); backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: 0 0 0 .5px var(--line-strong), 0 6px 20px rgba(0,0,0,.1); }
+.statement-review-dock .review-foot { position: static; background: none; backdrop-filter: none; box-shadow: none; }
+.statement-group-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 12px 10px 16px;
+  border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums;
+  transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+  @starting-style { opacity: 0; transform: translateY(6px); } }
+.statement-group-bar [role='status'] { margin-right: auto; font-weight: 500; }
+@media (prefers-reduced-motion: reduce) { .statement-group-bar { transition: opacity 160ms ease; @starting-style { transform: none; } } }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .statement-review-dock { background: var(--surface); backdrop-filter: none; } }
 .statement-group-bar [role='alert'] { color: var(--danger); font-size: 13px; }
 .statement-group-hint { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--accent-soft); font-size: 13px; }
 .statement-group-hint p { flex: 1 1 220px; margin: 0; }
+.statement-group-hint strong { display: block; font-weight: 600; }
+.statement-group-hint .hint-detail { color: var(--text-2); font-variant-numeric: tabular-nums; }
+.statement-group-hint .hint-actions { display: flex; gap: 8px; margin-left: auto; }
+.statement-group-hint .btn.tinted { background: var(--surface); }
 .statement-group-hint [role='alert'] { flex-basis: 100%; color: var(--danger); }

@@ -127,7 +127,7 @@ describe('statement groups in the review', () => {
     render(<Harness value={plan([row('a'), row('b', { text: 'Kiosk', cents: -750 })])} checkGroup={checkGroup} />);
 
     await user.click(rowCheck('Bäckerei'));
-    expect(screen.getByText(t('statements.group.selected', { n: 1, amount: formatCents(-1250) }))).toBeTruthy();
+    expect(screen.getByText(t('statements.group.selectedOne'))).toBeTruthy();
     expect(combineButton().disabled).toBe(true);
 
     await user.click(rowCheck('Kiosk'));

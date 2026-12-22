@@ -236,6 +236,17 @@ describe('statement review', () => {
     expect(within(rowEl(0)).queryByLabelText(t('statements.row.text'))).toBeNull();
   });
 
+  test('a click on date or text selects the row', async () => {
+    const user = userEvent.setup();
+    render(<Harness value={plan([row('a', { text: 'Bäckerei A' })])} />);
+    const box = screen.getByRole<HTMLInputElement>('checkbox', { name: t('statements.group.select', { text: 'Bäckerei A' }) });
+
+    await user.click(screen.getByText('Bäckerei A'));
+    expect(box.checked).toBe(true);
+    await user.click(screen.getByText('Bäckerei A'));
+    expect(box.checked).toBe(false);
+  });
+
   test('keeps the selection bar and the footer in one sticky dock', async () => {
     const user = userEvent.setup();
     render(<Harness value={plan([row('a', { text: 'Bäckerei A' }), row('b', { text: 'Bäckerei B' })])} />);

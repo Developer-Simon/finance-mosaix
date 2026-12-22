@@ -110,22 +110,30 @@ export function StatementRowLine({ plan, row, decision, takenLinks, categories, 
   // Vorgang und Verwendungszweck helfen beim Eintragen von Hand; die ganze Auszugszeile, wenn beide nichts ergänzen.
   const details = [row.operation, row.purpose].filter((part) => part !== '' && part !== row.text).join(' · ') || row.rawText;
 
+  const head = (
+    <>
+      <span className="statement-period">{row.bookingDate}</span>
+      <span className="statement-row-text">{row.text}</span>
+    </>
+  );
+
   return (
     <li className={`statement-row${eff.open ? ' is-open' : ''}`}>
       <div className="statement-row-main">
-        {select && (
-          <input
-            type="checkbox"
-            className="row-check"
-            aria-label={t('statements.group.select', { text: row.text })}
-            checked={select.checked}
-            disabled={select.disabled}
-            ref={select.inputRef}
-            onChange={(event) => select.onToggle(event.target.checked)}
-          />
-        )}
-        <span className="statement-period">{row.bookingDate}</span>
-        <span className="statement-row-text">{row.text}</span>
+        {select ? (
+          <label className="row-select">
+            <input
+              type="checkbox"
+              className="checkbox"
+              aria-label={t('statements.group.select', { text: row.text })}
+              checked={select.checked}
+              disabled={select.disabled}
+              ref={select.inputRef}
+              onChange={(event) => select.onToggle(event.target.checked)}
+            />
+            {head}
+          </label>
+        ) : head}
         <span className={row.cents > 0 ? 'statement-row-amount in' : 'statement-row-amount'}>{formatCents(row.cents)}</span>
         {row.previous === 'deleted' && <span className="chip none">{t('statements.row.deleted')}</span>}
         {row.previous === 'skipped' && <span className="chip none">{t('statements.row.skipped')}</span>}

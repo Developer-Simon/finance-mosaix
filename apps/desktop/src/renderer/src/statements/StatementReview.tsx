@@ -325,7 +325,11 @@ export function StatementReview({ plan, decisions, categories, groups, kept, onK
       <div className="statement-review-dock">
         {chosen.length > 0 && (
           <div className="statement-group-bar">
-            <span role="status">{t('statements.group.selected', { n: chosen.length, amount: formatCents(chosenSum) })}</span>
+            <span role="status">
+              {chosen.length === 1
+                ? t('statements.group.selectedOne')
+                : t('statements.group.selected', { n: chosen.length, amount: formatCents(chosenSum) })}
+            </span>
             {notice?.where === 'bar' && <span role="alert">{notice.text}</span>}
             <button
               type="button"
@@ -337,7 +341,7 @@ export function StatementReview({ plan, decisions, categories, groups, kept, onK
             >
               {t('statements.group.clear')}
             </button>
-            <button type="button" className="btn primary" disabled={chosen.length < 2 || busy} onClick={() => void combineKeys(chosen)}>
+            <button type="button" className="btn tinted" disabled={chosen.length < 2 || busy} onClick={() => void combineKeys(chosen)}>
               {t('statements.group.combine')}
             </button>
           </div>

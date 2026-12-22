@@ -16,9 +16,14 @@ export function GroupHint({ suggestion, busy, notice, onAccept, onKeep }: {
   const month = formatMonth(suggestion.sourceMonth, { month: 'long', year: 'numeric' });
   return (
     <div className="statement-group-hint">
-      <p>{t('statements.group.hint', { month, text: suggestion.text, amount: formatCents(suggestion.sumCents) })}</p>
-      <button type="button" className="btn primary" disabled={busy} onClick={onAccept}>{t('statements.group.combine')}</button>
-      <button type="button" className="btn" disabled={busy} onClick={onKeep}>{t('statements.group.keep')}</button>
+      <p>
+        <strong>{t('statements.group.hint', { month })}</strong>
+        <span className="hint-detail">{t('statements.group.hintDetail', { text: suggestion.text, amount: formatCents(suggestion.sumCents) })}</span>
+      </p>
+      <div className="hint-actions">
+        <button type="button" className="btn" disabled={busy} onClick={onKeep}>{t('statements.group.keep')}</button>
+        <button type="button" className="btn tinted" disabled={busy} onClick={onAccept}>{t('statements.group.combine')}</button>
+      </div>
       {notice !== null && <span role="alert">{notice}</span>}
     </div>
   );
