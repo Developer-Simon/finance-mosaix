@@ -95,8 +95,23 @@ test('removeEndpoint löscht alle Dateien und verträgt fehlende', () => {
 test('startCommand quotet den Pfad mit Leerzeichen und Umlauten', () => {
   const prompt = 'Operate the chat of the app finance-mosaix: call mcp__finance-mosaix__wait_for_message right away, answer each message with mcp__finance-mosaix__send_reply, then wait again.';
   expect(startCommand('C:\\Users\\Jörg Müller\\mcp.json')).toBe(
-    `claude "${prompt}" --tools=WaitForMcpServers --strict-mcp-config --mcp-config "C:\\Users\\Jörg Müller\\mcp.json" --permission-mode default --allowedTools=mcp__finance-mosaix`,
+    `claude "${prompt}" --model haiku --tools=WaitForMcpServers --strict-mcp-config --mcp-config "C:\\Users\\Jörg Müller\\mcp.json" --permission-mode default --allowedTools=mcp__finance-mosaix`,
   );
+});
+
+test('startCommand nutzt standardmäßig haiku', () => {
+  expect(startCommand('/x/mcp.json')).toContain('"Operate the chat of the app finance-mosaix:');
+  expect(startCommand('/x/mcp.json')).toContain('" --model haiku --tools=WaitForMcpServers');
+});
+
+test('startCommand übernimmt sonnet', () => {
+  expect(startCommand('/x/mcp.json', 'sonnet')).toContain('" --model sonnet --tools=WaitForMcpServers');
+});
+
+test('startCommand ohne Modell lässt --model weg', () => {
+  const command = startCommand('/x/mcp.json', null);
+  expect(command).not.toContain('--model');
+  expect(command).toContain('" --tools=WaitForMcpServers');
 });
 
 test('after listening, an accept error on the server does not crash the process', async () => {
