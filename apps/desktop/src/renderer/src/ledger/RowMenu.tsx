@@ -7,8 +7,6 @@ import { Popover, useDismiss } from '../ui/Popover';
 import { deleteOps, duplicateOps, moveToMonthOp } from './rowActions';
 
 const EDGE = 8;
-/** Grund unter einem gesperrten Eintrag: klein und gedämpft, ohne eigene CSS-Datei. */
-const REASON_STYLE = { display: 'block', fontSize: '0.85em', opacity: 0.7 } as const;
 
 interface Point { x: number; y: number }
 
@@ -62,8 +60,8 @@ export function RowMenu({ at, targets, month, check, onSplit, onOps, onCombine, 
 
   // Einmal pro Öffnen prüfen. Eine Antwort nach dem Schließen (oder nach einem neuen Öffnen) wird verworfen.
   useEffect(() => {
-    setAnswer(null);
     if (at === null) return;
+    setAnswer(null);
     let live = true;
     const { check: ask, ids } = checkRef.current;
     ask(ids).then(
@@ -96,7 +94,7 @@ export function RowMenu({ at, targets, month, check, onSplit, onOps, onCombine, 
     let top = Math.min(at.y, window.innerHeight - height - EDGE);
     top = Math.max(EDGE, top);
     setPos({ x: left, y: top });
-  }, [at, view]);
+  }, [at, view, answer]);
 
   // Pfeiltasten bewegen den Fokus durch die aktiven Einträge.
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -138,7 +136,7 @@ export function RowMenu({ at, targets, month, check, onSplit, onOps, onCombine, 
             <button
               type="button"
               role="menuitem"
-              className="menu-item"
+              className={answer?.combine ? 'menu-item has-reason' : 'menu-item'}
               disabled={!combineOk}
               onClick={() => {
                 if (!combineOk) return;
@@ -148,24 +146,29 @@ export function RowMenu({ at, targets, month, check, onSplit, onOps, onCombine, 
               }}
             >
               <Icon name="combine" />
-              <span>{t('ledger.menu.combine')}</span>
-              {answer?.combine ? <span className="menu-reason" style={REASON_STYLE}>{t(`combine.block.${answer.combine}` as MessageKey)}</span> : null}
+              <span className="menu-text">
+                <span className="menu-label">{t('ledger.menu.combine')}</span>
+                {answer?.combine ? <span className="menu-reason">{t(`combine.block.${answer.combine}` as MessageKey)}</span> : null}
+              </span>
             </button>
             {separateShown && (
               <button
                 type="button"
                 role="menuitem"
-                className="menu-item"
+                className={answer?.separate === 'blocked' ? 'menu-item has-reason' : 'menu-item'}
                 disabled={!separateOk}
                 onClick={() => {
                   if (!separateOk || single === undefined) return;
+                  restoreFocus();
                   onClose();
                   onSeparate(single);
                 }}
               >
                 <Icon name="split" />
-                <span>{t('ledger.menu.separate')}</span>
-                {answer?.separate === 'blocked' ? <span className="menu-reason" style={REASON_STYLE}>{t('combine.separateBlocked')}</span> : null}
+                <span className="menu-text">
+                  <span className="menu-label">{t('ledger.menu.separate')}</span>
+                  {answer?.separate === 'blocked' ? <span className="menu-reason">{t('combine.separateBlocked')}</span> : null}
+                </span>
               </button>
             )}
             <button

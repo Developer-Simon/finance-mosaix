@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
 import type { CombineBlock, SeparateState } from '@mosaix/core';
 import { RowMenu } from '../../src/renderer/src/ledger/RowMenu';
@@ -91,5 +91,38 @@ describe('row menu combine', () => {
     duplicate.focus();
     fireEvent.keyDown(duplicate, { key: 'ArrowUp' });
     expect(document.activeElement).toBe(combine);
+  });
+
+  test('separate gives the focus back', async () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    const { onSeparate } = renderMenu({ check: async () => ({ combine: null, separate: 'ready' }), targets: [a] });
+    const separate = await screen.findByRole('menuitem', { name: 'Trennen' });
+    await waitFor(() => expect((separate as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(separate);
+    expect(onSeparate).toHaveBeenCalledWith(a);
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  test('the menu is placed again when the answer arrives', async () => {
+    let height = 100;
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      () => ({ width: 196, height, top: 0, left: 0, right: 196, bottom: height, x: 0, y: 0, toJSON() { return {}; } }) as DOMRect,
+    );
+    try {
+      let answerLater: (value: Answer) => void = () => undefined;
+      const check = vi.fn(() => new Promise<Answer>((resolve) => { answerLater = resolve; }));
+      renderMenu({ check, at: { x: 10, y: 740 } });
+      const menu = () => document.querySelector<HTMLElement>('[role="menu"]')!;
+      await waitFor(() => expect(menu().style.top).toBe(`${window.innerHeight - 100 - 8}px`));
+
+      height = 200;
+      await act(async () => answerLater({ combine: 'month', separate: 'hidden' }));
+      await waitFor(() => expect(menu().style.top).toBe(`${window.innerHeight - 200 - 8}px`));
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
