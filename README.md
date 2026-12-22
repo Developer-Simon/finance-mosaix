@@ -30,7 +30,7 @@ A budget in Excel is quick to type into and yours to keep. Comparing months, spl
 - **Check the balances.** Compare the bank balance of each month with the bookings.
 - **Take it back out.** Create a yearly Excel ledger with formulas and a monthly overview.
 - **See where the money goes.** Overview, trend and cash flow, including what was taken from reserves.
-- **Optional assistant.** A chat agent that is already connected can suggest categories and booking texts. It is off by default.
+- **Optional assistant.** A chat agent that is connected by hand can suggest categories and booking texts. It is off by default.
 - **Keep it private.** No bank connection and no cloud service. Data stays on the computer unless the optional assistant is used. Each budget book is one file, which can be protected with a password.
 
 The app is available in English and German.
