@@ -97,6 +97,10 @@ aside.assistant { position:absolute; inset:0 0 0 auto; width:var(--assistant-wid
 @media (hover:hover) and (pointer:fine) { .as-idle summary:hover { background:var(--line); } }
 @media (prefers-reduced-motion:reduce) { .as-idle .as-chev { transition:none; } }
 .as-pop-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:12px; }
+/* Die Knöpfe der Freigabe bleiben beim Scrollen unten stehen. Ohne unteren Innenabstand scheint nichts darunter durch. */
+.as-scope-pop:has(.as-pop-actions) { padding-bottom:0; }
+.as-scope-pop .as-pop-actions { position:sticky; bottom:0; z-index:1; margin:12px -14px 0; padding:10px 14px 14px;
+  background:var(--surface); border-top:1px solid var(--line); }
 @media (prefers-reduced-motion:reduce) {
   aside.assistant { transform:none; opacity:0; transition:opacity 160ms ease, visibility 0s 160ms; }
   .window.assistant-open aside.assistant { opacity:1; transition:opacity 160ms ease; }
@@ -126,7 +130,7 @@ aside.assistant.instant, .window aside.assistant.instant { transition:none; }
   font:11.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; max-height:220px; overflow:auto; }
 .as-sent details > summary { padding:6px 10px; }
 .as-sent h4 { margin:0 10px 4px; font-size:12px; font-weight:500; color:var(--text-2); }
-.as-sent ul { list-style:none; margin:0 10px 8px; padding:0; }
+.as-sent ul { list-style:none; margin:0 10px 8px; padding:0; overflow-wrap:anywhere; }
 .as-note { display:block; margin:0 0 6px; }
 
 /* Quelle „Assistent“ und neu eintreffende Vorschläge in der Prüfung */

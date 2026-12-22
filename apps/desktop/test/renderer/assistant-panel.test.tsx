@@ -440,6 +440,32 @@ describe('entries', () => {
     expect(document.querySelector('.as-sent table')).toBeNull();
   });
 
+  test.each([
+    ['{"notes":[{"id":1,"text":"A","created":"2026-12-22"},{"id":2,"text":"B","created":"2026-12-22"}]}', '2 Notizen gesendet'],
+    ['{"notes":[{"id":1,"text":"A","created":"2026-12-22"}]}', '1 Notiz gesendet'],
+    ['{"notes":[]}', 'Keine Notizen gesendet'],
+    ['{"id":1,"text":"A","created":"2026-12-22"}', 'Notiz gespeichert'],
+    ['{"removed":true}', 'Notiz entfernt'],
+    ['{"removed":false}', 'Keine Notiz entfernt'],
+  ])('a memory payload is named and stays expandable: %s', (payload, title) => {
+    show([sent(payload)]);
+    expect(screen.getByText(title)).toBeTruthy();
+    expect(screen.getByText(de['assistant.sent.raw'])).toBeTruthy();
+    expect(document.querySelector('pre')!.textContent).toBe(payload);
+  });
+
+  test.each([
+    [[], '1 Umsatz und Kategorienamen übermittelt'],
+    [[{ id: 1, text: '<b>A</b>' }], '1 Umsatz und Kategorienamen übermittelt · 1 Notiz'],
+    [[{ id: 1, text: '<b>A</b>' }, { id: 2, text: 'B' }], '1 Umsatz und Kategorienamen übermittelt · 2 Notizen'],
+  ])('notes sent with transactions are named and listed: %j', (memory, title) => {
+    show([sent(JSON.stringify({ transactions: [{ ref: 'u1' }], categories: [], memory }))]);
+    expect(screen.getByText(title)).toBeTruthy();
+    expect([...document.querySelectorAll('.as-sent li')].map((li) => li.textContent)).toEqual(memory.map((n) => n.text));
+    expect(screen.queryByText('Notizen') !== null).toBe(memory.length > 0);
+    expect(document.querySelector('.as-sent b')).toBeNull();
+  });
+
   test('discard is offered only when possible and then reads as discarded', () => {
     const reply: ConversationEntry = { type: 'reply', messageId: 'm1', text: 'Fertig', suggestionCount: 3, discarded: false };
     const discard = vi.fn();
