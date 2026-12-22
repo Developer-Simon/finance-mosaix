@@ -39,7 +39,7 @@ In the split area, the **Total amount** is set. Click **Add partial amount** to 
 
 ## Combining bookings
 
-Several bookings can be combined into one. Select at least two rows, open the context menu and choose **Combine**. When the bookings cannot be combined, the menu shows the reason instead. The bookings must be in the same account and in the same month. Transfers, correction bookings and counter-bookings cannot be combined.
+Several bookings can be combined into one. Select at least two rows, open the context menu and choose **Combine**. A click on a row number selects the row. Hold Ctrl/⌘ to add single rows, or Shift to add a range. When the bookings cannot be combined, the menu shows the reason instead. The bookings must be in the same account and in the same month. Transfers, correction bookings and counter-bookings cannot be combined. The Delete key deletes the selected rows, and **Undo** brings them back.
 
 The result depends on the categories:
 

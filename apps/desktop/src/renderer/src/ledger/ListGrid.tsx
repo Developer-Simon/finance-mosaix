@@ -329,7 +329,7 @@ export function ListGrid(props: {
         getCellContent={getCellContent}
         provideEditor={provideEditor}
         drawCell={drawCell}
-        rowMarkers="number"
+        rowMarkers="clickable-number"
         trailingRowOptions={{ hint: t('ledger.newRow'), sticky: true, tint: true, targetColumn: 2 }}
         getCellsForSelection
         keybindings={{ goLeftCellRetainSelection: false, goRightCellRetainSelection: false }}
