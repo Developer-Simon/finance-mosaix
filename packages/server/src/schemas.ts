@@ -218,6 +218,18 @@ const batchResult = {
   },
 } as const;
 
+const combineCheck = {
+  $id: 'CombineCheck',
+  type: 'object',
+  required: ['combine', 'separate'],
+  additionalProperties: false,
+  properties: {
+    // Grund, warum sich die Buchungen nicht zusammenrechnen lassen; null, wenn sie es können.
+    combine: { type: ['string', 'null'], enum: ['too_few', 'account', 'month', 'transfer', 'correction', 'linked', null] },
+    separate: { type: 'string', enum: ['hidden', 'blocked', 'ready'] },
+  },
+} as const;
+
 const categoryKeySchema = {
   $id: 'CategoryKey',
   oneOf: [{ type: 'integer' }, { type: 'string', pattern: '^new:' }, { type: 'null' }],
@@ -1390,6 +1402,7 @@ export const SCHEMAS = [
   exportWarning, exportSummarySchema,
   bankAccount, balanceSummary, bankRow, balanceCorrection, balanceGroup, pendingCorrection, balanceReport, splitProposal, mergePreview, transferCategory,
   statementRejection, statementFileResult, statementAccountProposal, suggestionSource, suggestion, statementRow, statementPlan, statementCommitResult,
+  combineCheck,
   ruleInput, suggestionRule, learnedEntry, ruleOverview,
   assistantStatus, assistantView, scopeSample,
 ] as const;
