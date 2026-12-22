@@ -10,7 +10,8 @@
     "./metrics": "./src/analytics/metrics.ts",
     "./months": "./src/analytics/months.ts",
     "./statements": "./src/statements/index.ts",
-    "./suggestions": "./src/suggestions/index.ts"
+    "./suggestions": "./src/suggestions/index.ts",
+    "./assistant": "./src/assistant/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

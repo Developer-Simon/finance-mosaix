@@ -1,0 +1,96 @@
+import { expect, test } from 'vitest';
+import { createCategory, listCategories } from '../src/ledger/categories';
+import { openTransactionsPayload, suggestCategories, TOOLS } from '../src/assistant/tools';
+import type { AttachedRow, DataScope } from '../src/assistant/types';
+import { freshDb } from './statement-helpers';
+
+const row = (over: Partial<AttachedRow> = {}): AttachedRow => ({
+  key: 'DE89370400440532013000|fp|0', counterparty: 'Testmarkt', operation: 'Lastschrift', purpose: 'Einkauf Testwoche',
+  cents: -1250, date: '2031-03-04', accountName: 'Testkonto', mergedText: false, ...over,
+});
+
+const scope = (over: Partial<DataScope> = {}): DataScope => ({
+  fields: { counterparty: true, purpose: true, direction: true, amount: false, date: false, account: false },
+  examples: false,
+  ...over,
+});
+
+test('payload parses and categories carry Parent > Child paths', () => {
+  const db = freshDb();
+  const parent = createCategory(db, { name: 'Testeltern', parentId: null });
+  createCategory(db, { name: 'Testkind', parentId: parent.id });
+
+  const payload = JSON.parse(openTransactionsPayload(db, [row()], scope()));
+  expect(payload.transactions).toHaveLength(1);
+  expect(payload.transactions[0].ref).toBe('u1');
+  expect(payload.categories.map((c: { path: string }) => c.path)).toContain('Testeltern > Testkind');
+  expect(payload.categories.map((c: { path: string }) => c.path)).toContain('Testeltern');
+  expect(payload).not.toHaveProperty('examples');
+  db.close();
+});
+
+test('empty rows give empty arrays', () => {
+  const db = freshDb();
+  const payload = JSON.parse(openTransactionsPayload(db, [], scope()));
+  expect(payload.transactions).toEqual([]);
+  expect(payload.categories).toEqual([]);
+  db.close();
+});
+
+test('suggestCategories returns null for bad shapes', () => {
+  const db = freshDb();
+  const rows = [row(), row({ key: 'zweite' })];
+  const bad: unknown[] = [
+    null,
+    'x',
+    [],
+    {},
+    { suggestions: 'x' },
+    { suggestions: [{ ref: 1, categoryId: 2 }] },
+    { suggestions: [{ ref: 'u1' }] },
+    { suggestions: [{ ref: 'u1', categoryId: 1.5 }] },
+  ];
+  for (const input of bad) expect(suggestCategories(db, rows, input), JSON.stringify(input)).toBeNull();
+  db.close();
+});
+
+test('suggestCategories rejects an unknown ref and an unknown category id', () => {
+  const db = freshDb();
+  const rows = [row({ key: 'DE89370400440532013000|a|0' }), row({ key: 'DE89370400440532013000|b|1' })];
+  const valid = listCategories(db)[0]!.id;
+
+  const outcome = suggestCategories(db, rows, {
+    suggestions: [
+      { ref: 'u1', categoryId: valid },
+      { ref: 'u99', categoryId: valid },
+      { ref: 'u2', categoryId: 999999 },
+    ],
+  });
+  expect(outcome).not.toBeNull();
+  expect(outcome!.accepted).toEqual([{ key: 'DE89370400440532013000|a|0', categoryId: valid }]);
+  expect(outcome!.payload).not.toContain('DE89');
+  const payload = JSON.parse(outcome!.payload);
+  expect(payload.results).toEqual([
+    { ref: 'u1', accepted: true },
+    { ref: 'u99', accepted: false, reason: 'unknown_ref' },
+    { ref: 'u2', accepted: false, reason: 'unknown_category' },
+  ]);
+  db.close();
+});
+
+test('the last valid suggestion for a ref wins', () => {
+  const db = freshDb();
+  const [first, second] = listCategories(db);
+  const outcome = suggestCategories(db, [row({ key: 'DE89370400440532013000|a|0' })], {
+    suggestions: [{ ref: 'u1', categoryId: first!.id }, { ref: 'u1', categoryId: second!.id }],
+  });
+  expect(outcome!.accepted).toEqual([{ key: 'DE89370400440532013000|a|0', categoryId: second!.id }]);
+  db.close();
+});
+
+test('TOOLS names the read and suggest tools', () => {
+  expect(TOOLS.map((t) => [t.name, t.kind])).toEqual([
+    ['get_open_transactions', 'read'],
+    ['suggest_categories', 'suggest'],
+  ]);
+});
