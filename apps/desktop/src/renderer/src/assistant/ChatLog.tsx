@@ -1,0 +1,99 @@
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
+import type { ConversationEntry } from '../api/assistant';
+import { t } from '../i18n';
+import { counted } from './fields';
+import { ReplyText } from './replyText';
+import { SentEntry } from './SentEntry';
+import { SetupGuide } from './SetupGuide';
+import type { AssistantControl } from './useAssistant';
+
+const NEAR_END = 40;
+
+/** Was am Ende des Verlaufs steht: höchstens ein Zustand. */
+function EndState({ control, enableRef }: { control: AssistantControl; enableRef: RefObject<HTMLButtonElement> }) {
+  const view = control.view;
+  if (!view) return null;
+  const { status, entries } = view;
+  if (!status.available) return <p className="hint as-state">{t('assistant.unavailable')}</p>;
+  if (!status.enabled) {
+    return (
+      <div className="as-setup as-state">
+        <h3>{t('assistant.off.title')}</h3>
+        <p>{t('assistant.off.text')}</p>
+        <button ref={enableRef} type="button" className="btn primary" onClick={() => void control.setEnabled(true)}>
+          {t('assistant.off.button')}
+        </button>
+      </div>
+    );
+  }
+  if (status.connection.state !== 'ready') {
+    return <SetupGuide status={status} onModel={(model) => void control.setModel(model)} />;
+  }
+  if (view.busy) {
+    const last = [...entries].reverse().find((e) => e.type === 'user');
+    const fetched = entries.some((e) => e.type === 'sent' && e.messageId === last?.id);
+    return (
+      <>
+        <div className="as-working">
+          <i />
+          {fetched ? t('assistant.working') : t('assistant.waiting', { name: status.connection.name ?? '' })}
+        </div>
+        {control.stalled && <p className="hint">{t('assistant.stalled')}</p>}
+      </>
+    );
+  }
+  return entries.length === 0 ? <p className="hint as-state">{t('assistant.ready')}</p> : null;
+}
+
+function Entry({ entry, control }: { entry: ConversationEntry; control: AssistantControl }): ReactNode {
+  if (entry.type === 'user') return <div className="as-msg-me">{entry.text}</div>;
+  if (entry.type === 'sent') return <SentEntry payload={entry.payload} />;
+  if (entry.type === 'cancelled') return <div className="hint">{t('assistant.cancelled')}</div>;
+  return (
+    <div className="as-msg-ai">
+      <ReplyText text={entry.text} />
+      {entry.discarded && <p className="hint">{t('assistant.discarded')}</p>}
+      {!entry.discarded && entry.suggestionCount > 0 && (
+        <p className="hint">{counted('assistant.suggested', entry.suggestionCount)}</p>
+      )}
+      {!entry.discarded && control.view?.discardable.includes(entry.messageId) && (
+        <button type="button" className="btn" onClick={() => control.discard(entry.messageId)}>
+          {t('assistant.discard')}
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function ChatLog({ control, enableRef }: { control: AssistantControl; enableRef: RefObject<HTMLButtonElement> }) {
+  const entries = control.view?.entries ?? [];
+  const log = useRef<HTMLDivElement>(null);
+  // Stand vor der Änderung: wachsender Inhalt löst kein scroll-Ereignis aus.
+  const nearEnd = useRef(true);
+  const own = useRef(0);
+  const ownCount = entries.filter((e) => e.type === 'user').length;
+
+  useLayoutEffect(() => {
+    const el = log.current!;
+    if (nearEnd.current || ownCount > own.current) {
+      el.scrollTop = el.scrollHeight;
+      nearEnd.current = true;
+    }
+    own.current = ownCount;
+  }, [entries.length, ownCount, control.view?.busy, control.stalled]);
+
+  return (
+    <div
+      ref={log}
+      className="as-log"
+      aria-live="polite"
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        nearEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_END;
+      }}
+    >
+      {entries.map((entry, i) => <Entry key={`${entry.type}-${i}`} entry={entry} control={control} />)}
+      <EndState control={control} enableRef={enableRef} />
+    </div>
+  );
+}

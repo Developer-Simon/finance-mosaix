@@ -1,0 +1,83 @@
+import { useEffect, useReducer, useRef } from 'react';
+import type { Attachment } from '../api/assistant';
+import { Icon } from '../shell/icons';
+import { t } from '../i18n';
+import { ChatLog } from './ChatLog';
+import { Composer } from './Composer';
+import { counted } from './fields';
+import type { AssistantControl } from './useAssistant';
+
+export interface ReviewTarget { attachment: Attachment; withoutCategory: number }
+
+const MINUTE = 60_000;
+const WARN_MS = 10 * MINUTE;
+
+/** Restzeit des Cache-Fensters; rendert jeweils neu, wenn die nächste Minute angebrochen ist. */
+function useRemaining(expiresAt: string | null): number | null {
+  const [tick, render] = useReducer((n: number) => n + 1, 0);
+  const remaining = expiresAt === null ? null : Date.parse(expiresAt) - Date.now();
+  useEffect(() => {
+    if (expiresAt === null) return;
+    const left = Date.parse(expiresAt) - Date.now();
+    if (!(left > 0)) return;
+    const timer = setTimeout(render, left % MINUTE || MINUTE);
+    return () => clearTimeout(timer);
+  }, [expiresAt, tick]);
+  return remaining;
+}
+
+export function AssistantPanel({ open, instant, control, review, text, onText, onClose }: {
+  open: boolean;
+  instant: boolean;                                   // per Tastatur geöffnet
+  control: AssistantControl;
+  review: ReviewTarget | null;
+  text: string;
+  onText(text: string): void;
+  onClose(): void;
+}) {
+  const input = useRef<HTMLTextAreaElement>(null);
+  const enable = useRef<HTMLButtonElement>(null);
+  const status = control.view?.status;
+  const usable = status === undefined || (status.available && status.enabled);
+  const connected = status?.enabled === true && status.connection.state === 'ready';
+  const remaining = useRemaining(connected ? status.cacheExpiresAt : null);
+  const minutes = remaining === null ? 0 : Math.ceil(remaining / MINUTE);
+
+  // preventScroll: die Fläche ist beim Öffnen noch außerhalb des Fensters.
+  useEffect(() => {
+    if (open) (input.current ?? enable.current)?.focus({ preventScroll: true });
+  }, [open, status?.enabled]);
+
+  let line = '';
+  if (status) {
+    if (!status.available || !status.enabled) line = t('assistant.status.off');
+    else if (!connected) line = t('assistant.status.disconnected');
+    else line = t('assistant.status.connected', { name: status.connection.name ?? '' });
+  }
+  if (remaining !== null && remaining > 0) line += ` · ${t('assistant.cache.left', { n: minutes })}`;
+
+  let cacheHint: string | null = null;
+  if (remaining !== null && remaining <= 0) cacheHint = t('assistant.cache.expired');
+  else if (remaining !== null && remaining <= WARN_MS && !status!.keepCacheWarm) {
+    cacheHint = counted('assistant.cache.soon', minutes);
+  }
+
+  return (
+    <aside className={instant ? 'assistant instant' : 'assistant'} aria-label={t('assistant.title')}>
+      <div className="as-head">
+        <div>
+          <h2>{t('assistant.title')}</h2>
+          <div className={connected ? 'as-status on' : 'as-status'}>{line}</div>
+        </div>
+        <button type="button" className="btn icon-only" aria-label={t('assistant.close')} onClick={onClose}>
+          <Icon name="close" />
+        </button>
+      </div>
+      <ChatLog control={control} enableRef={enable} />
+      {cacheHint !== null && <p className="hint warn as-cache">{cacheHint}</p>}
+      {usable && (
+        <Composer open={open} control={control} review={review} text={text} onText={onText} inputRef={input} />
+      )}
+    </aside>
+  );
+}

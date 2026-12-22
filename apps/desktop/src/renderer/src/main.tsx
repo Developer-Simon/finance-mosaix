@@ -13,6 +13,7 @@ import './styles/balances.css';
 import './styles/statements.css';
 import './styles/export.css';
 import './styles/modal.css';
+import './styles/assistant.css';
 import './styles/anonymize.css';
 import '@glideapps/glide-data-grid/dist/index.css';
 
