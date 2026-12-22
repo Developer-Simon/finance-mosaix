@@ -33,6 +33,8 @@ const STATUS_BY_CODE: Record<MosaixErrorCode, number> = {
   invalid_rule: 400,
   assistant_unavailable: 409,
   cannot_combine: 409,
+  invalid_deposit: 400,
+  booking_linked: 409,
 };
 
 export function statusForCode(code: MosaixErrorCode): number {
