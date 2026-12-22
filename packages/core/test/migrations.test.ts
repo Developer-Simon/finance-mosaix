@@ -12,6 +12,7 @@ import { BALANCES_SQL } from '../src/db/schema/004-balances';
 import { STATEMENTS_SQL } from '../src/db/schema/005-statements';
 import { ACCOUNT_ALIASES_SQL } from '../src/db/schema/006-account-aliases';
 import { SUGGESTION_RULES_SQL } from '../src/db/schema/007-suggestion-rules';
+import { COMBINED_SOURCES_SQL } from '../src/db/schema/008-combined-sources';
 
 let db: Db;
 beforeEach(() => {
@@ -23,10 +24,10 @@ test('migrates a fresh database to the latest version', () => {
   expect(getSchemaVersion(db)).toBe(0);
   expect(needsMigration(db)).toBe(true);
   expect(migrate(db)).toEqual({ from: 0, to: LATEST_SCHEMA_VERSION });
-  expect(LATEST_SCHEMA_VERSION).toBe(8);
+  expect(LATEST_SCHEMA_VERSION).toBe(9);
   expect(tables()).toEqual(['account_aliases', 'accounts', 'balance_checks', 'bank_account_aliases', 'bank_accounts', 'categories', 'category_mappings',
-    'import_files', 'import_sources', 'import_tombstones', 'meta', 'opening_split', 'opening_totals', 'statement_sources', 'statements', 'suggestion_rules', 'transaction_lines', 'transactions']);
-  expect(migrate(db)).toEqual({ from: 8, to: 8 });
+    'deposit_aliases', 'deposit_links', 'deposit_stands', 'deposits', 'import_files', 'import_sources', 'import_tombstones', 'meta', 'opening_split', 'opening_totals', 'statement_sources', 'statements', 'suggestion_rules', 'transaction_lines', 'transactions']);
+  expect(migrate(db)).toEqual({ from: LATEST_SCHEMA_VERSION, to: LATEST_SCHEMA_VERSION });
   expect(needsMigration(db)).toBe(false);
 });
 
@@ -67,7 +68,7 @@ function versionThreeBook(): void {
 test('one opening per month becomes a total without a split', () => {
   versionThreeBook();
   db.prepare("INSERT INTO opening_balances (account_id, month, amount_cents) VALUES (1, '2026-06', 6795400)").run();
-  expect(migrate(db)).toEqual({ from: 3, to: 8 });
+  expect(migrate(db)).toEqual({ from: 3, to: LATEST_SCHEMA_VERSION });
   expect(db.prepare('SELECT month, amount_cents, account_id FROM opening_totals').all())
     .toEqual([{ month: '2026-06', amount_cents: 6795400, account_id: 1 }]);
   expect(db.prepare('SELECT * FROM opening_split').all()).toEqual([]);
@@ -77,7 +78,7 @@ test('several accounts in the earliest month become the split', () => {
   versionThreeBook();
   db.prepare(`INSERT INTO opening_balances (account_id, month, amount_cents) VALUES
     (1, '2026-01', 100000), (2, '2026-01', 50000), (1, '2026-04', 123456)`).run();
-  expect(migrate(db)).toEqual({ from: 3, to: 8 });
+  expect(migrate(db)).toEqual({ from: 3, to: LATEST_SCHEMA_VERSION });
   expect(db.prepare('SELECT month, amount_cents, account_id FROM opening_totals ORDER BY month').all()).toEqual([
     { month: '2026-01', amount_cents: 150000, account_id: 1 },
     { month: '2026-04', amount_cents: 123456, account_id: 1 },
@@ -93,7 +94,7 @@ test('migration 6 adds account aliases and keeps accounts', () => {
   db.prepare("INSERT INTO meta (key, value) VALUES ('schema_version', '5')").run();
   db.prepare("INSERT INTO accounts (id, name) VALUES (1, 'Haushalt'), (2, 'Giro')").run();
   db.prepare("INSERT INTO bank_accounts (id, name, kind, account_id) VALUES (1, 'Girokonto', 'giro', 2)").run();
-  expect(migrate(db)).toEqual({ from: 5, to: 8 });
+  expect(migrate(db)).toEqual({ from: 5, to: LATEST_SCHEMA_VERSION });
   expect(db.prepare('SELECT id, name, archived FROM accounts ORDER BY id').all()).toEqual([
     { id: 1, name: 'Haushalt', archived: 0 },
     { id: 2, name: 'Giro', archived: 0 },
@@ -109,7 +110,7 @@ test('migration 5 keeps balance checks', () => {
   db.prepare(`INSERT INTO balance_checks (bank_account_id, month, amount_cents, expression, source, excel_cents, excel_expression) VALUES
     (1, '2026-05', 123456, '1234,56+0', 'manual', NULL, NULL),
     (2, '2026-05', NULL, NULL, 'excel', 50000, '500,00')`).run();
-  expect(migrate(db)).toEqual({ from: 4, to: 8 });
+  expect(migrate(db)).toEqual({ from: 4, to: LATEST_SCHEMA_VERSION });
   expect(db.prepare('SELECT bank_account_id, month, amount_cents, expression, source, excel_cents, excel_expression, statement_cents, statement_decided_cents FROM balance_checks ORDER BY bank_account_id').all()).toEqual([
     { bank_account_id: 1, month: '2026-05', amount_cents: 123456, expression: '1234,56+0', source: 'manual', excel_cents: null, excel_expression: null, statement_cents: null, statement_decided_cents: null },
     { bank_account_id: 2, month: '2026-05', amount_cents: null, expression: null, source: 'excel', excel_cents: 50000, excel_expression: '500,00', statement_cents: null, statement_decided_cents: null },
@@ -129,7 +130,7 @@ test('version 8 keeps statement lines and allows several per booking', () => {
   db.prepare(`INSERT INTO statement_sources (id, statement_id, bank_account_id, position, booking_date, value_date, amount_cents,
     operation, purpose, raw_text, fingerprint, occurrence, transaction_id) VALUES (1, 1, 1, 1, '2026-06-05', '2026-06-05', -100,
     'Lastschrift', 'Miete', 'Miete', 'f1', 1, 1)`).run();
-  expect(migrate(db)).toEqual({ from: 7, to: 8 });
+  expect(migrate(db)).toEqual({ from: 7, to: LATEST_SCHEMA_VERSION });
   expect(db.prepare('SELECT transaction_id, line_id FROM statement_sources').all()).toEqual([{ transaction_id: 1, line_id: null }]);
   // Zweiter Umsatz zur selben Buchung, Teilzeile 1 (line_id 1).
   db.prepare(`INSERT INTO statement_sources (id, statement_id, bank_account_id, position, booking_date, value_date, amount_cents,
@@ -143,7 +144,20 @@ test('the suggestion migration keeps bookings and adds an empty table', () => {
   db.prepare("INSERT INTO meta (key, value) VALUES ('schema_version', '6')").run();
   db.prepare("INSERT INTO accounts (id, name) VALUES (1, 'Giro')").run();
   db.prepare("INSERT INTO transactions (id, date, account_id, text) VALUES (1, '2026-06-01', 1, 'REWE')").run();
-  expect(migrate(db)).toEqual({ from: 6, to: 8 });
+  expect(migrate(db)).toEqual({ from: 6, to: LATEST_SCHEMA_VERSION });
   expect(db.prepare('SELECT id, text FROM transactions').all()).toEqual([{ id: 1, text: 'REWE' }]);
   expect(db.prepare('SELECT count(*) AS n FROM suggestion_rules').get()).toEqual({ n: 0 });
+});
+
+test('the deposit migration adds empty tables and keeps bank accounts', () => {
+  db.exec(INIT_SQL + SPLIT_TOTAL_SQL + IMPORT_SQL + BALANCES_SQL + STATEMENTS_SQL + ACCOUNT_ALIASES_SQL + SUGGESTION_RULES_SQL + COMBINED_SOURCES_SQL);
+  db.prepare("INSERT INTO meta (key, value) VALUES ('schema_version', '8')").run();
+  db.prepare("INSERT INTO bank_accounts (id, name, kind) VALUES (1, 'Tagesgeld', 'savings')").run();
+  expect(migrate(db)).toEqual({ from: 8, to: LATEST_SCHEMA_VERSION });
+  expect(db.prepare('SELECT name, rate_milli FROM bank_accounts').all()).toEqual([{ name: 'Tagesgeld', rate_milli: null }]);
+  for (const table of ['deposits', 'deposit_stands', 'deposit_links', 'deposit_aliases']) {
+    expect(db.prepare(`SELECT count(*) AS n FROM ${table}`).get()).toEqual({ n: 0 });
+  }
+  // Vertragsdaten nur vollständig oder gar nicht
+  expect(() => db.prepare("INSERT INTO deposits (id, name, principal_cents) VALUES (1, 'A', 100)").run()).toThrow(/CHECK/);
 });
