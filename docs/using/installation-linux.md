@@ -5,7 +5,7 @@ redirect_from: /install/
 
 # Installing on Linux
 
-On Linux, Finance mosaix is installed as a Flatpak from its own repository, so updates arrive like for any other app. It needs Flatpak. If your distribution does not have it yet, see [flathub.org/setup](https://flathub.org/setup).
+On Linux, Finance mosaix is installed as a Flatpak from its own repository, so updates arrive like for any other app. It needs Flatpak. If the distribution does not have it yet, see [flathub.org/setup](https://flathub.org/setup).
 {% if site.flatpak.stable %}
 ## Install
 
@@ -13,7 +13,7 @@ On Linux, Finance mosaix is installed as a Flatpak from its own repository, so u
 
 The button downloads a small `finance-mosaix.flatpakref` file. Open it, and GNOME Software or KDE Discover installs the app.
 
-You can also install from a terminal:
+Install from a terminal with:
 
 ```
 flatpak install --user {{ site.url }}{{ site.baseurl }}/finance-mosaix.flatpakref
@@ -24,11 +24,11 @@ Run `flatpak update` to get the newest version.
 {% else %}
 ## Not published yet
 
-The Flatpak is published with the first release. Until then you can [run the app from source](../developing/setup.md).
+The Flatpak is published with the first release. Until then the app can be [run from source](../developing/setup.md).
 {% endif %}{% if site.flatpak.beta %}
 ## Beta
 
-The beta channel has pre-releases for testing new features. They can have rough edges, so back up your books first.
+The beta channel has pre-releases for testing new features. They can have rough edges, so back up the books first.
 
 ```
 flatpak install --user {{ site.url }}{{ site.baseurl }}/finance-mosaix-beta.flatpakref
@@ -38,7 +38,7 @@ To return to the stable version, run `flatpak make-current --user io.github.deve
 {% endif %}
 ## Removing the app
 
-Run `flatpak uninstall --user io.github.developer_simon.finance_mosaix`. The app data in `~/.var/app/io.github.developer_simon.finance_mosaix` stays on disk unless you add `--delete-data`. That option also deletes your books.
+Run `flatpak uninstall --user io.github.developer_simon.finance_mosaix`. The app data in `~/.var/app/io.github.developer_simon.finance_mosaix` stays on disk unless `--delete-data` is added. That option also deletes the books.
 {% if site.flatpak.fingerprint %}
 ## Signing key
 

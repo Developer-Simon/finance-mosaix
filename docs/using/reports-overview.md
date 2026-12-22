@@ -29,3 +29,7 @@ The chart shows income and expenses for the twelve months that end with the chos
 ## Expenses by category
 
 The list shows the expenses of the month by main category, largest first, with the share of each category in the total. Expenses without a category are listed as **Uncategorized**. Click a main category to show its subcategories. Only amounts above zero are listed.
+
+## Balance difference
+
+The tile **Balance difference** appears as soon as a bank balance is entered for the month. It shows the difference from the **Balances** page, or **{n} of {m} recorded** while some balances of the month are missing. Click the tile to open [Balances](balances.md).

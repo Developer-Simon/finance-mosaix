@@ -6,7 +6,7 @@
 // .cache/docs-tools). Builds nothing itself. Writes docs/images/*.png.
 // Needs a display: the window is captured from the main process.
 import { createRequire } from 'node:module';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -89,6 +89,22 @@ async function goTo(page, label) {
   await page.locator('button.nav', { hasText: label }).click({ force: true });
 }
 
+/** Clicks the primary Next button once it is enabled: the import steps enable it when they are ready. */
+async function clickNext(page) {
+  await page.waitForFunction(() => [...document.querySelectorAll('button.btn.primary')]
+    .some((b) => b.textContent === 'Next' && !b.disabled));
+  await page.locator('button.btn.primary', { hasText: 'Next' }).click({ force: true });
+}
+
+const DEMO_AGENT = path.join(root, 'scripts/docs/demo-agent.mjs');
+
+/** Starts the fake agent with the MCP entry that the desktop setup shows; it runs until killed. */
+function startDemoAgent(entry) {
+  const agent = spawn(process.execPath, [DEMO_AGENT, JSON.stringify(entry)], { stdio: 'inherit' });
+  process.on('exit', () => agent.kill());
+  return agent;
+}
+
 async function welcomeShot(demoRoot) {
   const dir = path.join(demoRoot, 'welcome');
   fs.mkdirSync(dir);
@@ -110,6 +126,10 @@ async function main() {
   await page.waitForSelector('.book-switcher > button.book');
   await pickBook(page, 'Household');
   await page.waitForSelector('.reports, .ledger-body');
+  // Fix the month, so the screenshots do not depend on the date they are taken.
+  await page.locator('.month-trigger').click({ force: true });
+  await page.locator('.month-grid button[aria-label^="December"]').click({ force: true });
+  await page.waitForFunction(() => document.querySelector('.month-trigger')?.textContent?.includes('December 2026'));
   await shot(app, 'overview');
 
   await goTo(page, 'Transactions');
@@ -147,6 +167,65 @@ async function main() {
   await page.waitForSelector('.export-card, .content');
   await shot(app, 'export');
 
+  // The statement imports and the balances come last: they change the stands of the Household book.
+  await goTo(page, 'Balances');
+  await page.waitForSelector('.balances-table');
+  await shot(app, 'balances');
+
+  const statements = path.join(root, 'packages/core/test/fixtures/statements');
+  await goTo(page, 'Import');
+  await page.locator('.import-hub input[type=file]').setInputFiles(path.join(statements, 'comdirect/finanzreport-2025-03-ok.pdf'));
+  await clickNext(page);
+  await clickNext(page);
+  await page.locator('.commit-go').click({ force: true });
+  await page.waitForSelector('.import-done');
+
+  // A second statement, reviewed but not imported. Another menu item first, so the import starts afresh.
+  await goTo(page, 'Balances');
+  await page.waitForSelector('.balances-table');
+  await goTo(page, 'Import');
+  await page.locator('.import-hub input[type=file]').setInputFiles(path.join(statements, 'comdirect/finanzreport-2025-04-ok.pdf'));
+  await clickNext(page);
+  await page.waitForSelector('.statement-review');
+  await shot(app, 'statements-review');
+
+  // Assistant: switch it on, show the setup with Claude collapsed, then connect a fake agent through the desktop app entry.
+  await page.locator('button.assistant-toggle').click({ force: true });
+  await page.locator('button.btn.primary', { hasText: 'Switch on' }).click({ force: true });
+  const claude = 'as-program-claude';
+  await page.locator(`button[aria-controls="${claude}"]`).click({ force: true });
+  await page.waitForSelector(`#${claude}[aria-hidden="true"]`);
+  await shot(app, 'assistant-setup');
+
+  await page.locator(`button[aria-controls="${claude}"]`).click({ force: true });
+  await page.waitForSelector(`#${claude}[aria-hidden="false"]`);
+  await page.locator(`#${claude} .segmented button`, { hasText: 'Desktop app' }).click({ force: true });
+  const config = JSON.parse(await page.locator(`#${claude} .as-way .as-cmd code`).first().textContent());
+  const agent = startDemoAgent(config.mcpServers['finance-mosaix']);
+  await page.waitForSelector('.as-status.on');
+
+  // The suggestion request fills the message; sending it asks for consent first.
+  await page.locator('.statement-review-head button', { hasText: 'Suggestion for' }).click({ force: true });
+  await page.locator('button.as-send').click({ force: true });
+  await page.locator('.as-scope-pop button.btn.primary', { hasText: 'Release and send' }).waitFor();
+  await shot(app, 'assistant-scope');
+  await page.locator('.as-scope-pop button.btn.primary', { hasText: 'Release and send' }).click({ force: true });
+  await page.getByText('Nothing is booked yet.').waitFor({ timeout: 60000 });
+  await shot(app, 'assistant');
+
+  // Stop the agent, switch the assistant off, close the panel.
+  agent.kill();
+  await page.locator('button[aria-label="Settings"]').click({ force: true });
+  await page.getByRole('switch', { name: 'Assistant', exact: true }).click({ force: true });
+  await page.keyboard.press('Escape');
+  await page.locator('button[aria-label="Close assistant"]').click({ force: true });
+
+  await goTo(page, 'Categories');
+  await page.waitForSelector('.content');
+  await page.locator('.segmented button', { hasText: 'Rules' }).click({ force: true });
+  await page.getByText('Defined', { exact: true }).first().waitFor();
+  await shot(app, 'rules');
+
   // Lock screen of the encrypted book, then unlock it again.
   await pickBook(page, 'Savings plan');
   await page.waitForSelector('.lockscreen input[type=password]');
@@ -162,8 +241,8 @@ async function main() {
   await page.locator('button.btn.primary', { hasText: 'Create budget book' }).click({ force: true });
   // The dialog fades out and blocks the sidebar until it is gone.
   await page.locator('.modal-scrim').waitFor({ state: 'detached' });
-  await goTo(page, 'Excel import');
-  await page.locator('.import-step input[type=file]').setInputFiles(SAMPLE_XLSX);
+  await goTo(page, 'Import');
+  await page.locator('.import-hub input[type=file]').setInputFiles(SAMPLE_XLSX);
   await page.locator('button.btn.primary', { hasText: 'Next' }).waitFor();
   await page.locator('button.btn.primary', { hasText: 'Next' }).click({ force: true });
   await page.evaluate(() => document.querySelectorAll('*').forEach((el) => { el.scrollTop = 0; }));

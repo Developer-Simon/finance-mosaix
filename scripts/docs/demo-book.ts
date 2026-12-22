@@ -7,9 +7,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  BookRegistry, createAccount, createTransaction, DEFAULT_ACCOUNT, listAccounts, listCategories,
-  updateAccount, updateCategory, type Db,
+  applySplit, balanceReport, BookRegistry, createAccount, createBankAccount, createTransaction, DEFAULT_ACCOUNT,
+  LedgerHistory, listAccounts, listCategories, setBalance, updateAccount, updateCategory, type Db,
 } from '@mosaix/core';
+import { formatCents } from '@mosaix/core/money';
+import { createSuggestionRule } from '@mosaix/core/suggestions';
 
 const SEED = 5;
 const DEMO_PASSWORD = 'demo-password-1';
@@ -151,6 +153,35 @@ function buildHousehold(db: Db): void {
       lines: [{ categoryId: cat('Investment/Long-Pos'), linkedLineId: transfer.lines[0]!.id }],
     });
   }
+
+  // Bank accounts with balances. January is the opening split; from February on the stands equal the
+  // booked balances, except Checking from June on, which is 12,40 EUR lower: a visible difference.
+  const checkingBank = createBankAccount(db, {
+    name: 'Checking', iban: 'DE89370400440532013000', institution: 'comdirect', kind: 'giro', accountId: checking,
+  });
+  const savingsBank = createBankAccount(db, {
+    name: 'Savings', iban: 'DE62370400440532013001', institution: 'comdirect', kind: 'savings', accountId: savings,
+  });
+  const history = new LedgerHistory(db);
+  setBalance(db, history, checkingBank.id, '2026-01', formatCents(600000));
+  setBalance(db, history, savingsBank.id, '2026-01', formatCents(550000));
+  applySplit(db, history, '2026-01');
+  for (let month = 2; month <= 12; month++) {
+    const key = `2026-${pad2(month)}`;
+    const report = balanceReport(db, key);
+    const booked = (accountId: number): number => {
+      const group = report.groups.find((g) => g.accountId === accountId);
+      if (group?.bookedCents == null) throw new Error(`no booked balance for ${key}`);
+      return group.bookedCents;
+    };
+    const checkingCents = booked(checking) - (month >= 6 ? 1240 : 0);
+    setBalance(db, history, checkingBank.id, key, formatCents(checkingCents));
+    setBalance(db, history, savingsBank.id, key, formatCents(booked(savings)));
+  }
+
+  createSuggestionRule(db, {
+    kind: 'contains', pattern: 'Stadtwerke', text: 'Electricity and water', categoryId: cat('Home and Living/Rent and bills'),
+  });
 }
 
 function buildSavingsPlan(db: Db): void {
