@@ -673,6 +673,8 @@ export const de = {
   'assistant.promptOne': 'Schlage für den Umsatz ohne Kategorie eine passende Kategorie vor.',
   'assistant.settings.label': 'Assistent',
   'assistant.settings.hint': 'Ausschalten trennt den Agenten.',
+  'assistant.settings.keepWarm': 'Cache warm halten',
+  'assistant.settings.keepWarmHint': 'Jedes Aufwecken kostet Tokens. Endet nach 4 Stunden ohne Nachricht.',
 } as const;
 
 export type MessageKey = keyof typeof de;

@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
 import type { MosaixBridge, Theme } from '../../../preload/index';
 import { setLocale, t, useLocale, type Locale } from '../i18n';
+import type { AssistantControl } from '../assistant/useAssistant';
 import { Modal } from '../ui/Modal';
 import { Segmented, type Choice } from '../ui/Segmented';
+import { Switch } from '../ui/Switch';
 import { withThemeTransition } from '../ui/themeTransition';
 
 type Props = {
   open: boolean;
   onClose(): void;
   bridge: Pick<MosaixBridge, 'getSettings' | 'setTheme'>;
+  assistant?: Pick<AssistantControl, 'view' | 'start' | 'setEnabled' | 'setKeepCacheWarm'>;
 };
 
 const LOCALES: Choice<Locale>[] = [
@@ -16,10 +19,16 @@ const LOCALES: Choice<Locale>[] = [
   { value: 'en', label: 'English' },
 ];
 
-export function SettingsModal({ open, onClose, bridge }: Props) {
+export function SettingsModal({ open, onClose, bridge, assistant }: Props) {
   const locale = useLocale();
   const [theme, setTheme] = useState<Theme>('system');
   const [dataDir, setDataDir] = useState('');
+  const start = assistant?.start;
+
+  // Der Assistent startet erst, wenn sein Einstellungsdialog geöffnet wird.
+  useEffect(() => {
+    if (open) start?.();
+  }, [open, start]);
 
   // Die Bridge wird nur bei geöffnetem Dialog angefasst; so bleibt die Shell ohne Bridge (Tests) lauffähig.
   useEffect(() => {
@@ -64,6 +73,33 @@ export function SettingsModal({ open, onClose, bridge }: Props) {
         <h3>{t('language.label')}</h3>
         <Segmented<Locale> label={t('language.label')} value={locale} choices={LOCALES} onChange={setLocale} />
       </section>
+      {assistant && assistant.view?.status.available !== false && (
+        <section>
+          <h3>{t('assistant.settings.label')}</h3>
+          <div className="settings-row">
+            <span className="hint">{t('assistant.settings.hint')}</span>
+            {/* Ein Fehler zeigt der Assistent selbst; der Schalter folgt der letzten Antwort. */}
+            <Switch
+              label={t('assistant.settings.label')}
+              checked={assistant.view?.status.enabled === true}
+              onChange={(on) => void assistant.setEnabled(on).catch(() => {})}
+            />
+          </div>
+          {assistant.view?.status.enabled === true && (
+            <div className="settings-row">
+              <span>
+                {t('assistant.settings.keepWarm')}
+                <span className="hint"> {t('assistant.settings.keepWarmHint')}</span>
+              </span>
+              <Switch
+                label={t('assistant.settings.keepWarm')}
+                checked={assistant.view.status.keepCacheWarm}
+                onChange={(on) => void assistant.setKeepCacheWarm(on).catch(() => {})}
+              />
+            </div>
+          )}
+        </section>
+      )}
       <section>
         <h3>{t('settings.dataSource')}</h3>
         <div className="settings-row">

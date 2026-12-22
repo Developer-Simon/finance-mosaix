@@ -675,4 +675,6 @@ export const en: Messages = {
   'assistant.promptOne': 'Suggest a matching category for the transaction without a category.',
   'assistant.settings.label': 'Assistant',
   'assistant.settings.hint': 'Switching off disconnects the agent.',
+  'assistant.settings.keepWarm': 'Keep cache warm',
+  'assistant.settings.keepWarmHint': 'Every wake-up costs tokens. Stops after 4 hours without a message.',
 };
