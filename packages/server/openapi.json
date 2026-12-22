@@ -3280,7 +3280,10 @@
           "enabled",
           "connection",
           "startCommand",
-          "desktop"
+          "desktop",
+          "model",
+          "cacheExpiresAt",
+          "keepCacheWarm"
         ],
         "additionalProperties": false,
         "properties": {
@@ -3341,6 +3344,27 @@
                 "type": "null"
               }
             ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "haiku",
+              "sonnet",
+              "opus",
+              null
+            ]
+          },
+          "cacheExpiresAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "keepCacheWarm": {
+            "type": "boolean"
           }
         }
       },
@@ -9839,7 +9863,7 @@
       },
       "put": {
         "operationId": "setAssistantEnabled",
-        "summary": "Schaltet den Assistenten ein oder aus.",
+        "summary": "Schaltet den Assistenten ein oder aus und setzt Modell und Warmhalten.",
         "tags": [
           "assistant"
         ],
@@ -9855,6 +9879,21 @@
                 "additionalProperties": false,
                 "properties": {
                   "enabled": {
+                    "type": "boolean"
+                  },
+                  "model": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "haiku",
+                      "sonnet",
+                      "opus",
+                      null
+                    ]
+                  },
+                  "keepCacheWarm": {
                     "type": "boolean"
                   }
                 }

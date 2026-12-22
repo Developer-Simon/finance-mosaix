@@ -15,21 +15,34 @@ export type WaitResult =
   | { type: 'occupied' };    // ein anderer Agent ist verbunden
 
 export interface Session { id: symbol; clientName: string }
-export interface WaitTimers { progressMs: number; callMs: number; idleMs: number }
+export interface WaitTimers {
+  progressMs: number;
+  callMs: number;
+  idleMs: number;
+  warmMs: number;        // so lange nach der letzten Anfrage endet ein wait, um den Cache warm zu halten
+  warmLimitMs: number;   // so lange ohne Nachricht aus der App wird noch geweckt
+}
 
 interface Message { id: string; text: string; transactionCount: number }
 
-/** Ein offenes wait. settle löst es einmal auf. */
-interface Waiter { settle(result: WaitResult): void }
+/** Ein offenes wait. settle löst es einmal auf; delivered: das Ergebnis erreicht das Modell. */
+interface Waiter { settle(result: WaitResult, delivered?: boolean): void }
 
 interface Connected {
   session: Session;
   waiter: Waiter | null;
   delivered: string | null;   // Id der zuletzt zugestellten Nachricht ohne Antwort
   idle: ReturnType<typeof setTimeout> | null;
+  warm: ReturnType<typeof setTimeout> | null;
+  lastRequest: number;        // letzte Anfrage an das Modell
+  lastMessage: number;        // letzte Nachricht aus der App, sonst Beginn der Sitzung
 }
 
-const DEFAULT_TIMERS: WaitTimers = { progressMs: 300_000, callMs: 50_000, idleMs: 900_000 };
+const DEFAULT_TIMERS: WaitTimers = {
+  progressMs: 300_000, callMs: 50_000, idleMs: 900_000, warmMs: 55 * 60_000, warmLimitMs: 4 * 60 * 60_000,
+};
+/** Lebensdauer des Prompt-Cache von Claude Code nach der letzten Anfrage. */
+const CACHE_MS = 60 * 60_000;
 const CLAUDE_CODE = 'claude-code';
 const NAME_LIMIT = 40;
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g;
@@ -46,10 +59,28 @@ export class McpConnector implements AssistantConnector {
   private host: ToolHost | null = null;
   private connected: Connected | null = null;
   private pending: Message | null = null;
+  private keepWarm = false;
   private readonly timers: WaitTimers;
 
-  constructor(private readonly onChange: () => void, timers: WaitTimers = DEFAULT_TIMERS) {
-    this.timers = timers;
+  constructor(
+    private readonly onChange: () => void,
+    timers: Partial<WaitTimers> = {},
+    private readonly now: () => number = Date.now,
+  ) {
+    this.timers = { ...DEFAULT_TIMERS, ...timers };
+  }
+
+  /** Schaltet das Warmhalten um; wirkt auch auf ein offenes wait. */
+  setKeepCacheWarm(on: boolean): void {
+    this.keepWarm = on;
+    if (this.connected !== null) this.armWarm(this.connected);
+  }
+
+  /** Ablauf des Prompt-Cache als ISO-Zeit. null ohne Verbindung und bei anderen Clients als Claude Code. */
+  cacheExpiresAt(): string | null {
+    const conn = this.connected;
+    if (conn === null || conn.session.clientName !== CLAUDE_CODE) return null;
+    return new Date(conn.lastRequest + CACHE_MS).toISOString();
   }
 
   /** Setzt den Kern. null beendet die Sitzung und räumt alle Zeitgeber ab. */
@@ -70,28 +101,36 @@ export class McpConnector implements AssistantConnector {
     }
     const conn = this.connected;
     // Ein laufendes wait derselben Sitzung bleibt unberührt; der neue Aufruf endet sofort.
-    if (conn.waiter !== null) return Promise.resolve({ type: 'waiting' });
+    if (conn.waiter !== null) {
+      this.touch(conn);
+      return Promise.resolve({ type: 'waiting' });
+    }
 
     if (this.pending !== null) {
       const message = this.pending;
       this.pending = null;
-      return Promise.resolve(this.hand(conn, message));
+      const result = this.hand(conn, message);
+      this.touch(conn);
+      return Promise.resolve(result);
     }
 
     return new Promise<WaitResult>((resolve) => {
       let settled = false;
       const progressTimer = setInterval(progress, this.timers.progressMs);
       let callTimer: ReturnType<typeof setTimeout> | null = null;
-      const onAbort = () => settle({ type: 'empty' });
+      const onAbort = () => settle({ type: 'empty' }, false);
 
-      const settle = (result: WaitResult): void => {
+      const settle = (result: WaitResult, delivered = true): void => {
         if (settled) return;
         settled = true;
         clearInterval(progressTimer);
         if (callTimer !== null) clearTimeout(callTimer);
         signal.removeEventListener('abort', onAbort);
         if (conn.waiter === waiter) conn.waiter = null;
+        this.disarmWarm(conn);
         resolve(result);
+        // closed meldet end() selbst.
+        if (delivered && result.type !== 'closed') this.touch(conn);
       };
       const waiter: Waiter = { settle };
 
@@ -101,24 +140,29 @@ export class McpConnector implements AssistantConnector {
         callTimer = setTimeout(() => settle({ type: 'empty' }), this.timers.callMs);
       }
       conn.waiter = waiter;
+      // Auch der wait-Aufruf selbst ist eine Anfrage an das Modell.
+      this.touch(conn);
     });
   }
 
   /** Führt ein Werkzeug der zuletzt zugestellten Nachricht aus. */
   callTool(session: Session, name: string, input: unknown): ToolResult {
     const conn = this.connected;
-    if (conn === null || conn.session.id !== session.id || conn.delivered === null || this.host === null) {
-      return { ok: false, error: 'no_message' };
-    }
-    return this.host.callTool(conn.delivered, name, input);
+    if (conn === null || conn.session.id !== session.id) return { ok: false, error: 'no_message' };
+    const result: ToolResult = conn.delivered === null || this.host === null
+      ? { ok: false, error: 'no_message' }
+      : this.host.callTool(conn.delivered, name, input);
+    this.touch(conn);
+    return result;
   }
 
   /** Antwortet auf die zuletzt zugestellte Nachricht. false, wenn keine läuft. */
   reply(session: Session, text: string): boolean {
     const conn = this.connected;
-    if (conn === null || conn.session.id !== session.id || conn.delivered === null || this.host === null) return false;
-    const ok = this.host.reply(conn.delivered, text);
+    if (conn === null || conn.session.id !== session.id) return false;
+    const ok = conn.delivered !== null && this.host !== null && this.host.reply(conn.delivered, text);
     if (ok) conn.delivered = null;
+    this.touch(conn);
     return ok;
   }
 
@@ -138,6 +182,7 @@ export class McpConnector implements AssistantConnector {
   /** Stellt eine Nachricht zu, oder legt sie bis zum nächsten wait ab. */
   deliver(message: Message): void {
     const conn = this.connected;
+    if (conn !== null) conn.lastMessage = this.now();
     if (conn === null || conn.waiter === null) {
       this.pending = message;
       return;
@@ -153,7 +198,10 @@ export class McpConnector implements AssistantConnector {
   }
 
   private start(session: Session): Connected {
-    const conn: Connected = { session, waiter: null, delivered: null, idle: null };
+    const now = this.now();
+    const conn: Connected = {
+      session, waiter: null, delivered: null, idle: null, warm: null, lastRequest: now, lastMessage: now,
+    };
     this.armIdle(conn);
     return conn;
   }
@@ -163,6 +211,29 @@ export class McpConnector implements AssistantConnector {
     conn.delivered = message.id;
     this.armIdle(conn);
     return { type: 'message', text: message.text, transactionCount: message.transactionCount };
+  }
+
+  /** Merkt eine Anfrage an das Modell, stellt den Aufweck-Zeitgeber neu und meldet die Änderung. */
+  private touch(conn: Connected): void {
+    if (this.connected !== conn) return;
+    conn.lastRequest = this.now();
+    this.armWarm(conn);
+    this.onChange();
+  }
+
+  /** Beendet ein offenes wait von Claude Code kurz vor Ablauf des Cache, solange die App noch genutzt wird. */
+  private armWarm(conn: Connected): void {
+    this.disarmWarm(conn);
+    if (!this.keepWarm || conn.waiter === null || conn.session.clientName !== CLAUDE_CODE) return;
+    const now = this.now();
+    const wakeAt = Math.max(now, conn.lastRequest + this.timers.warmMs);
+    if (wakeAt - conn.lastMessage >= this.timers.warmLimitMs) return;
+    conn.warm = setTimeout(() => conn.waiter?.settle({ type: 'empty' }), wakeAt - now);
+  }
+
+  private disarmWarm(conn: Connected): void {
+    if (conn.warm !== null) clearTimeout(conn.warm);
+    conn.warm = null;
   }
 
   /** Schließt nach idleMs ohne Nachricht die Sitzung. Claude Code ist davon ausgenommen. */

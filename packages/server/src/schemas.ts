@@ -1239,7 +1239,7 @@ const ruleOverview = {
 const assistantStatus = {
   $id: 'AssistantStatus',
   type: 'object',
-  required: ['available', 'enabled', 'connection', 'startCommand', 'desktop'],
+  required: ['available', 'enabled', 'connection', 'startCommand', 'desktop', 'model', 'cacheExpiresAt', 'keepCacheWarm'],
   additionalProperties: false,
   properties: {
     available: { type: 'boolean' },
@@ -1265,6 +1265,9 @@ const assistantStatus = {
         { type: 'null' },
       ],
     },
+    model: { type: ['string', 'null'], enum: ['haiku', 'sonnet', 'opus', null] },
+    cacheExpiresAt: { type: ['string', 'null'] },
+    keepCacheWarm: { type: 'boolean' },
   },
 } as const;
 

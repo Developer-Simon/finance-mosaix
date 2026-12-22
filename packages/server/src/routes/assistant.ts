@@ -1,4 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
+import type { AssistantModel } from '../assistant/endpoint';
 import type { AssistantHub } from '../assistant/hub';
 import { errorResponses as errors } from '../schemas';
 
@@ -10,7 +11,11 @@ const setBodySchema = {
   type: 'object',
   required: ['enabled'],
   additionalProperties: false,
-  properties: { enabled: { type: 'boolean' } },
+  properties: {
+    enabled: { type: 'boolean' },
+    model: { type: ['string', 'null'], enum: ['haiku', 'sonnet', 'opus', null] },
+    keepCacheWarm: { type: 'boolean' },
+  },
 } as const;
 
 export const assistantRoutes: FastifyPluginAsync<AssistantRoutesOptions> = async (app, opts) => {
@@ -32,13 +37,13 @@ export const assistantRoutes: FastifyPluginAsync<AssistantRoutesOptions> = async
     async () => assistant.status(),
   );
 
-  app.put<{ Body: { enabled: boolean } }>(
+  app.put<{ Body: { enabled: boolean; model?: AssistantModel | null; keepCacheWarm?: boolean } }>(
     '/api/assistant',
     {
       schema: {
         body: setBodySchema,
         operationId: 'setAssistantEnabled',
-        summary: 'Schaltet den Assistenten ein oder aus.',
+        summary: 'Schaltet den Assistenten ein oder aus und setzt Modell und Warmhalten.',
         tags: ['assistant'],
         response: {
           200: { description: 'Der neue Zustand des Assistenten', $ref: 'AssistantStatus#' },
@@ -46,6 +51,9 @@ export const assistantRoutes: FastifyPluginAsync<AssistantRoutesOptions> = async
         },
       },
     },
-    async (request) => assistant.setEnabled(request.body.enabled),
+    async (request) => {
+      const { enabled, ...options } = request.body;
+      return assistant.setEnabled(enabled, options);
+    },
   );
 };

@@ -3,7 +3,10 @@ import path from 'node:path';
 import { AssistantUnavailableError, type BookRegistry } from '@mosaix/core';
 import { Conversation, type ConnectorStatus } from '@mosaix/core/assistant';
 import { McpConnector } from './connector';
-import { CHAT_START_PROMPT, endpointDir, prepareEndpoint, removeEndpoint, startCommand, type Endpoint, type LaunchSpec } from './endpoint';
+import {
+  CHAT_START_PROMPT, endpointDir, prepareEndpoint, removeEndpoint, startCommand,
+  type AssistantModel, type Endpoint, type LaunchSpec,
+} from './endpoint';
 import { listen, type Listener } from './listener';
 import { serveMcp } from './mcp';
 
@@ -15,7 +18,14 @@ export interface AssistantStatus {
   connection: ConnectorStatus;
   startCommand: string | null;   // nur eingeschaltet
   desktop: { config: string; prompt: string } | null;   // nur eingeschaltet
+  model: AssistantModel | null;          // null: keine Vorgabe
+  cacheExpiresAt: string | null;         // nur mit verbundenem Claude Code
+  keepCacheWarm: boolean;
 }
+
+/** Gespeicherte Einstellungen. */
+interface Settings { enabled: boolean; model: AssistantModel | null; keepCacheWarm: boolean }
+export type AssistantOptions = Partial<Pick<Settings, 'model' | 'keepCacheWarm'>>;
 
 export interface AssistantHubOptions {
   registry: BookRegistry;
@@ -38,6 +48,8 @@ export class AssistantHub {
   private changes = 1;
   private stopped = false;
   private enabled = false;
+  private model: AssistantModel | null;
+  private keepCacheWarm: boolean;
   private endpoint: Endpoint | null = null;
   private listener: Listener | null = null;
   private current: { bookId: string; conversation: Conversation } | null = null;
@@ -51,7 +63,11 @@ export class AssistantHub {
     this.version = opts.version;
     this.env = opts.env ?? process.env;
     this.connector = new McpConnector(() => this.notify());
-    this.enabled = opts.launch !== null && readEnabled(path.join(opts.dataDir, SETTINGS_FILE));
+    const settings = readSettings(path.join(opts.dataDir, SETTINGS_FILE));
+    this.enabled = opts.launch !== null && settings.enabled;
+    this.model = settings.model;
+    this.keepCacheWarm = settings.keepCacheWarm;
+    this.connector.setKeepCacheWarm(this.keepCacheWarm);
   }
 
   /** Öffnet den Endpunkt, wenn er zuletzt eingeschaltet war. Scheitert das, startet der Server trotzdem aus. */
@@ -67,8 +83,8 @@ export class AssistantHub {
     });
   }
 
-  /** Schaltet ein oder aus und merkt sich den Zustand für den nächsten Start. */
-  setEnabled(enabled: boolean): Promise<AssistantStatus> {
+  /** Schaltet ein oder aus und merkt sich die Einstellungen; fehlende Optionen bleiben unverändert. */
+  setEnabled(enabled: boolean, options: AssistantOptions = {}): Promise<AssistantStatus> {
     return this.serial(async () => {
       if (enabled) {
         if (this.listener === null) await this.open();
@@ -77,7 +93,14 @@ export class AssistantHub {
         await this.close();
         this.enabled = false;
       }
-      if (this.launch !== null) writeEnabled(this.dataDir, this.enabled);
+      if (options.model !== undefined) this.model = options.model;
+      if (options.keepCacheWarm !== undefined) {
+        this.keepCacheWarm = options.keepCacheWarm;
+        this.connector.setKeepCacheWarm(this.keepCacheWarm);
+      }
+      if (this.launch !== null) {
+        writeSettings(this.dataDir, { enabled: this.enabled, model: this.model, keepCacheWarm: this.keepCacheWarm });
+      }
       this.notify();
       return this.status();
     });
@@ -88,8 +111,11 @@ export class AssistantHub {
       available: this.launch !== null,
       enabled: this.enabled,
       connection: this.connector.status(),
-      startCommand: this.enabled && this.endpoint !== null ? startCommand(this.endpoint.configFile) : null,
+      startCommand: this.enabled && this.endpoint !== null ? startCommand(this.endpoint.configFile, this.model) : null,
       desktop: this.enabled && this.endpoint !== null ? { config: this.endpoint.config, prompt: CHAT_START_PROMPT } : null,
+      model: this.model,
+      cacheExpiresAt: this.connector.cacheExpiresAt(),
+      keepCacheWarm: this.keepCacheWarm,
     };
   }
 
@@ -209,21 +235,28 @@ export class AssistantHub {
   }
 }
 
-/** Liest den Zustand; fehlt die Datei oder ist sie kaputt, gilt der Assistent als aus. */
-function readEnabled(file: string): boolean {
+/** Liest die Einstellungen; fehlt die Datei oder ist sie kaputt, gelten die Vorgaben und der Assistent ist aus. */
+function readSettings(file: string): Settings {
+  let stored: Partial<Record<keyof Settings, unknown>> = {};
   try {
-    return JSON.parse(fs.readFileSync(file, 'utf8')).enabled === true;
+    stored = JSON.parse(fs.readFileSync(file, 'utf8')) ?? {};
   } catch {
-    return false;
+    // Vorgaben
   }
+  const { enabled, model, keepCacheWarm } = stored;
+  return {
+    enabled: enabled === true,
+    model: model === null || model === 'sonnet' || model === 'opus' ? model : 'haiku',
+    keepCacheWarm: keepCacheWarm === true,
+  };
 }
 
-/** Schreibt den Zustand über eine temporäre Datei mit Modus 0600. */
-function writeEnabled(dataDir: string, enabled: boolean): void {
+/** Schreibt die Einstellungen über eine temporäre Datei mit Modus 0600. */
+function writeSettings(dataDir: string, settings: Settings): void {
   fs.mkdirSync(dataDir, { recursive: true });
   const file = path.join(dataDir, SETTINGS_FILE);
   const tmp = `${file}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify({ enabled }, null, 2), { mode: 0o600 });
+  fs.writeFileSync(tmp, JSON.stringify(settings, null, 2), { mode: 0o600 });
   fs.chmodSync(tmp, 0o600);
   fs.renameSync(tmp, file);
 }

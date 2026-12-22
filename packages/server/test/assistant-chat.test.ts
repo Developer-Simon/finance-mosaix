@@ -64,7 +64,7 @@ test('the first view is empty', async () => {
   expect(res.statusCode).toBe(200);
   expect(res.json()).toEqual({
     revision: hub.revision,
-    status: { available: true, enabled: false, connection: { state: 'disconnected', name: null }, startCommand: null, desktop: null },
+    status: { available: true, enabled: false, connection: { state: 'disconnected', name: null }, startCommand: null, desktop: null, model: 'haiku', cacheExpiresAt: null, keepCacheWarm: false },
     busy: false, entries: [], discardable: [], suggestions: [], scope: DEFAULT_SCOPE, consent: false,
   });
 });
