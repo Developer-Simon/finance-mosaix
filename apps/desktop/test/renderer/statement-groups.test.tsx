@@ -339,4 +339,21 @@ describe('statement groups in the review', () => {
     await user.click(within(groupEl()!).getByRole('button', { name: t('statements.group.separate') }));
     await waitFor(() => expect(document.activeElement).toBe(rowCheck('Bäckerei')));
   });
+
+  test('the group text appears once, in its input', async () => {
+    const user = userEvent.setup();
+    render(<Harness value={plan([row('a'), row('b', { text: 'Kiosk' })])} checkGroup={() => answer()} />);
+
+    await user.click(rowCheck('Bäckerei'));
+    await user.click(rowCheck('Kiosk'));
+    await combine(user);
+
+    const input = screen.getByLabelText(t('statements.group.text')) as HTMLInputElement;
+    await user.clear(input);
+    await user.type(input, 'Miete März');
+
+    expect(input.value).toBe('Miete März');
+    expect(within(groupEl()!).queryByText('Miete März')).toBeNull();
+    expect(groupEl()!.getAttribute('aria-label')).toBe('Miete März');
+  });
 });

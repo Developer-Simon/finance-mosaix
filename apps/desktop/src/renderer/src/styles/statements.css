@@ -318,6 +318,7 @@
 .statement-group > .statement-row-main { font-weight: 600; }
 .statement-group-rows { list-style: none; margin: 4px 0 0 12px; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .statement-group-result { font-size: 12px; font-weight: 400; color: var(--text-2); }
+.statement-group > .statement-row-main > .statement-row-amount { margin-left: auto; }
 .statement-group-bar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 14px;
   border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); font-variant-numeric: tabular-nums; }
 .statement-group-bar [role='status'] { margin-right: auto; }

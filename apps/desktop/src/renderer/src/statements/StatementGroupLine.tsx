@@ -41,10 +41,9 @@ export function StatementGroupLine({ plan, group, parts, takenLinks, busy, onCha
       className={`statement-group${group.booking === null ? ' is-open' : ''}`}
       tabIndex={-1}
       ref={lineRef}
-      aria-label={group.text}
+      aria-label={group.text || t('statements.group.text')}
     >
       <div className="statement-row-main">
-        {isNew && <span className="statement-row-text">{group.text}</span>}
         {isNew && (
           <span className="statement-group-result">
             {parts === 1 ? t('statements.group.one') : t('statements.group.parts', { n: parts })}
