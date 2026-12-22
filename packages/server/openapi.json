@@ -3125,6 +3125,61 @@
           }
         }
       },
+      "StatementGroupCheck": {
+        "type": "object",
+        "required": [
+          "block",
+          "candidates"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "block": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "too_few",
+              "account",
+              "month",
+              "transfer",
+              "correction",
+              "linked",
+              null
+            ]
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "transactionId",
+                "date",
+                "text",
+                "excelNr"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "transactionId": {
+                  "type": "integer"
+                },
+                "date": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "excelNr": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
       "CombineCheck": {
         "type": "object",
         "required": [
@@ -8700,6 +8755,259 @@
         }
       }
     },
+    "/api/books/{id}/statement-imports/{importId}/group": {
+      "post": {
+        "operationId": "checkStatementGroup",
+        "summary": "Prüft, ob die Zeilen als eine Buchung zusammengerechnet werden können, und nennt passende Buchungen. Schreibt nichts.",
+        "tags": [
+          "statements"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "accounts",
+                  "decisions",
+                  "keys"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "accounts": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "ignore"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "ignore": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            }
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "bank",
+                            "account"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "bank": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "bankAccountId"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "bankAccountId": {
+                                      "type": "integer"
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "create"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "create": {
+                                      "type": "object",
+                                      "required": [
+                                        "name"
+                                      ],
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "name": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "kind": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ],
+                                          "enum": [
+                                            "giro",
+                                            "savings",
+                                            "broker_cash",
+                                            null
+                                          ]
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            "account": {
+                              "anyOf": [
+                                {
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "string",
+                                  "pattern": "^new:"
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "decisions": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "booking": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "new",
+                                "skip"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "link"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "link": {
+                                  "type": "integer"
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        "partner": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "categoryId": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "keys": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "importId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ergebnis der Prüfung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementGroupCheck"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/books/{id}/statement-imports/{importId}/commit": {
       "post": {
         "operationId": "commitStatementImport",
@@ -8854,6 +9162,53 @@
                           "type": [
                             "integer",
                             "null"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "groups": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "keys",
+                        "text",
+                        "booking"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "keys": {
+                          "type": "array",
+                          "minItems": 2,
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "text": {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        "booking": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "new"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "link"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "link": {
+                                  "type": "integer"
+                                }
+                              }
+                            }
                           ]
                         }
                       }

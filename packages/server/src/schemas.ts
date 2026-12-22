@@ -1185,6 +1185,18 @@ const statementCommitResult = {
   },
 } as const;
 
+// Ergebnis der Gruppenprüfung: Grund je Blockierung (null, wenn zusammenrechenbar) und passende Buchungen.
+const statementGroupCheck = {
+  $id: 'StatementGroupCheck',
+  type: 'object',
+  required: ['block', 'candidates'],
+  additionalProperties: false,
+  properties: {
+    block: { type: ['string', 'null'], enum: ['too_few', 'account', 'month', 'transfer', 'correction', 'linked', null] },
+    candidates: { type: 'array', items: statementCandidate },
+  },
+} as const;
+
 // Eine feste Regel oder eine abgeschaltete Gegenpartei; die Prüfung der Werte macht der Kern (400 invalid_rule).
 const ruleInput = {
   $id: 'RuleInput',
@@ -1401,7 +1413,7 @@ export const SCHEMAS = [
   totals, monthTotals, breakdownGroup, overviewReport, trendPoint, trendReport, cashFlow, dataMonths,
   exportWarning, exportSummarySchema,
   bankAccount, balanceSummary, bankRow, balanceCorrection, balanceGroup, pendingCorrection, balanceReport, splitProposal, mergePreview, transferCategory,
-  statementRejection, statementFileResult, statementAccountProposal, suggestionSource, suggestion, statementRow, statementPlan, statementCommitResult,
+  statementRejection, statementFileResult, statementAccountProposal, suggestionSource, suggestion, statementRow, statementPlan, statementCommitResult, statementGroupCheck,
   combineCheck,
   ruleInput, suggestionRule, learnedEntry, ruleOverview,
   assistantStatus, assistantView, scopeSample,
