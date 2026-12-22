@@ -8,8 +8,8 @@ This page lists common messages and what to do about them.
 
 ## Messages when opening a book
 
-- **Wrong password** (the unlock screen): the password does not match the encrypted book. Enter it again. If you have forgotten it, the book cannot be opened, see [Passwords, backups and data]({{ '/operating/passwords-backups.html' | relative_url }}).
-- **The book was not found.**: the book file is missing from the `books` folder of the data folder. Check the data location, and restore the book from a backup if you have one.
+- **Wrong password** (the unlock screen): the password does not match the encrypted book. Enter it again. If it has been forgotten, the book cannot be opened, see [Passwords, backups and data]({{ '/operating/passwords-backups.html' | relative_url }}).
+- **The book was not found.**: the book file is missing from the `books` folder of the data folder. Check the data location, and restore the book from a backup, if one exists.
 - **The book was created by a newer version of the app.**: the book was written by a newer version. Update the app.
 - **The book index is corrupted.**: the file `books/books.json` in the data folder cannot be read. Keep a copy of the whole data folder and report the problem, see below.
 
@@ -30,6 +30,36 @@ This page lists common messages and what to do about them.
 - **This name is already taken**: categories and accounts need unique names. Choose another name.
 - **Still in use – merge it instead**: a category that still has bookings or subcategories cannot be deleted. Merge it into another category.
 
+## Messages on the Import page
+
+- **Only Excel files (.xlsx) and PDF bank statements are supported.**: the file has another type. Choose an `.xlsx` workbook or a PDF bank statement.
+- **Excel and PDF cannot be imported together. Please pick one kind.**: start one import for each kind.
+- **Excel files are imported one at a time.**: choose one workbook for each import.
+
+## Messages in bank statement imports
+
+A rejected file shows the reason, and sometimes the page and the line, for example `(page 2, line 14)`. Each reason has its own fix.
+
+- **Not a PDF file**: the app reads only files whose content is a PDF. Choose the PDF that the bank provides.
+- **File is damaged**: the app cannot read the PDF. Download the statement from the bank again.
+- **Password-protected PDF, not supported**: the app cannot read a PDF that needs a password. Download a version without a password from the bank, if the bank provides one.
+- **Scanned PDF without text, not supported**: the PDF contains only images. Download the digital statement from the bank.
+- **Bank or document not supported**: the app reads the documents listed in [Bank statements (PDF)]({{ '/using/import-statements.html#supported-documents' | relative_url }}). For another bank or document, use **Submit a statement** on the **Import** page, see [Privacy]({{ '/operating/privacy.html#submit-a-statement' | relative_url }}).
+- **Statement incomplete**: the file is cut short, so the app cannot read all of it. Download the complete statement from the bank again.
+- **Balances do not add up**: the transactions do not match the opening and closing balance. If the transactions could be read, **Correct balances** sets the balances by hand, see [Bank statements (PDF)]({{ '/using/import-statements.html#files' | relative_url }}).
+- **Line not readable**: a line of the statement has a layout that the app cannot read. Download the statement from the bank again. If the message stays, report the problem as described below.
+
+## Messages on the balances page
+
+- **All bank balances of the month are needed before splitting.**: enter the balance of every bank account for that month first, see [Balances]({{ '/using/balances.html' | relative_url }}).
+- **The IBAN is invalid.**: the check digits of the IBAN do not match. Enter the IBAN again and check every character.
+
+## Messages in the accounts
+
+- **The name “{name}” is already in use.**: choose another name.
+- **Cannot be deleted: there are still bookings, an opening balance or several bank accounts. Archiving is possible.**: archive the account instead.
+- **Cannot be deleted: there are still balances or statements. Archiving is possible.**: archive the bank account instead.
+
 ## The app does not start
 
 - **Flatpak on Linux**: start the app from a terminal with verbose output:
@@ -44,4 +74,4 @@ This page lists common messages and what to do about them.
 
 ## Reporting a problem
 
-Report problems as an issue on GitHub at [github.com/Developer-Simon/finance-mosaix/issues](https://github.com/Developer-Simon/finance-mosaix/issues). Name the version of the app, your operating system, the exact message and what you did before it appeared. Do not attach a book file to a report, because it contains your bookings.
+Report problems as an issue on GitHub at [github.com/Developer-Simon/finance-mosaix/issues](https://github.com/Developer-Simon/finance-mosaix/issues). Name the version of the app, the operating system, the exact message and the steps before it appeared. Do not attach a book file to a report, because it contains the bookings. Do not attach a real bank statement either, because it contains real account data.

@@ -61,8 +61,8 @@ The last step shows the counts: **New**, **Linked**, **Skipped**, **Transfers** 
 
 For each month that a statement covers completely, its balance is entered under **Balances**. A balance that is already entered with a different value stays as it is, and the difference is decided under **Balances**.
 
-**Undo** reverts the bookings, links and balances of the import. Newly created accounts and the stored PDF files stay.
+**Undo** reverts the bookings, links and balances of the import. Newly created accounts and the stored PDF files stay. The book keeps the PDF of each applied statement, with its backups, see [Privacy]({{ '/operating/privacy.html' | relative_url }}).
 
 ## Bank not listed?
 
-The **Import** page of the desktop app shows **Bank not listed?** with the button **Submit a statement**. A statement can be anonymized on this computer and submitted from there.
+The **Import** page of the desktop app shows **Bank not listed?** with the button **Submit a statement**. A statement can be anonymized on this computer and submitted from there. What the anonymization keeps and what the submission sends is described on the [Privacy]({{ '/operating/privacy.html#submit-a-statement' | relative_url }}) page.

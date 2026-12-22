@@ -33,6 +33,7 @@
 
 - title: Operating
   items:
+    - { label: "Privacy", url: "operating/privacy.md" }
     - { label: "Passwords, backups and data", url: "operating/passwords-backups.md" }
     - { label: "Troubleshooting", url: "operating/troubleshooting.md" }
 

@@ -1,0 +1,51 @@
+---
+title: "Privacy"
+---
+
+# Privacy
+
+This page lists what the app stores, where it stores it, and when data leaves the computer.
+
+## Without the assistant
+
+Without the assistant, books, bank statements and suggestions stay on this computer. The app does not connect to a bank and has no cloud service of its own.
+
+The app runs a server on this computer for its own window. By default the server listens on `127.0.0.1` only, so no other computer can reach it.
+
+The Flatpak package for Linux has no network permission. The Windows installer does not set such a restriction.
+
+The browser opens only when a statement is submitted with **Submit as issue …**, see [Submit a statement](#submit-a-statement).
+
+## Stored in the book
+
+The book keeps these files and data:
+
+- The complete PDF of each bank statement that was applied, as it was received.
+- For each transaction of a statement: the counterparty, the IBAN of the counterparty, the purpose and the original text line.
+- For each Excel workbook: the last 3 versions with the same file name, as they were received.
+
+These files are part of the book file, so every backup of the book contains them too. **Undo** reverts the bookings of an import. It does not remove the stored PDF.
+
+A password encrypts the whole book, including these files. Backups made before the password was set stay unencrypted.
+
+Files that are rejected, and imports that are not applied, are not stored.
+
+## Submit a statement
+
+When a bank is not listed, a statement can be anonymized and submitted as a GitHub issue. The steps are:
+
+1. The anonymization runs on this computer. Nothing is uploaded.
+2. Each word that is not on the list of common statement words is replaced. Long numbers, IBANs, e-mail addresses and codes are replaced as well. Dates and amounts are changed.
+3. The check looks for the own names entered in the dialog and for leftover values. If it finds one, the submission stops. The report on the finding stays in memory and is not saved.
+4. The anonymized PDF, a JSON file with the text items and a text file with the layout are saved in the folder `submissions` in the app's user data folder. The original file is not saved.
+5. **Submit as issue …** opens a prefilled GitHub issue in the browser. The file is dragged into the issue by hand. The app itself sends nothing to GitHub. The upload happens when the issue is submitted in the browser.
+6. A GitHub issue is public. Everyone can read it.
+
+**Discard** deletes the folder of an anonymized statement at once. When the app starts, it deletes folders in `submissions` that are older than 7 days.
+
+## Limits
+
+- The automatic check does not find everything. Look at the preview before submitting. Enter the own name in **Own name (optional, separate several with a comma)** before anonymizing.
+- A name that is also a word on the list of common statement words stays.
+- The bank name, the layout and the labels of the statement stay readable.
+- Scanned PDFs without text are not accepted.
