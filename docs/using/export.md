@@ -37,7 +37,15 @@ Each month is a sheet of its own, named for example `Juni 2026` or `June 2026`:
 - Row 2 shows the main categories, and row 3 the subcategories as column headers. The columns are `Nr.`, the description, one column per category, the running cash balance and the account.
 - Row 4 is the opening balance. It links to the monthly overview.
 - Rows from row 5 hold the bookings. Empty rows follow, so that the sheet has at least 60 rows and 10 spare rows after the last booking.
-- The row `Balance:` at the end sums each category column and the cash column.
+- The row `Balance:` at the end is followed by a row that sums each category column.
+
+Below the `Balance:` row, a balance check lists the balance of each bank account of the month. It has these parts:
+
+- the label `Account Balance Check:` (in a German export: `Kontostandkontrolle:`), with one line per bank account and its balance,
+- the row `Total:` (`Summe:`), which adds up these balances,
+- **Diff**, in the same row as `Total:` and to its right. The value is in the row below. It is the cash balance of the `Balance:` row minus the total. The app shows the difference the other way round, as bank balance minus bookings.
+
+**Diff** stays empty while a balance of the month is missing. Without bank accounts, the block is not written.
 
 Column structure:
 
@@ -66,3 +74,7 @@ The preview lists these warnings. They do not stop the export:
 ## Importing the file again
 
 The file can be imported back with [Importing Excel](import-excel.md). Importing it into the book it came from normally changes nothing. A booking entered in the app that Excel cannot hold exactly, such as one with several partial amounts in one category or a link written as a fixed value, can show up as **NEW** in the review. Choose **Skip** for it, so that it is not added twice. Importing it into a new book creates the bookings with the amounts and categories of the file. Their dates are set to the first day of the month and marked as estimated, because the file does not contain dates.
+
+## Copying bookings into an existing workbook
+
+Finance mosaix always creates a new workbook. It does not add bookings to a workbook that already exists. A booking from a bank statement can be copied by hand into a copy of the exported workbook, for example the yearly export. When that workbook is imported next time, the copied row is matched with the statement booking. Choose the link to the statement booking rather than **New booking**, so that the booking is not added twice. See [Rows that are already booked from a statement](import-excel.md#rows-that-are-already-booked-from-a-statement).
