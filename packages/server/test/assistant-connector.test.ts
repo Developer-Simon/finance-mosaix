@@ -172,8 +172,8 @@ test('callTool and reply refer to the last delivered message', async () => {
   const waiting = waitFor(claude);
   connector.deliver(MESSAGE);
   await waiting.promise;
-  expect(connector.callTool(claude, 'suggest_categories', { suggestions: [] })).toEqual({ ok: true, payload: '{}' });
-  expect(host.callTool).toHaveBeenCalledWith('m1', 'suggest_categories', { suggestions: [] });
+  expect(connector.callTool(claude, 'suggest_bookings', { suggestions: [] })).toEqual({ ok: true, payload: '{}' });
+  expect(host.callTool).toHaveBeenCalledWith('m1', 'suggest_bookings', { suggestions: [] });
   expect(connector.reply(claude, 'Fertig')).toBe(true);
   expect(host.reply).toHaveBeenCalledWith('m1', 'Fertig');
   expect(connector.reply(claude, 'Noch einmal')).toBe(false);

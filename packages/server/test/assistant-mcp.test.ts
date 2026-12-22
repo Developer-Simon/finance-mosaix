@@ -142,9 +142,9 @@ test('full flow: wait, message, read, suggest, reply', async () => {
   expect(conv.entries.find((entry) => entry.type === 'sent')).toMatchObject({ payload: open });
 
   const suggestion = { suggestions: [{ ref: 'u1', categoryId }] };
-  const suggested = textOf(await client.callTool({ name: 'suggest_categories', arguments: suggestion }));
+  const suggested = textOf(await client.callTool({ name: 'suggest_bookings', arguments: suggestion }));
   expect(suggested).toContain('"accepted":true');
-  expect(conv.suggestions().get(KEY_A)).toBe(categoryId);
+  expect(conv.suggestions().get(KEY_A)).toEqual({ categoryId });
 
   const reply = await client.callTool({ name: 'send_reply', arguments: { text: 'Erledigt' } });
   expect(reply.isError).toBeFalsy();

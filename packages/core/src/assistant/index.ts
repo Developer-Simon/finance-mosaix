@@ -5,7 +5,7 @@ export { withheldCount } from './project';
 export { scopeSample } from './sample';
 export type { ScopeSample } from './sample';
 export { TOOLS } from './tools';
-export type { ToolDefinition, ToolError, ToolKind, ToolResult } from './tools';
+export type { RowSuggestion, SuggestPayload, ToolDefinition, ToolError, ToolKind, ToolResult } from './tools';
 export { canSend, DEFAULT_SCOPE, grantConsent, hasConsent, readScope, writeScope } from './scope';
 export type { ConsentLevel } from './scope';
 export type { AttachedRow, DataScope, ScopeField, SentTransaction } from './types';

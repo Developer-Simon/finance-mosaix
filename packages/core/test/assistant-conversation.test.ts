@@ -162,7 +162,7 @@ test('suggestions are checked one by one', () => {
   const { db, conv } = setup();
   const valid = categoryId(db, 'Testkategorie');
   const id = conv.send('Frage', [row({ key: KEY_A }), row({ key: KEY_B })]);
-  const result = conv.callTool(id, 'suggest_categories', {
+  const result = conv.callTool(id, 'suggest_bookings', {
     suggestions: [
       { ref: 'u1', categoryId: valid },
       { ref: 'u99', categoryId: valid },
@@ -179,7 +179,7 @@ test('suggestions are checked one by one', () => {
       ],
     }),
   });
-  expect([...conv.suggestions()]).toEqual([[KEY_A, valid]]);
+  expect([...conv.suggestions()]).toEqual([[KEY_A, { categoryId: valid }]]);
 });
 
 test('the last suggestion for a row wins and discard restores the state before', () => {
@@ -189,17 +189,17 @@ test('the last suggestion for a row wins and discard restores the state before',
   const c = categoryId(db, 'Testc');
 
   const m1 = conv.send('eins', [row()]);
-  conv.callTool(m1, 'suggest_categories', { suggestions: [{ ref: 'u1', categoryId: a }] });
+  conv.callTool(m1, 'suggest_bookings', { suggestions: [{ ref: 'u1', categoryId: a }] });
   conv.reply(m1, 'ok');
 
   const m2 = conv.send('zwei', [row()]);
-  conv.callTool(m2, 'suggest_categories', { suggestions: [{ ref: 'u1', categoryId: b }] });
-  conv.callTool(m2, 'suggest_categories', { suggestions: [{ ref: 'u1', categoryId: c }] });
+  conv.callTool(m2, 'suggest_bookings', { suggestions: [{ ref: 'u1', categoryId: b }] });
+  conv.callTool(m2, 'suggest_bookings', { suggestions: [{ ref: 'u1', categoryId: c }] });
   conv.reply(m2, 'ok');
-  expect(conv.suggestions().get(KEY_A)).toBe(c);
+  expect(conv.suggestions().get(KEY_A)).toEqual({ categoryId: c });
 
   conv.discard(m2);
-  expect(conv.suggestions().get(KEY_A)).toBe(a);
+  expect(conv.suggestions().get(KEY_A)).toEqual({ categoryId: a });
   const reply = conv.entries.find((e) => e.type === 'reply' && e.messageId === m2);
   expect(reply?.type === 'reply' && reply.discarded).toBe(true);
 });
@@ -211,16 +211,16 @@ test('a message that sets a row twice restores the value from before the message
   const b = categoryId(db, 'Testb');
 
   const m0 = conv.send('davor', [row()]);
-  conv.callTool(m0, 'suggest_categories', { suggestions: [{ ref: 'u1', categoryId: before }] });
+  conv.callTool(m0, 'suggest_bookings', { suggestions: [{ ref: 'u1', categoryId: before }] });
   conv.reply(m0, 'ok');
 
   const m1 = conv.send('zwei Mal', [row()]);
-  conv.callTool(m1, 'suggest_categories', { suggestions: [{ ref: 'u1', categoryId: a }] });
-  conv.callTool(m1, 'suggest_categories', { suggestions: [{ ref: 'u1', categoryId: b }] });
+  conv.callTool(m1, 'suggest_bookings', { suggestions: [{ ref: 'u1', categoryId: a }] });
+  conv.callTool(m1, 'suggest_bookings', { suggestions: [{ ref: 'u1', categoryId: b }] });
   conv.reply(m1, 'ok');
 
   conv.discard(m1);
-  expect(conv.suggestions().get(KEY_A)).toBe(before);
+  expect(conv.suggestions().get(KEY_A)).toEqual({ categoryId: before });
 });
 
 test('discard keeps a later change', () => {
@@ -229,15 +229,15 @@ test('discard keeps a later change', () => {
   const b = categoryId(db, 'Testb');
 
   const m1 = conv.send('eins', [row()]);
-  conv.callTool(m1, 'suggest_categories', { suggestions: [{ ref: 'u1', categoryId: a }] });
+  conv.callTool(m1, 'suggest_bookings', { suggestions: [{ ref: 'u1', categoryId: a }] });
   conv.reply(m1, 'ok');
 
   const m2 = conv.send('zwei', [row()]);
-  conv.callTool(m2, 'suggest_categories', { suggestions: [{ ref: 'u1', categoryId: b }] });
+  conv.callTool(m2, 'suggest_bookings', { suggestions: [{ ref: 'u1', categoryId: b }] });
   conv.reply(m2, 'ok');
 
   conv.discard(m1);
-  expect(conv.suggestions().get(KEY_A)).toBe(b);
+  expect(conv.suggestions().get(KEY_A)).toEqual({ categoryId: b });
 });
 
 test('discarding an older message forgets its change for the newer discard', () => {
@@ -246,15 +246,15 @@ test('discarding an older message forgets its change for the newer discard', () 
   const b = categoryId(db, 'Testb');
 
   const m1 = conv.send('eins', [row()]);
-  conv.callTool(m1, 'suggest_categories', { suggestions: [{ ref: 'u1', categoryId: a }] });
+  conv.callTool(m1, 'suggest_bookings', { suggestions: [{ ref: 'u1', categoryId: a }] });
   conv.reply(m1, 'ok');
 
   const m2 = conv.send('zwei', [row()]);
-  conv.callTool(m2, 'suggest_categories', { suggestions: [{ ref: 'u1', categoryId: b }] });
+  conv.callTool(m2, 'suggest_bookings', { suggestions: [{ ref: 'u1', categoryId: b }] });
   conv.reply(m2, 'ok');
 
   conv.discard(m1);
-  expect(conv.suggestions().get(KEY_A)).toBe(b);
+  expect(conv.suggestions().get(KEY_A)).toEqual({ categoryId: b });
 
   conv.discard(m2);
   expect(conv.suggestions().get(KEY_A)).toBeUndefined();
@@ -264,14 +264,14 @@ test('cancel rejects late calls and keeps earlier suggestions', () => {
   const { db, connector, conv } = setup();
   const a = categoryId(db, 'Testa');
   const id = conv.send('Frage', [row()]);
-  conv.callTool(id, 'suggest_categories', { suggestions: [{ ref: 'u1', categoryId: a }] });
+  conv.callTool(id, 'suggest_bookings', { suggestions: [{ ref: 'u1', categoryId: a }] });
 
   conv.cancel();
   expect(conv.busy).toBe(false);
   expect(conv.callTool(id, 'get_open_transactions', {})).toEqual({ ok: false, error: 'no_message' });
-  expect(conv.callTool(id, 'suggest_categories', { suggestions: [] })).toEqual({ ok: false, error: 'no_message' });
+  expect(conv.callTool(id, 'suggest_bookings', { suggestions: [] })).toEqual({ ok: false, error: 'no_message' });
   expect(conv.reply(id, 'spät')).toBe(false);
-  expect(conv.suggestions().get(KEY_A)).toBe(a);
+  expect(conv.suggestions().get(KEY_A)).toEqual({ categoryId: a });
   expect(connector.cancelled).toEqual([id]);
   expect(conv.entries.some((e) => e.type === 'cancelled' && e.messageId === id)).toBe(true);
 });
@@ -295,7 +295,7 @@ test('close forgets everything', () => {
   const { db, conv } = setup();
   const a = categoryId(db, 'Testa');
   const id = conv.send('Frage', [row()]);
-  conv.callTool(id, 'suggest_categories', { suggestions: [{ ref: 'u1', categoryId: a }] });
+  conv.callTool(id, 'suggest_bookings', { suggestions: [{ ref: 'u1', categoryId: a }] });
   conv.reply(id, 'ok');
 
   conv.close();
@@ -311,7 +311,7 @@ test('invalid input never throws', () => {
   const id = conv.send('Frage', [row()]);
   const bad: unknown[] = [null, {}, { suggestions: 'x' }, { suggestions: [{ ref: 1 }] }];
   for (const input of bad) {
-    expect(conv.callTool(id, 'suggest_categories', input), JSON.stringify(input)).toEqual({ ok: false, error: 'invalid_input' });
+    expect(conv.callTool(id, 'suggest_bookings', input), JSON.stringify(input)).toEqual({ ok: false, error: 'invalid_input' });
   }
 });
 
@@ -333,7 +333,7 @@ test('releaseRows forgets suggestions and keeps the log', () => {
   writeScope(db, scope());
   const cat = categoryId(db, 'Freigabe');
   const id = conv.send('Frage', [row()]);
-  conv.callTool(id, 'suggest_categories', { suggestions: [{ ref: 'u1', categoryId: cat }] });
+  conv.callTool(id, 'suggest_bookings', { suggestions: [{ ref: 'u1', categoryId: cat }] });
   conv.reply(id, 'ok');
   const before = conv.entries.length;
   expect(conv.suggestions().size).toBe(1);
@@ -367,10 +367,46 @@ test('canDiscard is true after a suggestion and false after discard or for unkno
   const cat = categoryId(db, 'Verwerfen');
   const id = conv.send('Frage', [row()]);
   expect(conv.canDiscard(id)).toBe(false);
-  conv.callTool(id, 'suggest_categories', { suggestions: [{ ref: 'u1', categoryId: cat }] });
+  conv.callTool(id, 'suggest_bookings', { suggestions: [{ ref: 'u1', categoryId: cat }] });
   expect(conv.canDiscard(id)).toBe(true);
   conv.reply(id, 'ok');
   conv.discard(id);
   expect(conv.canDiscard(id)).toBe(false);
   expect(conv.canDiscard('unbekannt')).toBe(false);
+});
+
+test('a later call with only a text keeps the category, discard restores both fields', () => {
+  const { db, conv } = setup();
+  const a = categoryId(db, 'Testa');
+  const b = categoryId(db, 'Testb');
+
+  const m1 = conv.send('eins', [row()]);
+  conv.callTool(m1, 'suggest_bookings', { suggestions: [{ ref: 'u1', categoryId: a }] });
+  conv.callTool(m1, 'suggest_bookings', { suggestions: [{ ref: 'u1', text: 'Testalt' }] });
+  conv.reply(m1, 'ok');
+  expect(conv.suggestions().get(KEY_A)).toEqual({ categoryId: a, text: 'Testalt' });
+  expect(conv.entries.at(-1)).toMatchObject({ suggestionCount: 1 });
+
+  const m2 = conv.send('zwei', [row()]);
+  conv.callTool(m2, 'suggest_bookings', { suggestions: [{ ref: 'u1', categoryId: b, text: 'Testneu' }] });
+  conv.reply(m2, 'ok');
+
+  conv.discard(m2);
+  expect(conv.suggestions().get(KEY_A)).toEqual({ categoryId: a, text: 'Testalt' });
+});
+
+test('clear while busy empties the chat and keeps the suggestions', () => {
+  const { db, connector, conv } = setup();
+  const a = categoryId(db, 'Testa');
+  const id = conv.send('Frage', [row()]);
+  conv.callTool(id, 'suggest_bookings', { suggestions: [{ ref: 'u1', categoryId: a }] });
+
+  conv.clear();
+  expect(conv.entries).toEqual([]);
+  expect(conv.busy).toBe(false);
+  expect(conv.suggestions().get(KEY_A)).toEqual({ categoryId: a });
+  expect(conv.canDiscard(id)).toBe(false);
+  expect(conv.reply(id, 'spät')).toBe(false);
+  expect(connector.cancelled).toEqual([id]);
+  expect(conv.send('neu', [])).not.toBe(id);
 });

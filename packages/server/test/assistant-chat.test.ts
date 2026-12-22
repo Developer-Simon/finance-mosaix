@@ -104,7 +104,7 @@ test('every entry type, suggestions and discardable ids are serialized', async (
   const sent = conversation.callTool(first, 'get_open_transactions', {});
   expect(sent.ok).toBe(true);
   const ref = JSON.parse((sent as { payload: string }).payload).transactions[0].ref;
-  conversation.callTool(first, 'suggest_categories', { suggestions: [{ ref, categoryId: category.id }] });
+  conversation.callTool(first, 'suggest_bookings', { suggestions: [{ ref, categoryId: category.id }] });
   conversation.reply(first, 'Fertig');
   const second = conversation.send('Zwei', []);
   conversation.cancel();
@@ -268,7 +268,7 @@ test('the whole way: upload, preview, send with two keys, suggest, reply, discar
 
   const open = conversation.callTool(messageId, 'get_open_transactions', {});
   const refs = JSON.parse((open as { payload: string }).payload).transactions.map((t: { ref: string }) => t.ref);
-  conversation.callTool(messageId, 'suggest_categories', { suggestions: refs.map((ref: string) => ({ ref, categoryId })) });
+  conversation.callTool(messageId, 'suggest_bookings', { suggestions: refs.map((ref: string) => ({ ref, categoryId })) });
   conversation.reply(messageId, 'Fertig');
 
   const body = (await view(id)).json();
@@ -333,7 +333,7 @@ test('a new preview, a deleted session and a commit clear the suggestions; a run
     const messageId = conversation.entries.filter((e) => e.type === 'user').at(-1)!.id;
     const open = conversation.callTool(messageId, 'get_open_transactions', {});
     const refs = JSON.parse((open as { payload: string }).payload).transactions.map((t: { ref: string }) => t.ref);
-    conversation.callTool(messageId, 'suggest_categories', { suggestions: refs.map((ref: string) => ({ ref, categoryId })) });
+    conversation.callTool(messageId, 'suggest_bookings', { suggestions: refs.map((ref: string) => ({ ref, categoryId })) });
     if (reply) conversation.reply(messageId, 'Fertig');
     return messageId;
   };

@@ -1,7 +1,7 @@
 import type { Db } from '../db/database';
 import { AssistantUnavailableError } from '../errors';
 import { canSend, hasConsent, readScope } from './scope';
-import { openTransactionsPayload, suggestCategories, TOOLS, type ToolResult } from './tools';
+import { openTransactionsPayload, suggestBookings, TOOLS, type RowSuggestion, type ToolResult } from './tools';
 import type { AttachedRow } from './types';
 
 export interface ConnectorStatus { state: 'disconnected' | 'ready'; name: string | null }
@@ -27,7 +27,7 @@ interface Running {
 }
 
 // Je Zeile die Nachrichten, die sie gesetzt haben, mit dem Stand vor der jeweiligen Nachricht. Oben steht die letzte.
-interface RowChange { messageId: string; previous: number | undefined }
+interface RowChange { messageId: string; previous: RowSuggestion | undefined }
 
 const unavailable = (): never => {
   throw new AssistantUnavailableError();
@@ -42,7 +42,7 @@ export class Conversation {
   private running: Running | null = null;
   private seq = 0;
   private readonly log: ConversationEntry[] = [];
-  private readonly suggestionMap = new Map<string, number>();
+  private readonly suggestionMap = new Map<string, RowSuggestion>();
   private readonly history = new Map<string, RowChange[]>();
 
   constructor(private readonly db: Db, private readonly onChange?: () => void) {}
@@ -97,10 +97,10 @@ export class Conversation {
         this.changed();
         return { ok: true, payload };
       }
-      case 'suggest_categories': {
-        const outcome = suggestCategories(this.db, running.rows, input);
+      case 'suggest_bookings': {
+        const outcome = suggestBookings(this.db, running.rows, input);
         if (outcome === null) return { ok: false, error: 'invalid_input' };
-        for (const { key, categoryId } of outcome.accepted) this.setSuggestion(running, key, categoryId);
+        for (const { key, ...suggestion } of outcome.accepted) this.setSuggestion(running, key, suggestion);
         if (outcome.accepted.length > 0) this.changed();
         return { ok: true, payload: outcome.payload };
       }
@@ -194,6 +194,16 @@ export class Conversation {
     return false;
   }
 
+  /** Löscht den Verlauf: bricht die laufende Nachricht ab, leert Einträge und Verwerfen-Verlauf. Vorschläge bleiben. */
+  clear(): void {
+    const running = this.running;
+    this.running = null;
+    if (running !== null) this.connector?.cancel(running.id);
+    this.log.length = 0;
+    this.history.clear();
+    this.changed();
+  }
+
   /** Leert Einträge, Anhang und Vorschläge. Der Anschluss bleibt verbunden. */
   close(): void {
     const running = this.running;
@@ -213,11 +223,11 @@ export class Conversation {
     return this.log;
   }
 
-  suggestions(): ReadonlyMap<string, number> {
+  suggestions(): ReadonlyMap<string, RowSuggestion> {
     return new Map(this.suggestionMap);
   }
 
-  private setSuggestion(running: Running, key: string, categoryId: number): void {
+  private setSuggestion(running: Running, key: string, suggestion: RowSuggestion): void {
     const changes = this.history.get(key) ?? [];
     // Hat diese Nachricht die Zeile schon gesetzt, bleibt der Stand von vor der Nachricht erhalten.
     if (changes.at(-1)?.messageId !== running.id) {
@@ -225,7 +235,8 @@ export class Conversation {
       this.history.set(key, changes);
     }
     running.touched.add(key);
-    this.suggestionMap.set(key, categoryId);
+    // Nur die genannten Felder ersetzen.
+    this.suggestionMap.set(key, { ...this.suggestionMap.get(key), ...suggestion });
   }
 
   private changed(): void {

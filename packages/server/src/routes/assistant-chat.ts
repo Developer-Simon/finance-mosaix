@@ -113,7 +113,7 @@ export const assistantChatRoutes: FastifyPluginAsync<AssistantChatRoutesOptions>
       busy: conversation.busy,
       entries,
       discardable: entries.flatMap((e) => (e.type === 'user' && conversation.canDiscard(e.id) ? [e.id] : [])),
-      suggestions: [...conversation.suggestions()].map(([key, categoryId]) => ({ key, categoryId })),
+      suggestions: [...conversation.suggestions()].flatMap(([key, { categoryId }]) => (categoryId === undefined ? [] : [{ key, categoryId }])),
       scope: readScope(db),
       consent: hasConsent(db, 'mcp'),
     };
