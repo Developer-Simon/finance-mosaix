@@ -108,18 +108,20 @@ function matchSplitLines(db: Db, rows: { row: StatementRow; accountId: number | 
   }
 }
 
+/** Buchungen, die zu einer Summe im Konto und Monat passen (siehe candidateQuery). */
+export function bookingCandidates(db: Db, accountId: number, month: string, cents: number): BookingCandidate[] {
+  return (db.prepare(candidateQuery).all(accountId, month, cents) as (BookingCandidate & { transactionId: number })[])
+    .map(({ transactionId, date, text, excelNr }) => ({ transactionId, date, text, excelNr }));
+}
+
 /** Füllt candidates, booking und open je Zeile. Zeilen mit previous bleiben unberührt. */
 export function matchBookings(db: Db, rows: { row: StatementRow; accountId: number | null }[]): void {
-  const query = db.prepare(candidateQuery);
   const edges = new Map<string, string[]>();
   for (const { row, accountId } of rows) {
     if (row.previous !== null) continue;
     row.booking = 'new';
     row.open = [];
-    row.candidates = accountId === null
-      ? []
-      : (query.all(accountId, row.bookingDate.slice(0, 7), row.cents) as (BookingCandidate & { transactionId: number })[])
-        .map(({ transactionId, date, text, excelNr }) => ({ transactionId, date, text, excelNr }));
+    row.candidates = accountId === null ? [] : bookingCandidates(db, accountId, row.bookingDate.slice(0, 7), row.cents);
     if (row.candidates.length > 0) edges.set(row.key, row.candidates.map((c) => `tx:${c.transactionId}`));
   }
 

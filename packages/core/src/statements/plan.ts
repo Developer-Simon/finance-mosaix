@@ -11,6 +11,7 @@ import { disabledParties } from '../suggestions/rules.ts';
 import type { Suggestion } from '../suggestions/types.ts';
 
 export type BookingChoice = 'new' | 'skip' | { link: number };
+export interface RowDecision { booking?: BookingChoice; partner?: string | null; text?: string; categoryId?: number | null }
 export interface BookingCandidate { transactionId: number; date: string; text: string; excelNr: number | null }
 /** Buchung, deren Teilzeilen zusammen mit anderen Umsätzen genau diesem Umsatz und den übrigen entsprechen. */
 export type ContainingBooking = BookingCandidate;

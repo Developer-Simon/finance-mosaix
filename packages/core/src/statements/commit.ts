@@ -10,9 +10,9 @@ import { rememberedCategory, TRANSFER_CATEGORY } from '../ledger/metaCategory';
 import { getTransaction } from '../ledger/transactions';
 import type { BookingRef, LedgerOp, SourceRef, StateOp, StatementInput, StatementLineInput } from '../ledger/types';
 import { dropIgnored, proposeStatementAccounts, type AccountChoices, type ResolvedChoices, type LedgerTarget, type StatementFile } from './accounts.ts';
-import { monthStands, planStatements, type BookingChoice, type StatementRow } from './plan.ts';
+import { monthStands, planStatements, type BookingChoice, type RowDecision, type StatementRow } from './plan.ts';
 
-export interface RowDecision { booking?: BookingChoice; partner?: string | null; text?: string; categoryId?: number | null }
+export type { RowDecision };
 export interface StatementCommitRequest { files: StatementFile[]; accounts: AccountChoices; decisions: Record<string, RowDecision> }
 export interface StatementCommitResult {
   created: number; linked: number; skipped: number; pairs: number; balances: number; conflicts: number;
