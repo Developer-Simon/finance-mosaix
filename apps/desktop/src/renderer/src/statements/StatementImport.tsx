@@ -13,6 +13,7 @@ import { StatementAccounts } from './StatementAccounts';
 import { StatementReview } from './StatementReview';
 import { StatementCommit } from './StatementCommit';
 import type { Decisions } from './rowsModel';
+import type { DraftGroup } from './groupsModel';
 import { assistantRows, withAssistant } from './assistantRows';
 
 const STEPS: readonly MessageKey[] = ['statements.step.files', 'statements.step.accounts', 'statements.step.review', 'statements.step.commit'];
@@ -69,6 +70,9 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
   const [plan, setPlan] = useState<StatementPlan | null>(null);
   const [categories, setCategories] = useState<CategoryNode[]>([]);
   const [decisions, setDecisions] = useState<Decisions>({});
+  const [groups, setGroups] = useState<DraftGroup[]>([]);
+  // Vorschläge, die „Einzeln lassen“ ausgeblendet hat.
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   const onLoaded = useCallback((next: StatementPlan, cats: CategoryNode[]) => {
     setPlan(next);
     setCategories(cats);
@@ -108,8 +112,16 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
   function enterPreview(next: AccountChoices) {
     setPlan(null);
     setDecisions({});
+    setGroups([]);
+    setKept(new Set());
     setChoices(next);
     setStep('preview');
+  }
+
+  // Prüft eine Auswahl beim Server, mit der Wahl und den Entscheidungen von jetzt.
+  function checkGroup(keys: string[]) {
+    if (importId.current === null) throw new Error('no import');
+    return api.group(importId.current, { accounts: choices, decisions, keys });
   }
 
   async function ensureImport(): Promise<string> {
@@ -236,6 +248,11 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
           plan={shown}
           decisions={decisions}
           categories={categories}
+          groups={groups}
+          onGroups={setGroups}
+          kept={kept}
+          onKeep={(id) => setKept((prev) => new Set([...prev, id]))}
+          checkGroup={checkGroup}
           mode={mode}
           onChange={setDecisions}
           onBack={() => setStep('files')}
@@ -252,6 +269,7 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
           importId={importId.current}
           plan={committed}
           decisions={decisions}
+          groups={groups}
           accounts={choices}
           onBack={() => setStep('preview')}
           onNavigate={onNavigate}

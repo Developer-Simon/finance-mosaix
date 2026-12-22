@@ -15,7 +15,10 @@ interface LearnRow {
   operation: string | null;
   line_count: number;
   category_id: number | null;
+  source_count: number;
+  source_category_id: number | null;
   statement_id: number | null;
+  line_id: number | null;
   excel_id: number | null;
   date: string;
 }
@@ -36,6 +39,9 @@ export function buildLearnedIndex(db: Db): LearnedIndex {
     `SELECT t.text, t.date, t.is_correction, s.id AS statement_id, s.transfer_source_id, s.counterparty, s.operation,
             (SELECT COUNT(*) FROM transaction_lines l WHERE l.transaction_id = t.id) AS line_count,
             (SELECT l.category_id FROM transaction_lines l WHERE l.transaction_id = t.id ORDER BY l.position, l.id LIMIT 1) AS category_id,
+            (SELECT COUNT(*) FROM statement_sources o WHERE o.transaction_id = t.id) AS source_count,
+            (SELECT l.category_id FROM transaction_lines l WHERE l.id = s.line_id) AS source_category_id,
+            s.line_id AS line_id,
             i.transaction_id AS excel_id
        FROM transactions t
        LEFT JOIN statement_sources s ON s.transaction_id = t.id
@@ -47,11 +53,13 @@ export function buildLearnedIndex(db: Db): LearnedIndex {
   const texts = new Map<string, LearnedBooking[]>();
   for (const row of rows) {
     if (row.is_correction === 1 || row.transfer_source_id !== null) continue;
-    // Nur eine einzige Teilzeile zählt als Kategorie; geteilte Buchungen lernen nur den Text.
-    const categoryId = row.line_count === 1 ? row.category_id : null;
+    // Nur eine einzige Teilzeile zählt als Kategorie. Bei mehreren Teilzeilen zählt je Umsatz seine Teilzeile.
+    // Zusammengerechnete Buchungen lernen keinen Text.
+    const combined = row.source_count > 1 || row.line_id !== null;
+    const categoryId = row.line_count === 1 ? row.category_id : (combined ? row.source_category_id : null);
     if (categoryId !== null && categoryId === transferId) continue;
 
-    const booking: LearnedBooking = { text: row.text, categoryId, fromExcel: row.excel_id !== null, date: row.date };
+    const booking: LearnedBooking = { text: combined ? '' : row.text, categoryId, fromExcel: row.excel_id !== null, date: row.date };
     // Auszugsbuchungen lernen nach Gegenpartei, auch ohne Kategorie oder geteilt; ohne Schlüssel gar nichts.
     if (row.statement_id !== null) {
       const key = partyKey({ counterparty: row.counterparty, operation: row.operation ?? '' });

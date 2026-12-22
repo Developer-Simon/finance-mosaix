@@ -63,6 +63,8 @@ export function LedgerScreen({ api, bookId, balances, month, onMonthHint, regist
   const [focusNewRow, setFocusNewRow] = useState(0);
   const [selection, setSelection] = useState<Selection>({ rows: [], amountCents: null });
   const [splitTx, setSplitTx] = useState<Transaction | null>(null);
+  // Die Buchung, die nach Zusammenrechnen oder Trennen markiert wird; `n` löst die Markierung erneut aus.
+  const [selectTx, setSelectTx] = useState<{ id: number; n: number } | undefined>(undefined);
   const [accountsOpen, setAccountsOpen] = useState(false);
   // Das Menü behält seine Ziele beim Ausblenden; `menuOpen` steuert nur die Sichtbarkeit.
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; targets: Transaction[] } | null>(null);
@@ -125,6 +127,32 @@ export function LedgerScreen({ api, bookId, balances, month, onMonthHint, regist
       return ledger.apply(ops);
     },
     [ledger.apply, month, notify, onMonthHint],
+  );
+
+  const selectAfter = useCallback((result: BatchResult | null) => {
+    const id = result?.updated[0];
+    if (id === undefined) return;
+    setSelectTx((prev) => ({ id, n: (prev?.n ?? 0) + 1 }));
+  }, []);
+
+  const combineRows = useCallback(
+    async (txs: Transaction[]) => {
+      const result = await ledger.combine(txs.map((tx) => tx.id));
+      // Ein offenes Aufteilen-Feld zeigt danach einen alten Stand.
+      if (result !== null) setSplitTx(null);
+      selectAfter(result);
+    },
+    [ledger.combine, selectAfter],
+  );
+
+  const separateRow = useCallback(
+    async (tx: Transaction) => {
+      const result = await ledger.separate(tx.id);
+      // Ein offenes Aufteilen-Feld zeigt danach einen alten Stand.
+      if (result !== null) setSplitTx(null);
+      selectAfter(result);
+    },
+    [ledger.separate, selectAfter],
   );
 
   const openRowMenu = useCallback(
@@ -190,7 +218,7 @@ export function LedgerScreen({ api, bookId, balances, month, onMonthHint, regist
       </div>
 
       <div className="ledger-body">
-        {view === 'list' ? <ListGrid {...gridProps} onRowMenu={openRowMenu} /> : <MatrixGrid {...gridProps} />}
+        {view === 'list' ? <ListGrid {...gridProps} onRowMenu={openRowMenu} selectTx={selectTx} /> : <MatrixGrid {...gridProps} />}
         {splitTx !== null && (
           <SplitPanel
             tx={splitTx}
@@ -207,8 +235,11 @@ export function LedgerScreen({ api, bookId, balances, month, onMonthHint, regist
           at={menuOpen && menu ? menu.at : null}
           targets={menu?.targets ?? []}
           month={month}
+          check={(ids) => api.combineCheck(ids)}
           onSplit={(tx) => setSplitTx(tx)}
           onOps={(ops) => void handleOps(ops, { skipped: 0 })}
+          onCombine={(txs) => void combineRows(txs)}
+          onSeparate={(tx) => void separateRow(tx)}
           onClose={() => setMenuOpen(false)}
         />
       </div>

@@ -1,15 +1,18 @@
 import type {
   AccountChoices,
+  BookingCandidate,
   RejectionReason,
   RowDecision,
   StatementAccountProposal,
   StatementCommitResult,
+  StatementGroup,
   StatementPlan,
 } from '@mosaix/core/statements';
+import type { CombineBlock } from '@mosaix/core';
 import { ApiError, type Connection } from './client';
 import type { Request } from './ledger';
 
-export type { AccountChoices, RowDecision, StatementAccountProposal, StatementCommitResult, StatementPlan };
+export type { AccountChoices, RowDecision, StatementAccountProposal, StatementCommitResult, StatementGroup, StatementPlan };
 
 /** Ablehnung einer Datei: nur Grund, Seite und Zeile, nie Inhalte. */
 export interface StatementRejection {
@@ -52,7 +55,9 @@ export interface StatementsApi {
   removeFile(importId: string, index: number): Promise<void>;
   accounts(importId: string): Promise<StatementAccountProposal[]>;
   preview(importId: string, accounts: AccountChoices): Promise<StatementPlan>;
-  commit(importId: string, body: { accounts: AccountChoices; decisions: Record<string, RowDecision> }): Promise<StatementCommitResult>;
+  group(importId: string, body: { accounts: AccountChoices; decisions: Record<string, RowDecision>; keys: string[] }):
+    Promise<{ block: CombineBlock | null; candidates: BookingCandidate[] }>;
+  commit(importId: string, body: { accounts: AccountChoices; decisions: Record<string, RowDecision>; groups?: StatementGroup[] }): Promise<StatementCommitResult>;
   discard(importId: string): Promise<void>;
   acceptDraft(importId: string, sha256: string, balances: DraftBalances): Promise<UploadedStatement>;
 }
@@ -93,6 +98,8 @@ export function createStatementsApi(
       request<StatementAccountProposal[]>('GET', `${base}/${encodeURIComponent(importId)}/accounts`),
     preview: (importId, accounts) =>
       request<StatementPlan>('POST', `${base}/${encodeURIComponent(importId)}/preview`, { accounts }),
+    group: (importId, body) =>
+      request<{ block: CombineBlock | null; candidates: BookingCandidate[] }>('POST', `${base}/${encodeURIComponent(importId)}/group`, body),
     commit: (importId, body) =>
       request<StatementCommitResult>('POST', `${base}/${encodeURIComponent(importId)}/commit`, body),
     discard: async (importId) => {

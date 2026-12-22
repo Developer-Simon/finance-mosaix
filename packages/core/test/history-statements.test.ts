@@ -9,6 +9,7 @@ import { seedDefaults } from '../src/ledger/defaults';
 import { LedgerHistory } from '../src/ledger/history';
 import type { BookingRef, LedgerOp, StatementLineInput } from '../src/ledger/types';
 import { fingerprintOf } from '../src/statements/store';
+import { InvalidTransactionError } from '../src/errors';
 
 const freshDb = () => {
   const db = openDatabase(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mosaix-histst-')), 'b.db'), null);
@@ -39,7 +40,7 @@ const statementInput = (bankAccountId: number, fileId: number, lines: StatementL
 });
 
 const sourceRows = (db: ReturnType<typeof freshDb>) =>
-  db.prepare('SELECT id, transaction_id, transfer_source_id FROM statement_sources ORDER BY id').all() as Record<string, unknown>[];
+  db.prepare('SELECT id, transaction_id, transfer_source_id, line_id FROM statement_sources ORDER BY id').all() as Record<string, unknown>[];
 
 test('undo removes statements, lines, pairs and bookings; redo restores them with the same ids', () => {
   const { db, h, bankAccountId, fileId } = setup();
@@ -171,4 +172,55 @@ test('a statement with the same period is stored once', () => {
   h.apply([{ type: 'importStatements', rebook: [], pairs: [], statements: [statementInput(bankAccountId, fileId, lines)] }]);
   expect(db.prepare('SELECT COUNT(*) AS n FROM statements').get()).toEqual({ n: 1 });
   expect(db.prepare('SELECT COUNT(*) AS n FROM statement_sources').get()).toEqual({ n: 2 });
+});
+
+const splitBooking = (): LedgerOp => ({
+  type: 'create', input: { date: '2026-06-05', accountId: 1, text: 'Tagesgeld', totalCents: -100,
+    lines: [{ categoryId: null, amountCents: -60 }, { categoryId: null, amountCents: -40 }] },
+});
+
+test('several lines can point to parts of one booking, undo and redo keep them', () => {
+  const { db, h, bankAccountId, fileId } = setup();
+  h.apply([
+    splitBooking(),
+    { type: 'importStatements', rebook: [], pairs: [],
+      statements: [statementInput(bankAccountId, fileId, [
+        { ...line('2026-06-05', -60, 'Zinsen', { create: 0 }), line: 0 },
+        { ...line('2026-06-06', -40, 'Steuer', { create: 0 }), line: 1 },
+      ])] },
+  ]);
+  const lineIds = (db.prepare('SELECT id FROM transaction_lines ORDER BY position').all() as { id: number }[]).map((r) => r.id);
+  expect(sourceRows(db).map((r) => r.line_id)).toEqual(lineIds);
+  h.undo();
+  expect(sourceRows(db)).toEqual([]);
+  h.redo();
+  expect(sourceRows(db).map((r) => r.line_id)).toEqual(lineIds);
+});
+
+test('an unrelated edit and its undo keep the line of each source', () => {
+  const { db, h, bankAccountId, fileId } = setup();
+  h.apply([
+    splitBooking(),
+    { type: 'importStatements', rebook: [], pairs: [],
+      statements: [statementInput(bankAccountId, fileId, [
+        { ...line('2026-06-05', -60, 'Zinsen', { create: 0 }), line: 0 },
+        { ...line('2026-06-06', -40, 'Steuer', { create: 0 }), line: 1 },
+      ])] },
+  ]);
+  const txId = (db.prepare('SELECT id FROM transactions').get() as { id: number }).id;
+  const before = sourceRows(db);
+  const lines = db.prepare('SELECT id, amount_cents FROM transaction_lines WHERE transaction_id = ? ORDER BY position').all(txId) as { id: number; amount_cents: number }[];
+  h.apply([{ type: 'update', id: txId, input: { date: '2026-06-05', accountId: 1, text: 'Tagesgeld neu', totalCents: -100,
+    lines: lines.map((l) => ({ id: l.id, categoryId: null, amountCents: l.amount_cents })) } }]);
+  h.undo();
+  expect(sourceRows(db)).toEqual(before);
+  expect(db.prepare('SELECT text FROM transactions WHERE id = ?').get(txId)).toEqual({ text: 'Tagesgeld' });
+});
+
+test('a line position without a line is rejected', () => {
+  const { h, bankAccountId, fileId } = setup();
+  h.apply([create('A', -100)]);
+  expect(() => h.apply([{ type: 'importStatements', rebook: [], pairs: [],
+    statements: [statementInput(bankAccountId, fileId, [{ ...line('2026-06-05', -100, 'A', { create: 0 }), line: 5 }])] }]))
+    .toThrow(InvalidTransactionError);
 });

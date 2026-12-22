@@ -4,7 +4,7 @@ title: "Data model"
 
 # Data model
 
-A book is one SQLite database in the file `books/<book id>.mosaix` inside the data directory. The schema is defined in `packages/core/src/db/schema/` as six SQL migrations, and the diagram below shows their tables without the timestamp columns.
+A book is one SQLite database in the file `books/<book id>.mosaix` inside the data directory. The schema is defined in `packages/core/src/db/schema/` as eight SQL migrations, and the diagram below shows their tables without the timestamp columns.
 
 ## Tables
 
@@ -25,7 +25,8 @@ erDiagram
   BANK_ACCOUNTS ||--o{ STATEMENTS : "has"
   STATEMENTS ||--|{ STATEMENT_SOURCES : has
   BANK_ACCOUNTS ||--o{ STATEMENT_SOURCES : "lines of"
-  TRANSACTIONS |o--o| STATEMENT_SOURCES : "booked from"
+  TRANSACTIONS |o--o{ STATEMENT_SOURCES : "booked from"
+  TRANSACTION_LINES |o--o{ STATEMENT_SOURCES : "line of"
   STATEMENT_SOURCES |o--o| STATEMENT_SOURCES : "transfer partner"
   IMPORT_FILES |o--o{ STATEMENTS : "read from"
   TRANSACTIONS ||--o| IMPORT_SOURCES : "imported from"
@@ -117,6 +118,7 @@ erDiagram
     text fingerprint "date, cents and raw text"
     integer occurrence "counts identical lines"
     integer transaction_id FK
+    integer line_id FK "transaction line, set for combined bookings only"
     integer skipped "0 or 1"
     integer transfer_source_id FK
   }
@@ -184,7 +186,8 @@ erDiagram
 - A bank account has at most one balance check per month. The primary key is `(bank_account_id, month)`. A bank account with balance checks cannot be deleted (`ON DELETE RESTRICT`).
 - A statement belongs to one bank account. Its period is unique per bank account, so the same period cannot be imported twice. Deleting the bank account is refused while a statement exists (`ON DELETE RESTRICT`).
 - A statement has one or more source lines. Deleting the statement deletes its lines (`ON DELETE CASCADE`).
-- A statement source points to the transaction it was booked as. The link is unique, so one transaction has at most one statement line. Deleting the transaction clears the link (`ON DELETE SET NULL`).
+- A statement source points to the transaction it was booked as. A transaction can have several statement sources, because combined bookings collect the transactions of several statement lines. Deleting the transaction clears the link (`ON DELETE SET NULL`).
+- In a combined booking, each statement source also points to the transaction line that contains it (`line_id`). In all other cases `line_id` is `NULL`. Deleting the line clears the link (`ON DELETE SET NULL`).
 - A statement source can name the other half of a transfer (`transfer_source_id`), so that both sides of a transfer between two of the user's accounts point at each other. Deleting the partner clears the link.
 - A bank account alias maps a sheet name from an Excel file to a bank account. Deleting the bank account deletes its aliases (`ON DELETE CASCADE`).
 - An account alias maps a former name of an account, or the name of an account that was merged into another one, to the account. Renaming an account keeps the old name as an alias, so an older Excel file still finds the account. Deleting the account deletes its aliases (`ON DELETE CASCADE`).
@@ -233,7 +236,7 @@ An import runs in three steps. The session lives in memory on the server and not
 
 1. **Lesen.** Each uploaded PDF is read by `readStatement` in `packages/core/src/statements/read.ts`. The reader checks the file header, extracts the text layer with pdf.js, groups the text into lines and looks for a parser in `PARSERS`. A parser turns the lines into accounts with their lines. Then `readStatement` checks for every account that the opening balance plus the sum of the lines equals the closing balance. A file that fails a check is rejected with one reason (`not_pdf`, `damaged`, `encrypted`, `no_text`, `unsupported`, `truncated`, `balance_mismatch` or `unreadable_line`), a page and a line number. The rejection never contains the content. A file whose bytes are already accepted in the session is not added a second time.
 2. **Plan.** `planStatements` in `plan.ts` compares the accepted files with the book without writing anything. It proposes a bank account and a booking account for each IBAN, marks each line as new, already imported or a possible match of an existing booking (`match.ts`), finds the two sides of a transfer between the user's own accounts, and reports gaps between the statement and the booked balances per month.
-3. **Übernahme.** `commitStatements` in `commit.ts` writes the statements, the lines and the balance checks as one undo step, backs up the book first and then discards the session. Rows the user has linked to an existing booking keep that booking, and rows marked as skipped stay in `statement_sources` with `skipped = 1`. When the open rows of an account and month cover the lines of one split booking exactly (a sell and a buy entered in one Excel row), the preview preselects them as skipped and names that booking.
+3. **Übernahme.** `commitStatements` in `commit.ts` writes the statements, the lines and the balance checks as one undo step, backs up the book first and then discards the session. Its `groups` are the combined rows of the review; each group is written as one booking with its lines. Rows the user has linked to an existing booking keep that booking, and rows marked as skipped stay in `statement_sources` with `skipped = 1`. When the open rows of an account and month cover the lines of one split booking exactly (a sell and a buy entered in one Excel row), the preview preselects them as skipped and names that booking.
 
 ## Amounts
 
@@ -254,6 +257,7 @@ The migrations are listed in order in `packages/core/src/db/migrations.ts`:
 | 5 | `005-statements.ts` | Adds `statements` and `statement_sources`. `balance_checks` is rebuilt to allow the source `statement` and to take the columns `statement_cents` and `statement_decided_cents`; the existing rows are copied |
 | 6 | `006-account-aliases.ts` | Adds `account_aliases`, which maps former and merged account names to an account |
 | 7 | `007-suggestion-rules.ts` | Adds `suggestion_rules`: the fixed rules for suggestions (`exact` and `contains`) and the counterparties whose suggestions are switched off (`off`) |
+| 8 | `008-combined-sources.ts` | Adds `line_id` to `statement_sources`, which points to the transaction line of a statement line. The index on `transaction_id` is no longer unique, because a booking can have several statement lines |
 
 `migrate` applies every migration above the version stored in `meta.schema_version`. Each migration runs in its own SQL transaction, and the version is written in the same transaction. A book whose version is higher than the app knows is refused with `BookTooNewError`, so an older app never writes to a newer file. When an existing book needs a migration, the registry first copies the file into the book's backup directory.
 

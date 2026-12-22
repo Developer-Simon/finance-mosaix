@@ -262,6 +262,7 @@ export function MappingStep({
                   <td>
                     <input
                       type="checkbox"
+                      className="checkbox"
                       aria-label={sheet.name}
                       checked={choice.selected}
                       onChange={(event) => setSheet(sheet, { selected: event.target.checked })}

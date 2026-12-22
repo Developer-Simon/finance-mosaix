@@ -65,6 +65,11 @@ function Harness({ value, onNext = vi.fn(), categories = [] }: { value: Statemen
       plan={value}
       decisions={decisions}
       categories={categories}
+      groups={[]}
+      onGroups={vi.fn()}
+      checkGroup={vi.fn()}
+      kept={new Set()}
+      onKeep={vi.fn()}
       onChange={setDecisions}
       onBack={vi.fn()}
       onNext={onNext}
@@ -230,6 +235,31 @@ describe('statement review', () => {
     expect(within(rowEl(0)).getByText(t('statements.row.contained', { nr: 12, text: 'Invest' }))).toBeTruthy();
     expect(within(rowEl(0)).queryByLabelText(t('statements.row.text'))).toBeNull();
   });
+
+  test('a click on date or text selects the row', async () => {
+    const user = userEvent.setup();
+    render(<Harness value={plan([row('a', { text: 'Bäckerei A' })])} />);
+    const box = screen.getByRole<HTMLInputElement>('checkbox', { name: t('statements.group.select', { text: 'Bäckerei A' }) });
+
+    await user.click(screen.getByText('Bäckerei A'));
+    expect(box.checked).toBe(true);
+    await user.click(screen.getByText('Bäckerei A'));
+    expect(box.checked).toBe(false);
+  });
+
+  test('keeps the selection bar and the footer in one sticky dock', async () => {
+    const user = userEvent.setup();
+    render(<Harness value={plan([row('a', { text: 'Bäckerei A' }), row('b', { text: 'Bäckerei B' })])} />);
+
+    await user.click(screen.getByRole('checkbox', { name: t('statements.group.select', { text: 'Bäckerei A' }) }));
+    await user.click(screen.getByRole('checkbox', { name: t('statements.group.select', { text: 'Bäckerei B' }) }));
+
+    const dock = document.querySelector('.statement-review-dock');
+    // Ohne diese Zeile wäre der Test grün, solange es den Sockel nicht gibt (undefined ist nicht null).
+    expect(dock).not.toBeNull();
+    expect(dock?.querySelector('.statement-group-bar')).not.toBeNull();
+    expect(dock?.querySelector('.review-foot')).not.toBeNull();
+  });
 });
 
 describe('statement review: arriving assistant suggestions', () => {
@@ -239,7 +269,7 @@ describe('statement review: arriving assistant suggestions', () => {
   const suggested = plan(keys.map((key) => row(key, {
     suggestion: { text: 'Bäckerei', textSource: null, categoryId: 5, categorySource: { kind: 'assistant' } },
   })));
-  const props = { decisions: {}, categories, onChange: vi.fn(), onBack: vi.fn(), onNext: vi.fn() };
+  const props = { decisions: {}, categories, groups: [], kept: new Set<string>(), onKeep: vi.fn(), onGroups: vi.fn(), checkGroup: vi.fn(), onChange: vi.fn(), onBack: vi.fn(), onNext: vi.fn() };
   const chip = (index: number) => rowEl(index).querySelector<HTMLElement>('.chip')!;
 
   test('a new suggestion moves in, staggered and capped', () => {

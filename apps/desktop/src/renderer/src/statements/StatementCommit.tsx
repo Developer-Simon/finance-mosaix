@@ -4,13 +4,16 @@ import { errorText, t } from '../i18n';
 import type { ScreenId } from '../shell/nav';
 import type { StatementsApi } from '../api/statements';
 import { effective, toCommitDecisions, type Decisions } from './rowsModel';
+import { toCommitGroups, type DraftGroup } from './groupsModel';
 
-/** Zählt, was beim Übernehmen geschieht: neu, verknüpft, übersprungen, Überträge (je Paar eine), Kontostände. */
-function summarize(plan: StatementPlan, decisions: Decisions) {
-  const rows = plan.statements.flatMap((s) => s.rows).map((row) => effective(row, decisions[row.key]));
+/** Zählt, was beim Übernehmen geschieht: neu, verknüpft, übersprungen, Überträge (je Paar eine), Kontostände. Eine Gruppe zählt als eine Buchung. */
+function summarize(plan: StatementPlan, decisions: Decisions, groups: readonly DraftGroup[]) {
+  const grouped = new Set(groups.flatMap((group) => group.keys));
+  const rows = plan.statements.flatMap((s) => s.rows).filter((row) => !grouped.has(row.key)).map((row) => effective(row, decisions[row.key]));
   return {
-    created: rows.filter((r) => r.booking === 'new').length,
-    linked: rows.filter((r) => typeof r.booking === 'object' && r.booking !== null).length,
+    created: rows.filter((r) => r.booking === 'new').length + groups.filter((g) => g.booking === 'new').length,
+    linked: rows.filter((r) => typeof r.booking === 'object' && r.booking !== null).length
+      + groups.filter((g) => typeof g.booking === 'object' && g.booking !== null).length,
     skipped: rows.filter((r) => r.booking === 'skip').length,
     pairs: Math.floor(rows.filter((r) => r.booking !== 'skip' && r.partner !== null).length / 2),
     balances: plan.statements.reduce((sum, s) => sum + s.stands.length, 0),
@@ -18,11 +21,12 @@ function summarize(plan: StatementPlan, decisions: Decisions) {
 }
 
 /** Letzter Schritt: Zusammenfassung und Übernahme. Bei Fehler bleiben die Entscheidungen erhalten. */
-export function StatementCommit({ api, importId, plan, decisions, accounts, onBack, onNavigate }: {
+export function StatementCommit({ api, importId, plan, decisions, groups, accounts, onBack, onNavigate }: {
   api: StatementsApi;
   importId: string;
   plan: StatementPlan;
   decisions: Decisions;
+  groups: DraftGroup[];
   accounts: AccountChoices;
   onBack(): void;
   onNavigate(screen: ScreenId, month: string): void;
@@ -30,7 +34,7 @@ export function StatementCommit({ api, importId, plan, decisions, accounts, onBa
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<StatementCommitResult | null>(null);
-  const summary = summarize(plan, decisions);
+  const summary = summarize(plan, decisions, groups);
 
   async function onCommit() {
     setBusy(true);
@@ -38,7 +42,9 @@ export function StatementCommit({ api, importId, plan, decisions, accounts, onBa
     try {
       // Neue Zeilen schicken Text und Kategorie so, wie sie angezeigt sind. Übertrag ohne eigene Kategorie
       // bleibt leer, der Server setzt dann „Eigene Konten“. Andere Entscheidungen bleiben unverändert.
-      setResult(await api.commit(importId, { accounts, decisions: toCommitDecisions(plan, decisions) }));
+      // Ohne Gruppen fehlt das Feld „groups“ in der Anfrage.
+      const sentGroups = groups.length > 0 ? { groups: toCommitGroups(groups) } : {};
+      setResult(await api.commit(importId, { accounts, decisions: toCommitDecisions(plan, decisions), ...sentGroups }));
     } catch (err) {
       setError(errorText(err));
     } finally {

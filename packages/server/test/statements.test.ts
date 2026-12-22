@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { BookRegistry } from '@mosaix/core';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { buildServer } from '../src/app';
+import { AssistantHub } from '../src/assistant/hub';
 
 const TOKEN = 'a'.repeat(64);
 const HOUR = 60 * 60 * 1000;
@@ -280,4 +281,100 @@ test('preview returns suggestions with their source', async () => {
     categorySource: { kind: 'keyword', word: 'BAECKEREI' },
   });
   expect(typeof (bakery.suggestion as { categoryId: unknown }).categoryId).toBe('number');
+});
+
+// Zwei Zeilen des Girokontos ohne Übertrag, je Zeile die Entscheidung „neu“.
+async function openPreview(app: FastifyInstance, id: string) {
+  const importId = await start(app, id);
+  await upload(app, id, importId, pdf('finanzreport-2025-03-ok.pdf'), 'maerz.pdf');
+  const accounts = await choicesFor(app, id, importId);
+  const plan = (await req(app, 'POST', `/api/books/${id}/statement-imports/${importId}/preview`, { accounts })).json();
+  const decisions: Record<string, object> = {};
+  for (const st of plan.statements) {
+    for (const row of st.rows) {
+      decisions[row.key] = { booking: 'new', ...(row.open.includes('partner') ? { partner: null } : {}) };
+    }
+  }
+  const giro = plan.statements.find((st: { name: string }) => st.name === 'Girokonto');
+  const keys: string[] = giro.rows
+    .filter((row: { partner: string | null; ownTransfer: boolean; open: string[] }) => row.partner === null && (!row.ownTransfer || row.open.includes('partner')))
+    .slice(0, 2)
+    .map((row: { key: string }) => row.key);
+  return { importId, accounts, decisions, keys };
+}
+
+test('checks and commits a group over HTTP', async () => {
+  const app = await make();
+  const id = await book(app);
+  const { importId, accounts, decisions, keys } = await openPreview(app, id);
+  expect(keys).toHaveLength(2);
+  const base = `/api/books/${id}/statement-imports/${importId}`;
+
+  const check = await req(app, 'POST', `${base}/group`, { accounts, decisions, keys });
+  expect(check.statusCode, check.body).toBe(200);
+  expect(check.json()).toEqual({ block: null, candidates: expect.any(Array) });
+
+  const done = await req(app, 'POST', `${base}/commit`, { accounts, decisions, groups: [{ keys, text: 'Sammelbuchung', booking: 'new' }] });
+  expect(done.statusCode, done.body).toBe(200);
+  const booked = (await req(app, 'GET', `/api/books/${id}/transactions?month=2025-03`)).json() as { text: string }[];
+  expect(booked).toHaveLength(done.json().created);
+  expect(booked.filter((t) => t.text === 'Sammelbuchung')).toHaveLength(1);
+});
+
+test('the group check keeps the assistant rows', async () => {
+  const hub = new AssistantHub({ registry: new BookRegistry(dataDir), dataDir: '', launch: null, version: '0.0.0-test' });
+  const releaseRows = vi.fn();
+  vi.spyOn(hub, 'active').mockReturnValue({ releaseRows } as never);
+  const app = await make({ assistant: hub });
+  const id = await book(app);
+  const { importId, accounts, decisions, keys } = await openPreview(app, id);
+  // Die Vorschau gibt die Zeilen des Assistenten frei; der Gruppen-Check darf das nicht.
+  expect(releaseRows).toHaveBeenCalled();
+  releaseRows.mockClear();
+
+  const check = await req(app, 'POST', `/api/books/${id}/statement-imports/${importId}/group`, { accounts, decisions, keys });
+  expect(check.statusCode, check.body).toBe(200);
+  expect(releaseRows).not.toHaveBeenCalled();
+});
+
+test('a commit without groups still works', async () => {
+  const app = await make();
+  const id = await book(app);
+  const { importId, accounts, decisions } = await openPreview(app, id);
+  const done = await req(app, 'POST', `/api/books/${id}/statement-imports/${importId}/commit`, { accounts, decisions });
+  expect(done.statusCode, done.body).toBe(200);
+  expect(done.json().created).toBeGreaterThan(0);
+});
+
+test('the preview answers with group suggestions', async () => {
+  const app = await make();
+  const id = await book(app);
+  // März: Gehalt und Miete derselben Gegenparteien als eine Sammelbuchung.
+  const march = await start(app, id);
+  await upload(app, id, march, pdf('finanzreport-2025-03-ok.pdf'), 'maerz.pdf');
+  const marchAccounts = await choicesFor(app, id, march);
+  const marchPlan = (await req(app, 'POST', `/api/books/${id}/statement-imports/${march}/preview`, { accounts: marchAccounts })).json();
+  const decisions: Record<string, object> = {};
+  for (const st of marchPlan.statements) {
+    for (const row of st.rows) decisions[row.key] = { booking: 'new', ...(row.open.includes('partner') ? { partner: null } : {}) };
+  }
+  const giro = marchPlan.statements.find((st: { name: string }) => st.name === 'Girokonto');
+  const keys: string[] = giro.rows
+    .filter((row: { counterparty: string }) => ['Beispiel GmbH', 'Beispiel Verwaltung'].includes(row.counterparty))
+    .map((row: { key: string }) => row.key);
+  expect(keys).toHaveLength(2);
+  const done = await req(app, 'POST', `/api/books/${id}/statement-imports/${march}/commit`, {
+    accounts: marchAccounts, decisions, groups: [{ keys, text: 'Sammelbuchung', booking: 'new' }],
+  });
+  expect(done.statusCode, done.body).toBe(200);
+
+  // April: dieselben Gegenparteien, also ein Vorschlag mit dem Text aus März.
+  const april = await start(app, id);
+  await upload(app, id, april, pdf('finanzreport-2025-04-ok.pdf'), 'april.pdf');
+  const prev = await req(app, 'POST', `/api/books/${id}/statement-imports/${april}/preview`, { accounts: await choicesFor(app, id, april) });
+  expect(prev.statusCode, prev.body).toBe(200);
+  const groups = prev.json().groups as { month: string; sourceMonth: string; text: string; sumCents: number; keys: string[] }[];
+  expect(groups).toHaveLength(1);
+  expect(groups[0]).toMatchObject({ month: '2025-04', sourceMonth: '2025-03', text: 'Sammelbuchung', sumCents: 125000 });
+  expect(groups[0]!.keys).toHaveLength(2);
 });

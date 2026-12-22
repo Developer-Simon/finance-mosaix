@@ -1,8 +1,8 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { MosaixError, NotFoundError, type BookRegistry } from '@mosaix/core';
 import {
-  attachSuggestions, commitStatements, planStatements, proposeStatementAccounts, readStatement,
-  type AccountChoices, type ReadResult, type RejectionReason, type RowDecision, type StatementFile,
+  attachSuggestions, commitStatements, groupCheck, planStatements, proposeStatementAccounts, readStatement,
+  type AccountChoices, type ReadResult, type RejectionReason, type RowDecision, type StatementFile, type StatementGroup,
 } from '@mosaix/core/statements';
 import type { BookSessions } from '../sessions';
 import { errorResponses as errors } from '../schemas';
@@ -146,7 +146,46 @@ const commitBody = {
   type: 'object',
   required: ['accounts', 'decisions'],
   additionalProperties: false,
-  properties: { accounts: accountChoices, decisions },
+  properties: {
+    accounts: accountChoices,
+    decisions,
+    // Zusammengerechnete Zeilen; der Kern prüft, ob sie zusammenpassen.
+    groups: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['keys', 'text', 'booking'],
+        additionalProperties: false,
+        properties: {
+          keys: { type: 'array', minItems: 2, items: { type: 'string' } },
+          text: { type: 'string', maxLength: 200 },
+          booking: {
+            oneOf: [
+              { type: 'string', enum: ['new'] },
+              {
+                type: 'object',
+                required: ['link'],
+                additionalProperties: false,
+                properties: { link: { type: 'integer' } },
+              },
+            ],
+          },
+        },
+      },
+    },
+  },
+} as const;
+
+// Prüfung einer Gruppe; ohne Schreibzugriff. Mit weniger als zwei Zeilen antwortet der Kern mit „too_few“.
+const groupBody = {
+  type: 'object',
+  required: ['accounts', 'decisions', 'keys'],
+  additionalProperties: false,
+  properties: {
+    accounts: accountChoices,
+    decisions,
+    keys: { type: 'array', items: { type: 'string' } },
+  },
 } as const;
 
 type ImportParams = { Params: { id: string; importId: string } };
@@ -394,7 +433,30 @@ export const statementRoutes: FastifyPluginAsync<StatementRoutesOptions> = async
     },
   );
 
-  app.post<ImportParams & { Body: { accounts: AccountChoices; decisions: Record<string, RowDecision> } }>(
+  app.post<ImportParams & { Body: { accounts: AccountChoices; decisions: Record<string, RowDecision>; keys: string[] } }>(
+    '/api/books/:id/statement-imports/:importId/group',
+    {
+      schema: {
+        params: importParams,
+        body: groupBody,
+        operationId: 'checkStatementGroup',
+        summary: 'Prüft, ob die Zeilen als eine Buchung zusammengerechnet werden können, und nennt passende Buchungen. Schreibt nichts.',
+        tags: ['statements'],
+        response: {
+          200: { description: 'Ergebnis der Prüfung', $ref: 'StatementGroupCheck#' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request) => {
+      const { id, importId } = request.params;
+      const session = sessions.statements.get(id, importId);
+      const plan = planStatements(db(id), session.files, request.body.accounts);
+      return groupCheck(db(id), plan, request.body.keys, request.body.decisions);
+    },
+  );
+
+  app.post<ImportParams & { Body: { accounts: AccountChoices; decisions: Record<string, RowDecision>; groups?: StatementGroup[] } }>(
     '/api/books/:id/statement-imports/:importId/commit',
     {
       schema: {
@@ -416,6 +478,7 @@ export const statementRoutes: FastifyPluginAsync<StatementRoutesOptions> = async
         files: session.files,
         accounts: request.body.accounts,
         decisions: request.body.decisions,
+        groups: request.body.groups,
       });
       sessions.statements.drop(id, importId);
       onRowsReset(id);

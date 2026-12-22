@@ -1,7 +1,8 @@
 import type { FastifyPluginAsync } from 'fastify';
 import {
-  createCategory, createCombinedAccount, deleteCategory, deleteCombinedAccount, listAccounts, listCategories, listTransactions,
-  mergeAccount, mergeCategory, rememberedCategoryId, setTransferCategory, TRANSFER_CATEGORY, updateCategory, updateCombinedAccount,
+  combineCheck, combineTransactions, createCategory, createCombinedAccount, deleteCategory, deleteCombinedAccount, listAccounts,
+  listCategories, listTransactions, mergeAccount, mergeCategory, rememberedCategoryId, separateTransaction, setTransferCategory,
+  TRANSFER_CATEGORY, updateCategory, updateCombinedAccount,
   type BookRegistry, type LedgerOp, type NewAccountInput,
 } from '@mosaix/core';
 import type { BookSessions } from '../sessions';
@@ -158,6 +159,21 @@ const opSchema = {
       properties: { type: { const: 'delete' }, id: idSchema },
     },
   ],
+} as const;
+
+const transactionParams = {
+  type: 'object',
+  required: ['id', 'transactionId'],
+  properties: { id: { type: 'string' }, transactionId: idSchema },
+} as const;
+
+const idsBody = {
+  type: 'object',
+  required: ['ids'],
+  additionalProperties: false,
+  properties: {
+    ids: { type: 'array', minItems: 1, maxItems: 5000, items: idSchema },
+  },
 } as const;
 
 const batchBody = {
@@ -449,6 +465,65 @@ export const ledgerRoutes: FastifyPluginAsync<LedgerRoutesOptions> = async (app,
     async (request) => {
       const history = sessions.history(request.params.id);
       const result = history.apply(request.body.ops);
+      return { ...result, ...withHistory(request.params.id) };
+    },
+  );
+
+  app.post<BookParams & { Body: { ids: number[] } }>(
+    '/api/books/:id/transactions/combine-check',
+    {
+      schema: {
+        params: bookParams,
+        body: idsBody,
+        operationId: 'checkCombineTransactions',
+        summary: 'Prüft, ob die Buchungen zusammengerechnet und getrennt werden können. Schreibt nichts.',
+        tags: ['transactions'],
+        response: {
+          200: { description: 'Ergebnis der Prüfung', $ref: 'CombineCheck#' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request) => combineCheck(db(request.params.id), request.body.ids),
+  );
+
+  app.post<BookParams & { Body: { ids: number[] } }>(
+    '/api/books/:id/transactions/combine',
+    {
+      schema: {
+        params: bookParams,
+        body: idsBody,
+        operationId: 'combineTransactions',
+        summary: 'Rechnet mehrere Buchungen zu einer zusammen und legt die Änderung in die Undo-Historie.',
+        tags: ['transactions'],
+        response: {
+          200: { description: 'Ergebnis der Änderungen', $ref: 'BatchResult#' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request) => {
+      const result = combineTransactions(db(request.params.id), sessions.history(request.params.id), request.body.ids);
+      return { ...result, ...withHistory(request.params.id) };
+    },
+  );
+
+  app.post<{ Params: { id: string; transactionId: number } }>(
+    '/api/books/:id/transactions/:transactionId/separate',
+    {
+      schema: {
+        params: transactionParams,
+        operationId: 'separateTransaction',
+        summary: 'Trennt eine zusammengerechnete Buchung wieder in ihre Umsätze und legt die Änderung in die Undo-Historie.',
+        tags: ['transactions'],
+        response: {
+          200: { description: 'Ergebnis der Trennung', $ref: 'BatchResult#' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request) => {
+      const result = separateTransaction(db(request.params.id), sessions.history(request.params.id), request.params.transactionId);
       return { ...result, ...withHistory(request.params.id) };
     },
   );

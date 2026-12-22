@@ -97,6 +97,11 @@
 .row-menu { min-width: 196px; }
 .row-menu .menu-item:disabled { opacity: .4; cursor: default; }
 .row-menu .menu-item:disabled:hover { background: none; }
+/* Gesperrt mit Grund: nur Icon und Beschriftung blass, der Grund bleibt lesbar. */
+.row-menu .menu-item.has-reason:disabled { opacity: 1; }
+.row-menu .menu-item.has-reason:disabled .icon, .row-menu .menu-item.has-reason:disabled .menu-label { opacity: .4; }
+.menu-text { display: flex; flex-direction: column; min-width: 0; }
+.menu-reason { max-width: 220px; font-size: 12px; color: var(--text-2); }
 .row-menu .month-grid { width: 232px; padding: 4px; }
 .row-menu .menu-item.danger { color: var(--danger); }
 @media (hover: hover) and (pointer: fine) { .row-menu .menu-item.danger:hover { background: var(--danger-soft); } }

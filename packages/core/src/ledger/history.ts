@@ -12,8 +12,8 @@ import type { ImportStatementsOp, StatementSnapshot } from '../statements/store'
 import type { BatchResult, ImportSourceInput, LedgerOp, LinkRef } from './types';
 
 type Row = Record<string, unknown>;
-// origins: Ids der Auszugszeilen, die auf die Buchung zeigen.
-interface Snap { tx: Row; lines: Row[]; source: Row | null; origins: number[] }
+// origins: Auszugszeilen, die auf die Buchung zeigen, mit ihrer Teilzeile.
+interface Snap { tx: Row; lines: Row[]; source: Row | null; origins: { id: number; lineId: number | null }[] }
 type Snapshot = Map<number, Snap | null>;
 interface Step {
   before: Snapshot; after: Snapshot;
@@ -35,8 +35,8 @@ function snapshot(db: Db, ids: readonly number[]): Snapshot {
     }
     const lines = db.prepare('SELECT * FROM transaction_lines WHERE transaction_id = ? ORDER BY id').all(id) as Row[];
     const source = (db.prepare('SELECT * FROM import_sources WHERE transaction_id = ?').get(id) as Row | undefined) ?? null;
-    const origins = (db.prepare('SELECT id FROM statement_sources WHERE transaction_id = ? ORDER BY id').all(id) as { id: number }[])
-      .map((r) => r.id);
+    const origins = (db.prepare('SELECT id, line_id FROM statement_sources WHERE transaction_id = ? ORDER BY id').all(id) as { id: number; line_id: number | null }[])
+      .map((r) => ({ id: r.id, lineId: r.line_id }));
     result.set(id, { tx, lines, source, origins });
   }
   return result;
@@ -74,7 +74,9 @@ function restore(db: Db, snap: Snapshot, scope: StateScope, state: StateSnapshot
     restoreTransfers(db, statements);
     for (const [id, s] of snap) {
       if (!s) continue;
-      for (const origin of s.origins) db.prepare('UPDATE statement_sources SET transaction_id = ? WHERE id = ?').run(id, origin);
+      for (const origin of s.origins) {
+        db.prepare('UPDATE statement_sources SET transaction_id = ?, line_id = ? WHERE id = ?').run(id, origin.lineId, origin.id);
+      }
     }
   })();
 }

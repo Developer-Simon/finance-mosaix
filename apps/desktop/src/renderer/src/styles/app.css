@@ -36,6 +36,8 @@ main { display:flex; flex-direction:column; min-width:0; min-height:0; overflow:
 .btn { border:1px solid var(--line-strong); background:var(--surface); font-weight:500; }
 .btn.primary { background:var(--accent); color:#fff; border-color:transparent; }
 @media (prefers-color-scheme: dark) { .btn.primary { background:#6366F1; } }
+/* Naheliegende Aktion neben der einen gefüllten Hauptaktion einer Ansicht */
+.btn.tinted { background:var(--accent-soft); color:var(--accent); border-color:transparent; font-weight:600; }
 .btn:active { transform: scale(.97); transition: transform 100ms var(--ease-out); }
 .seg { position:relative; display:inline-grid; grid-auto-flow:column; grid-auto-columns:1fr; background:var(--line); border-radius:8px; padding:2px; }
 .seg button { all:unset; position:relative; z-index:1; padding:4px 14px; text-align:center; cursor:default; font-weight:500; }

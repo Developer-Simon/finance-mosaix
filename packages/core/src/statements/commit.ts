@@ -8,12 +8,14 @@ import { createAccount } from '../ledger/accounts';
 import type { LedgerHistory } from '../ledger/history';
 import { rememberedCategory, TRANSFER_CATEGORY } from '../ledger/metaCategory';
 import { getTransaction } from '../ledger/transactions';
+import { combineParts, joinNotes, mainPart } from '../ledger/combine';
 import type { BookingRef, LedgerOp, SourceRef, StateOp, StatementInput, StatementLineInput } from '../ledger/types';
 import { dropIgnored, proposeStatementAccounts, type AccountChoices, type ResolvedChoices, type LedgerTarget, type StatementFile } from './accounts.ts';
-import { monthStands, planStatements, type BookingChoice, type StatementRow } from './plan.ts';
+import { groupCheck, rowPart, type StatementGroup } from './groups.ts';
+import { monthStands, planStatements, type BookingChoice, type RowDecision, type StatementRow } from './plan.ts';
 
-export interface RowDecision { booking?: BookingChoice; partner?: string | null; text?: string; categoryId?: number | null }
-export interface StatementCommitRequest { files: StatementFile[]; accounts: AccountChoices; decisions: Record<string, RowDecision> }
+export type { RowDecision };
+export interface StatementCommitRequest { files: StatementFile[]; accounts: AccountChoices; decisions: Record<string, RowDecision>; groups?: StatementGroup[] }
 export interface StatementCommitResult {
   created: number; linked: number; skipped: number; pairs: number; balances: number; conflicts: number;
   needsSplit: boolean; month: string | null;          // letzter Monat mit Umsatz oder Stand
@@ -64,6 +66,27 @@ export function commitStatements(db: Db, history: LedgerHistory, backup: () => s
     }
     choiceOf.set(row.key, choice);
   }
+
+  // Gruppen: Alle Prüfungen vor der Sicherung. Eine Zeile gehört höchstens zu einer Gruppe.
+  const conflict = (message: string) => new UnresolvedConflictsError(message);
+  const groupByKey = new Map<string, StatementGroup>();
+  for (const group of request.groups ?? []) {
+    if ([...group.text].length > 200) throw conflict('Der Text der Gruppe ist zu lang.');
+    for (const key of group.keys) {
+      if (!rowByKey.has(key)) throw conflict('Eine Gruppe passt zu keiner Zeile.');
+      if (groupByKey.has(key)) throw conflict('Eine Zeile steht in zwei Gruppen.');
+      if (choiceOf.get(key) !== 'new') throw conflict('Eine Zeile der Gruppe wird nicht neu gebucht.');
+      groupByKey.set(key, group);
+    }
+    const { block, candidates } = groupCheck(db, plan, group.keys, req.decisions);
+    if (block !== null) throw conflict('Die Zeilen lassen sich nicht zusammenrechnen.');
+    if (group.booking !== 'new') {
+      const id = group.booking.link;
+      if (!candidates.some((c) => c.transactionId === id)) throw conflict('Die verknüpfte Buchung passt nicht zur Gruppe.');
+      if (linkedIds.has(id)) throw conflict('Dieselbe Buchung ist zweimal verknüpft.');
+      linkedIds.add(id);
+    }
+  }
   const isSkip = (key: string): boolean => choiceOf.get(key) === 'skip';
 
   // Paare: Eine Seite nennt die andere, und diese sagt nicht ausdrücklich etwas anderes. Übersprungene Seiten bilden kein Paar.
@@ -98,11 +121,12 @@ export function commitStatements(db: Db, history: LedgerHistory, backup: () => s
     partnerOf.set(partner, row.key);
     pairKeys.push([row.key, partner]);
   }
+  if (pairKeys.some(([a, b]) => groupByKey.has(a) || groupByKey.has(b))) throw conflict('Eine Zeile der Gruppe gehört zu einem Übertrag.');
   const paired = (key: string): boolean => partnerOf.has(key);
 
-  // Übertragskategorie nur, wenn eine neue Buchung oder eine gespeicherte Paarhälfte sie braucht.
+  // Übertragskategorie nur, wenn eine neue Buchung oder eine gespeicherte Paarhälfte sie braucht. Gruppenzeilen zählen nicht mit.
   const needsTransfer = pairKeys.length > 0 || rows.some(({ row }) => choiceOf.get(row.key) === 'new'
-    && decisionOf(row.key).categoryId === undefined && (row.ownTransfer || paired(row.key)));
+    && !groupByKey.has(row.key) && decisionOf(row.key).categoryId === undefined && (row.ownTransfer || paired(row.key)));
 
   // 2. Sicherung vor jedem Schreiben.
   const backupFile = backup();
@@ -177,7 +201,7 @@ export function commitStatements(db: Db, history: LedgerHistory, backup: () => s
   const ops: LedgerOp[] = [];
   const stateOps: StateOp[] = [];
   const statementInputs: StatementInput[] = [];
-  const rebook: { sourceId: number; booking: BookingRef; skipped: boolean }[] = [];
+  const rebook: { sourceId: number; booking: BookingRef; skipped: boolean; line?: number | null }[] = [];
   const refOf = new Map<string, SourceRef>();
   let createdCount = 0;
   let linked = 0;
@@ -196,6 +220,44 @@ export function commitStatements(db: Db, history: LedgerHistory, backup: () => s
     return { create: createdCount++ };
   };
 
+  // Gruppe: Bei ihrer ersten Zeile gebucht, danach aus dem Speicher gelesen.
+  const booked = new Map<StatementGroup, { booking: BookingRef; lineOf: Map<string, number | null> }>();
+  const bookGroup = (group: StatementGroup, accountId: number) => {
+    const known = booked.get(group);
+    if (known) return known;
+    const members = group.keys.map((key) => rowByKey.get(key)!);
+    const parts = members.map((row) => rowPart(row, accountId, group.text, decisionOf(row.key)));
+    const lineOf = new Map<string, number | null>();
+    let booking: BookingRef;
+    if (group.booking === 'new') {
+      const combined = combineParts(parts);
+      ops.push({ type: 'create', input: combined.input });
+      booking = { create: createdCount++ };
+      members.forEach((row, i) => lineOf.set(row.key, combined.lineOf[i]![0]!));
+    } else {
+      const tx = getTransaction(db, group.booking.link);
+      ops.push({
+        type: 'update',
+        id: tx.id,
+        input: {
+          ...inputFromTransaction(tx),
+          date: members[mainPart(parts)]!.bookingDate,
+          dateIsEstimated: false,
+          note: joinNotes([tx.note, ...members.map((row) => row.rawText)]),
+        },
+      });
+      booking = { id: tx.id };
+      linked++;
+      for (const row of members) {
+        const same = tx.lines.flatMap((l, i) => (l.amountCents === row.cents ? [i] : []));
+        lineOf.set(row.key, tx.lines.length === 1 ? 0 : same.length === 1 ? same[0]! : null);
+      }
+    }
+    const entry = { booking, lineOf };
+    booked.set(group, entry);
+    return entry;
+  };
+
   for (const st of plan.statements) {
     const file = req.files.find((f) => f.fileName === st.fileName)!;
     const account = file.statement.accounts.find((a) => a.iban === st.iban && a.from === st.from && a.to === st.to)!;
@@ -209,7 +271,13 @@ export function commitStatements(db: Db, history: LedgerHistory, backup: () => s
       const categoryId = decision.categoryId !== undefined ? decision.categoryId : (isTransfer ? ids.transferId : null);
       const text = decision.text ?? row.text;
       let booking: BookingRef = null;
-      if (choice === 'new') {
+      let line: number | null = null;
+      const group = groupByKey.get(row.key);
+      if (group) {
+        const entry = bookGroup(group, accountId);
+        booking = entry.booking;
+        line = entry.lineOf.get(row.key) ?? null;
+      } else if (choice === 'new') {
         booking = newBooking(row, accountId, categoryId, text);
       } else if (typeof choice === 'object') {
         // Verknüpfen: Datum und Notiz kommen aus dem Auszug, Text, Kategorie und Teilzeilen bleiben.
@@ -229,7 +297,7 @@ export function commitStatements(db: Db, history: LedgerHistory, backup: () => s
       }
       if (row.previous !== null) {
         // Gelöschte oder übersprungene Zeile: nur eine neue Buchung wird nachgetragen.
-        if (booking !== null) rebook.push({ sourceId: row.sourceId!, booking, skipped: false });
+        if (booking !== null) rebook.push({ sourceId: row.sourceId!, booking, skipped: false, line });
         continue;
       }
       if (choice === 'skip') skipped++;
@@ -238,7 +306,7 @@ export function commitStatements(db: Db, history: LedgerHistory, backup: () => s
       lines.push({
         bookingDate: row.bookingDate, valueDate: row.valueDate, cents: row.cents, counterparty: row.counterparty,
         counterpartyIban: row.counterpartyIban, operation: row.operation, purpose: row.purpose, rawText: row.rawText,
-        fingerprint: fingerprint!, occurrence: Number(occurrence), skipped: choice === 'skip', booking,
+        fingerprint: fingerprint!, occurrence: Number(occurrence), skipped: choice === 'skip', booking, line,
       });
       refOf.set(row.key, { statement: statementInputs.length, line: lines.length - 1 });
     }

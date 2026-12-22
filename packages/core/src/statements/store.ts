@@ -112,7 +112,7 @@ export function insertStatements(db: Db, snap: StatementSnapshot): void {
   const live = [...snap.values()].filter((s): s is StatementSnap => s !== null);
   for (const s of live) insertRow(db, 'statements', s.row);
   for (const s of live) {
-    for (const src of s.sources) insertRow(db, 'statement_sources', { ...src, transaction_id: null, transfer_source_id: null });
+    for (const src of s.sources) insertRow(db, 'statement_sources', { ...src, transaction_id: null, transfer_source_id: null, line_id: null });
   }
 }
 
@@ -148,6 +148,15 @@ function isPlain(db: Db, txId: number): boolean {
   return lines.length === 1 && lines[0]!.linked_line_id === null && lines[0]!.deps === 0;
 }
 
+/** Teilzeile einer Buchung an Position; fehlende Position ergibt null, eine nicht vorhandene Teilzeile wirft. */
+function lineOf(db: Db, txId: number | null, position: number | null | undefined): number | null {
+  if (position == null) return null;
+  const row = txId === null ? undefined : db.prepare('SELECT id FROM transaction_lines WHERE transaction_id = ? AND position = ?')
+    .get(txId, position) as { id: number } | undefined;
+  if (!row) throw new InvalidTransactionError('Die Teilzeile wurde nicht gefunden.');
+  return row.id;
+}
+
 /** Schreibt einen Auszugs-Batch. Liefert die berührten Auszug-IDs. created = IDs der create-Operationen des Batches. */
 export function applyStatementImport(db: Db, op: ImportStatementsOp, created: readonly number[]): number[] {
   const touched: number[] = [];
@@ -178,13 +187,14 @@ export function applyStatementImport(db: Db, op: ImportStatementsOp, created: re
         continue;
       }
       position += 1;
+      const txId = bookingId(created, line.booking);
       const info = db.prepare(
         `INSERT INTO statement_sources (statement_id, bank_account_id, position, booking_date, value_date, amount_cents,
-           counterparty, counterparty_iban, operation, purpose, raw_text, fingerprint, occurrence, transaction_id, skipped)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           counterparty, counterparty_iban, operation, purpose, raw_text, fingerprint, occurrence, transaction_id, skipped, line_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(statementId, st.bankAccountId, position, line.bookingDate, line.valueDate, line.cents, line.counterparty,
         line.counterpartyIban, line.operation, line.purpose, line.rawText, line.fingerprint, line.occurrence,
-        bookingId(created, line.booking), line.skipped ? 1 : 0);
+        txId, line.skipped ? 1 : 0, lineOf(db, txId, line.line));
       ids.push(Number(info.lastInsertRowid));
     }
     lineSourceIds.push(ids);
@@ -192,8 +202,9 @@ export function applyStatementImport(db: Db, op: ImportStatementsOp, created: re
   for (const r of op.rebook) {
     const row = db.prepare('SELECT statement_id FROM statement_sources WHERE id = ?').get(r.sourceId) as { statement_id: number } | undefined;
     if (!row) throw new InvalidTransactionError('Die Auszugszeile wurde nicht gefunden.');
-    db.prepare('UPDATE statement_sources SET transaction_id = ?, skipped = ? WHERE id = ?')
-      .run(bookingId(created, r.booking), r.skipped ? 1 : 0, r.sourceId);
+    const txId = bookingId(created, r.booking);
+    db.prepare('UPDATE statement_sources SET transaction_id = ?, skipped = ?, line_id = ? WHERE id = ?')
+      .run(txId, r.skipped ? 1 : 0, lineOf(db, txId, r.line), r.sourceId);
     touched.push(row.statement_id);
   }
   const resolve = (ref: SourceRef): number => {

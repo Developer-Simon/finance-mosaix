@@ -218,6 +218,18 @@ const batchResult = {
   },
 } as const;
 
+const combineCheck = {
+  $id: 'CombineCheck',
+  type: 'object',
+  required: ['combine', 'separate'],
+  additionalProperties: false,
+  properties: {
+    // Grund, warum sich die Buchungen nicht zusammenrechnen lassen; null, wenn sie es können.
+    combine: { type: ['string', 'null'], enum: ['too_few', 'account', 'month', 'transfer', 'correction', 'linked', null] },
+    separate: { type: 'string', enum: ['hidden', 'blocked', 'ready'] },
+  },
+} as const;
+
 const categoryKeySchema = {
   $id: 'CategoryKey',
   oneOf: [{ type: 'integer' }, { type: 'string', pattern: '^new:' }, { type: 'null' }],
@@ -1147,6 +1159,24 @@ const statementPlan = {
     },
     omitted: { type: 'array', items: { type: 'string' } },
     transferCategoryId: nullableInt,
+    // Vorschläge, Buchungen früherer Monate zusammenzurechnen.
+    groups: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['id', 'keys', 'month', 'sourceMonth', 'text', 'sumCents', 'categories'],
+        additionalProperties: false,
+        properties: {
+          id: { type: 'string' },
+          keys: { type: 'array', items: { type: 'string' } },
+          month: { type: 'string' },
+          sourceMonth: { type: 'string' },
+          text: { type: 'string' },
+          sumCents: { type: 'integer' },
+          categories: { type: 'object', additionalProperties: { type: ['integer', 'null'] } },
+        },
+      },
+    },
   },
 } as const;
 
@@ -1170,6 +1200,18 @@ const statementCommitResult = {
     backupFile: { type: 'string' },
     canUndo: { type: 'boolean' },
     canRedo: { type: 'boolean' },
+  },
+} as const;
+
+// Ergebnis der Gruppenprüfung: Grund je Blockierung (null, wenn zusammenrechenbar) und passende Buchungen.
+const statementGroupCheck = {
+  $id: 'StatementGroupCheck',
+  type: 'object',
+  required: ['block', 'candidates'],
+  additionalProperties: false,
+  properties: {
+    block: { type: ['string', 'null'], enum: ['too_few', 'account', 'month', 'transfer', 'correction', 'linked', null] },
+    candidates: { type: 'array', items: statementCandidate },
   },
 } as const;
 
@@ -1389,7 +1431,8 @@ export const SCHEMAS = [
   totals, monthTotals, breakdownGroup, overviewReport, trendPoint, trendReport, cashFlow, dataMonths,
   exportWarning, exportSummarySchema,
   bankAccount, balanceSummary, bankRow, balanceCorrection, balanceGroup, pendingCorrection, balanceReport, splitProposal, mergePreview, transferCategory,
-  statementRejection, statementFileResult, statementAccountProposal, suggestionSource, suggestion, statementRow, statementPlan, statementCommitResult,
+  statementRejection, statementFileResult, statementAccountProposal, suggestionSource, suggestion, statementRow, statementPlan, statementCommitResult, statementGroupCheck,
+  combineCheck,
   ruleInput, suggestionRule, learnedEntry, ruleOverview,
   assistantStatus, assistantView, scopeSample,
 ] as const;

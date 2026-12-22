@@ -4,8 +4,10 @@ import type {
   Category,
   CategoryKind,
   CategoryNode,
+  CombineBlock,
   LedgerOp,
   NewAccountInput,
+  SeparateState,
   Transaction,
 } from '@mosaix/core';
 import type { RuleInput, RuleOverview, SuggestionRule } from '@mosaix/core/suggestions';
@@ -33,6 +35,9 @@ export interface LedgerApi {
   undo(): Promise<BatchResult & HistoryState>;
   redo(): Promise<BatchResult & HistoryState>;
   history(): Promise<HistoryState>;
+  combineCheck(ids: number[]): Promise<{ combine: CombineBlock | null; separate: SeparateState }>;
+  combine(ids: number[]): Promise<BatchResult & HistoryState>;
+  separate(id: number): Promise<BatchResult & HistoryState>;
   transferCategory(): Promise<TransferCategory>;
   setTransferCategory(categoryId: number): Promise<TransferCategory>;
   suggestionRules(): Promise<RuleOverview>;
@@ -75,6 +80,9 @@ export function createLedgerApi(request: Request, bookId: string): LedgerApi {
     undo: () => request('POST', `${base}/undo`),
     redo: () => request('POST', `${base}/redo`),
     history: () => request('GET', `${base}/history`),
+    combineCheck: (ids) => request('POST', `${base}/transactions/combine-check`, { ids }),
+    combine: (ids) => request('POST', `${base}/transactions/combine`, { ids }),
+    separate: (id) => request('POST', `${base}/transactions/${id}/separate`),
     transferCategory: () => request('GET', `${base}/transfer-category`),
     setTransferCategory: (categoryId) => request('PUT', `${base}/transfer-category`, { categoryId }),
     suggestionRules: () => request('GET', `${base}/suggestion-rules`),

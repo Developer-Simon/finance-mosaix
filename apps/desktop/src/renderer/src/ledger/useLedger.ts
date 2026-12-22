@@ -56,11 +56,12 @@ export function useLedger(api: LedgerApi, month: string, q: string) {
     void Promise.all([reloadMeta(), loadTransactions()]);
   }, [reloadMeta, loadTransactions]);
 
-  const apply = useCallback(
-    async (ops: LedgerOp[]): Promise<BatchResult | null> => {
+  // Schreibt über `step`: Fehler landen im Fehlerstand, danach werden die Buchungen neu geladen.
+  const change = useCallback(
+    async (step: () => Promise<BatchResult & HistoryState>): Promise<BatchResult | null> => {
       let result: BatchResult | null = null;
       try {
-        const res = await api.batch(ops);
+        const res = await step();
         result = res;
         setState((s) => ({ ...s, error: null, history: { canUndo: res.canUndo, canRedo: res.canRedo } }));
       } catch (err) {
@@ -69,8 +70,12 @@ export function useLedger(api: LedgerApi, month: string, q: string) {
       await loadTransactions();
       return result;
     },
-    [api, loadTransactions],
+    [loadTransactions],
   );
+
+  const apply = useCallback((ops: LedgerOp[]) => change(() => api.batch(ops)), [api, change]);
+  const combine = useCallback((ids: number[]) => change(() => api.combine(ids)), [api, change]);
+  const separate = useCallback((id: number) => change(() => api.separate(id)), [api, change]);
 
   const runHistory = useCallback(
     async (step: () => Promise<BatchResult & HistoryState>): Promise<void> => {
@@ -90,5 +95,5 @@ export function useLedger(api: LedgerApi, month: string, q: string) {
 
   const reload = useCallback(() => Promise.all([reloadMeta(), loadTransactions()]).then(() => undefined), [reloadMeta, loadTransactions]);
 
-  return { ...state, apply, undo, redo, reloadMeta, reload };
+  return { ...state, apply, combine, separate, undo, redo, reloadMeta, reload };
 }

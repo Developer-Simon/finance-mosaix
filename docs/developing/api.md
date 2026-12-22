@@ -64,6 +64,9 @@ The table lists every route by group. The tables are generated from `packages/se
 |---|---|---|---|
 | `GET` | `/api/books/{id}/transactions` | `listTransactions` | List the bookings of a month, or the matches of a search |
 | `POST` | `/api/books/{id}/transactions/batch` | `applyLedgerBatch` | Apply several booking changes atomically as one undo step |
+| `POST` | `/api/books/{id}/transactions/combine-check` | `checkCombineTransactions` | Check whether bookings can be combined or separated, without writing anything |
+| `POST` | `/api/books/{id}/transactions/combine` | `combineTransactions` | Combine several bookings into one as one undo step |
+| `POST` | `/api/books/{id}/transactions/{transactionId}/separate` | `separateTransaction` | Separate a combined booking into its statement transactions as one undo step |
 
 ### Undo and redo
 
@@ -130,6 +133,7 @@ The import of bank statements (PDF) runs in a session, as the Excel import does.
 | `GET` | `/api/books/{id}/statement-imports/{importId}/accounts` | `getStatementAccounts` | Suggest a bank account and a booking account for each IBAN of the accepted files; each suggestion carries the `kind` (`null` when the document does not show it) and `accountByKind`, the booking account per kind |
 | `POST` | `/api/books/{id}/statement-imports/{importId}/drafts/{sha256}/accept` | `acceptStatementDraft` | Accept a statement whose balances do not add up, with corrected opening and closing balances per IBAN; the answer is the accepted file |
 | `POST` | `/api/books/{id}/statement-imports/{importId}/preview` | `previewStatementImport` | Compare the statements with the bookings and balances, without writing anything |
+| `POST` | `/api/books/{id}/statement-imports/{importId}/group` | `checkStatementGroup` | Check whether statement rows can be combined into one booking, and name matching bookings, without writing anything |
 | `POST` | `/api/books/{id}/statement-imports/{importId}/commit` | `commitStatementImport` | Apply the statements as one undo step; the session is discarded |
 | `DELETE` | `/api/books/{id}/statement-imports/{importId}` | `deleteStatementImport` | Discard a session without applying it |
 

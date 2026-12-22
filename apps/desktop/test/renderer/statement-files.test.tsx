@@ -24,6 +24,7 @@ function rendered(addFileImpl: StatementsApi['addFile']) {
     removeFile: vi.fn(async () => {}),
     accounts: vi.fn(async () => []),
     preview: vi.fn(),
+    group: vi.fn(),
     commit: vi.fn(),
     discard: vi.fn(async () => {}),
     acceptDraft: vi.fn(async () => {

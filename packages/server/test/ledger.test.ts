@@ -168,3 +168,88 @@ test('DELETE removes an unused pair, answers 409 bank_account_in_use with a bala
   expect((await req(app, 'DELETE', `/api/books/${id}/accounts/${unused}`)).statusCode).toBe(204);
   expect((await req(app, 'GET', `/api/books/${id}/accounts`)).json().map((a: any) => a.id)).not.toContain(unused);
 });
+
+const MONTH = '2025-03';
+const FIXTURES = path.join(__dirname, '../../core/test/fixtures/statements/comdirect');
+const upload = (app: FastifyInstance, id: string, importId: string, body: Buffer, name: string) => app.inject({
+  method: 'POST', url: `/api/books/${id}/statement-imports/${importId}/files`, payload: body,
+  headers: { ...auth, 'content-type': 'application/octet-stream', 'x-file-name': encodeURIComponent(name) },
+});
+
+// Importiert den März-Auszug über die Kontoauszug-Routen; danach stehen die Umsätze als Buchungen im Buch.
+async function importMarch(app: FastifyInstance, id: string) {
+  const importId = (await req(app, 'POST', `/api/books/${id}/statement-imports`)).json().importId as string;
+  const up = await upload(app, id, importId, fs.readFileSync(path.join(FIXTURES, 'finanzreport-2025-03-ok.pdf')), 'maerz.pdf');
+  expect(up.statusCode).toBe(200);
+  const proposals = (await req(app, 'GET', `/api/books/${id}/statement-imports/${importId}/accounts`)).json() as {
+    iban: string; bank: object; account: number | string | null; settled: boolean;
+  }[];
+  const accounts: Record<string, { bank: object; account: number | string }> = {};
+  for (const p of proposals) if (!p.settled) accounts[p.iban] = { bank: p.bank, account: p.account ?? 'new:Girokonto' };
+  const plan = (await req(app, 'POST', `/api/books/${id}/statement-imports/${importId}/preview`, { accounts })).json();
+  const decisions: Record<string, object> = {};
+  for (const row of plan.statements[0].rows) {
+    decisions[row.key] = { booking: row.booking ?? 'new', ...(row.open.includes('partner') ? { partner: null } : {}) };
+  }
+  expect((await req(app, 'POST', `/api/books/${id}/statement-imports/${importId}/commit`, { accounts, decisions })).statusCode).toBe(200);
+}
+
+test('checks, combines, undoes and separates bookings over HTTP', async () => {
+  const app = await make();
+  const id = await book(app);
+  await importMarch(app, id);
+  const txs = (await req(app, 'GET', `/api/books/${id}/transactions?month=${MONTH}`)).json();
+  const [first, second] = txs.filter((t: any) => t.accountId === txs[0].accountId).slice(0, 2);
+  const ids = [first.id, second.id];
+
+  const check = (await req(app, 'POST', `/api/books/${id}/transactions/combine-check`, { ids })).json();
+  expect(check).toEqual({ combine: null, separate: 'hidden' });
+
+  const combined = await req(app, 'POST', `/api/books/${id}/transactions/combine`, { ids });
+  expect(combined.statusCode).toBe(200);
+  expect(combined.json()).toMatchObject({ updated: [expect.any(Number)], deleted: [expect.any(Number)], canUndo: true, canRedo: false });
+  const keep = combined.json().updated[0] as number;
+  expect((await req(app, 'POST', `/api/books/${id}/transactions/combine-check`, { ids: [keep] })).json().separate).toBe('ready');
+
+  expect((await req(app, 'POST', `/api/books/${id}/undo`)).json()).toMatchObject({ canUndo: true, canRedo: true });
+  const back = (await req(app, 'GET', `/api/books/${id}/transactions?month=${MONTH}`)).json().map((t: any) => t.id);
+  expect(back).toEqual(expect.arrayContaining(ids));
+  expect((await req(app, 'POST', `/api/books/${id}/redo`)).json()).toMatchObject({ canUndo: true, canRedo: false });
+
+  const separated = await req(app, 'POST', `/api/books/${id}/transactions/${keep}/separate`);
+  expect(separated.statusCode).toBe(200);
+  expect(separated.json().created).toHaveLength(1);
+});
+
+test('combining the same ids twice answers 404 and changes nothing', async () => {
+  const app = await make();
+  const id = await book(app);
+  await importMarch(app, id);
+  const txs = (await req(app, 'GET', `/api/books/${id}/transactions?month=${MONTH}`)).json();
+  const [first, second] = txs.filter((t: any) => t.accountId === txs[0].accountId).slice(0, 2);
+  const ids = [first.id, second.id];
+  expect((await req(app, 'POST', `/api/books/${id}/transactions/combine`, { ids })).statusCode).toBe(200);
+
+  const before = (await req(app, 'GET', `/api/books/${id}/transactions?month=${MONTH}`)).json();
+  const history = (await req(app, 'GET', `/api/books/${id}/history`)).json();
+  const again = await req(app, 'POST', `/api/books/${id}/transactions/combine`, { ids });
+  expect(again.statusCode).toBe(404);
+  expect((await req(app, 'GET', `/api/books/${id}/transactions?month=${MONTH}`)).json()).toEqual(before);
+  expect((await req(app, 'GET', `/api/books/${id}/history`)).json()).toEqual(history);
+});
+
+test('bookings of two accounts answer 409 cannot_combine', async () => {
+  const app = await make();
+  const id = await book(app);
+  const giro = (await req(app, 'POST', `/api/books/${id}/accounts`, { name: 'Giro' })).json().id;
+  const created = (await req(app, 'POST', `/api/books/${id}/transactions/batch`, { ops: [
+    { type: 'create', input: { date: '2026-06-03', accountId: 1, text: 'A', lines: [{ categoryId: null, amountCents: -500 }] } },
+    { type: 'create', input: { date: '2026-06-04', accountId: giro, text: 'B', lines: [{ categoryId: null, amountCents: -700 }] } },
+  ] })).json().created as number[];
+
+  const check = (await req(app, 'POST', `/api/books/${id}/transactions/combine-check`, { ids: created })).json();
+  expect(check.combine).toBe('account');
+  const res = await req(app, 'POST', `/api/books/${id}/transactions/combine`, { ids: created });
+  expect(res.statusCode).toBe(409);
+  expect(res.json()).toEqual({ error: 'cannot_combine', message: expect.any(String) });
+});
