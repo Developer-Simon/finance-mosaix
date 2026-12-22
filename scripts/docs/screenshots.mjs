@@ -89,6 +89,13 @@ async function goTo(page, label) {
   await page.locator('button.nav', { hasText: label }).click({ force: true });
 }
 
+/** Clicks the primary Next button once it is enabled: the import steps enable it when they are ready. */
+async function clickNext(page) {
+  await page.waitForFunction(() => [...document.querySelectorAll('button.btn.primary')]
+    .some((b) => b.textContent === 'Next' && !b.disabled));
+  await page.locator('button.btn.primary', { hasText: 'Next' }).click({ force: true });
+}
+
 async function welcomeShot(demoRoot) {
   const dir = path.join(demoRoot, 'welcome');
   fs.mkdirSync(dir);
@@ -110,6 +117,10 @@ async function main() {
   await page.waitForSelector('.book-switcher > button.book');
   await pickBook(page, 'Household');
   await page.waitForSelector('.reports, .ledger-body');
+  // Fix the month, so the screenshots do not depend on the date they are taken.
+  await page.locator('.month-trigger').click({ force: true });
+  await page.locator('.month-grid button[aria-label^="December"]').click({ force: true });
+  await page.waitForFunction(() => document.querySelector('.month-trigger')?.textContent?.includes('December 2026'));
   await shot(app, 'overview');
 
   await goTo(page, 'Transactions');
@@ -147,6 +158,34 @@ async function main() {
   await page.waitForSelector('.export-card, .content');
   await shot(app, 'export');
 
+  // The statement imports and the balances come last: they change the stands of the Household book.
+  await goTo(page, 'Balances');
+  await page.waitForSelector('.balances-table');
+  await shot(app, 'balances');
+
+  const statements = path.join(root, 'packages/core/test/fixtures/statements');
+  await goTo(page, 'Import');
+  await page.locator('.import-hub input[type=file]').setInputFiles(path.join(statements, 'comdirect/finanzreport-2025-03-ok.pdf'));
+  await clickNext(page);
+  await clickNext(page);
+  await page.locator('.commit-go').click({ force: true });
+  await page.waitForSelector('.import-done');
+
+  // A second statement, reviewed but not imported. Another menu item first, so the import starts afresh.
+  await goTo(page, 'Balances');
+  await page.waitForSelector('.balances-table');
+  await goTo(page, 'Import');
+  await page.locator('.import-hub input[type=file]').setInputFiles(path.join(statements, 'comdirect/finanzreport-2025-04-ok.pdf'));
+  await clickNext(page);
+  await page.waitForSelector('.statement-review');
+  await shot(app, 'statements-review');
+
+  await goTo(page, 'Categories');
+  await page.waitForSelector('.content');
+  await page.locator('.segmented button', { hasText: 'Rules' }).click({ force: true });
+  await page.getByText('Defined', { exact: true }).first().waitFor();
+  await shot(app, 'rules');
+
   // Lock screen of the encrypted book, then unlock it again.
   await pickBook(page, 'Savings plan');
   await page.waitForSelector('.lockscreen input[type=password]');
@@ -162,8 +201,8 @@ async function main() {
   await page.locator('button.btn.primary', { hasText: 'Create budget book' }).click({ force: true });
   // The dialog fades out and blocks the sidebar until it is gone.
   await page.locator('.modal-scrim').waitFor({ state: 'detached' });
-  await goTo(page, 'Excel import');
-  await page.locator('.import-step input[type=file]').setInputFiles(SAMPLE_XLSX);
+  await goTo(page, 'Import');
+  await page.locator('.import-hub input[type=file]').setInputFiles(SAMPLE_XLSX);
   await page.locator('button.btn.primary', { hasText: 'Next' }).waitFor();
   await page.locator('button.btn.primary', { hasText: 'Next' }).click({ force: true });
   await page.evaluate(() => document.querySelectorAll('*').forEach((el) => { el.scrollTop = 0; }));
