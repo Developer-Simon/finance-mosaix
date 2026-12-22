@@ -418,6 +418,7 @@ export const en: Messages = {
   'statements.source.excel': 'from Excel: {text}',
   'statements.source.booking': 'from booking: {text}',
   'statements.source.keyword': 'Keyword: {word}',
+  'statements.source.assistant': 'Assistant',
   'statements.source.text': 'Text: {source}',
   'statements.row.text': 'Text',
   'statements.row.category': 'Category',

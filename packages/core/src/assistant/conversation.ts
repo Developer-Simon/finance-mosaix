@@ -173,6 +173,27 @@ export class Conversation {
     if (changed) this.changed();
   }
 
+  /** Die Prüfung ist beendet oder beginnt neu: Vorschläge verfallen, eine Nachricht mit Anhang endet als abgebrochen. */
+  releaseRows(): void {
+    const running = this.running;
+    if (running !== null && running.rows.length > 0) {
+      this.running = null;
+      this.log.push({ type: 'cancelled', messageId: running.id });
+      this.connector?.cancel(running.id);
+    }
+    this.suggestionMap.clear();
+    this.history.clear();
+    this.changed();
+  }
+
+  /** Wahr, solange „Verwerfen“ für diese Nachricht noch Zeilen ändern kann. */
+  canDiscard(messageId: string): boolean {
+    for (const changes of this.history.values()) {
+      if (changes.some((change) => change.messageId === messageId)) return true;
+    }
+    return false;
+  }
+
   /** Leert Einträge, Anhang und Vorschläge. Der Anschluss bleibt verbunden. */
   close(): void {
     const running = this.running;

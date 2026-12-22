@@ -4,6 +4,7 @@ import { createAccount } from '../src/ledger/accounts.ts';
 import { createTransaction, deleteTransaction, updateTransaction } from '../src/ledger/transactions.ts';
 import { applyStatementImport, fingerprintOf, type ImportStatementsOp } from '../src/statements/store.ts';
 import { planStatements, type StatementPlan } from '../src/statements/plan.ts';
+import { disableParty } from '../src/suggestions/rules.ts';
 import { proposeStatementAccounts, type AccountChoices, type StatementFile } from '../src/statements/accounts.ts';
 import type { StatementLine } from '../src/statements/types.ts';
 import { account, fixtureFile, freshDb, statementFile } from './statement-helpers.ts';
@@ -166,4 +167,20 @@ describe('Auszüge planen', () => {
       { month: '2025-03', cents: 700, conflict: false },
     ]);
   });
+});
+
+test('suggestionsOff is set only for a switched-off counterparty', () => {
+  const db = freshDb();
+  disableParty(db, 'Bäckerei');
+  const files = [statementFile('giro.pdf', [account({ iban: GIRO, lines: [line({ counterparty: 'Bäckerei' }), line({ counterparty: 'Anderes', cents: -100, rawText: 'X' })] })])];
+  const rows = planStatements(db, files, choicesFor(db, files)).statements[0]!.rows;
+  expect(rows.find((r) => r.counterparty === 'Bäckerei')?.suggestionsOff).toBe(true);
+  expect(rows.find((r) => r.counterparty === 'Anderes')?.suggestionsOff).toBe(false);
+});
+
+test('a row without a counterparty is never switched off', () => {
+  const db = freshDb();
+  db.prepare("INSERT INTO suggestion_rules (kind, pattern, normalized, text, category_id) VALUES ('off', '', '', NULL, NULL)").run();
+  const files = [statementFile('giro.pdf', [account({ iban: GIRO, lines: [line({ counterparty: null, operation: '' })] })])];
+  expect(planStatements(db, files, choicesFor(db, files)).statements[0]!.rows[0]!.suggestionsOff).toBe(false);
 });

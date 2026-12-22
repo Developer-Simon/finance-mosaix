@@ -93,3 +93,11 @@ export function disableParty(db: Db, key: string): { id: number; key: string } {
   ).run(normalized, normalized).lastInsertRowid);
   return { id, key: normalized };
 }
+
+/** Die abgeschalteten Gegenparteien als Schlüssel. */
+export function disabledParties(db: Db): Set<string> {
+  return new Set(
+    (db.prepare("SELECT normalized FROM suggestion_rules WHERE kind = 'off'").all() as { normalized: string }[])
+      .map((r) => r.normalized),
+  );
+}

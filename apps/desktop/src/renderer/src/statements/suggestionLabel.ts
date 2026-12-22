@@ -12,6 +12,7 @@ function sourceText(source: SuggestionSource): string {
     case 'excel': return t('statements.source.excel', { text: source.text });
     case 'booking': return t('statements.source.booking', { text: source.text });
     case 'keyword': return t('statements.source.keyword', { word: source.word });
+    case 'assistant': return t('statements.source.assistant');
   }
 }
 

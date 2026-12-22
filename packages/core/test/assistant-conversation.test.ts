@@ -314,3 +314,50 @@ test('send refuses an empty text and a second message', () => {
   conv.send('Frage', []);
   expect(codeOf(() => conv.send('Noch eine', []))).toBe('assistant_unavailable');
 });
+
+test('releaseRows forgets suggestions and keeps the log', () => {
+  const { db, conv } = setup();
+  writeScope(db, scope());
+  const cat = categoryId(db, 'Freigabe');
+  const id = conv.send('Frage', [row()]);
+  conv.callTool(id, 'suggest_categories', { suggestions: [{ ref: 'u1', categoryId: cat }] });
+  conv.reply(id, 'ok');
+  const before = conv.entries.length;
+  expect(conv.suggestions().size).toBe(1);
+
+  conv.releaseRows();
+
+  expect(conv.suggestions().size).toBe(0);
+  expect(conv.entries.length).toBe(before);
+  expect(conv.canDiscard(id)).toBe(false);
+  const reply = conv.entries.find((e) => e.type === 'reply');
+  expect(reply?.type === 'reply' && reply.discarded).toBe(false);
+});
+
+test('releaseRows ends a message with rows but not one without', () => {
+  const { conv } = setup();
+  const withRows = conv.send('Frage', [row()]);
+  conv.releaseRows();
+  expect(conv.busy).toBe(false);
+  const last = conv.entries.at(-1);
+  expect(last).toEqual({ type: 'cancelled', messageId: withRows });
+
+  const { conv: other } = setup();
+  other.send('Frage ohne Anhang', []);
+  other.releaseRows();
+  expect(other.busy).toBe(true);
+});
+
+test('canDiscard is true after a suggestion and false after discard or for unknown ids', () => {
+  const { db, conv } = setup();
+  writeScope(db, scope());
+  const cat = categoryId(db, 'Verwerfen');
+  const id = conv.send('Frage', [row()]);
+  expect(conv.canDiscard(id)).toBe(false);
+  conv.callTool(id, 'suggest_categories', { suggestions: [{ ref: 'u1', categoryId: cat }] });
+  expect(conv.canDiscard(id)).toBe(true);
+  conv.reply(id, 'ok');
+  conv.discard(id);
+  expect(conv.canDiscard(id)).toBe(false);
+  expect(conv.canDiscard('unbekannt')).toBe(false);
+});

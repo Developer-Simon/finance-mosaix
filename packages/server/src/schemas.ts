@@ -1025,7 +1025,7 @@ const suggestionSource = {
   required: ['kind'],
   additionalProperties: false,
   properties: {
-    kind: { type: 'string', enum: ['rule', 'learned', 'excel', 'booking', 'keyword'] },
+    kind: { type: 'string', enum: ['rule', 'learned', 'excel', 'booking', 'keyword', 'assistant'] },
     count: { type: 'integer' },
     text: { type: 'string' },
     word: { type: 'string' },
@@ -1050,7 +1050,7 @@ const statementRow = {
   type: 'object',
   required: [
     'key', 'previous', 'sourceId', 'bookingDate', 'valueDate', 'cents', 'counterparty', 'counterpartyIban',
-    'operation', 'purpose', 'rawText', 'text', 'party', 'suggestion', 'ownTransfer', 'candidates', 'containedIn', 'partners', 'booking', 'partner', 'open',
+    'operation', 'purpose', 'rawText', 'text', 'party', 'suggestionsOff', 'suggestion', 'ownTransfer', 'candidates', 'containedIn', 'partners', 'booking', 'partner', 'open',
   ],
   additionalProperties: false,
   properties: {
@@ -1067,6 +1067,7 @@ const statementRow = {
     rawText: { type: 'string' },
     text: { type: 'string' },
     party: { type: 'string' },
+    suggestionsOff: { type: 'boolean' },
     suggestion: { $ref: 'Suggestion#' },
     ownTransfer: { type: 'boolean' },
     candidates: { type: 'array', items: statementCandidate },

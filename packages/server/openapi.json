@@ -2651,7 +2651,8 @@
               "learned",
               "excel",
               "booking",
-              "keyword"
+              "keyword",
+              "assistant"
             ]
           },
           "count": {
@@ -2722,6 +2723,7 @@
           "rawText",
           "text",
           "party",
+          "suggestionsOff",
           "suggestion",
           "ownTransfer",
           "candidates",
@@ -2791,6 +2793,9 @@
           },
           "party": {
             "type": "string"
+          },
+          "suggestionsOff": {
+            "type": "boolean"
           },
           "suggestion": {
             "$ref": "#/components/schemas/Suggestion"

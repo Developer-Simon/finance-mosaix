@@ -416,6 +416,7 @@ export const de = {
   'statements.source.excel': 'aus Excel: {text}',
   'statements.source.booking': 'aus Buchung: {text}',
   'statements.source.keyword': 'Schlüsselwort: {word}',
+  'statements.source.assistant': 'Assistent',
   'statements.source.text': 'Text: {source}',
   'statements.row.text': 'Text',
   'statements.row.category': 'Kategorie',

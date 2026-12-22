@@ -23,7 +23,8 @@ export type SuggestionSource =
   | { kind: 'learned'; count: number }
   | { kind: 'excel'; text: string }
   | { kind: 'booking'; text: string }
-  | { kind: 'keyword'; word: string };
+  | { kind: 'keyword'; word: string }
+  | { kind: 'assistant' };
 
 /** Ergebnis für einen Umsatz. textSource und categorySource sind null, wenn der Rückfall greift. */
 export interface Suggestion {
