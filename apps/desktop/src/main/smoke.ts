@@ -145,21 +145,27 @@ export async function smokeAssistant(baseUrl: string, token: string, fetchFn: ty
     throw new Error(`smoke assistant switch on: expected 200, got ${on.status}`);
   }
   const { startCommand } = (await on.json()) as { startCommand: string | null };
+  let switchedOff = false;
+  // Schaltet aus; danach muss der Proxy von selbst beenden.
+  const switchOff = async (): Promise<void> => {
+    const off = await put(false);
+    void off.body?.cancel();
+    if (off.status !== 200) throw new Error(`smoke assistant switch off: expected 200, got ${off.status}`);
+    switchedOff = true;
+  };
   try {
     const configFile = startCommand === null ? undefined : /--mcp-config "([^"]+)"/.exec(startCommand)?.[1];
     if (configFile === undefined) throw new Error('smoke assistant: start command has no mcp-config');
     const config = JSON.parse(fs.readFileSync(configFile, 'utf8')) as { mcpServers?: Record<string, McpEntry> };
     const entry = config.mcpServers?.['finance-mosaix'];
     if (!entry) throw new Error('smoke assistant: mcp.json has no finance-mosaix entry');
-    await listTools(entry, spawnFn);
+    await listTools(entry, spawnFn, switchOff);
   } finally {
-    const off = await put(false);
-    void off.body?.cancel();
-    if (off.status !== 200) throw new Error(`smoke assistant switch off: expected 200, got ${off.status}`);
+    if (!switchedOff) await switchOff();
   }
 }
 
-async function listTools(entry: McpEntry, spawnFn: typeof spawn): Promise<void> {
+async function listTools(entry: McpEntry, spawnFn: typeof spawn, switchOff: () => Promise<void>): Promise<void> {
   const child = spawnFn(entry.command, entry.args, {
     env: { ...process.env, ...entry.env },
     stdio: ['pipe', 'pipe', 'ignore'],
@@ -192,7 +198,8 @@ async function listTools(entry: McpEntry, spawnFn: typeof spawn): Promise<void> 
     if (!list.result?.tools?.some((tool) => tool.name === 'wait_for_message')) {
       throw new Error('smoke assistant: wait_for_message missing in tools/list');
     }
-    child.stdin!.end();
+    // stdin bleibt offen: der Proxy endet, weil der Assistent ausgeschaltet wird.
+    await switchOff();
     await within(exited, 5000, 'the end of the proxy process');
   } finally {
     if (child.exitCode === null) child.kill();

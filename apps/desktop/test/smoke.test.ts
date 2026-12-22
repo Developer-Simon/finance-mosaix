@@ -85,6 +85,7 @@ test('smokeAnonymize fails when the anonymizer does not report ok', async () => 
 });
 
 // Ein Fake-Prozess, der MCP-Zeilen beantwortet. `tools` bestimmt, was tools/list liefert.
+// Er endet nicht mehr mit stdin, sondern nur, wenn der Test ihn beendet (wie der Proxy nach dem Ausschalten).
 function fakeProxy(tools: string[], calls: string[]) {
   const child = new EventEmitter() as EventEmitter & { stdin: Writable; stdout: PassThrough; stderr: PassThrough; exitCode: number | null; kill: () => boolean };
   child.stdout = new PassThrough();
@@ -105,7 +106,6 @@ function fakeProxy(tools: string[], calls: string[]) {
       cb();
     },
   });
-  child.stdin.on('finish', () => child.emit('exit', 0));
   return child;
 }
 
@@ -118,19 +118,38 @@ function mcpConfig(): { file: string; startCommand: string } {
   return { file, startCommand: `claude "x" --tools=WaitForMcpServers --mcp-config "${file}" --allowedTools=mcp__finance-mosaix` };
 }
 
-test('smokeAssistant switches on, starts the command from mcp.json, lists the tools and switches off', async () => {
+test('smokeAssistant switches on, lists the tools with stdin open, switches off and waits for the proxy to exit', async () => {
   const { file, startCommand } = mcpConfig();
   const calls: string[] = [];
   const spawned: unknown[] = [];
-  const fake = fakeFetch(calls, [{ status: 200, body: { startCommand } }, { status: 200, body: {} }]);
+  let proxy: ReturnType<typeof fakeProxy> | undefined;
+  let stdinOpenAtSwitchOff: boolean | undefined;
+  const inner = fakeFetch(calls, [{ status: 200, body: { startCommand } }, { status: 200, body: {} }]);
+  // Beim Ausschalten: stdin muss noch offen sein; danach beendet sich der Proxy.
+  const fake = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.body === JSON.stringify({ enabled: false })) {
+      stdinOpenAtSwitchOff = proxy !== undefined && !proxy.stdin.writableFinished;
+      proxy?.emit('exit', 0);
+    }
+    return inner(input, init);
+  }) as typeof fetch;
   const spawnFn = ((command: string, args: string[], opts: { env: Record<string, string> }) => {
     spawned.push({ command, args, env: opts.env.ELECTRON_RUN_AS_NODE });
-    return fakeProxy(['wait_for_message', 'send_reply'], []);
+    proxy = fakeProxy(['wait_for_message', 'send_reply'], []);
+    return proxy;
   }) as unknown as typeof spawn;
   await smokeAssistant('http://127.0.0.1:1', 't', fake, spawnFn);
   expect(calls).toEqual(['PUT /api/assistant', 'PUT /api/assistant']);
+  expect(stdinOpenAtSwitchOff).toBe(true);
   expect(spawned).toEqual([{ command: 'node', args: ['proxy.js', path.join(path.dirname(file), 'connection.json')], env: '1' }]);
 });
+
+test('smokeAssistant fails when the proxy does not exit after the switch off', async () => {
+  const { startCommand } = mcpConfig();
+  const fake = fakeFetch([], [{ status: 200, body: { startCommand } }, { status: 200, body: {} }]);
+  const spawnFn = (() => fakeProxy(['wait_for_message'], [])) as unknown as typeof spawn;
+  await expect(smokeAssistant('http://127.0.0.1:1', 't', fake, spawnFn)).rejects.toThrow(/end of the proxy process/);
+}, 15000);
 
 test('smokeAssistant fails without the secret when wait_for_message is missing', async () => {
   const { startCommand } = mcpConfig();
