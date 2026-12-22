@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
+import { createAccount } from '../src/ledger/accounts';
 import { createCategory } from '../src/ledger/categories';
+import { createTransaction } from '../src/ledger/transactions';
 import { openTransactionsPayload, suggestCategories, TOOLS } from '../src/assistant/tools';
 import type { AttachedRow, DataScope } from '../src/assistant/types';
 import { freshDb } from './statement-helpers';
@@ -12,6 +14,9 @@ const row = (over: Partial<AttachedRow> = {}): AttachedRow => ({
 const scope = (over: Partial<DataScope> = {}): DataScope => ({
   fields: { counterparty: true, purpose: true, direction: true, amount: false, date: false, account: false },
   examples: false,
+  examplesMonths: 12,
+  rows: 'uncategorised',
+  replaceRules: false,
   ...over,
 });
 
@@ -122,4 +127,35 @@ test('TOOLS names the read and suggest tools', () => {
     ['get_open_transactions', 'read'],
     ['suggest_categories', 'suggest'],
   ]);
+});
+
+const TODAY = new Date('2026-12-22T12:00:00Z');
+
+// Eine Buchung mit Text und Kategorie am angegebenen Datum; Auszug und Kategorie wie bei einer Umsatzzeile.
+const bookingOn = (db: ReturnType<typeof freshDb>, date: string, text: string, categoryId: number): void => {
+  const accountId = createAccount(db, `Testkonto ${date}`).id;
+  createTransaction(db, { date, accountId, text, lines: [{ categoryId, amountCents: -1000 }] });
+};
+
+test('examples with a horizon count only bookings inside it', () => {
+  const db = freshDb();
+  const cat = createCategory(db, { name: 'Testkategorie', parentId: null }).id;
+  bookingOn(db, '2026-09-01', 'Testhorizont alt', cat);
+  bookingOn(db, '2026-10-01', 'Testhorizont neu', cat);
+
+  const payload = JSON.parse(openTransactionsPayload(db, [row()], scope({ examples: true, examplesMonths: 3 }), TODAY));
+  const texts = payload.examples.map((e: { text: string }) => e.text);
+  expect(texts).toContain('Testhorizont neu');
+  expect(texts).not.toContain('Testhorizont alt');
+  db.close();
+});
+
+test('examples with null take all months', () => {
+  const db = freshDb();
+  const cat = createCategory(db, { name: 'Testkategorie', parentId: null }).id;
+  bookingOn(db, '2026-09-01', 'Testhorizont alt', cat);
+
+  const payload = JSON.parse(openTransactionsPayload(db, [row()], scope({ examples: true, examplesMonths: null }), TODAY));
+  expect(payload.examples.map((e: { text: string }) => e.text)).toContain('Testhorizont alt');
+  db.close();
 });

@@ -375,13 +375,13 @@ test('a saved scope is shown, and a sample with another scope changes nothing', 
   connect();
   const f = await importFile(id);
   const before = (await view(id)).json();
-  const scope = { fields: { counterparty: true, purpose: false, direction: false, amount: true, date: false, account: false }, examples: false };
+  const scope = { fields: { counterparty: true, purpose: false, direction: false, amount: true, date: false, account: false }, examples: false, examplesMonths: 12, rows: 'uncategorised', replaceRules: false };
 
   const saved = await put(`/api/books/${id}/assistant/scope`, scope);
   expect(saved.statusCode).toBe(200);
   expect(saved.json()).toMatchObject({ scope });
 
-  const other = { fields: { counterparty: false, purpose: false, direction: false, amount: false, date: true, account: true }, examples: true };
+  const other = { fields: { counterparty: false, purpose: false, direction: false, amount: false, date: true, account: true }, examples: true, examplesMonths: 12, rows: 'uncategorised', replaceRules: false };
   const sample = await post(`/api/books/${id}/assistant/sample`, { attachment: attachment(f, f.keys.slice(0, 2)), scope: other });
   expect(sample.statusCode).toBe(200);
   expect(sample.json()).toMatchObject({ count: 2 });
@@ -412,7 +412,7 @@ test('a scope change ends a waiting poll at once', async () => {
   const started = Date.now();
   const pending = view(id, revision);
   await vi.waitFor(() => expect(wait).toHaveBeenCalled());
-  const scope = { fields: { counterparty: true, purpose: true, direction: true, amount: true, date: false, account: false }, examples: false };
+  const scope = { fields: { counterparty: true, purpose: true, direction: true, amount: true, date: false, account: false }, examples: false, examplesMonths: 12, rows: 'uncategorised', replaceRules: false };
   await put(`/api/books/${id}/assistant/scope`, scope);
   const res = await pending;
   expect(res.json().revision).toBeGreaterThan(revision);

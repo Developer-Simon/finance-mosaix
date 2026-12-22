@@ -68,8 +68,8 @@ export class Conversation {
     const connector = this.connector;
     if (connector === null || connector.status().state !== 'ready' || this.running !== null) return unavailable();
     if (text.trim() === '') return unavailable();
-    if (!hasConsent(this.db, connector.kind)) return unavailable();
-    if (rows.length > 0 && !canSend(readScope(this.db))) return unavailable();
+    if (!hasConsent(this.db, connector.kind, 'message')) return unavailable();
+    if (rows.length > 0 && (!hasConsent(this.db, connector.kind, 'rows') || !canSend(readScope(this.db)))) return unavailable();
 
     this.seq += 1;
     const id = `m${this.seq}`;

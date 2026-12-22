@@ -75,12 +75,23 @@ function categoryList(db: Db): OpenTransactionsPayload['categories'] {
   return out;
 }
 
-/** Gelernte Beispiele: Text und Kategorie je Schlüssel, häufigste zuerst. */
-function exampleList(db: Db, paths: ReadonlyMap<number, string>): { text: string; category: string }[] {
+/** Erster Tag des Zeitraums als Datum; null heißt alle Buchungen. */
+function horizonStart(months: number | null, today: Date): string | null {
+  if (months === null) return null;
+  const start = new Date(today);
+  start.setUTCMonth(start.getUTCMonth() - months);
+  return start.toISOString().slice(0, 10);
+}
+
+/** Gelernte Beispiele: Text und Kategorie je Schlüssel, häufigste zuerst. Nur Buchungen im Zeitraum zählen. */
+function exampleList(db: Db, paths: ReadonlyMap<number, string>, months: number | null, today: Date): { text: string; category: string }[] {
   const index = buildLearnedIndex(db);
+  const start = horizonStart(months, today);
   const found: { text: string; category: string; bookings: number }[] = [];
   for (const map of [index.parties, index.texts]) {
-    for (const bookings of map.values()) {
+    for (const all of map.values()) {
+      const bookings = start === null ? all : all.filter((b) => b.date >= start);
+      if (bookings.length === 0) continue;
       const text = latestText(bookings);
       const { categoryId } = majorityCategory(bookings);
       if (!text || categoryId === null) continue;
@@ -93,8 +104,8 @@ function exampleList(db: Db, paths: ReadonlyMap<number, string>): { text: string
   return found.slice(0, EXAMPLE_LIMIT).map(({ text, category }) => ({ text, category }));
 }
 
-/** JSON-Text eines OpenTransactionsPayload. rows: Anhang der laufenden Nachricht. */
-export function openTransactionsPayload(db: Db, rows: readonly AttachedRow[], scope: DataScope): string {
+/** JSON-Text eines OpenTransactionsPayload. rows: Anhang der laufenden Nachricht. today: Bezugstag für den Zeitraum der Beispiele. */
+export function openTransactionsPayload(db: Db, rows: readonly AttachedRow[], scope: DataScope, today: Date = new Date()): string {
   const categories = rows.length > 0 ? categoryList(db) : [];
   const payload: OpenTransactionsPayload = {
     transactions: rows.length > 0 ? projectRows(rows, scope) : [],
@@ -102,7 +113,7 @@ export function openTransactionsPayload(db: Db, rows: readonly AttachedRow[], sc
   };
   if (scope.examples) {
     const paths = new Map(categories.map((c) => [c.id, c.path] as const));
-    payload.examples = exampleList(db, paths);
+    payload.examples = exampleList(db, paths, scope.examplesMonths, today);
   }
   return JSON.stringify(payload);
 }

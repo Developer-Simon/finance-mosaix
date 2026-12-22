@@ -1,7 +1,7 @@
 // Gemeinsame Typen des Vorschlagsmoduls.
 
 /** Eine gelernte Buchung: Text, Kategorie (null bei Teilbuchung oder ohne Kategorie) und Excel-Herkunft. */
-export interface LearnedBooking { text: string; categoryId: number | null; fromExcel: boolean }
+export interface LearnedBooking { text: string; categoryId: number | null; fromExcel: boolean; date: string }
 
 export interface LearnedIndex {
   parties: Map<string, LearnedBooking[]>;   // mit Auszugs-Herkunft, Schlüssel partyKey; jüngste zuerst

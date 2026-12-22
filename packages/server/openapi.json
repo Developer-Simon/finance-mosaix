@@ -3565,6 +3565,30 @@
               },
               "examples": {
                 "type": "boolean"
+              },
+              "examplesMonths": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "enum": [
+                      3,
+                      12
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "rows": {
+                "type": "string",
+                "enum": [
+                  "uncategorised",
+                  "all"
+                ]
+              },
+              "replaceRules": {
+                "type": "boolean"
               }
             }
           },
@@ -10533,6 +10557,30 @@
                   },
                   "examples": {
                     "type": "boolean"
+                  },
+                  "examplesMonths": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "enum": [
+                          3,
+                          12
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "rows": {
+                    "type": "string",
+                    "enum": [
+                      "uncategorised",
+                      "all"
+                    ]
+                  },
+                  "replaceRules": {
+                    "type": "boolean"
                   }
                 }
               }
@@ -10786,6 +10834,30 @@
                         }
                       },
                       "examples": {
+                        "type": "boolean"
+                      },
+                      "examplesMonths": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "enum": [
+                              3,
+                              12
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "rows": {
+                        "type": "string",
+                        "enum": [
+                          "uncategorised",
+                          "all"
+                        ]
+                      },
+                      "replaceRules": {
                         "type": "boolean"
                       }
                     }

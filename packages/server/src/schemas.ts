@@ -1280,7 +1280,7 @@ const entry = (type: string, properties: Record<string, object>) => ({
 const text = { type: 'string' } as const;
 const flag = { type: 'boolean' } as const;
 
-// Freigaben je Umsatzfeld und Beispiele; für Ansicht, Speichern und Probe.
+// Freigaben je Umsatzfeld, Beispiele mit Zeitraum, Umsatzauswahl und Regeln ersetzen; für Ansicht, Speichern und Probe.
 export const dataScope = {
   type: 'object',
   required: ['fields', 'examples'],
@@ -1293,6 +1293,9 @@ export const dataScope = {
       properties: { counterparty: flag, purpose: flag, direction: flag, amount: flag, date: flag, account: flag },
     },
     examples: flag,
+    examplesMonths: { anyOf: [{ type: 'integer', enum: [3, 12] }, { type: 'null' }] },
+    rows: { type: 'string', enum: ['uncategorised', 'all'] },
+    replaceRules: flag,
   },
 } as const;
 

@@ -15,7 +15,7 @@ const KEY_A = 'DE89370400440532013000|a|0';
 const KEY_B = 'DE89370400440532013000|b|1';
 const SCOPE: DataScope = {
   fields: { counterparty: true, purpose: true, direction: true, amount: false, date: false, account: false },
-  examples: false,
+  examples: false, examplesMonths: 12, rows: 'uncategorised', replaceRules: false,
 };
 
 type CallResult = Awaited<ReturnType<Client['callTool']>>;

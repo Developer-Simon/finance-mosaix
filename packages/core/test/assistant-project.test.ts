@@ -14,13 +14,13 @@ const FIELDS = Object.keys(MARKER) as ScopeField[];
 
 const allOn: DataScope = {
   fields: { counterparty: true, purpose: true, direction: true, amount: true, date: true, account: true },
-  examples: false,
+  examples: false, examplesMonths: 12, rows: 'uncategorised', replaceRules: false,
 };
 
 test('only released fields leave, for all 64 combinations', () => {
   for (let bits = 0; bits < 64; bits++) {
     const fields = Object.fromEntries(FIELDS.map((f, i) => [f, (bits & (1 << i)) !== 0])) as DataScope['fields'];
-    const json = JSON.stringify(projectRows([row], { fields, examples: false }));
+    const json = JSON.stringify(projectRows([row], { fields, examples: false, examplesMonths: 12, rows: 'uncategorised', replaceRules: false }));
     for (const f of FIELDS) for (const m of MARKER[f]) expect(json.includes(m), `${f} ${bits}`).toBe(fields[f]);
     expect(json).not.toContain('DE89');
     expect(json).not.toContain('-987');

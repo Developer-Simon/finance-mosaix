@@ -18,10 +18,10 @@ const status: AssistantStatus = {
 };
 const scope: DataScope = {
   fields: { counterparty: true, purpose: true, direction: true, amount: false, date: false, account: false },
-  examples: false,
+  examples: false, examplesMonths: 12, rows: 'uncategorised', replaceRules: false,
 };
-const narrow: DataScope = { fields: { ...scope.fields, purpose: false }, examples: false };
-const narrower: DataScope = { fields: { ...narrow.fields, direction: false }, examples: false };
+const narrow: DataScope = { fields: { ...scope.fields, purpose: false }, examples: false, examplesMonths: 12, rows: 'uncategorised', replaceRules: false };
+const narrower: DataScope = { fields: { ...narrow.fields, direction: false }, examples: false, examplesMonths: 12, rows: 'uncategorised', replaceRules: false };
 const view = (over: Partial<AssistantView> = {}): AssistantView => ({
   revision: 1, status, busy: false, entries: [], discardable: [], suggestions: [], scope, consent: true, ...over,
 });

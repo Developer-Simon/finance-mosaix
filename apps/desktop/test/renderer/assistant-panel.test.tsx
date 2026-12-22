@@ -17,7 +17,7 @@ const status: AssistantStatus = {
 };
 const scope: DataScope = {
   fields: { counterparty: true, purpose: true, direction: true, amount: false, date: false, account: false },
-  examples: false,
+  examples: false, examplesMonths: 12, rows: 'uncategorised', replaceRules: false,
 };
 const view = (over: Partial<AssistantView> = {}): AssistantView => ({
   revision: 1, status, busy: false, entries: [], discardable: [], suggestions: [], scope, consent: true, ...over,
@@ -207,7 +207,7 @@ describe('composer', () => {
   test('send is locked without text, and with rows but no field', () => {
     const none: DataScope = {
       fields: { counterparty: false, purpose: false, direction: false, amount: false, date: false, account: false },
-      examples: true,
+      examples: true, examplesMonths: 12, rows: 'uncategorised', replaceRules: false,
     };
     const { unmount } = render(<Harness control={fake()} />);
     expect(sendButton().disabled).toBe(true);
@@ -218,7 +218,7 @@ describe('composer', () => {
   });
 
   test('the line at the send button names everything that is sent', () => {
-    const control = fake({ scope: { ...scope, examples: true } });
+    const control = fake({ scope: { ...scope, examples: true, examplesMonths: 12, rows: 'uncategorised', replaceRules: false } });
     const { rerender } = render(<Harness control={control} review={review} />);
     expect(scopeButton().textContent).toBe(
       'Übermittelt zu 2 Umsätzen: Gegenpartei, Zweck, Ein-/Ausgang, Kategorienamen, frühere Buchungen',

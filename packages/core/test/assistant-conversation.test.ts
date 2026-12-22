@@ -37,6 +37,9 @@ const row = (over: Partial<AttachedRow> = {}): AttachedRow => ({
 const scope = (over: Partial<DataScope> = {}): DataScope => ({
   fields: { counterparty: true, purpose: true, direction: true, amount: false, date: false, account: false },
   examples: false,
+  examplesMonths: 12,
+  rows: 'uncategorised',
+  replaceRules: false,
   ...over,
 });
 
@@ -75,6 +78,16 @@ test('sending needs consent for this connector', () => {
   expect(codeOf(() => conv.send('Frage', [row()]))).toBe('assistant_unavailable');
   expect(connector.delivered).toHaveLength(0);
   expect(conv.busy).toBe(false);
+});
+
+test('a message without rows needs only the message level, rows need the rows level', () => {
+  const db = freshDb();
+  const connector = new FakeConnector();
+  const conv = new Conversation(db);
+  grantConsent(db, connector.kind, 'message');
+  conv.connect(connector);
+  expect(codeOf(() => conv.send('Frage', [row()]))).toBe('assistant_unavailable');
+  expect(codeOf(() => conv.send('Frage', []))).toBeNull();
 });
 
 test('the log holds exactly what was handed out', () => {
@@ -138,7 +151,7 @@ test('examples are masked, limited to 30 and off by default', () => {
   expect(offPayload).not.toHaveProperty('examples');
   conv.reply(off, 'ok');
 
-  writeScope(db, scope({ examples: true }));
+  writeScope(db, scope({ examples: true, examplesMonths: null }));
   const on = conv.send('Frage', [row()]);
   const onPayload = JSON.parse((conv.callTool(on, 'get_open_transactions', {}) as { payload: string }).payload);
   expect(onPayload.examples).toHaveLength(30);

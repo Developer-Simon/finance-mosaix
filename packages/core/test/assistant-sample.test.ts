@@ -9,7 +9,7 @@ const row = (over: Partial<AttachedRow> = {}): AttachedRow => ({
 
 const scope = (over: Partial<DataScope['fields']> = {}): DataScope => ({
   fields: { counterparty: true, purpose: true, direction: true, amount: false, date: false, account: false, ...over },
-  examples: false,
+  examples: false, examplesMonths: 12, rows: 'uncategorised', replaceRules: false,
 });
 
 test('scopeSample without rows is empty', () => {
