@@ -31,6 +31,7 @@ const STATUS_BY_CODE: Record<MosaixErrorCode, number> = {
   balances_incomplete: 409,
   nothing_to_correct: 409,
   invalid_rule: 400,
+  assistant_unavailable: 409,
 };
 
 export function statusForCode(code: MosaixErrorCode): number {

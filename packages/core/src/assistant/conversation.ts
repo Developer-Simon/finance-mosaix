@@ -1,0 +1,196 @@
+import type { Db } from '../db/database';
+import { AssistantUnavailableError } from '../errors';
+import { canSend, hasConsent, readScope } from './scope';
+import { openTransactionsPayload, suggestCategories, TOOLS, type ToolResult } from './tools';
+import type { AttachedRow } from './types';
+
+export interface ConnectorStatus { state: 'disconnected' | 'ready'; name: string | null }
+
+/** Anschluss an ein Sprachmodell. Wer die Schleife führt, bleibt offen: deliver kehrt sofort zurück. */
+export interface AssistantConnector {
+  kind: string;
+  status(): ConnectorStatus;
+  deliver(message: { id: string; text: string; transactionCount: number }): void;
+  cancel(messageId: string): void;
+}
+
+export type ConversationEntry =
+  | { type: 'user'; id: string; text: string }
+  | { type: 'sent'; messageId: string; tool: string; payload: string }
+  | { type: 'reply'; messageId: string; text: string; suggestionCount: number; discarded: boolean }
+  | { type: 'cancelled'; messageId: string };
+
+interface Running {
+  id: string;
+  rows: AttachedRow[];
+  touched: Set<string>;   // Zeilenschlüssel, die diese Nachricht gesetzt hat
+}
+
+// Je Zeile die Nachrichten, die sie gesetzt haben, mit dem Stand vor der jeweiligen Nachricht. Oben steht die letzte.
+interface RowChange { messageId: string; previous: number | undefined }
+
+const unavailable = (): never => {
+  throw new AssistantUnavailableError();
+};
+
+const isEmptyObject = (value: unknown): boolean =>
+  value === undefined
+  || (typeof value === 'object' && value !== null && !Array.isArray(value) && Object.keys(value).length === 0);
+
+export class Conversation {
+  private connector: AssistantConnector | null = null;
+  private running: Running | null = null;
+  private seq = 0;
+  private readonly log: ConversationEntry[] = [];
+  private readonly suggestionMap = new Map<string, number>();
+  private readonly history = new Map<string, RowChange[]>();
+
+  constructor(private readonly db: Db, private readonly onChange?: () => void) {}
+
+  /** Verbindet einen Anschluss. false, wenn schon einer verbunden ist. */
+  connect(connector: AssistantConnector): boolean {
+    if (this.connector !== null) return false;
+    this.connector = connector;
+    this.changed();
+    return true;
+  }
+
+  /** Trennt den Anschluss. Eine laufende Nachricht endet dabei als abgebrochen. */
+  disconnect(connector: AssistantConnector): void {
+    if (this.connector !== connector) return;
+    this.cancel();
+    this.connector = null;
+    this.changed();
+  }
+
+  /** Schickt eine Nachricht mit den angehängten Zeilen. Gibt die Id der Nachricht zurück. */
+  send(text: string, rows: AttachedRow[]): string {
+    const connector = this.connector;
+    if (connector === null || connector.status().state !== 'ready' || this.running !== null) return unavailable();
+    if (text.trim() === '') return unavailable();
+    if (!hasConsent(this.db, connector.kind)) return unavailable();
+    if (rows.length > 0 && !canSend(readScope(this.db))) return unavailable();
+
+    this.seq += 1;
+    const id = `m${this.seq}`;
+    this.running = { id, rows: [...rows], touched: new Set() };
+    this.log.push({ type: 'user', id, text });
+    this.changed();
+    connector.deliver({ id, text, transactionCount: rows.length });
+    return id;
+  }
+
+  /** Führt ein Werkzeug der laufenden Nachricht aus. */
+  callTool(messageId: string, name: string, input: unknown): ToolResult {
+    const running = this.running;
+    if (running === null || running.id !== messageId) return { ok: false, error: 'no_message' };
+    if (!TOOLS.some((tool) => tool.name === name)) return { ok: false, error: 'unknown_tool' };
+
+    switch (name) {
+      case 'get_open_transactions': {
+        // Die Freigaben werden bei jedem Aufruf neu gelesen.
+        const scope = readScope(this.db);
+        if (running.rows.length > 0 && !canSend(scope)) return { ok: false, error: 'no_fields' };
+        if (!isEmptyObject(input)) return { ok: false, error: 'invalid_input' };
+        const payload = openTransactionsPayload(this.db, running.rows, scope);
+        this.log.push({ type: 'sent', messageId, tool: name, payload });
+        this.changed();
+        return { ok: true, payload };
+      }
+      case 'suggest_categories': {
+        const outcome = suggestCategories(this.db, running.rows, input);
+        if (outcome === null) return { ok: false, error: 'invalid_input' };
+        for (const { key, categoryId } of outcome.accepted) this.setSuggestion(running, key, categoryId);
+        if (outcome.accepted.length > 0) this.changed();
+        return { ok: true, payload: outcome.payload };
+      }
+      default:
+        return { ok: false, error: 'unknown_tool' };
+    }
+  }
+
+  /** Beendet die laufende Nachricht mit einer Antwort. false, wenn messageId nicht läuft. */
+  reply(messageId: string, text: string): boolean {
+    const running = this.running;
+    if (running === null || running.id !== messageId) return false;
+    this.log.push({ type: 'reply', messageId, text, suggestionCount: running.touched.size, discarded: false });
+    this.running = null;
+    this.changed();
+    return true;
+  }
+
+  /** Bricht die laufende Nachricht ab. Schon eingetragene Vorschläge bleiben. */
+  cancel(): void {
+    const running = this.running;
+    if (running === null) return;
+    this.running = null;
+    this.log.push({ type: 'cancelled', messageId: running.id });
+    this.connector?.cancel(running.id);
+    this.changed();
+  }
+
+  /** Stellt die Zeilen dieser Nachricht vor ihr her, außer eine spätere Nachricht hat sie erneut geändert. */
+  discard(messageId: string): void {
+    if (this.running?.id === messageId) return;
+    let changed = false;
+
+    for (const [key, changes] of this.history) {
+      const top = changes.at(-1);
+      if (top?.messageId !== messageId) continue;
+      changes.pop();
+      if (top.previous === undefined) this.suggestionMap.delete(key);
+      else this.suggestionMap.set(key, top.previous);
+      if (changes.length === 0) this.history.delete(key);
+      changed = true;
+    }
+
+    const index = this.log.findIndex((e) => e.type === 'reply' && e.messageId === messageId);
+    if (index >= 0) {
+      const entry = this.log[index];
+      if (entry?.type === 'reply' && !entry.discarded) {
+        this.log[index] = { ...entry, discarded: true };
+        changed = true;
+      }
+    }
+
+    if (changed) this.changed();
+  }
+
+  /** Leert Einträge, Anhang und Vorschläge. Der Anschluss bleibt verbunden. */
+  close(): void {
+    const running = this.running;
+    this.running = null;
+    if (running !== null) this.connector?.cancel(running.id);
+    this.log.length = 0;
+    this.suggestionMap.clear();
+    this.history.clear();
+    this.changed();
+  }
+
+  get busy(): boolean {
+    return this.running !== null;
+  }
+
+  get entries(): readonly ConversationEntry[] {
+    return this.log;
+  }
+
+  suggestions(): ReadonlyMap<string, number> {
+    return new Map(this.suggestionMap);
+  }
+
+  private setSuggestion(running: Running, key: string, categoryId: number): void {
+    const changes = this.history.get(key) ?? [];
+    // Hat diese Nachricht die Zeile schon gesetzt, bleibt der Stand von vor der Nachricht erhalten.
+    if (changes.at(-1)?.messageId !== running.id) {
+      changes.push({ messageId: running.id, previous: this.suggestionMap.get(key) });
+      this.history.set(key, changes);
+    }
+    running.touched.add(key);
+    this.suggestionMap.set(key, categoryId);
+  }
+
+  private changed(): void {
+    this.onChange?.();
+  }
+}
