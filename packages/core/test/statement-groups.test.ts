@@ -243,6 +243,38 @@ describe('Gruppen im Import übernehmen', () => {
     expect(txIds[0]!.tx).not.toBeNull();
   });
 
+  test('linking a split booking points each line to its part', () => {
+    const { db, h, accountId } = setup();
+    const wohnen = createCategory(db, { name: 'Wohnen', parentId: null }).id;
+    const nebenkosten = createCategory(db, { name: 'Nebenkosten', parentId: null }).id;
+    const hand = createTransaction(db, {
+      date: '2025-03-01', accountId, text: 'Miete', note: 'Alte Notiz',
+      lines: [{ categoryId: wohnen, amountCents: -70000 }, { categoryId: nebenkosten, amountCents: -25000 }],
+    });
+    const linesBefore = getTransaction(db, hand.id).lines.map((l) => ({ categoryId: l.categoryId, amountCents: l.amountCents }));
+    const files = march([
+      line({ cents: -70000, bookingDate: '2025-03-03', valueDate: '2025-03-03', purpose: 'Miete', rawText: 'MIETE' }),
+      line({ cents: -25000, bookingDate: '2025-03-05', valueDate: '2025-03-05', purpose: 'Nebenkosten', rawText: 'NEBENKOSTEN' }),
+    ]);
+    const rows = planStatements(db, files, {}).statements[0]!.rows;
+    const keys = rows.map((r) => r.key);
+    commit(db, h, files, [{ keys, text: 'Miete', booking: { link: hand.id } }], decide(keys));
+
+    const after = getTransaction(db, hand.id);
+    expect(after.lines.map((l) => ({ categoryId: l.categoryId, amountCents: l.amountCents }))).toEqual(linesBefore);
+    const lineIdOf = (row: (typeof rows)[number]): number | null => (db.prepare('SELECT line_id AS id FROM statement_sources WHERE fingerprint = ?')
+      .get(fingerprintOf(row)) as { id: number | null }).id;
+    const partOf = (cents: number) => after.lines.find((l) => l.amountCents === cents)!.id;
+    expect(lineIdOf(rows[0]!)).toBe(partOf(-70000));
+    expect(lineIdOf(rows[1]!)).toBe(partOf(-25000));
+
+    h.undo();
+    const restored = getTransaction(db, hand.id);
+    expect(restored.date).toBe('2025-03-01');
+    expect(restored.note).toBe('Alte Notiz');
+    expect(count(db, 'SELECT COUNT(*) AS n FROM statement_sources')).toBe(0);
+  });
+
   // Jeder Fall baut seinen eigenen Zustand; die Sicherung darf dabei nicht laufen.
   const base = (lines: StatementLine[] = [line({ cents: -100, purpose: 'Brot' }), line({ cents: -250, bookingDate: '2025-03-07', valueDate: '2025-03-07', purpose: 'Kuchen' })]) => {
     const { db, h, accountId } = setup();
@@ -329,6 +361,44 @@ describe('Gruppen im Import übernehmen', () => {
       build: () => {
         const b = base();
         return { db: b.db, h: b.h, files: b.files, decisions: decide(b.keys), groups: [{ keys: b.keys, text: 'x'.repeat(201), booking: 'new' }] };
+      },
+    },
+    {
+      name: 'a partner in the group', message: 'Die Zeilen lassen sich nicht zusammenrechnen.',
+      build: () => {
+        // Giro: Übertrag von -250 auf das Tagesgeld, dazu eine normale Zeile im selben Monat.
+        const { db, h } = setup();
+        tagesgeld(db);
+        const files = [
+          statementFile('giro.pdf', [account({ iban: GIRO, lines: [
+            line({ cents: -250, purpose: 'Übertrag', rawText: 'UEBERTRAG', counterpartyIban: TAGESGELD }),
+            line({ cents: -100, bookingDate: '2025-03-07', valueDate: '2025-03-07', purpose: 'Brot', rawText: 'BROT' }),
+          ] })]),
+          statementFile('spar.pdf', [account({ iban: TAGESGELD, name: 'Tagesgeld', kind: 'savings', lines: [
+            line({ cents: 250, purpose: 'Übertrag', rawText: 'UEBERTRAG', counterpartyIban: GIRO }),
+          ] })]),
+        ];
+        const giro = planStatements(db, files, {}).statements.find((s) => s.rows.length === 2)!;
+        const [transfer, brot] = giro.rows;
+        expect(transfer!.partner).not.toBeNull();
+        return { db, h, files, decisions: decide([transfer!.key, brot!.key]), groups: [{ keys: [transfer!.key, brot!.key], text: 'Eins', booking: 'new' }] };
+      },
+    },
+    {
+      name: 'a booking linked by two groups', message: 'Dieselbe Buchung ist zweimal verknüpft.',
+      build: () => {
+        const b = base([
+          line({ cents: -100, purpose: 'Brot', rawText: 'BROT' }),
+          line({ cents: -250, purpose: 'Kuchen', rawText: 'KUCHEN' }),
+          line({ cents: -150, purpose: 'Milch', rawText: 'MILCH' }),
+          line({ cents: -200, purpose: 'Butter', rawText: 'BUTTER' }),
+        ]);
+        const hand = createTransaction(b.db, { date: '2025-03-05', accountId: b.accountId, text: 'Einkauf', lines: [{ categoryId: null, amountCents: -350 }] });
+        return { db: b.db, h: b.h, files: b.files, decisions: decide(b.keys),
+          groups: [
+            { keys: b.keys.slice(0, 2), text: 'Eins', booking: { link: hand.id } },
+            { keys: b.keys.slice(2, 4), text: 'Zwei', booking: { link: hand.id } },
+          ] };
       },
     },
   ];
