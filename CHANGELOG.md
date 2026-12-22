@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.4.0](https://github.com/Developer-Simon/finance-mosaix/compare/v0.3.0...v0.4.0) (2026-12-22)
+
+
+### Features
+
+* add bank accounts, balance checks and a balances screen ([#32](https://github.com/Developer-Simon/finance-mosaix/issues/32)) ([61a48eb](https://github.com/Developer-Simon/finance-mosaix/commit/61a48ebaeb43fd2f000d992756af802e4c1e3663))
+* **core:** add the assistant core that hands out only released data ([#37](https://github.com/Developer-Simon/finance-mosaix/issues/37)) ([ef1edf2](https://github.com/Developer-Simon/finance-mosaix/commit/ef1edf2413dbf4934e78f8f98c519e1bf6177ba3))
+* **desktop:** add the assistant chat and its suggestions ([#39](https://github.com/Developer-Simon/finance-mosaix/issues/39)) ([ea7bb6f](https://github.com/Developer-Simon/finance-mosaix/commit/ea7bb6fbdb7f851fc78abf2d9b65817e34a1b0bf))
+* **desktop:** anonymize a bank statement in the app and send it as an issue ([#31](https://github.com/Developer-Simon/finance-mosaix/issues/31)) ([7495899](https://github.com/Developer-Simon/finance-mosaix/commit/7495899a1d74839f6469a3e8d2798fd9eeb39906))
+* **desktop:** anonymize a bank statement in the app and send it as an issue ([#31](https://github.com/Developer-Simon/finance-mosaix/issues/31)) ([7495899](https://github.com/Developer-Simon/finance-mosaix/commit/7495899a1d74839f6469a3e8d2798fd9eeb39906))
+* read Trade Republic and Scalable Capital statements ([#34](https://github.com/Developer-Simon/finance-mosaix/issues/34)) ([a5a3623](https://github.com/Developer-Simon/finance-mosaix/commit/a5a3623a2b52c069e474fb4850bff1c7c88526d0))
+* **scripts:** PDF anonymizer with bank profiles and synthetic statement fixtures ([#29](https://github.com/Developer-Simon/finance-mosaix/issues/29)) ([d813af1](https://github.com/Developer-Simon/finance-mosaix/commit/d813af1043e20bb28fd7621f738a1325d56f0a54))
+* **server:** connect Claude Code to the assistant over MCP ([#38](https://github.com/Developer-Simon/finance-mosaix/issues/38)) ([e6a3c11](https://github.com/Developer-Simon/finance-mosaix/commit/e6a3c11c4d79b3cbff2fd96a89d13c12ce7cb461))
+* statement import from PDF (stage 3) ([#33](https://github.com/Developer-Simon/finance-mosaix/issues/33)) ([724e1d3](https://github.com/Developer-Simon/finance-mosaix/commit/724e1d34ba8ab0e4b612cce88e5fe7b405ff321e))
+* suggest text and category during statement import ([#36](https://github.com/Developer-Simon/finance-mosaix/issues/36)) ([55eda5d](https://github.com/Developer-Simon/finance-mosaix/commit/55eda5d4aa8e8d1b1cb66b327e4b44e06b4236c9))
+* suggest text and category during statement import ([#36](https://github.com/Developer-Simon/finance-mosaix/issues/36)) ([55eda5d](https://github.com/Developer-Simon/finance-mosaix/commit/55eda5d4aa8e8d1b1cb66b327e4b44e06b4236c9))
+* treat an account with one bank account as one account ([#35](https://github.com/Developer-Simon/finance-mosaix/issues/35)) ([fbe4879](https://github.com/Developer-Simon/finance-mosaix/commit/fbe487986e41335b6cc6d1f1aba945db34545d71))
+
 ## [0.3.0](https://github.com/Developer-Simon/finance-mosaix/compare/v0.2.0...v0.3.0) (2026-12-20)
 
 
