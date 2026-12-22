@@ -126,7 +126,9 @@ aside.assistant.instant, .window aside.assistant.instant { transition:none; }
 .as-msg-me { white-space:pre-wrap; overflow-wrap:anywhere; }
 .as-msg-ai { overflow-wrap:anywhere; }
 .as-reply ul, .as-reply ol { margin:0 0 8px; padding-left:20px; }
-.as-setup .segmented { margin-bottom:14px; }
+.as-setup .segmented { display:grid; margin-bottom:14px; }
+/* Drei Anschlussarten müssen auch in die schmale Fläche passen. */
+.as-setup .segmented button { padding:4px 2px; font-size:12px; }
 .as-setup label { display:flex; align-items:center; gap:8px; margin-bottom:6px; color:var(--text-2); }
 .as-setup select { font:inherit; color:var(--text); background:var(--surface); border:1px solid var(--line-strong); border-radius:7px; padding:3px 6px; }
 .as-sent pre { margin:0 10px 8px; padding:8px; border-radius:8px; background:var(--bg); white-space:pre-wrap; overflow-wrap:anywhere;
