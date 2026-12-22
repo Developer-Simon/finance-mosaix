@@ -438,6 +438,8 @@ export const en: Messages = {
   'statements.group.one': 'Becomes one amount',
   'statements.group.parts': 'Becomes {n} partial amounts',
   'statements.group.text': 'Text of the combined booking',
+  'statements.group.hint': 'Combine as in {month}? {text} · Total {amount}',
+  'statements.group.keep': 'Keep separate',
   'statements.row.text': 'Text',
   'statements.row.category': 'Category',
   'statements.row.column.booking': 'Booking',

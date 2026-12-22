@@ -1159,6 +1159,24 @@ const statementPlan = {
     },
     omitted: { type: 'array', items: { type: 'string' } },
     transferCategoryId: nullableInt,
+    // Vorschläge, Buchungen früherer Monate zusammenzurechnen.
+    groups: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['id', 'keys', 'month', 'sourceMonth', 'text', 'sumCents', 'categories'],
+        additionalProperties: false,
+        properties: {
+          id: { type: 'string' },
+          keys: { type: 'array', items: { type: 'string' } },
+          month: { type: 'string' },
+          sourceMonth: { type: 'string' },
+          text: { type: 'string' },
+          sumCents: { type: 'integer' },
+          categories: { type: 'object', additionalProperties: { type: ['integer', 'null'] } },
+        },
+      },
+    },
   },
 } as const;
 

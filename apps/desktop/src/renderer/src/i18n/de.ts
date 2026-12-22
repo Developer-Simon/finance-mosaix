@@ -436,6 +436,8 @@ export const de = {
   'statements.group.one': 'Ergibt einen Betrag',
   'statements.group.parts': 'Ergibt {n} Teilbeträge',
   'statements.group.text': 'Text der gemeinsamen Buchung',
+  'statements.group.hint': 'Wie im {month} zusammenrechnen? {text} · Summe {amount}',
+  'statements.group.keep': 'Einzeln lassen',
   'statements.row.text': 'Text',
   'statements.row.category': 'Kategorie',
   'statements.row.column.booking': 'Buchung',

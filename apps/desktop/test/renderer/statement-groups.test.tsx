@@ -91,6 +91,8 @@ function Harness({ value, checkGroup, onGroups }: {
         setGroups(next);
       }}
       checkGroup={checkGroup}
+      kept={new Set()}
+      onKeep={vi.fn()}
       onBack={vi.fn()}
       onNext={vi.fn()}
     />

@@ -68,6 +68,8 @@ function Harness({ value, onNext = vi.fn(), categories = [] }: { value: Statemen
       groups={[]}
       onGroups={vi.fn()}
       checkGroup={vi.fn()}
+      kept={new Set()}
+      onKeep={vi.fn()}
       onChange={setDecisions}
       onBack={vi.fn()}
       onNext={onNext}
@@ -242,7 +244,7 @@ describe('statement review: arriving assistant suggestions', () => {
   const suggested = plan(keys.map((key) => row(key, {
     suggestion: { text: 'Bäckerei', textSource: null, categoryId: 5, categorySource: { kind: 'assistant' } },
   })));
-  const props = { decisions: {}, categories, groups: [], onGroups: vi.fn(), checkGroup: vi.fn(), onChange: vi.fn(), onBack: vi.fn(), onNext: vi.fn() };
+  const props = { decisions: {}, categories, groups: [], kept: new Set<string>(), onKeep: vi.fn(), onGroups: vi.fn(), checkGroup: vi.fn(), onChange: vi.fn(), onBack: vi.fn(), onNext: vi.fn() };
   const chip = (index: number) => rowEl(index).querySelector<HTMLElement>('.chip')!;
 
   test('a new suggestion moves in, staggered and capped', () => {

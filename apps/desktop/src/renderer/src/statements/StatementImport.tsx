@@ -71,6 +71,8 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
   const [categories, setCategories] = useState<CategoryNode[]>([]);
   const [decisions, setDecisions] = useState<Decisions>({});
   const [groups, setGroups] = useState<DraftGroup[]>([]);
+  // Vorschläge, die „Einzeln lassen“ ausgeblendet hat.
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   const onLoaded = useCallback((next: StatementPlan, cats: CategoryNode[]) => {
     setPlan(next);
     setCategories(cats);
@@ -111,6 +113,7 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
     setPlan(null);
     setDecisions({});
     setGroups([]);
+    setKept(new Set());
     setChoices(next);
     setStep('preview');
   }
@@ -247,6 +250,8 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
           categories={categories}
           groups={groups}
           onGroups={setGroups}
+          kept={kept}
+          onKeep={(id) => setKept((prev) => new Set([...prev, id]))}
           checkGroup={checkGroup}
           mode={mode}
           onChange={setDecisions}

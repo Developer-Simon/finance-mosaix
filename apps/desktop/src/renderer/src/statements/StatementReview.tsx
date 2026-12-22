@@ -1,16 +1,33 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CategoryNode, CombineBlock } from '@mosaix/core';
 import { formatCents } from '@mosaix/core/money';
-import type { BookingCandidate, PlannedStatement, RowDecision, StatementPlan, StatementRow } from '@mosaix/core/statements';
+import type { BookingCandidate, GroupSuggestion, PlannedStatement, RowDecision, StatementPlan, StatementRow } from '@mosaix/core/statements';
 import { errorText, t, type MessageKey } from '../i18n';
 import { counted } from '../assistant/fields';
 import { Icon } from '../shell/icons';
 import { assistantRows } from './assistantRows';
 import { canSelect, groupParts, makeGroup, openGroups, type DraftGroup } from './groupsModel';
 import { applyToSameParty, decide, effective, openCount, sameParty, type Decisions } from './rowsModel';
+import { GroupHint } from './GroupHint';
 import { StatementGroupLine } from './StatementGroupLine';
 import { StatementRowLine } from './StatementRowLine';
 import { useArrivals } from './useArrivals';
+
+/** Ids aller Kategorien und Unterkategorien im Buch. */
+function categoryIds(nodes: CategoryNode[]): Set<number> {
+  return new Set(nodes.flatMap((main) => [main.id, ...main.children.map((c) => c.id)]));
+}
+
+/** Setzt die Kategorie der Vorlage nur bei Zeilen ohne eigene Entscheidung und nur, wenn das Buch sie kennt. */
+function withSuggestedCategories(decisions: Decisions, keys: string[], suggestion: GroupSuggestion, known: ReadonlySet<number>): Decisions {
+  let next = decisions;
+  for (const key of keys) {
+    const categoryId = suggestion.categories[key];
+    if (next[key]?.categoryId !== undefined || typeof categoryId !== 'number' || !known.has(categoryId)) continue;
+    next = { ...next, [key]: { ...next[key], categoryId } };
+  }
+  return next;
+}
 
 /** Hinweise je Auszug: Lücken (Salden), Kontostände und ungelesene Dateien. */
 function statementNotes(statement: PlannedStatement): string[] {
@@ -39,12 +56,15 @@ function takenLinksOf(plan: StatementPlan, decisions: Decisions, groups: readonl
 }
 
 /** Prüfung: links die Auszüge, rechts die Umsätze. Weiter erst, wenn nichts offen ist. */
-export function StatementReview({ plan, decisions, categories, groups, mode = 'uncategorised', onChange, onGroups, checkGroup, onBack, onNext, onAsk }: {
+export function StatementReview({ plan, decisions, categories, groups, kept, onKeep, mode = 'uncategorised', onChange, onGroups, checkGroup, onBack, onNext, onAsk }: {
   plan: StatementPlan;
   decisions: Decisions;
   categories: CategoryNode[];
   /** Gruppen in der Prüfung: mehrere Zeilen, die als eine Buchung gelten. */
   groups: DraftGroup[];
+  /** Vorschläge, die mit „Einzeln lassen“ ausgeblendet sind. */
+  kept: ReadonlySet<string>;
+  onKeep(id: string): void;
   /** Welche Zeilen der Assistent bekommt. */
   mode?: 'uncategorised' | 'all';
   onChange(next: Decisions): void;
@@ -65,7 +85,8 @@ export function StatementReview({ plan, decisions, categories, groups, mode = 'u
 
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  // Sperrgrund oder Fehler: `where` ist „bar“ für die Auswahlleiste oder die ID des Vorschlags.
+  const [notice, setNotice] = useState<{ where: string; text: string } | null>(null);
   const lineRefs = useRef(new Map<string, HTMLLIElement>());
   const boxRefs = useRef(new Map<string, HTMLInputElement>());
   // Fokus nach dem nächsten Rendern: Gruppenzeile oder Kontrollkästchen.
@@ -97,6 +118,11 @@ export function StatementReview({ plan, decisions, categories, groups, mode = 'u
     .map((row) => row.key)
     .filter((key) => selected.has(key) && canSelect(rowsByKey.get(key)!, decisions[key]) && !grouped.has(key));
   const chosenSum = chosen.reduce((sum, key) => sum + (rowsByKey.get(key)?.cents ?? 0), 0);
+  // Sichtbar, solange keiner seiner Zeilen eine Gruppe hat oder unwählbar ist und er nicht ausgeblendet ist.
+  const hints = (plan.groups ?? []).filter((suggestion) => !kept.has(suggestion.id) && suggestion.keys.every((key) => {
+    const row = rowsByKey.get(key);
+    return row !== undefined && canSelect(row, decisions[key]) && !grouped.has(key);
+  }));
 
   function patch(key: string, change: RowDecision) {
     settle();
@@ -113,9 +139,10 @@ export function StatementReview({ plan, decisions, categories, groups, mode = 'u
     });
   }
 
-  async function combine() {
-    const keys = chosen;
+  // Zusammenrechnen von Hand (ohne Vorschlag) oder über einen Vorschlag; beide Wege teilen die Prüfung.
+  async function combineKeys(keys: string[], suggestion?: GroupSuggestion) {
     if (keys.length < 2) return;
+    const where = suggestion?.id ?? 'bar';
     setBusy(true);
     setNotice(null);
     try {
@@ -129,16 +156,22 @@ export function StatementReview({ plan, decisions, categories, groups, mode = 'u
       });
       if (!stillOk) return;
       if (answer.block !== null) {
-        setNotice(t(`combine.block.${answer.block}` as MessageKey));
+        setNotice({ where, text: t(`combine.block.${answer.block}` as MessageKey) });
         return;
       }
       const taken = new Set(takenLinksOf(now.plan, now.decisions, now.groups).keys());
-      const group = makeGroup(now.plan, now.decisions, keys, answer.candidates, taken);
+      let decided = now.decisions;
+      if (suggestion !== undefined) {
+        decided = withSuggestedCategories(decided, keys, suggestion, categoryIds(categories));
+        if (decided !== now.decisions) onChange(decided);
+      }
+      const group = makeGroup(now.plan, decided, keys, answer.candidates, taken, suggestion?.text);
       pendingFocus.current = () => lineRefs.current.get(group.id);
       onGroups([...now.groups, group]);
-      setSelected(new Set());
+      // Beim Vorschlag bleibt die Handauswahl, nur die Zeilen der neuen Gruppe fallen heraus.
+      setSelected((prev) => (suggestion === undefined ? new Set() : new Set([...prev].filter((key) => !keys.includes(key)))));
     } catch (err) {
-      if (alive.current) setNotice(errorText(err));
+      if (alive.current) setNotice({ where, text: errorText(err) });
     } finally {
       if (alive.current) setBusy(false);
     }
@@ -149,6 +182,12 @@ export function StatementReview({ plan, decisions, categories, groups, mode = 'u
     const first = all.find((row) => group.keys.includes(row.key));
     if (first !== undefined) pendingFocus.current = () => boxRefs.current.get(first.key);
     onGroups(groups.filter((g) => g.id !== group.id));
+  }
+
+  function keep(suggestion: GroupSuggestion) {
+    // Der Fokus geht auf das Kontrollkästchen der ersten Zeile des Hinweises.
+    pendingFocus.current = () => boxRefs.current.get(suggestion.keys[0]!);
+    onKeep(suggestion.id);
   }
 
   function renderRow(row: StatementRow, member?: 'new' | 'linked') {
@@ -260,6 +299,16 @@ export function StatementReview({ plan, decisions, categories, groups, mode = 'u
           {plan.statements.map((s) => (
             <div key={s.iban} className="statement-review-group">
               <h4>{s.name}</h4>
+              {hints.filter((suggestion) => s.rows.some((row) => row.key === suggestion.keys[0])).map((suggestion) => (
+                <GroupHint
+                  key={suggestion.id}
+                  suggestion={suggestion}
+                  busy={busy}
+                  notice={notice?.where === suggestion.id ? notice.text : null}
+                  onAccept={() => void combineKeys(suggestion.keys, suggestion)}
+                  onKeep={() => keep(suggestion)}
+                />
+              ))}
               <ul className="statement-rows">
                 {s.rows.map((row) => {
                   const group = groupOfKey.get(row.key);
@@ -275,7 +324,7 @@ export function StatementReview({ plan, decisions, categories, groups, mode = 'u
       {chosen.length > 0 && (
         <div className="statement-group-bar">
           <span role="status">{t('statements.group.selected', { n: chosen.length, amount: formatCents(chosenSum) })}</span>
-          {notice !== null && <span role="alert">{notice}</span>}
+          {notice?.where === 'bar' && <span role="alert">{notice.text}</span>}
           <button
             type="button"
             className="btn"
@@ -286,7 +335,7 @@ export function StatementReview({ plan, decisions, categories, groups, mode = 'u
           >
             {t('statements.group.clear')}
           </button>
-          <button type="button" className="btn primary" disabled={chosen.length < 2 || busy} onClick={() => void combine()}>
+          <button type="button" className="btn primary" disabled={chosen.length < 2 || busy} onClick={() => void combineKeys(chosen)}>
             {t('statements.group.combine')}
           </button>
         </div>

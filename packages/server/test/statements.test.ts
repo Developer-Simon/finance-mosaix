@@ -345,3 +345,36 @@ test('a commit without groups still works', async () => {
   expect(done.statusCode, done.body).toBe(200);
   expect(done.json().created).toBeGreaterThan(0);
 });
+
+test('the preview answers with group suggestions', async () => {
+  const app = await make();
+  const id = await book(app);
+  // März: Gehalt und Miete derselben Gegenparteien als eine Sammelbuchung.
+  const march = await start(app, id);
+  await upload(app, id, march, pdf('finanzreport-2025-03-ok.pdf'), 'maerz.pdf');
+  const marchAccounts = await choicesFor(app, id, march);
+  const marchPlan = (await req(app, 'POST', `/api/books/${id}/statement-imports/${march}/preview`, { accounts: marchAccounts })).json();
+  const decisions: Record<string, object> = {};
+  for (const st of marchPlan.statements) {
+    for (const row of st.rows) decisions[row.key] = { booking: 'new', ...(row.open.includes('partner') ? { partner: null } : {}) };
+  }
+  const giro = marchPlan.statements.find((st: { name: string }) => st.name === 'Girokonto');
+  const keys: string[] = giro.rows
+    .filter((row: { counterparty: string }) => ['Beispiel GmbH', 'Beispiel Verwaltung'].includes(row.counterparty))
+    .map((row: { key: string }) => row.key);
+  expect(keys).toHaveLength(2);
+  const done = await req(app, 'POST', `/api/books/${id}/statement-imports/${march}/commit`, {
+    accounts: marchAccounts, decisions, groups: [{ keys, text: 'Sammelbuchung', booking: 'new' }],
+  });
+  expect(done.statusCode, done.body).toBe(200);
+
+  // April: dieselben Gegenparteien, also ein Vorschlag mit dem Text aus März.
+  const april = await start(app, id);
+  await upload(app, id, april, pdf('finanzreport-2025-04-ok.pdf'), 'april.pdf');
+  const prev = await req(app, 'POST', `/api/books/${id}/statement-imports/${april}/preview`, { accounts: await choicesFor(app, id, april) });
+  expect(prev.statusCode, prev.body).toBe(200);
+  const groups = prev.json().groups as { month: string; sourceMonth: string; text: string; sumCents: number; keys: string[] }[];
+  expect(groups).toHaveLength(1);
+  expect(groups[0]).toMatchObject({ month: '2025-04', sourceMonth: '2025-03', text: 'Sammelbuchung', sumCents: 125000 });
+  expect(groups[0]!.keys).toHaveLength(2);
+});
