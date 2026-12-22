@@ -115,3 +115,9 @@ test('a missing savings balance is reported, not counted as zero', () => {
   updateBankAccount(db, savingsBank, { accountId: null });
   expect(depositReport(db, '2026-12', '2026-12-23')).toMatchObject({ availableCents: 0, availableComplete: false });
 });
+
+test('an archived savings account leaves the later months', () => {
+  h.apply([{ type: 'setBalance', bankAccountId: savingsBank, month: '2026-03', value: { cents: 600_000, expression: null }, source: 'manual' }]);
+  updateBankAccount(db, savingsBank, { accountId: null, archived: true });
+  expect(depositReport(db, '2026-06', '2026-12-23')).toMatchObject({ availableComplete: true, savings: [] });
+});

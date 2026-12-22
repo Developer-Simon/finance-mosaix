@@ -1,4 +1,5 @@
 import type { Db } from '../db/database';
+import { expectedBankAccounts } from '../balances/report';
 import { closeDateOf, interestOf, isDue, maturityOf, standAt } from './calc';
 import { savingsAccounts } from './savings';
 import type { SavingsAccount } from './savings';
@@ -46,7 +47,11 @@ export function depositReport(db: Db, month: string, today: string): DepositRepo
   const savings: SavingsAccount[] = savingsAccounts(db, interestMonths);
   const deposits: DepositData[] = listDeposits(db);
 
-  const savingsRows = savings.map((account) => ({
+  // Archivierte Konten ohne Stand in diesem Monat zählen nicht mehr mit.
+  const expected = new Set(expectedBankAccounts(db, month).map((b) => b.id));
+  const savingsRows = savings
+    .filter((account) => expected.has(account.bankAccountId) || account.stands.get(month) != null)
+    .map((account) => ({
     bankAccountId: account.bankAccountId,
     name: account.name,
     rateMilli: account.rateMilli,
