@@ -8,6 +8,7 @@ import type {
 import type { ImportStep } from '../../src/renderer/src/assistant/AssistantContext';
 import { AssistantPanel, type ReviewTarget } from '../../src/renderer/src/assistant/AssistantPanel';
 import type { AssistantControl } from '../../src/renderer/src/assistant/useAssistant';
+import { useAssistantWidth } from '../../src/renderer/src/assistant/width';
 import { de } from '../../src/renderer/src/i18n/de';
 import { en } from '../../src/renderer/src/i18n/en';
 
@@ -52,9 +53,10 @@ interface Props {
 
 function Harness({ control, review: target = null, text: initial = '', open = true, step = 'preview' }: Props) {
   const [text, setText] = useState(initial);
+  const size = useAssistantWidth();
   return (
     <AssistantPanel
-      open={open} instant={false} control={control} review={target} step={step}
+      open={open} instant={false} control={control} size={size} review={target} step={step}
       text={text} onText={setText} onClose={vi.fn()}
     />
   );

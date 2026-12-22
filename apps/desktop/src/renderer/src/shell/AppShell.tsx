@@ -1,4 +1,4 @@
-import { createContext, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { LedgerApi } from '../api/ledger';
 import type { ReportsApi } from '../api/reports';
 import type { Api } from '../api/client';
@@ -20,6 +20,7 @@ import { NAV, type ScreenId } from './nav';
 import { AssistantPanel, type ReviewTarget } from '../assistant/AssistantPanel';
 import { AssistantContext, type AssistantLink, type ImportStep } from '../assistant/AssistantContext';
 import { useAssistant } from '../assistant/useAssistant';
+import { useAssistantWidth } from '../assistant/width';
 import { counted } from '../assistant/fields';
 import { Icon } from './icons';
 
@@ -91,6 +92,7 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
 
   // Assistent: Text, offene Fläche und Prüfungsbezug liegen hier, damit sie Bildschirmwechsel überleben.
   const assistant = useAssistant(api, bookId);
+  const assistantWidth = useAssistantWidth();
   const [assistantMounted, setAssistantMounted] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [assistantInstant, setAssistantInstant] = useState(false);
@@ -170,7 +172,11 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
   return (
     <ShellContext.Provider value={ctx}>
       <AssistantContext.Provider value={link}>
-        <div className={assistantOpen ? 'window assistant-open' : 'window'}>
+        <div
+          className={['window', assistantOpen && 'assistant-open', assistantWidth.resizing && 'assistant-resizing']
+            .filter(Boolean).join(' ')}
+          style={{ '--assistant-width': `${assistantWidth.width}px` } as CSSProperties}
+        >
           <Sidebar
             active={active}
             onNavigate={setActive}
@@ -258,6 +264,7 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
               open={assistantOpen}
               instant={assistantInstant}
               control={assistant}
+              size={assistantWidth}
               review={review}
               step={importStep}
               text={assistantText}

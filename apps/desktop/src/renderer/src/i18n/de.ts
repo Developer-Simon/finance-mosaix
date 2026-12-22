@@ -598,6 +598,7 @@ export const de = {
   'anonymize.error.generic': 'Das hat nicht geklappt. Bitte noch einmal versuchen.',
   'assistant.title': 'Assistent',
   'assistant.close': 'Assistent schließen',
+  'assistant.resize': 'Breite ändern',
   'assistant.status.off': 'Ausgeschaltet',
   'assistant.status.disconnected': 'Kein Agent verbunden',
   'assistant.status.connected': '{name} verbunden',

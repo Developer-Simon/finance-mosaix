@@ -600,6 +600,7 @@ export const en: Messages = {
   'anonymize.error.generic': 'That did not work. Please try again.',
   'assistant.title': 'Assistant',
   'assistant.close': 'Close assistant',
+  'assistant.resize': 'Change width',
   'assistant.status.off': 'Switched off',
   'assistant.status.disconnected': 'No agent connected',
   'assistant.status.connected': '{name} connected',

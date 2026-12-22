@@ -7,7 +7,9 @@ import { ChatLog } from './ChatLog';
 import { ClearChat } from './ClearChat';
 import { Composer } from './Composer';
 import { counted } from './fields';
+import { ResizeHandle } from './ResizeHandle';
 import type { AssistantControl } from './useAssistant';
+import type { AssistantWidth } from './width';
 
 export interface ReviewTarget { attachment: Attachment; count: number }
 
@@ -28,10 +30,11 @@ function useRemaining(expiresAt: string | null): number | null {
   return remaining;
 }
 
-export function AssistantPanel({ open, instant, control, review, step, text, onText, onClose }: {
+export function AssistantPanel({ open, instant, control, size, review, step, text, onText, onClose }: {
   open: boolean;
   instant: boolean;                                   // per Tastatur geöffnet
   control: AssistantControl;
+  size: AssistantWidth;
   review: ReviewTarget | null;
   step: ImportStep | null;                            // null außerhalb des Auszugs-Imports
   text: string;
@@ -88,6 +91,8 @@ export function AssistantPanel({ open, instant, control, review, step, text, onT
           </button>
         </div>
       </div>
+      {/* Nach dem Kopf: nur so bleibt der Griff aus dessen Ziehbereich des Fensters ausgenommen. */}
+      <ResizeHandle size={size} />
       <ChatLog control={control} enableRef={enable} />
       {cacheHint !== null && <p className="hint warn as-cache">{cacheHint}</p>}
       {usable && (
