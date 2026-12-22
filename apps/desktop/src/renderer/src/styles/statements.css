@@ -116,6 +116,7 @@
 }
 .statement-actions.spread { justify-content: space-between; }
 .statement-actions.spread > :only-child { margin-left: auto; }
+.review-foot .review-back { margin-right: auto; }
 
 /* Prüfung und Übernahme: Auszüge links, Umsätze rechts */
 

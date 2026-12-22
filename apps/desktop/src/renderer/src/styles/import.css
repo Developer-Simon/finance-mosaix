@@ -1,9 +1,7 @@
 /* Excel-Import-Assistent */
 .import { display: flex; flex-direction: column; gap: 16px; max-width: 880px; }
 .import-step { display: flex; flex-direction: column; gap: 16px; }
-.steps { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; font-size: 13px; color: var(--text-2); }
-.steps span { display: inline-block; padding: 3px 10px; border-radius: 999px; letter-spacing: .005em; }
-.steps span.on { background: var(--accent); color: #fff; }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; color: var(--text-2); }
 
 .import-drop { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 32px; border-radius: 12px;
   border: 1.5px dashed var(--line-strong); background: var(--surface); }
@@ -157,19 +155,19 @@
 }
 
 /* ── Stepper ───────────────────────────────────────────────────────────── */
-.import .steps { align-items: center; gap: 0; font-size: 13px; }
-.import .steps li { display: flex; align-items: center; }
-.import .steps li + li::before { content: ""; width: 32px; height: 2px; margin: 0 10px; border-radius: 1px; background: var(--line-strong);
+.steps { align-items: center; gap: 0; font-size: 13px; }
+.steps li { display: flex; align-items: center; }
+.steps li + li::before { content: ""; width: 32px; height: 2px; margin: 0 10px; border-radius: 1px; background: var(--line-strong);
   transition: background-color 250ms var(--ease-out); }
-.import .steps li:has(> span.on)::before, .import .steps li:has(> span.done)::before { background: var(--accent); }
-.import .steps li span { display: inline-flex; align-items: center; gap: 8px; padding: 0; border-radius: 0; background: none; color: var(--text-3); font-weight: 500; }
-.import .steps li span.on { background: none; color: var(--text); font-weight: 600; }
-.import .steps li span.done { color: var(--text-2); }
-.import .steps b { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
+.steps li:has(> span.on)::before, .steps li:has(> span.done)::before { background: var(--accent); }
+.steps li span { display: inline-flex; align-items: center; gap: 8px; padding: 0; border-radius: 0; background: none; color: var(--text-3); font-weight: 500; }
+.steps li span.on { background: none; color: var(--text); font-weight: 600; }
+.steps li span.done { color: var(--text-2); }
+.steps b { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
   background: var(--line); color: var(--text-2); transition: background-color 250ms var(--ease-out), color 250ms var(--ease-out), transform 250ms var(--ease-out); }
-.import .steps span.on b { background: var(--accent); color: #fff; box-shadow: 0 0 0 4px var(--accent-soft); }
-.import .steps span.done b { background: var(--accent-soft); color: var(--accent); }
-.import .steps b .icon { width: 12px; height: 12px; stroke-width: 2.2; }
+.steps span.on b { background: var(--accent); color: #fff; box-shadow: 0 0 0 4px var(--accent-soft); }
+.steps span.done b { background: var(--accent-soft); color: var(--accent); }
+.steps b .icon { width: 12px; height: 12px; stroke-width: 2.2; }
 
 /* ── Abgleich ──────────────────────────────────────────────────────────── */
 .review-card { border-radius: 14px; background: var(--surface); overflow-x: auto; box-shadow: 0 0 0 .5px var(--line-strong), 0 1px 2px rgba(0,0,0,.04); }
@@ -235,5 +233,5 @@
 @media (prefers-reduced-motion: reduce) {
   .commit, .commit-tiles .tile, .commit-check circle { animation: none; }
   .commit-check path { animation: none; }
-  .import .steps li + li::before, .import .steps b { transition: none; }
+  .steps li + li::before, .steps b { transition: none; }
 }
