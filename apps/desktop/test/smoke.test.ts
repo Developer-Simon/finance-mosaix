@@ -1,8 +1,14 @@
+import { spawn } from 'node:child_process';
+import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 import type { AddressInfo } from 'node:net';
+import { PassThrough, Writable } from 'node:stream';
 import { expect, test } from 'vitest';
 import type { anonymizeStatement } from '@mosaix/anonymize';
-import { checkHealth, smokeAnonymize, smokeBook, smokeStatement } from '../src/main/smoke';
+import { checkHealth, smokeAnonymize, smokeAssistant, smokeBook, smokeStatement } from '../src/main/smoke';
 
 type Reply = number | { status: number; body?: unknown };
 
@@ -76,4 +82,66 @@ test('smokeAnonymize passes when the anonymizer reports ok', async () => {
 test('smokeAnonymize fails when the anonymizer does not report ok', async () => {
   const fake = (async () => ({ ok: false, reason: 'no-text' })) as unknown as typeof anonymizeStatement;
   await expect(smokeAnonymize(fake)).rejects.toThrow(/smoke anonymize: expected ok, got no-text/);
+});
+
+// Ein Fake-Prozess, der MCP-Zeilen beantwortet. `tools` bestimmt, was tools/list liefert.
+function fakeProxy(tools: string[], calls: string[]) {
+  const child = new EventEmitter() as EventEmitter & { stdin: Writable; stdout: PassThrough; stderr: PassThrough; exitCode: number | null; kill: () => boolean };
+  child.stdout = new PassThrough();
+  child.stderr = new PassThrough();
+  child.exitCode = null;
+  child.kill = () => true;
+  child.stdin = new Writable({
+    write(chunk, _enc, cb) {
+      for (const line of chunk.toString().split('\n').filter(Boolean)) {
+        const msg = JSON.parse(line) as { id?: number; method: string };
+        calls.push(msg.method);
+        if (msg.id === undefined) continue;
+        const result = msg.method === 'initialize'
+          ? { protocolVersion: '2025-06-18', capabilities: {}, serverInfo: { name: 'finance-mosaix', version: '0' } }
+          : { tools: tools.map((name) => ({ name, inputSchema: { type: 'object' } })) };
+        child.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result }) + '\n');
+      }
+      cb();
+    },
+  });
+  child.stdin.on('finish', () => child.emit('exit', 0));
+  return child;
+}
+
+function mcpConfig(): { file: string; startCommand: string } {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mosaix-smoke-test-'));
+  const file = path.join(dir, 'mcp.json');
+  fs.writeFileSync(file, JSON.stringify({
+    mcpServers: { 'finance-mosaix': { command: 'node', args: ['proxy.js', path.join(dir, 'connection.json')], env: { ELECTRON_RUN_AS_NODE: '1' } } },
+  }));
+  return { file, startCommand: `claude "x" --tools=WaitForMcpServers --mcp-config "${file}" --allowedTools=mcp__finance-mosaix` };
+}
+
+test('smokeAssistant switches on, starts the command from mcp.json, lists the tools and switches off', async () => {
+  const { file, startCommand } = mcpConfig();
+  const calls: string[] = [];
+  const spawned: unknown[] = [];
+  const fake = fakeFetch(calls, [{ status: 200, body: { startCommand } }, { status: 200, body: {} }]);
+  const spawnFn = ((command: string, args: string[], opts: { env: Record<string, string> }) => {
+    spawned.push({ command, args, env: opts.env.ELECTRON_RUN_AS_NODE });
+    return fakeProxy(['wait_for_message', 'send_reply'], []);
+  }) as unknown as typeof spawn;
+  await smokeAssistant('http://127.0.0.1:1', 't', fake, spawnFn);
+  expect(calls).toEqual(['PUT /api/assistant', 'PUT /api/assistant']);
+  expect(spawned).toEqual([{ command: 'node', args: ['proxy.js', path.join(path.dirname(file), 'connection.json')], env: '1' }]);
+});
+
+test('smokeAssistant fails without the secret when wait_for_message is missing', async () => {
+  const { startCommand } = mcpConfig();
+  const fake = fakeFetch([], [{ status: 200, body: { startCommand } }, { status: 200, body: {} }]);
+  const spawnFn = (() => fakeProxy(['send_reply'], [])) as unknown as typeof spawn;
+  const error = await smokeAssistant('http://127.0.0.1:1', 'GEHEIM-TOKEN-4711', fake, spawnFn).catch((e: unknown) => e);
+  expect(String(error)).toMatch(/wait_for_message missing/);
+  expect(String(error)).not.toContain('GEHEIM-TOKEN-4711');
+});
+
+test('smokeAssistant fails when the switch on is refused', async () => {
+  const fake = fakeFetch([], [409]);
+  await expect(smokeAssistant('http://127.0.0.1:1', 't', fake)).rejects.toThrow(/expected 200, got 409/);
 });

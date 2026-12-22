@@ -1,3 +1,6 @@
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import readline from 'node:readline';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import type { anonymizeStatement } from '@mosaix/anonymize';
 
@@ -121,4 +124,85 @@ export async function smokeAnonymize(anonymize: typeof anonymizeStatement): Prom
   if (result.ok !== true) {
     throw new Error(`smoke anonymize: expected ok, got ${result.reason}`);
   }
+}
+
+interface McpEntry { command: string; args: string[]; env: Record<string, string> }
+
+// Schaltet den Assistenten ein, startet genau den Befehl aus mcp.json, fragt initialize und tools/list ab
+// und schaltet wieder aus. Fehlermeldungen nennen nur den Schritt, nie Antworten oder Geheimnisse.
+export async function smokeAssistant(baseUrl: string, token: string, fetchFn: typeof fetch = fetch, spawnFn: typeof spawn = spawn): Promise<void> {
+  const put = (enabled: boolean): Promise<Response> =>
+    fetchFn(`${baseUrl}/api/assistant`, {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ enabled }),
+      signal: AbortSignal.timeout(10000),
+    });
+
+  const on = await put(true);
+  if (on.status !== 200) {
+    void on.body?.cancel();
+    throw new Error(`smoke assistant switch on: expected 200, got ${on.status}`);
+  }
+  const { startCommand } = (await on.json()) as { startCommand: string | null };
+  try {
+    const configFile = startCommand === null ? undefined : /--mcp-config "([^"]+)"/.exec(startCommand)?.[1];
+    if (configFile === undefined) throw new Error('smoke assistant: start command has no mcp-config');
+    const config = JSON.parse(fs.readFileSync(configFile, 'utf8')) as { mcpServers?: Record<string, McpEntry> };
+    const entry = config.mcpServers?.['finance-mosaix'];
+    if (!entry) throw new Error('smoke assistant: mcp.json has no finance-mosaix entry');
+    await listTools(entry, spawnFn);
+  } finally {
+    const off = await put(false);
+    void off.body?.cancel();
+    if (off.status !== 200) throw new Error(`smoke assistant switch off: expected 200, got ${off.status}`);
+  }
+}
+
+async function listTools(entry: McpEntry, spawnFn: typeof spawn): Promise<void> {
+  const child = spawnFn(entry.command, entry.args, {
+    env: { ...process.env, ...entry.env },
+    stdio: ['pipe', 'pipe', 'ignore'],
+  });
+  const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
+  const lines = readline.createInterface({ input: child.stdout! })[Symbol.asyncIterator]();
+  const send = (msg: object): void => {
+    child.stdin!.write(JSON.stringify(msg) + '\n');
+  };
+  const answer = async (id: number): Promise<{ result?: { tools?: { name: string }[] } }> => {
+    for (;;) {
+      const next = await within(lines.next(), 10000, `answer ${id}`);
+      if (next.done) throw new Error(`smoke assistant: proxy closed its output before answer ${id}`);
+      let msg: { id?: number; result?: { tools?: { name: string }[] } };
+      try {
+        msg = JSON.parse(next.value) as typeof msg;
+      } catch {
+        throw new Error(`smoke assistant: answer ${id} is not JSON`);
+      }
+      if (msg.id === id) return msg;
+    }
+  };
+  try {
+    send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'mosaix-smoke', version: '0' } } });
+    const init = await answer(1);
+    if (!init.result) throw new Error('smoke assistant: initialize without result');
+    send({ jsonrpc: '2.0', method: 'notifications/initialized' });
+    send({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+    const list = await answer(2);
+    if (!list.result?.tools?.some((tool) => tool.name === 'wait_for_message')) {
+      throw new Error('smoke assistant: wait_for_message missing in tools/list');
+    }
+    child.stdin!.end();
+    await within(exited, 5000, 'the end of the proxy process');
+  } finally {
+    if (child.exitCode === null) child.kill();
+  }
+}
+
+function within<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`smoke assistant: no ${what} within ${ms} ms`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }

@@ -5,7 +5,11 @@ export default defineConfig({
   main: {
     build: {
       rollupOptions: {
-        input: { index: 'src/main/index.ts', server: '../../packages/server/src/bin.ts' },
+        input: {
+          index: 'src/main/index.ts',
+          server: '../../packages/server/src/bin.ts',
+          'mcp-proxy': '../../packages/server/src/assistant/proxy-bin.ts',
+        },
       },
     },
   },

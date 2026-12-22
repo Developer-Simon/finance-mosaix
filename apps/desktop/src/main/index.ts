@@ -14,10 +14,11 @@ import {
 } from 'electron';
 import { anonymizeStatement } from '@mosaix/anonymize';
 import { launchServer, ServerStartError, type ChildLike, type ForkFn, type ServerHandle } from './server-launcher';
-import { checkHealth, smokeAnonymize, smokeBook, smokeStatement } from './smoke';
+import { checkHealth, smokeAnonymize, smokeAssistant, smokeBook, smokeStatement } from './smoke';
 import { isAllowedNavigation } from './security';
 import { createSaveFileHandler } from './save-file';
 import { createAnonymizeHandlers } from './anonymize';
+import { assistantLaunch } from './assistant-launch';
 import { applyThemeChoice, assertTrustedSender, readSettings, writeSettings } from './settings';
 import { TITLEBAR_HEIGHT, chromeColors } from './theme';
 
@@ -84,6 +85,13 @@ async function startServer(): Promise<ServerHandle> {
     MOSAIX_DATA_DIR: dataDir(),
     MOSAIX_TOKEN: token,
     MOSAIX_VERSION: app.getVersion(),
+    MOSAIX_ASSISTANT_LAUNCH: JSON.stringify(
+      assistantLaunch({
+        execPath: process.execPath,
+        proxyPath: path.join(__dirname, 'mcp-proxy.js'),
+        flatpakId: process.env.FLATPAK_ID,
+      }),
+    ),
   };
   if (app.isPackaged) env.MOSAIX_STATIC_DIR = path.join(__dirname, '../renderer');
   if (devUrl) env.MOSAIX_DEV_ORIGIN = new URL(devUrl).origin;
@@ -154,6 +162,7 @@ async function main(): Promise<void> {
           await smokeBook(base, token);
           await smokeStatement(base, token);
           await smokeAnonymize(anonymizeStatement);
+          await smokeAssistant(base, token);
           exitCode = 0;
         } else {
           console.error('smoke: health check failed');
