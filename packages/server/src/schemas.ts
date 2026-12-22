@@ -1239,7 +1239,7 @@ const ruleOverview = {
 const assistantStatus = {
   $id: 'AssistantStatus',
   type: 'object',
-  required: ['available', 'enabled', 'connection', 'startCommand'],
+  required: ['available', 'enabled', 'connection', 'startCommand', 'desktop'],
   additionalProperties: false,
   properties: {
     available: { type: 'boolean' },
@@ -1254,6 +1254,74 @@ const assistantStatus = {
       },
     },
     startCommand: { type: ['string', 'null'] },
+    desktop: {
+      anyOf: [
+        {
+          type: 'object',
+          required: ['config', 'prompt'],
+          additionalProperties: false,
+          properties: { config: { type: 'string' }, prompt: { type: 'string' } },
+        },
+        { type: 'null' },
+      ],
+    },
+  },
+} as const;
+
+const entry = (type: string, properties: Record<string, object>) => ({
+  type: 'object',
+  required: ['type', ...Object.keys(properties)],
+  additionalProperties: false,
+  properties: { type: { type: 'string', const: type }, ...properties },
+});
+const text = { type: 'string' } as const;
+const flag = { type: 'boolean' } as const;
+
+const assistantView = {
+  $id: 'AssistantView',
+  type: 'object',
+  required: ['revision', 'status', 'busy', 'entries', 'discardable', 'suggestions', 'scope', 'consent'],
+  additionalProperties: false,
+  properties: {
+    revision: { type: 'integer' },
+    status: { $ref: 'AssistantStatus#' },
+    busy: flag,
+    entries: {
+      type: 'array',
+      items: {
+        anyOf: [
+          entry('user', { id: text, text }),
+          entry('sent', { messageId: text, tool: text, payload: text }),
+          entry('reply', { messageId: text, text, suggestionCount: { type: 'integer' }, discarded: flag }),
+          entry('cancelled', { messageId: text }),
+        ],
+      },
+    },
+    discardable: { type: 'array', items: text },
+    suggestions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['key', 'categoryId'],
+        additionalProperties: false,
+        properties: { key: text, categoryId: { type: 'integer' } },
+      },
+    },
+    scope: {
+      type: 'object',
+      required: ['fields', 'examples'],
+      additionalProperties: false,
+      properties: {
+        fields: {
+          type: 'object',
+          required: ['counterparty', 'purpose', 'direction', 'amount', 'date', 'account'],
+          additionalProperties: false,
+          properties: { counterparty: flag, purpose: flag, direction: flag, amount: flag, date: flag, account: flag },
+        },
+        examples: flag,
+      },
+    },
+    consent: flag,
   },
 } as const;
 
@@ -1267,7 +1335,7 @@ export const SCHEMAS = [
   bankAccount, balanceSummary, bankRow, balanceCorrection, balanceGroup, pendingCorrection, balanceReport, splitProposal, mergePreview, transferCategory,
   statementRejection, statementFileResult, statementAccountProposal, suggestionSource, suggestion, statementRow, statementPlan, statementCommitResult,
   ruleInput, suggestionRule, learnedEntry, ruleOverview,
-  assistantStatus,
+  assistantStatus, assistantView,
 ] as const;
 
 export function registerSchemas(app: FastifyInstance): void {

@@ -171,7 +171,7 @@ test('without a launch spec the assistant is unavailable', async () => {
   const hub = hubWith(null);
   await hub.start();
   expect(hub.status()).toEqual({
-    available: false, enabled: false, connection: { state: 'disconnected', name: null }, startCommand: null,
+    available: false, enabled: false, connection: { state: 'disconnected', name: null }, startCommand: null, desktop: null,
   });
   await expect(hub.setEnabled(true)).rejects.toMatchObject({ code: 'assistant_unavailable' });
   expect(fs.existsSync(path.join(dataDir, 'assistant-settings.json'))).toBe(false);

@@ -57,7 +57,7 @@ test('GET reports the switched-off state', async () => {
   const res = await server.inject({ url: '/api/assistant', headers: auth });
   expect(res.statusCode).toBe(200);
   expect(res.json()).toEqual({
-    available: true, enabled: false, connection: { state: 'disconnected', name: null }, startCommand: null,
+    available: true, enabled: false, connection: { state: 'disconnected', name: null }, startCommand: null, desktop: null,
   });
 });
 

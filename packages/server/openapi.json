@@ -3279,7 +3279,8 @@
           "available",
           "enabled",
           "connection",
-          "startCommand"
+          "startCommand",
+          "desktop"
         ],
         "additionalProperties": false,
         "properties": {
@@ -3317,6 +3318,234 @@
               "string",
               "null"
             ]
+          },
+          "desktop": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "config",
+                  "prompt"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "config": {
+                    "type": "string"
+                  },
+                  "prompt": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "AssistantView": {
+        "type": "object",
+        "required": [
+          "revision",
+          "status",
+          "busy",
+          "entries",
+          "discardable",
+          "suggestions",
+          "scope",
+          "consent"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AssistantStatus"
+          },
+          "busy": {
+            "type": "boolean"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "id",
+                    "text"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "user"
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "messageId",
+                    "tool",
+                    "payload"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "sent"
+                      ]
+                    },
+                    "messageId": {
+                      "type": "string"
+                    },
+                    "tool": {
+                      "type": "string"
+                    },
+                    "payload": {
+                      "type": "string"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "messageId",
+                    "text",
+                    "suggestionCount",
+                    "discarded"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "reply"
+                      ]
+                    },
+                    "messageId": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "suggestionCount": {
+                      "type": "integer"
+                    },
+                    "discarded": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "messageId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "cancelled"
+                      ]
+                    },
+                    "messageId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "discardable": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "key",
+                "categoryId"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "categoryId": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "scope": {
+            "type": "object",
+            "required": [
+              "fields",
+              "examples"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "fields": {
+                "type": "object",
+                "required": [
+                  "counterparty",
+                  "purpose",
+                  "direction",
+                  "amount",
+                  "date",
+                  "account"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "counterparty": {
+                    "type": "boolean"
+                  },
+                  "purpose": {
+                    "type": "boolean"
+                  },
+                  "direction": {
+                    "type": "boolean"
+                  },
+                  "amount": {
+                    "type": "boolean"
+                  },
+                  "date": {
+                    "type": "boolean"
+                  },
+                  "account": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "examples": {
+                "type": "boolean"
+              }
+            }
+          },
+          "consent": {
+            "type": "boolean"
           }
         }
       }
@@ -9666,6 +9895,95 @@
           },
           "403": {
             "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/assistant": {
+      "get": {
+        "operationId": "getAssistantView",
+        "summary": "Liefert das Gespräch des Assistenten zu einem Buch; mit after wartet die Antwort auf eine Änderung.",
+        "tags": [
+          "assistant"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "query",
+            "name": "after",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Die Ansicht des Gesprächs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
             "content": {
               "application/json": {
                 "schema": {

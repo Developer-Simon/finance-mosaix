@@ -3,7 +3,7 @@ import path from 'node:path';
 import { AssistantUnavailableError, type BookRegistry } from '@mosaix/core';
 import { Conversation, type ConnectorStatus } from '@mosaix/core/assistant';
 import { McpConnector } from './connector';
-import { endpointDir, prepareEndpoint, removeEndpoint, startCommand, type Endpoint, type LaunchSpec } from './endpoint';
+import { CHAT_START_PROMPT, endpointDir, prepareEndpoint, removeEndpoint, startCommand, type Endpoint, type LaunchSpec } from './endpoint';
 import { listen, type Listener } from './listener';
 import { serveMcp } from './mcp';
 
@@ -14,6 +14,7 @@ export interface AssistantStatus {
   enabled: boolean;
   connection: ConnectorStatus;
   startCommand: string | null;   // nur eingeschaltet
+  desktop: { config: string; prompt: string } | null;   // nur eingeschaltet
 }
 
 export interface AssistantHubOptions {
@@ -33,6 +34,9 @@ export class AssistantHub {
   private readonly env: NodeJS.ProcessEnv;
   private readonly connector: McpConnector;
   private readonly listeners = new Set<() => void>();
+  private readonly waiters = new Set<() => void>();
+  private changes = 1;
+  private stopped = false;
   private enabled = false;
   private endpoint: Endpoint | null = null;
   private listener: Listener | null = null;
@@ -85,7 +89,34 @@ export class AssistantHub {
       enabled: this.enabled,
       connection: this.connector.status(),
       startCommand: this.enabled && this.endpoint !== null ? startCommand(this.endpoint.configFile) : null,
+      desktop: this.enabled && this.endpoint !== null ? { config: this.endpoint.config, prompt: CHAT_START_PROMPT } : null,
     };
+  }
+
+  /** Zähler der gemeldeten Änderungen, beginnt bei 1. */
+  get revision(): number {
+    return this.changes;
+  }
+
+  /** Das Gespräch des Buches, falls es das aktuelle ist. Wechselt nie das Buch. */
+  active(bookId: string): Conversation | null {
+    return this.current?.bookId === bookId ? this.current.conversation : null;
+  }
+
+  /** Endet bei einer Änderung nach dem Stand after, nach timeoutMs, mit signal oder mit stop. */
+  waitForChange(after: number, timeoutMs: number, signal: AbortSignal): Promise<void> {
+    if (after !== this.changes || signal.aborted || this.stopped) return Promise.resolve();
+    return new Promise((resolve) => {
+      const done = (): void => {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', done);
+        this.waiters.delete(done);
+        resolve();
+      };
+      const timer = setTimeout(done, timeoutMs);
+      signal.addEventListener('abort', done, { once: true });
+      this.waiters.add(done);
+    });
   }
 
   /** Das Gespräch des Buches. Ein anderes Buch beendet das bisherige; der Agent bleibt verbunden. */
@@ -116,6 +147,9 @@ export class AssistantHub {
 
   /** Beendet den Hub vor dem Schließen der Bücher. Der gespeicherte Zustand bleibt. */
   stop(): Promise<void> {
+    // Sofort wecken: offene Abfragen dürfen das Schließen des Servers nicht aufhalten.
+    this.stopped = true;
+    this.wake();
     return this.serial(() => this.close());
   }
 
@@ -165,7 +199,13 @@ export class AssistantHub {
   }
 
   private notify(): void {
+    this.changes += 1;
+    this.wake();
     for (const listener of this.listeners) listener();
+  }
+
+  private wake(): void {
+    for (const waiter of [...this.waiters]) waiter();
   }
 }
 
