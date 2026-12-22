@@ -259,6 +259,21 @@ describe('combineTransactions', () => {
     expect(diff!.counts).toMatchObject({ unchanged: 1, new: 0, app_changed: 0, excel_changed: 0, conflict: 0 });
   });
 
+  test('a source from another month blocks separating', () => {
+    const db = freshDb();
+    seedDefaults(db);
+    const h = new LedgerHistory(db);
+    const [zinsen, steuer] = zinsenUndSteuer(db, h);
+    const kept = combineTransactions(db, h, [zinsen, steuer]).updated[0]!;
+
+    h.apply([{ type: 'update', id: kept, input: { ...inputFromTransaction(getTransaction(db, kept)), date: '2025-04-01' } }]);
+    expect(combineCheck(db, [kept]).separate).toBe('blocked');
+    expect(() => separateTransaction(db, h, kept)).toThrow(CannotCombineError);
+
+    h.apply([{ type: 'update', id: kept, input: { ...inputFromTransaction(getTransaction(db, kept)), date: '2025-03-03' } }]);
+    expect(combineCheck(db, [kept]).separate).toBe('ready');
+  });
+
   test('separating restores one booking per line with its category', () => {
     const db = freshDb();
     seedDefaults(db);

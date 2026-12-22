@@ -49,7 +49,7 @@ Several new rows can be combined into one booking. Each new row without a transf
 
 A row shows where a suggested text or category comes from. See [Suggestions and rules](suggestions.md) for the sources and how to change them. Suggestions of the assistant are shown as **Assistant**, see [Assistant](assistant.md).
 
-Several transactions can add up exactly to the partial amounts of one split booking. They are then not booked again. The row shows **part of Excel no. {nr}: {text}** or **part of booking of {date}: {text}**.
+Several transactions can add up exactly to the partial amounts of one split booking. They are then not booked again. The same applies to the single amounts of a combined booking. The row shows **part of Excel no. {nr}: {text}** or **part of booking of {date}: {text}**.
 
 A transfer is a transaction with the opposite amount on another own bank account, at most 5 days apart, with the matching IBAN when the statement names one. A transfer without a chosen category shows **Own accounts**. When the other statement is missing, the row shows **Transfer, counterpart still missing**.
 

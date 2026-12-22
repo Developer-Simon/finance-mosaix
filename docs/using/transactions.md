@@ -48,7 +48,7 @@ The result depends on the categories:
 
 The date and the text come from the largest of the bookings, and the notes are joined. Combining is one undo step, so **Undo** reverts it.
 
-**Separate** appears only for a booking that was made from at least two statement transactions. It creates one booking for each transaction. **Separate** is blocked when the amounts no longer match the transactions, or when the booking is linked with Excel or a counter-booking. A booking entered by hand can only be separated again with **Undo**.
+**Separate** appears only for a booking that was made from at least two statement transactions. It creates one booking for each transaction. **Separate** is blocked when the amounts or the month no longer match the transactions, or when the booking is linked with Excel or a counter-booking. A booking entered by hand can only be separated again with **Undo**.
 
 ## Counter-bookings
 

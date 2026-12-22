@@ -16,6 +16,7 @@ vi.mock('../../src/renderer/src/ledger/ListGrid', async () => {
     onOps(ops: LedgerOp[], info: { skipped: number }): void;
     onSelectionChange(info: { rows: number[]; amountCents: number | null }): void;
     onRowMenu(row: number, at: { x: number; y: number }): void;
+    onOpenSplit(tx: Transaction): void;
   };
   return {
     ListGrid: (props: Props) =>
@@ -27,6 +28,7 @@ vi.mock('../../src/renderer/src/ledger/ListGrid', async () => {
           onClick: () => props.onOps([{ type: 'update', id: 1, input: { date: '2026-07-03', accountId: 1, text: '', lines: [] } }], { skipped: 0 }),
         }, 'stub-move'),
         createElement('button', { onClick: () => props.onSelectionChange({ rows: [0], amountCents: 500 }) }, 'stub-select'),
+        createElement('button', { onClick: () => props.onOpenSplit(props.transactions[0]!) }, 'stub-split'),
         createElement('button', {
           onClick: () => props.onOps([{ type: 'create', input: { date: '2026-07-01', accountId: 1, text: '', lines: [] } }], { skipped: 0 }),
         }, 'stub-create-move'),
@@ -159,6 +161,19 @@ describe('LedgerScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'stub-context' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: /Zusammenrechnen/ }));
     expect(await screen.findByText('Diese Buchungen lassen sich nicht zusammenrechnen oder trennen.')).toBeTruthy();
+  });
+
+  test('combining closes an open split panel', async () => {
+    const api = fakeApi();
+    renderScreen(api);
+    await screen.findByText(/2 Buchungen/);
+    fireEvent.click(screen.getByRole('button', { name: 'stub-split' }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'stub-select-two' }));
+    fireEvent.click(screen.getByRole('button', { name: 'stub-context' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Zusammenrechnen/ }));
+    await waitFor(() => expect(api.combine).toHaveBeenCalledWith([1, 2]));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   test('add button raises focusNewRow for the grid', () => {

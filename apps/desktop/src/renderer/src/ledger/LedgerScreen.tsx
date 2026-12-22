@@ -136,12 +136,22 @@ export function LedgerScreen({ api, bookId, balances, month, onMonthHint, regist
   }, []);
 
   const combineRows = useCallback(
-    async (txs: Transaction[]) => selectAfter(await ledger.combine(txs.map((tx) => tx.id))),
+    async (txs: Transaction[]) => {
+      const result = await ledger.combine(txs.map((tx) => tx.id));
+      // Ein offenes Aufteilen-Feld zeigt danach einen alten Stand.
+      if (result !== null) setSplitTx(null);
+      selectAfter(result);
+    },
     [ledger.combine, selectAfter],
   );
 
   const separateRow = useCallback(
-    async (tx: Transaction) => selectAfter(await ledger.separate(tx.id)),
+    async (tx: Transaction) => {
+      const result = await ledger.separate(tx.id);
+      // Ein offenes Aufteilen-Feld zeigt danach einen alten Stand.
+      if (result !== null) setSplitTx(null);
+      selectAfter(result);
+    },
     [ledger.separate, selectAfter],
   );
 

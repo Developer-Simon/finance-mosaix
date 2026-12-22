@@ -69,12 +69,15 @@ function categoryOf(tx: Transaction, source: Pick<SourceRow, 'line_id'>): number
 
 /**
  * Trennen ist nur bei mindestens zwei Umsätzen möglich; sonst wird der Befehl ausgeblendet. Gesperrt ist es bei
- * Excel-Nummer oder Verknüpfung, bei einem Umsatz ohne eindeutige Teilzeile und wenn eine Teilzeile nicht
- * genau der Summe ihrer Umsätze entspricht (eine Teilzeile ohne Umsatz hat die Summe 0).
+ * Excel-Nummer oder Verknüpfung, bei einem Umsatz ohne eindeutige Teilzeile, wenn eine Teilzeile nicht
+ * genau der Summe ihrer Umsätze entspricht (eine Teilzeile ohne Umsatz hat die Summe 0) und bei einem Umsatz
+ * aus einem anderen Monat.
  */
 function separateStateOf(db: Db, l: Loaded): SeparateState {
   if (l.sources.length < 2) return 'hidden';
   if (excelSource(db, l.tx.id) !== null || l.part.linked) return 'blocked';
+  // Trennen setzt das Datum des Umsatzes; in einem anderen Monat würden sich die Monatssummen ändern.
+  if (l.sources.some((s) => s.booking_date.slice(0, 7) !== l.tx.date.slice(0, 7))) return 'blocked';
   const sums = new Map<number, number>();
   for (const s of l.sources) {
     const position = positionOf(l.tx, s);

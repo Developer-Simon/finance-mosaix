@@ -1,4 +1,5 @@
 import type { Db } from '../db/database';
+import { sumTerms } from '../ledger/combine.ts';
 import type { BookingCandidate, PartnerCandidate, PlannedStatement, StatementRow } from './plan.ts';
 
 // IBAN ohne Leerzeichen und in Großbuchstaben; ohne Prüfung, damit eine fehlerhafte Angabe nicht den Auszug abbricht.
@@ -53,27 +54,52 @@ const candidateQuery = `
      AND NOT EXISTS (SELECT 1 FROM statement_sources s WHERE s.transaction_id = t.id)
    ORDER BY t.date, t.id`;
 
-interface SplitLine extends BookingCandidate { cents: number }
+interface SplitLine extends BookingCandidate { cents: number; expression: string | null }
 
-// Teilzeilen aller aufgeteilten, noch nicht verknüpften Buchungen eines Kontos und Monats.
+// Teilzeilen aller Buchungen eines Kontos und Monats.
 const splitQuery = `
-  SELECT t.id AS transactionId, t.date AS date, t.text AS text, i.excel_nr AS excelNr, l.amount_cents AS cents
+  SELECT t.id AS transactionId, t.date AS date, t.text AS text, i.excel_nr AS excelNr, l.amount_cents AS cents,
+         l.expression AS expression
     FROM transactions t
     JOIN transaction_lines l ON l.transaction_id = t.id AND l.amount_cents <> 0
     LEFT JOIN import_sources i ON i.transaction_id = t.id
    WHERE t.account_id = ?
      AND substr(t.date, 1, 7) = ?
      AND t.is_correction = 0
-     AND NOT EXISTS (SELECT 1 FROM statement_sources s WHERE s.transaction_id = t.id)
    ORDER BY t.date, t.id, l.position`;
+
+/** `amounts` ohne je ein Vorkommen aus `used`; null, wenn eines fehlt. */
+function without(amounts: readonly number[], used: readonly number[]): number[] | null {
+  const rest = [...amounts];
+  for (const cents of used) {
+    const index = rest.indexOf(cents);
+    if (index < 0) return null;
+    rest.splice(index, 1);
+  }
+  return rest;
+}
+
+/**
+ * Beträge einer Buchung, zu denen noch ein Umsatz fehlt: nach Teilzeilen und nach den Gliedern ihrer Formeln.
+ * Schon verknüpfte Umsätze zählen nicht mehr mit. Ohne Umsatz gilt nur eine Buchung aus mindestens zwei Beträgen.
+ */
+function missingAmounts(lines: readonly SplitLine[], linked: readonly number[]): number[][] {
+  const plain = lines.map((l) => l.cents);
+  const terms = lines.flatMap((l) => sumTerms(l.expression, l.cents) ?? [l.cents]).filter((c) => c !== 0);
+  return (terms.length > plain.length ? [plain, terms] : [plain])
+    .map((amounts) => without(amounts, linked))
+    .filter((rest): rest is number[] => rest !== null && rest.length >= (linked.length > 0 ? 1 : 2));
+}
 
 /**
  * Umsätze, die nur als Teilzeilen gebucht sind (z. B. Verkauf +10 und Kauf -10 in einer Excel-Zeile):
  * Eine Buchung gilt, wenn jede ihrer Teilzeilen genau einen offenen Umsatz mit gleichem Betrag hat und
  * keiner dieser Umsätze auch zu einer anderen Buchung passt. Die Umsätze werden dann nicht neu gebucht.
+ * Auch Glieder zusammengerechneter Buchungen und fehlende Umsätze teilweise verknüpfter Buchungen gelten.
  */
 function matchSplitLines(db: Db, rows: { row: StatementRow; accountId: number | null }[]): void {
   const query = db.prepare(splitQuery);
+  const linkedQuery = db.prepare('SELECT amount_cents AS cents FROM statement_sources WHERE transaction_id = ?');
   const groups = new Map<string, StatementRow[]>();
   for (const { row, accountId } of rows) {
     if (row.previous !== null || accountId === null || row.candidates.length > 0) continue;
@@ -89,13 +115,16 @@ function matchSplitLines(db: Db, rows: { row: StatementRow; accountId: number | 
     }
     const fits: { booking: SplitLine; rows: StatementRow[] }[] = [];
     for (const lines of bookings.values()) {
-      if (lines.length < 2) continue;
-      const amounts = lines.map((l) => l.cents);
-      // Je Betrag müssen genau so viele Umsätze offen sein, wie die Buchung Teilzeilen hat.
-      const covered = open.filter((row) => amounts.includes(row.cents));
-      const complete = [...new Set(amounts)].every((cents) =>
-        covered.filter((row) => row.cents === cents).length === amounts.filter((a) => a === cents).length);
-      if (complete) fits.push({ booking: lines[0]!, rows: covered });
+      const linked = (linkedQuery.all(lines[0]!.transactionId) as { cents: number }[]).map((s) => s.cents);
+      for (const amounts of missingAmounts(lines, linked)) {
+        // Je Betrag müssen genau so viele Umsätze offen sein, wie der Buchung fehlen.
+        const covered = open.filter((row) => amounts.includes(row.cents));
+        const complete = [...new Set(amounts)].every((cents) =>
+          covered.filter((row) => row.cents === cents).length === amounts.filter((a) => a === cents).length);
+        if (!complete) continue;
+        fits.push({ booking: lines[0]!, rows: covered });
+        break;
+      }
     }
     for (const fit of fits) {
       if (fits.some((other) => other !== fit && other.rows.some((row) => fit.rows.includes(row)))) continue;

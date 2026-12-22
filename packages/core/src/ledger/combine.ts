@@ -63,6 +63,14 @@ function formatPlain(cents: number): string {
   return `${sign}${Math.floor(abs / 100)},${String(abs % 100).padStart(2, '0')}`;
 }
 
+/** Glieder einer reinen Summenformel in Cent („=-700,00-250,00“ → [-70000, -25000]), sonst null. */
+export function sumTerms(expression: string | null, amountCents: number): number[] | null {
+  if (expression === null || !/^=\s*[+-]?\s*\d+(?:,\d{1,2})?(?:\s*[+-]\s*\d+(?:,\d{1,2})?)+\s*$/.test(expression)) return null;
+  const terms = [...expression.matchAll(/([+-]?)\s*(\d+)(?:,(\d{1,2}))?/g)].map(([, sign, euros, frac]) =>
+    (sign === '-' ? -1 : 1) * (Number(euros) * 100 + Number((frac ?? '').padEnd(2, '0'))));
+  return terms.reduce((sum, c) => sum + c, 0) === amountCents ? terms : null;
+}
+
 /** Ausdruck aus Centbeträgen, Glieder schon in der gewünschten Reihenfolge. */
 function formulaOf(amounts: readonly number[]): string {
   const [head = 0, ...rest] = amounts;
@@ -99,8 +107,11 @@ export function combineParts(parts: readonly CombinePart[]): { input: Transactio
       return { categoryId, amountCents: sum, expression: only.expression };
     }
     const sorted = [...members].sort((a, b) => byDateAsc(a.date, b.date) || Math.abs(b.amountCents) - Math.abs(a.amountCents));
-    const expression = formulaOf(sorted.map((e) => e.amountCents));
-    return { categoryId, amountCents: sum, expression: expression.length > MAX_EXPRESSION ? null : expression };
+    // Vorhandene Summenformeln gehen mit ihren Gliedern ein, damit die Einzelbeträge für den Abgleich erhalten bleiben.
+    const detailed = formulaOf(sorted.flatMap((e) => sumTerms(e.expression, e.amountCents) ?? [e.amountCents]));
+    const plain = formulaOf(sorted.map((e) => e.amountCents));
+    const expression = [detailed, plain].find((f) => f.length <= MAX_EXPRESSION) ?? null;
+    return { categoryId, amountCents: sum, expression };
   });
   const lineOf = parts.map((p, part) => p.lines.map((_, line) => positions.get(`${part}:${line}`) ?? -1));
 

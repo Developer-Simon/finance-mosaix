@@ -248,4 +248,21 @@ describe('Vorschläge aus Buchungen', () => {
     expect(index.parties.get('STEUER')).toEqual([booking('', other, false, combined.date)]);
     expect(index.texts.size).toBe(0);
   });
+
+  test('a statement booking combined with one entered by hand teaches no text', () => {
+    const giro = ledger(db);
+    const food = category(db, 'Lebensmittel Test');
+    const other = category(db, 'Haushalt Test');
+    commitLines(db, giro, [line({ date: '2025-03-03', cents: -25000, counterparty: 'STADTWERKE' })], [other]);
+    const statementTx = (db.prepare('SELECT transaction_id AS id FROM statement_sources').get() as { id: number }).id;
+    const manualTx = createTransaction(db, {
+      date: '2025-03-04', accountId: giro, text: 'Stadtwerke von Hand', lines: [{ categoryId: food, amountCents: -70000 }],
+    }).id;
+    const [kept] = combineTransactions(db, new LedgerHistory(db), [statementTx, manualTx]).updated;
+    const combined = getTransaction(db, kept!);
+
+    // Die zusammengerechnete Buchung lernt je Umsatz seine Kategorie, aber keinen Text.
+    const index = buildLearnedIndex(db);
+    expect(index.parties.get('STADTWERKE')).toEqual([booking('', other, false, combined.date)]);
+  });
 });

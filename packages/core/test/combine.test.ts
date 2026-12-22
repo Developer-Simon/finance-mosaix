@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { combineBlock, combineParts, joinNotes, mainPart } from '../src/ledger/combine';
+import { combineBlock, combineParts, joinNotes, mainPart, sumTerms } from '../src/ledger/combine';
 import type { CombinePart } from '../src/ledger/combine';
 
 /** Baut einen Teil mit einer Teilzeile pro Angabe. */
@@ -64,6 +64,15 @@ describe('combineParts', () => {
       { categoryId: 3, amountCents: -100, expression: null },
     ]);
     expect(result.lineOf).toEqual([[0], [1], [0]]);
+  });
+
+  test('a sum formula is taken over with its terms', () => {
+    const parts = [
+      { ...part({ text: 'Vorher', date: '2026-03-01', amountCents: -95000 }), lines: [{ categoryId: 7, amountCents: -95000, expression: '=-700,00-250,00' }] },
+      part({ text: 'Nachher', categoryId: 7, amountCents: -5000, date: '2026-03-02' }),
+    ];
+    const result = combineParts(parts);
+    expect(result.input.lines).toEqual([{ categoryId: 7, amountCents: -100000, expression: '=-700,00-250,00-50,00' }]);
   });
 
   test('a single line keeps its expression', () => {
@@ -164,5 +173,17 @@ describe('combineBlock', () => {
 
   test('without a reason there is no block', () => {
     expect(combineBlock([part(), part({ date: '2026-03-09' })])).toBeNull();
+  });
+});
+
+describe('sumTerms', () => {
+  test('sumTerms reads plain sums only', () => {
+    expect(sumTerms('=4,10-1,08', 302)).toEqual([410, -108]);
+    expect(sumTerms('=-145-500', -64500)).toEqual([-14500, -50000]);
+    expect(sumTerms('=3*5', 1500)).toBeNull();
+    expect(sumTerms('=(1+2)', 300)).toBeNull();
+    expect(sumTerms('=5', 500)).toBeNull();
+    expect(sumTerms(null, 500)).toBeNull();
+    expect(sumTerms('=1+2', 999)).toBeNull();
   });
 });
