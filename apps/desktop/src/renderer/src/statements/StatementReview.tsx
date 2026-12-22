@@ -321,34 +321,37 @@ export function StatementReview({ plan, decisions, categories, groups, kept, onK
           ))}
         </section>
       </div>
-      {chosen.length > 0 && (
-        <div className="statement-group-bar">
-          <span role="status">{t('statements.group.selected', { n: chosen.length, amount: formatCents(chosenSum) })}</span>
-          {notice?.where === 'bar' && <span role="alert">{notice.text}</span>}
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setNotice(null);
-              setSelected(new Set());
-            }}
-          >
-            {t('statements.group.clear')}
-          </button>
-          <button type="button" className="btn primary" disabled={chosen.length < 2 || busy} onClick={() => void combineKeys(chosen)}>
-            {t('statements.group.combine')}
-          </button>
-        </div>
-      )}
-      <footer className="review-foot">
-        <button type="button" className="btn review-back" onClick={onBack}>{t('import.back')}</button>
-        {open > 0 && (
-          <span className="review-warn review-open"><Icon name="alert" />{t('statements.review.open', { n: open })}</span>
+      {/* Ein gemeinsamer Sockel, damit die Fußleiste die Auswahlleiste nicht verdeckt. */}
+      <div className="statement-review-dock">
+        {chosen.length > 0 && (
+          <div className="statement-group-bar">
+            <span role="status">{t('statements.group.selected', { n: chosen.length, amount: formatCents(chosenSum) })}</span>
+            {notice?.where === 'bar' && <span role="alert">{notice.text}</span>}
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setNotice(null);
+                setSelected(new Set());
+              }}
+            >
+              {t('statements.group.clear')}
+            </button>
+            <button type="button" className="btn primary" disabled={chosen.length < 2 || busy} onClick={() => void combineKeys(chosen)}>
+              {t('statements.group.combine')}
+            </button>
+          </div>
         )}
-        <button type="button" className="btn primary with-icon" disabled={open > 0 || busy} onClick={onNext}>
-          {t('import.next')}<Icon name="chevron" />
-        </button>
-      </footer>
+        <footer className="review-foot">
+          <button type="button" className="btn review-back" onClick={onBack}>{t('import.back')}</button>
+          {open > 0 && (
+            <span className="review-warn review-open"><Icon name="alert" />{t('statements.review.open', { n: open })}</span>
+          )}
+          <button type="button" className="btn primary with-icon" disabled={open > 0 || busy} onClick={onNext}>
+            {t('import.next')}<Icon name="chevron" />
+          </button>
+        </footer>
+      </div>
     </div>
   );
 }

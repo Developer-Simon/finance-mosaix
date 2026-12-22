@@ -235,6 +235,20 @@ describe('statement review', () => {
     expect(within(rowEl(0)).getByText(t('statements.row.contained', { nr: 12, text: 'Invest' }))).toBeTruthy();
     expect(within(rowEl(0)).queryByLabelText(t('statements.row.text'))).toBeNull();
   });
+
+  test('keeps the selection bar and the footer in one sticky dock', async () => {
+    const user = userEvent.setup();
+    render(<Harness value={plan([row('a', { text: 'Bäckerei A' }), row('b', { text: 'Bäckerei B' })])} />);
+
+    await user.click(screen.getByRole('checkbox', { name: t('statements.group.select', { text: 'Bäckerei A' }) }));
+    await user.click(screen.getByRole('checkbox', { name: t('statements.group.select', { text: 'Bäckerei B' }) }));
+
+    const dock = document.querySelector('.statement-review-dock');
+    // Ohne diese Zeile wäre der Test grün, solange es den Sockel nicht gibt (undefined ist nicht null).
+    expect(dock).not.toBeNull();
+    expect(dock?.querySelector('.statement-group-bar')).not.toBeNull();
+    expect(dock?.querySelector('.review-foot')).not.toBeNull();
+  });
 });
 
 describe('statement review: arriving assistant suggestions', () => {
