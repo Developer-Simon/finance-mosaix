@@ -288,7 +288,7 @@ describe('actions', () => {
   test('a failed settings change sets the error without rejecting', async () => {
     const env = await started();
     env.a.client.setEnabled.mockRejectedValue(new ApiError(409, 'assistant_unavailable', ''));
-    await act(async () => { await expect(env.result.current.setEnabled(false)).resolves.toBeUndefined(); });
+    await act(async () => { await expect(env.result.current.setEnabled(false)).resolves.toBe(false); });
     expect(env.result.current.error).not.toBeNull();
     expect(env.result.current.view?.status.enabled).toBe(true);
   });

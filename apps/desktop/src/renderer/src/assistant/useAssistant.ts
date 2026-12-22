@@ -11,7 +11,8 @@ export interface AssistantControl {
   error: string | null;
   stalled: boolean;                                 // 2 Minuten beschäftigt ohne neuen Eintrag
   start(): void;
-  setEnabled(on: boolean): Promise<void>;
+  /** false, wenn der Server die Änderung abgelehnt hat. */
+  setEnabled(on: boolean): Promise<boolean>;
   setModel(model: AssistantModel | null): Promise<void>;
   setKeepCacheWarm(on: boolean): Promise<void>;
   setScope(scope: DataScope): void;
@@ -130,24 +131,27 @@ export function useAssistant(api: Api, bookId: string): AssistantControl {
     const changeSettings = (
       change: (client: AssistantApi, enabled: boolean) => Promise<AssistantStatus>,
       enabled?: boolean,
-    ): Promise<void> => {
+    ): Promise<boolean> => {
       const s = sessionFor(bookId);
-      if (!s) return Promise.resolve();
+      if (!s) return Promise.resolve(false);
       s.actionError = null;
       render();
       // Nacheinander: der mitgeschickte Schalter stammt so immer aus der letzten Antwort.
-      s.settings = s.settings.then(async () => {
+      const done = s.settings.then(async () => {
         const current = enabled ?? s.view?.status.enabled;
-        if (current === undefined) return;
+        if (current === undefined) return false;
         try {
           const status = await change(s.client, current);
           if (s.view) s.view = { ...s.view, status };
           render();
+          return true;
         } catch (error) {
           fail(s, error);
+          return false;
         }
       });
-      return s.settings;
+      s.settings = done.then(() => {});
+      return done;
     };
 
     return {
@@ -157,9 +161,9 @@ export function useAssistant(api: Api, bookId: string): AssistantControl {
       },
       setEnabled: (on: boolean) => changeSettings((client) => client.setEnabled(on), on),
       setModel: (model: AssistantModel | null) =>
-        changeSettings((client, enabled) => client.setEnabled(enabled, { model })),
+        changeSettings((client, enabled) => client.setEnabled(enabled, { model })).then(() => {}),
       setKeepCacheWarm: (keepCacheWarm: boolean) =>
-        changeSettings((client, enabled) => client.setEnabled(enabled, { keepCacheWarm })),
+        changeSettings((client, enabled) => client.setEnabled(enabled, { keepCacheWarm })).then(() => {}),
       setScope: (scope: DataScope) => {
         const s = sessionFor(bookId);
         if (!s) return;

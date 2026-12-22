@@ -87,15 +87,6 @@ export function SettingsModal({ open, onClose, bridge, assistant, assistantShown
       {assistant && assistant.view?.status.available !== false && (
         <section className="assistant-settings">
           <h3>{t('assistant.settings.label')}</h3>
-          <div className="settings-row">
-            <span className="hint">{t('assistant.settings.hint')}</span>
-            {/* Ein Fehler zeigt der Assistent selbst; der Schalter folgt der letzten Antwort. */}
-            <Switch
-              label={t('assistant.settings.label')}
-              checked={assistant.view?.status.enabled === true}
-              onChange={(on) => void assistant.setEnabled(on).catch(() => {})}
-            />
-          </div>
           {onAssistantShown && (
             <div className="settings-row assistant-row">
               <span className="assistant-label">
@@ -105,7 +96,18 @@ export function SettingsModal({ open, onClose, bridge, assistant, assistantShown
               <Switch label={t('assistant.settings.button')} checked={assistantShown} onChange={onAssistantShown} />
             </div>
           )}
-          {assistant.view?.status.enabled === true && (
+          {assistantShown && (
+            <div className="settings-row">
+              <span className="hint">{t('assistant.settings.hint')}</span>
+              {/* Ein Fehler zeigt der Assistent selbst; der Schalter folgt der letzten Antwort. */}
+              <Switch
+                label={t('assistant.settings.label')}
+                checked={assistant.view?.status.enabled === true}
+                onChange={(on) => void assistant.setEnabled(on).catch(() => {})}
+              />
+            </div>
+          )}
+          {assistantShown && assistant.view?.status.enabled === true && (
             <div className="settings-row assistant-row">
               <span className="assistant-label">
                 {t('assistant.settings.keepWarm')}

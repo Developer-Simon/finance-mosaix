@@ -10,7 +10,7 @@ function readShown(): boolean {
   }
 }
 
-/** Ob Knopf und Fläche des Assistenten in der Oberfläche erscheinen. Die Verbindung bleibt davon unberührt. */
+/** Ob Knopf und Fläche des Assistenten in der Oberfläche erscheinen. */
 export function useAssistantShown(): [boolean, (shown: boolean) => void] {
   const [shown, setShown] = useState(readShown);
   const choose = useCallback((next: boolean) => {

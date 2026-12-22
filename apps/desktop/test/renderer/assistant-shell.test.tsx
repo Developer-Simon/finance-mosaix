@@ -151,13 +151,18 @@ test.each([
   await waitFor(() => expect(input().value).toBe(text));
 });
 
-test('der Knopf lässt sich in den Einstellungen ausblenden, die Wahl bleibt gespeichert', () => {
-  const { api } = fakeApi();
+const button = () => screen.getByRole('switch', { name: 'Knopf in der Titelleiste' });
+
+test('Ausblenden schaltet den Assistenten aus, die Wahl bleibt gespeichert', async () => {
+  const { api, client } = fakeApi();
+  client.setEnabled.mockResolvedValue({ enabled: false } as never);
   const first = render(shell(api));
   fireEvent.click(toggle(), { detail: 1 });
   fireEvent.click(screen.getByRole('button', { name: 'Einstellungen' }));
-  fireEvent.click(screen.getByRole('switch', { name: 'Knopf in der Titelleiste' }));
-  expect(screen.queryByRole('button', { name: 'Assistent' })).toBeNull();
+  fireEvent.click(button());
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Assistent' })).toBeNull());
+  expect(client.setEnabled).toHaveBeenCalledWith(false);
+  expect(screen.queryByRole('switch', { name: 'Assistent' })).toBeNull();
   expect(first.container.querySelector('aside.assistant')).toBeNull();
   expect(first.container.querySelector('.window')!.classList.contains('assistant-open')).toBe(false);
   first.unmount();
@@ -165,6 +170,19 @@ test('der Knopf lässt sich in den Einstellungen ausblenden, die Wahl bleibt ges
   render(shell(api));
   expect(screen.queryByRole('button', { name: 'Assistent' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Einstellungen' }));
-  fireEvent.click(screen.getByRole('switch', { name: 'Knopf in der Titelleiste' }));
+  fireEvent.click(button());
   expect(toggle().getAttribute('aria-expanded')).toBe('false');
+  // Einblenden schaltet nicht von selbst wieder ein.
+  expect(client.setEnabled).toHaveBeenCalledTimes(1);
+});
+
+test('scheitert das Ausschalten, bleibt der Knopf sichtbar', async () => {
+  const { api, client } = fakeApi();
+  client.setEnabled.mockRejectedValue(new Error('nein'));
+  render(shell(api));
+  fireEvent.click(screen.getByRole('button', { name: 'Einstellungen' }));
+  fireEvent.click(button());
+  await waitFor(() => expect(client.setEnabled).toHaveBeenCalled());
+  await new Promise((r) => setTimeout(r, 0));
+  expect(toggle()).toBeTruthy();
 });

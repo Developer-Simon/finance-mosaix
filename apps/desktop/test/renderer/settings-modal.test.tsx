@@ -166,7 +166,7 @@ function assistantWith(status: Partial<AssistantStatus> = {}, memory?: { id: num
   return {
     view: view as unknown as Assistant['view'],
     start: vi.fn(),
-    setEnabled: vi.fn(async (_on: boolean) => {}),
+    setEnabled: vi.fn(async (_on: boolean) => true),
     setKeepCacheWarm: vi.fn(async (_on: boolean) => {}),
     forget: vi.fn(async (_noteId: number) => {}),
   } satisfies Assistant;

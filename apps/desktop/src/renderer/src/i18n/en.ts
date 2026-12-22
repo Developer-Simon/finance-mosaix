@@ -711,7 +711,7 @@ export const en: Messages = {
   'assistant.settings.label': 'Assistant',
   'assistant.settings.hint': 'Switching off disconnects the agent.',
   'assistant.settings.button': 'Button in the title bar',
-  'assistant.settings.buttonHint': 'When off, the button and the panel are hidden. The connection stays.',
+  'assistant.settings.buttonHint': 'When off, the button and the panel are hidden and the agent is disconnected.',
   'assistant.settings.keepWarm': 'Keep cache warm',
   'assistant.settings.keepWarmHint': 'Every wake-up costs tokens. Stops after 4 hours without a message.',
 };

@@ -121,14 +121,20 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
     setAssistantOpen(false);
     toggle.current?.focus({ preventScroll: true });
   }, []);
-  // Ausgeblendet ist die Fläche auch geschlossen und kommt beim Einblenden nicht von selbst zurück.
+  // Ausblenden schaltet den Assistenten aus. Scheitert das, bleibt er sichtbar, damit kein Agent unbemerkt verbunden ist.
+  const disableAssistant = assistant.setEnabled;
   const showAssistant = useCallback((shown: boolean) => {
-    setAssistantShown(shown);
-    if (!shown) {
+    if (shown) {
+      setAssistantShown(true);
+      return;
+    }
+    void disableAssistant(false).then((done) => {
+      if (!done) return;
+      setAssistantShown(false);
       setAssistantMounted(false);
       setAssistantOpen(false);
-    }
-  }, [setAssistantShown]);
+    });
+  }, [disableAssistant, setAssistantShown]);
   const suggestions = useMemo(
     () => new Map((assistant.view?.suggestions ?? []).map(({ key, ...suggestion }) => [key, suggestion] as const)),
     [assistant.view],
