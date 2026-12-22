@@ -16,7 +16,11 @@
     - { label: "Your first book", url: "using/first-book.md" }
     - { label: "Categories and accounts", url: "using/categories.md" }
     - { label: "Transactions", url: "using/transactions.md" }
-    - { label: "Importing Excel", url: "using/import.md" }
+    - label: "Importing"
+      url: "using/import.md"
+      children:
+        - { label: "Bank statements (PDF)", url: "using/import-statements.md" }
+        - { label: "Excel", url: "using/import-excel.md" }
     - { label: "Creating Excel", url: "using/export.md" }
     - label: "Reports"
       url: "using/reports.md"

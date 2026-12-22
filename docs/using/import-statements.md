@@ -1,0 +1,66 @@
+---
+title: "Bank statements (PDF)"
+---
+
+# Bank statements (PDF)
+
+Bank statements as PDF add the transactions of an account to the book and record its balances. The import runs in four steps: **Files**, **Accounts**, **Review** and **Import**. The **Accounts** step is skipped when every IBAN in the statements already has an account.
+
+![The review step of a bank statement import](../images/statements-review.png){: .only-light loading="lazy"}
+![The review step of a bank statement import](../images/statements-review-dark.png){: .only-dark loading="lazy"}
+
+## Supported documents
+
+The app recognizes these documents by their content:
+
+- comdirect Finanzreport, for the current account (**Current account**) and the call money account (**Savings account**).
+- Trade Republic account statement, for the clearing account (**Clearing account**).
+- Scalable Capital statement, for the clearing account (**Clearing account**) and the call money account (**Savings account**).
+
+A PDF can be up to 20 MB. Password-protected PDFs and scanned PDFs without text are rejected. Other documents are rejected with **Bank or document not supported**. Securities documents are not read.
+
+Parts of a document that the app does not read are listed in the review as **Not read: …**. For a comdirect report, these are the parts that are not a current account or call money account. For a Trade Republic statement, this is the securities section.
+
+## Files
+
+The app checks each file in full. The opening balance plus the transactions must give the closing balance. A file that fails this check or cannot be read is rejected, with the reason, the page and the line where known.
+
+If a file is rejected with **Balances do not add up**, but the transactions could be read, **Correct balances** opens the opening and closing balance of each account. **Calculate opening balance** and **Calculate closing balance** fill in one value from the transactions. **Accept** imports the file with the corrected balances.
+
+An accepted file can be removed again with **Remove**. The **Next** button stays disabled until at least one file is accepted.
+
+## Accounts
+
+The **Accounts** step assigns one account to each IBAN on the statements. A new bank account needs a type: **Current account**, **Savings account** or **Clearing account**. **Next** stays disabled until every IBAN has an account.
+
+When the statements contain several bank accounts, **Ignore** leaves one of them out of the import. At least one account has to be imported.
+
+## Review
+
+The review lists the transactions of each statement. Each transaction has a choice in the **Booking** column:
+
+- **New** adds the transaction as a new booking.
+- **Skip** leaves it out.
+- **Link: …** attaches the transaction to an existing booking.
+
+A transaction can be linked to a booking in the same account, in the same month, with the same amount. A single match is preselected. When there are several matches, the row shows **{n} matches: choose**, for example **2 matches: choose**. **Next** stays disabled until every such row has a choice. Linking takes the date from the statement and adds the statement text to the note of the booking. The text and the categories of the booking stay.
+
+Several transactions can add up exactly to the partial amounts of one split booking. They are then not booked again. The row shows **part of Excel no. {nr}: {text}** or **part of booking of {date}: {text}**.
+
+A transfer is a transaction with the opposite amount on another own bank account, at most 5 days apart, with the matching IBAN when the statement names one. A transfer without a chosen category shows **Own accounts**. When the other statement is missing, the row shows **Transfer, counterpart still missing**.
+
+Transactions that are already in the book are only counted in the header. A transaction that was deleted or skipped in an earlier import shows **deleted earlier** or **skipped earlier** and is set to **Skip**.
+
+When the balance at the end of one statement does not match the start of the next statement of the same account, the review shows a **Gap:** note. This usually means that a statement is missing. The import stays possible.
+
+## Import
+
+The last step shows the counts: **New**, **Linked**, **Skipped**, **Transfers** and **Balances**. **Apply** writes the import.
+
+For each month that a statement covers completely, its balance is entered under **Balances**. A balance that is already entered with a different value stays as it is, and the difference is decided under **Balances**.
+
+**Undo** reverts the bookings, links and balances of the import. Newly created accounts and the stored PDF files stay.
+
+## Bank not listed?
+
+The **Import** page of the desktop app shows **Bank not listed?** with the button **Submit a statement**. A statement can be anonymized on this computer and submitted from there.
