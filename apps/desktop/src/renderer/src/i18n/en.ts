@@ -603,6 +603,8 @@ export const en: Messages = {
   'assistant.resize': 'Change width',
   'assistant.status.off': 'Switched off',
   'assistant.status.disconnected': 'No agent connected',
+  'assistant.status.stale': '{name} is not responding',
+  'assistant.stale.hint': 'The agent no longer waits for messages. Send the start sentence to the agent again.',
   'assistant.status.connected': '{name} connected',
   'assistant.unavailable': 'The assistant is not available in this environment.',
   'assistant.off.title': 'Switch on the assistant',

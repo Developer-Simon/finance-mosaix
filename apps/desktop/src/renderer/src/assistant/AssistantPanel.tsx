@@ -46,6 +46,7 @@ export function AssistantPanel({ open, instant, control, size, review, step, tex
   const status = control.view?.status;
   const usable = status === undefined || (status.available && status.enabled);
   const connected = status?.enabled === true && status.connection.state === 'ready';
+  const stale = connected && status.connection.stale === true;
   const remaining = useRemaining(connected ? status.cacheExpiresAt : null);
   const minutes = remaining === null ? 0 : Math.ceil(remaining / MINUTE);
 
@@ -58,7 +59,7 @@ export function AssistantPanel({ open, instant, control, size, review, step, tex
   if (status) {
     if (!status.available || !status.enabled) line = t('assistant.status.off');
     else if (!connected) line = t('assistant.status.disconnected');
-    else line = t('assistant.status.connected', { name: status.connection.name ?? '' });
+    else line = t(stale ? 'assistant.status.stale' : 'assistant.status.connected', { name: status.connection.name ?? '' });
   }
   if (remaining !== null && remaining > 0) line += ` · ${t('assistant.cache.left', { n: minutes })}`;
 
@@ -73,7 +74,7 @@ export function AssistantPanel({ open, instant, control, size, review, step, tex
       <div className="as-head">
         <div>
           <h2>{t('assistant.title')}</h2>
-          <div className={connected ? 'as-status on' : 'as-status'}>{line}</div>
+          <div className={stale ? 'as-status stale' : connected ? 'as-status on' : 'as-status'}>{line}</div>
         </div>
         <div className="as-head-actions">
           {(control.view?.entries.length ?? 0) > 0 && (
@@ -94,6 +95,7 @@ export function AssistantPanel({ open, instant, control, size, review, step, tex
       {/* Nach dem Kopf: nur so bleibt der Griff aus dessen Ziehbereich des Fensters ausgenommen. */}
       <ResizeHandle size={size} />
       <ChatLog control={control} enableRef={enable} />
+      {stale && <p className="hint warn as-cache" role="status">{t('assistant.stale.hint')}</p>}
       {cacheHint !== null && <p className="hint warn as-cache">{cacheHint}</p>}
       {usable && (
         <Composer

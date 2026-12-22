@@ -4,7 +4,11 @@ import { canSend, hasConsent, readScope } from './scope';
 import { memoryTool, openTransactionsPayload, suggestBookings, TOOLS, type RowSuggestion, type ToolResult } from './tools';
 import type { AttachedRow } from './types';
 
-export interface ConnectorStatus { state: 'disconnected' | 'ready'; name: string | null }
+export interface ConnectorStatus {
+  state: 'disconnected' | 'ready';
+  name: string | null;
+  stale?: true;   // verbunden, aber der Agent wartet nicht mehr und meldet sich nicht
+}
 
 /** Anschluss an ein Sprachmodell. Wer die Schleife führt, bleibt offen: deliver kehrt sofort zurück. */
 export interface AssistantConnector {

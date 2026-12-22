@@ -3313,6 +3313,9 @@
                   "string",
                   "null"
                 ]
+              },
+              "stale": {
+                "type": "boolean"
               }
             }
           },

@@ -21,6 +21,8 @@ export interface WaitTimers {
   idleMs: number;
   warmMs: number;        // so lange nach der letzten Anfrage endet ein wait, um den Cache warm zu halten
   warmLimitMs: number;   // so lange ohne Nachricht aus der App wird noch geweckt
+  staleMs: number;       // ohne offenes wait und ohne Anfrage gilt der Agent danach als stumm
+  staleBusyMs: number;   // dasselbe, solange eine Nachricht unbeantwortet ist
 }
 
 interface Message { id: string; text: string; transactionCount: number }
@@ -34,12 +36,15 @@ interface Connected {
   delivered: string | null;   // Id der zuletzt zugestellten Nachricht ohne Antwort
   idle: ReturnType<typeof setTimeout> | null;
   warm: ReturnType<typeof setTimeout> | null;
+  quiet: ReturnType<typeof setTimeout> | null;
+  stale: boolean;
   lastRequest: number;        // letzte Anfrage an das Modell
   lastMessage: number;        // letzte Nachricht aus der App, sonst Beginn der Sitzung
 }
 
 const DEFAULT_TIMERS: WaitTimers = {
   progressMs: 300_000, callMs: 50_000, idleMs: 900_000, warmMs: 55 * 60_000, warmLimitMs: 4 * 60 * 60_000,
+  staleMs: 30_000, staleBusyMs: 120_000,
 };
 /** Lebensdauer des Prompt-Cache von Claude Code nach der letzten Anfrage. */
 const CACHE_MS = 60 * 60_000;
@@ -129,8 +134,9 @@ export class McpConnector implements AssistantConnector {
         if (conn.waiter === waiter) conn.waiter = null;
         this.disarmWarm(conn);
         resolve(result);
-        // closed meldet end() selbst.
+        // closed meldet end() selbst. Auch ein abgebrochenes wait zählt ab hier als Warten auf den Agenten.
         if (delivered && result.type !== 'closed') this.touch(conn);
+        else if (result.type !== 'closed') this.armQuiet(conn);
       };
       const waiter: Waiter = { settle };
 
@@ -181,7 +187,8 @@ export class McpConnector implements AssistantConnector {
   status(): ConnectorStatus {
     const conn = this.connected;
     if (conn === null) return { state: 'disconnected', name: null };
-    return { state: 'ready', name: displayName(conn.session.clientName) };
+    const name = displayName(conn.session.clientName);
+    return conn.stale ? { state: 'ready', name, stale: true } : { state: 'ready', name };
   }
 
   /** Stellt eine Nachricht zu, oder legt sie bis zum nächsten wait ab. */
@@ -205,7 +212,7 @@ export class McpConnector implements AssistantConnector {
   private start(session: Session): Connected {
     const now = this.now();
     const conn: Connected = {
-      session, waiter: null, delivered: null, idle: null, warm: null, lastRequest: now, lastMessage: now,
+      session, waiter: null, delivered: null, idle: null, warm: null, quiet: null, stale: false, lastRequest: now, lastMessage: now,
     };
     this.armIdle(conn);
     return conn;
@@ -223,7 +230,24 @@ export class McpConnector implements AssistantConnector {
     if (this.connected !== conn) return;
     conn.lastRequest = this.now();
     this.armWarm(conn);
+    this.armQuiet(conn);
     this.onChange();
+  }
+
+  /** Ein offenes wait ist ein Lebenszeichen. Sonst gilt der Agent nach einer Weile ohne Anfrage als stumm. */
+  private armQuiet(conn: Connected): void {
+    this.disarmQuiet(conn);
+    conn.stale = false;
+    if (this.connected !== conn || conn.waiter !== null) return;
+    conn.quiet = setTimeout(() => {
+      conn.stale = true;
+      this.onChange();
+    }, conn.delivered === null ? this.timers.staleMs : this.timers.staleBusyMs);
+  }
+
+  private disarmQuiet(conn: Connected): void {
+    if (conn.quiet !== null) clearTimeout(conn.quiet);
+    conn.quiet = null;
   }
 
   /** Beendet ein offenes wait von Claude Code kurz vor Ablauf des Cache, solange die App noch genutzt wird. */
@@ -255,6 +279,7 @@ export class McpConnector implements AssistantConnector {
     if (conn.idle !== null) clearTimeout(conn.idle);
     conn.idle = null;
     conn.waiter?.settle({ type: 'closed' });
+    this.disarmQuiet(conn);
     const unanswered = conn.delivered !== null || this.pending !== null;
     conn.delivered = null;
     this.pending = null;

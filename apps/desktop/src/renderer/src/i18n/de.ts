@@ -601,6 +601,8 @@ export const de = {
   'assistant.resize': 'Breite ändern',
   'assistant.status.off': 'Ausgeschaltet',
   'assistant.status.disconnected': 'Kein Agent verbunden',
+  'assistant.status.stale': '{name} antwortet nicht',
+  'assistant.stale.hint': 'Der Agent wartet nicht mehr auf Nachrichten. Den Startsatz im Agenten erneut senden.',
   'assistant.status.connected': '{name} verbunden',
   'assistant.unavailable': 'Der Assistent ist in dieser Umgebung nicht verfügbar.',
   'assistant.off.title': 'Assistent einschalten',

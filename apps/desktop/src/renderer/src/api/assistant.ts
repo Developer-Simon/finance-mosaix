@@ -10,7 +10,7 @@ export type AssistantModel = 'haiku' | 'sonnet' | 'opus';
 export interface AssistantStatus {
   available: boolean;
   enabled: boolean;
-  connection: { state: 'disconnected' | 'ready'; name: string | null };
+  connection: { state: 'disconnected' | 'ready'; name: string | null; stale?: boolean };
   startCommand: string | null;
   desktop: { config: string; prompt: string } | null;
   model: AssistantModel | null;

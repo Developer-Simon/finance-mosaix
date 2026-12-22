@@ -1251,6 +1251,7 @@ const assistantStatus = {
       properties: {
         state: { type: 'string', enum: ['disconnected', 'ready'] },
         name: { type: ['string', 'null'] },
+        stale: { type: 'boolean' },
       },
     },
     startCommand: { type: ['string', 'null'] },

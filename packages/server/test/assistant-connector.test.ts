@@ -389,3 +389,34 @@ test('warm times and the clock can be injected', async () => {
   await expect(waiting).resolves.toEqual({ type: 'empty' });
   own.release(claude);
 });
+
+test('ohne neues wait gilt der Agent nach 30 Sekunden als stumm, ein neues wait hebt das auf', async () => {
+  void waitFor(codex);
+  await vi.advanceTimersByTimeAsync(TIMERS.callMs);        // das wait endet leer
+  await vi.advanceTimersByTimeAsync(29_000);
+  expect(connector.status()).toEqual({ state: 'ready', name: 'codex' });
+  onChange.mockClear();
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(connector.status()).toEqual({ state: 'ready', name: 'codex', stale: true });
+  expect(onChange).toHaveBeenCalled();
+  void waitFor(codex);
+  expect(connector.status()).toEqual({ state: 'ready', name: 'codex' });
+});
+
+test('während einer Nachricht gilt der Agent erst nach 120 Sekunden ohne Anfrage als stumm', async () => {
+  const first = waitFor(claude);
+  connector.deliver(MESSAGE);
+  await first.promise;
+  await vi.advanceTimersByTimeAsync(119_000);
+  expect(connector.status().stale).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(connector.status().stale).toBe(true);
+  connector.reply(claude, 'Antwort');
+  expect(connector.status().stale).toBeUndefined();
+});
+
+test('ein offenes wait von Claude Code ist nie stumm', async () => {
+  void waitFor(claude);
+  await vi.advanceTimersByTimeAsync(2 * 60 * 60_000);
+  expect(connector.status()).toEqual({ state: 'ready', name: 'Claude Code' });
+});

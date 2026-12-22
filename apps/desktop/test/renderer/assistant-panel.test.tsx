@@ -93,6 +93,13 @@ test('andere Agenten: ein unlesbarer Eintrag bleibt als Text stehen', async () =
   expect([...document.querySelectorAll('.as-setup code')].map((e) => e.textContent)).toContain('kein json');
 });
 
+test('ein stummer Agent steht als „antwortet nicht“ mit Hinweis da', () => {
+  const connection = { state: 'ready' as const, name: 'copilot', stale: true as const };
+  render(<Harness control={fake({ view: view({ status: { ...status, connection } }) })} />);
+  expect(screen.getByText('copilot antwortet nicht').className).toContain('stale');
+  expect(screen.getByRole('status').textContent).toBe(de['assistant.stale.hint']);
+});
+
 describe('end of the conversation', () => {
   const at = (over: Partial<AssistantStatus>, rest: Partial<AssistantView> = {}) =>
     fake({ view: view({ status: { ...status, ...over }, ...rest }) });
