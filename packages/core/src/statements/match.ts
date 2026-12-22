@@ -83,12 +83,15 @@ function without(amounts: readonly number[], used: readonly number[]): number[] 
  * Beträge einer Buchung, zu denen noch ein Umsatz fehlt: nach Teilzeilen und nach den Gliedern ihrer Formeln.
  * Schon verknüpfte Umsätze zählen nicht mehr mit. Ohne Umsatz gilt nur eine Buchung aus mindestens zwei Beträgen.
  */
-function missingAmounts(lines: readonly SplitLine[], linked: readonly number[]): number[][] {
+function missingAmounts(lines: readonly SplitLine[], linked: readonly number[], skipped: readonly number[]): number[][] {
   const plain = lines.map((l) => l.cents);
   const terms = lines.flatMap((l) => sumTerms(l.expression, l.cents) ?? [l.cents]).filter((c) => c !== 0);
+  // Früher übersprungene Umsätze mit gleichem Betrag gelten als erledigt, im Zweifel bleibt eine Zeile neu.
   return (terms.length > plain.length ? [plain, terms] : [plain])
     .map((amounts) => without(amounts, linked))
-    .filter((rest): rest is number[] => rest !== null && rest.length >= (linked.length > 0 ? 1 : 2));
+    .filter((rest): rest is number[] => rest !== null)
+    .map((rest) => skipped.reduce<number[]>((left, cents) => without(left, [cents]) ?? left, rest))
+    .filter((rest) => rest.length >= (linked.length > 0 ? 1 : 2));
 }
 
 /**
@@ -100,6 +103,11 @@ function missingAmounts(lines: readonly SplitLine[], linked: readonly number[]):
 function matchSplitLines(db: Db, rows: { row: StatementRow; accountId: number | null }[]): void {
   const query = db.prepare(splitQuery);
   const linkedQuery = db.prepare('SELECT amount_cents AS cents FROM statement_sources WHERE transaction_id = ?');
+  // Früher als enthalten übersprungene Umsätze haben keinen Verweis auf ihre Buchung, nur Konto, Monat und Betrag.
+  const skippedQuery = db.prepare(
+    `SELECT s.amount_cents AS cents FROM statement_sources s JOIN bank_accounts b ON b.id = s.bank_account_id
+      WHERE b.account_id = ? AND substr(s.booking_date, 1, 7) = ? AND s.transaction_id IS NULL AND s.skipped = 1`,
+  );
   const groups = new Map<string, StatementRow[]>();
   for (const { row, accountId } of rows) {
     if (row.previous !== null || accountId === null || row.candidates.length > 0) continue;
@@ -107,16 +115,21 @@ function matchSplitLines(db: Db, rows: { row: StatementRow; accountId: number | 
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
 
+  // Eine Buchung, die als Ganzes zu einer Zeile passt, steht für deren Umsatz und nicht zusätzlich für ihre Teile.
+  const whole = new Set(rows.flatMap(({ row }) => row.candidates.map((c) => c.transactionId)));
+
   for (const [key, open] of groups) {
     const [accountId, month] = key.split('|') as [string, string];
+    const skipped = (skippedQuery.all(Number(accountId), month) as { cents: number }[]).map((s) => s.cents);
     const bookings = new Map<number, SplitLine[]>();
     for (const line of query.all(Number(accountId), month) as SplitLine[]) {
       bookings.set(line.transactionId, [...(bookings.get(line.transactionId) ?? []), line]);
     }
     const fits: { booking: SplitLine; rows: StatementRow[] }[] = [];
     for (const lines of bookings.values()) {
+      if (whole.has(lines[0]!.transactionId)) continue;
       const linked = (linkedQuery.all(lines[0]!.transactionId) as { cents: number }[]).map((s) => s.cents);
-      for (const amounts of missingAmounts(lines, linked)) {
+      for (const amounts of missingAmounts(lines, linked, skipped)) {
         // Je Betrag müssen genau so viele Umsätze offen sein, wie der Buchung fehlen.
         const covered = open.filter((row) => amounts.includes(row.cents));
         const complete = [...new Set(amounts)].every((cents) =>

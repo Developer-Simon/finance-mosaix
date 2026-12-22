@@ -195,4 +195,43 @@ describe('Zusammengerechnete Buchungen werden nicht doppelt gebucht', () => {
     const [row] = planned(statementLines([-25000], '2025-03-20', 'G'));
     expect(row!.booking).toBe('new');
   });
+
+  // Übernimmt den Auszug; Zeilen mit einer Buchung-Verknüpfung in `links` gehen als Verknüpfung ein.
+  function commitLinked(lines: StatementLine[], links: Record<string, { link: number }>): void {
+    const { files, choices } = filesOf(lines);
+    const decisions: Record<string, RowDecision> = {};
+    for (const row of planStatements(db, files, choices).statements.flatMap((st) => st.rows)) {
+      decisions[row.key] = links[row.counterparty ?? ''] ? { booking: links[row.counterparty ?? '']! } : { categoryId: null };
+    }
+    commitStatements(db, new LedgerHistory(db), () => 'backup.db', { files, accounts: choices, decisions });
+  }
+
+  test('a booking linked as a whole does not cover other rows', () => {
+    const id = createTransaction(db, {
+      date: '2025-03-10', accountId: giro, text: 'Ganz',
+      lines: [{ categoryId: null, amountCents: -3000, expression: '=-10-20' }],
+    }).id;
+    const lines = statementLines([-3000, -1000, -2000], '2025-03-12', 'H');
+    const rows = planned(lines);
+    expect(rows.map((r) => r.booking)).toEqual([{ link: id }, 'new', 'new']);
+
+    commitLinked(lines, { 'Umsatz H0': { link: id } });
+    expect(sumOfLines()).toBe(-6000);
+  });
+
+  test('an amount already skipped is not claimed again', () => {
+    commit(statementLines([-4500], '2025-03-12', 'K1'));
+    const manual = createTransaction(db, { date: '2025-03-10', accountId: giro, text: 'Von Hand', lines: [{ categoryId: null, amountCents: -500 }] }).id;
+    const stmtTx = (db.prepare('SELECT transaction_id AS id FROM statement_sources').get() as { id: number }).id;
+    combineTransactions(db, new LedgerHistory(db), [stmtTx, manual]);
+
+    const second = statementLines([-500], '2025-03-12', 'K2');
+    expect(planned(second).map((r) => r.booking)).toEqual(['skip']);
+    commit(second);
+
+    const third = statementLines([-500], '2025-03-12', 'K3');
+    expect(planned(third).map((r) => r.booking)).toEqual(['new']);
+    commit(third);
+    expect(sumOfLines()).toBe(-5500);
+  });
 });
