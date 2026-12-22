@@ -82,7 +82,7 @@ IBANs and card numbers in transaction texts, earlier bookings and category names
 
 ## Consent
 
-Before the first message, the app asks for consent. The first consent covers messages without transactions. Sending transactions needs a consent of its own, so the app asks again before the first message with transactions. The consent is kept per book. Choose **Cancel** to stop, or **Release and send** to send.
+Before the first message, the app asks for consent. The first consent covers messages without transactions. Sending transactions needs a consent of its own, so the app asks again before the first message with transactions. The second consent applies to the transactions of an import only. Earlier bookings and notes need no consent of their own: when their switch is on, the agent can read them after the first consent. The consent is kept per book. Choose **Cancel** to stop, or **Release and send** to send.
 
 ## Seeing what was sent
 

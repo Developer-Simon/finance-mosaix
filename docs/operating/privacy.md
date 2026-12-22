@@ -35,7 +35,7 @@ Files that are rejected, and imports that are not applied, are not stored.
 
 The assistant is optional and switched off by default. When it is on, the transactions, earlier bookings and notes that are released are sent to the connected agent. They do not travel through a connection of the app. The app opens no network port for the assistant. The agent reaches the app through a local socket and a secret that is stored in a file readable only by the user account.
 
-- Before the first message, the app asks for consent. Transactions need a consent of their own.
+- Before the first message, the app asks for consent. The transactions of an import need a consent of their own. Earlier bookings and notes do not: with their switch on, the first consent is enough.
 - Released data is sent with each request that needs it. When **Use notes** is on, the agent is instructed to read the notes before its first reply in a session.
 - What the agent has received stays in its own history. Switching off, clearing the history and deleting notes do not take it back. What the agent or its provider does with it is outside the app.
 - Whether the data stays on this computer depends on the agent. It stays only if the agent runs a local model. The app cannot check which model an agent uses.
