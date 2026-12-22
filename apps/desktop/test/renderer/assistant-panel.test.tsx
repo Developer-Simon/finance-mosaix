@@ -19,7 +19,7 @@ const status: AssistantStatus = {
 };
 const scope: DataScope = {
   fields: { counterparty: true, purpose: true, direction: true, amount: false, date: false, account: false },
-  examples: false, examplesMonths: 12, rows: 'uncategorised', replaceRules: false,
+  examples: false, examplesMonths: 12, rows: 'uncategorised', replaceRules: false, memory: true,
 };
 const view = (over: Partial<AssistantView> = {}): AssistantView => ({
   revision: 1, status, busy: false, entries: [], discardable: [], suggestions: [], scope, consent: { message: true, rows: true }, ...over,
@@ -223,7 +223,7 @@ describe('composer', () => {
   test('send is locked without text, and with rows but no field', () => {
     const none: DataScope = {
       fields: { counterparty: false, purpose: false, direction: false, amount: false, date: false, account: false },
-      examples: true, examplesMonths: 12, rows: 'uncategorised', replaceRules: false,
+      examples: true, examplesMonths: 12, rows: 'uncategorised', replaceRules: false, memory: true,
     };
     const { unmount } = render(<Harness control={fake()} />);
     expect(sendButton().disabled).toBe(true);

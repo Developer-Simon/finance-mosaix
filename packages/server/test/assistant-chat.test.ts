@@ -66,8 +66,29 @@ test('the first view is empty', async () => {
   expect(res.json()).toEqual({
     revision: hub.revision,
     status: { available: true, enabled: false, connection: { state: 'disconnected', name: null }, startCommand: null, desktop: null, model: 'haiku', cacheExpiresAt: null, keepCacheWarm: false },
-    busy: false, entries: [], discardable: [], suggestions: [], scope: DEFAULT_SCOPE, consent: { message: false, rows: false },
+    busy: false, entries: [], discardable: [], suggestions: [], scope: DEFAULT_SCOPE, consent: { message: false, rows: false }, memory: [],
   });
+});
+
+test('a remembered note shows in the chat, and forgetting it removes it from the view', async () => {
+  await make();
+  const id = book('Privat');
+  connect();
+  const conversation = hub.conversation(id);
+  const messageId = conversation.send('Hallo', []);
+  expect(conversation.callTool(messageId, 'remember', { text: 'Sportverein unter Freizeit > Sport' })).toMatchObject({ ok: true });
+
+  const shown = (await view(id)).json();
+  expect(shown.memory).toEqual([{ id: 1, text: 'Sportverein unter Freizeit > Sport', created: expect.any(String) }]);
+  expect(shown.entries).toContainEqual({ type: 'remembered', noteId: 1, text: 'Sportverein unter Freizeit > Sport' });
+
+  const removed = await app!.inject({ method: 'DELETE', url: `/api/books/${id}/assistant/memory/1`, headers: auth });
+  expect(removed.statusCode).toBe(200);
+  expect(removed.json().memory).toEqual([]);
+  expect((await view(id)).json().memory).toEqual([]);
+
+  const unknown = await app!.inject({ method: 'DELETE', url: `/api/books/${id}/assistant/memory/1`, headers: auth });
+  expect(unknown.statusCode).toBe(404);
 });
 
 test('a poll with the current revision answers after a change', async () => {
@@ -375,13 +396,13 @@ test('a saved scope is shown, and a sample with another scope changes nothing', 
   connect();
   const f = await importFile(id);
   const before = (await view(id)).json();
-  const scope = { fields: { counterparty: true, purpose: false, direction: false, amount: true, date: false, account: false }, examples: false, examplesMonths: 12, rows: 'uncategorised', replaceRules: false };
+  const scope = { fields: { counterparty: true, purpose: false, direction: false, amount: true, date: false, account: false }, examples: false, examplesMonths: 12, rows: 'uncategorised', replaceRules: false, memory: true };
 
   const saved = await put(`/api/books/${id}/assistant/scope`, scope);
   expect(saved.statusCode).toBe(200);
   expect(saved.json()).toMatchObject({ scope });
 
-  const other = { fields: { counterparty: false, purpose: false, direction: false, amount: false, date: true, account: true }, examples: true, examplesMonths: 12, rows: 'uncategorised', replaceRules: false };
+  const other = { fields: { counterparty: false, purpose: false, direction: false, amount: false, date: true, account: true }, examples: true, examplesMonths: 12, rows: 'uncategorised', replaceRules: false, memory: true };
   const sample = await post(`/api/books/${id}/assistant/sample`, { attachment: attachment(f, f.keys.slice(0, 2)), scope: other });
   expect(sample.statusCode).toBe(200);
   expect(sample.json()).toMatchObject({ count: 2 });
@@ -412,7 +433,7 @@ test('a scope change ends a waiting poll at once', async () => {
   const started = Date.now();
   const pending = view(id, revision);
   await vi.waitFor(() => expect(wait).toHaveBeenCalled());
-  const scope = { fields: { counterparty: true, purpose: true, direction: true, amount: true, date: false, account: false }, examples: false, examplesMonths: 12, rows: 'uncategorised', replaceRules: false };
+  const scope = { fields: { counterparty: true, purpose: true, direction: true, amount: true, date: false, account: false }, examples: false, examplesMonths: 12, rows: 'uncategorised', replaceRules: false, memory: true };
   await put(`/api/books/${id}/assistant/scope`, scope);
   const res = await pending;
   expect(res.json().revision).toBeGreaterThan(revision);

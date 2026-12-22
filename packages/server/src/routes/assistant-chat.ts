@@ -1,8 +1,8 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { BookNotFoundError, BookNotOpenError, type BookRegistry } from '@mosaix/core';
+import { BookNotFoundError, BookNotOpenError, NotFoundError, type BookRegistry } from '@mosaix/core';
 import {
-  attachRows, grantConsent, hasConsent, readScope, scopeSample, writeScope,
-  type AttachedRow, type Conversation, type ConversationEntry, type DataScope, type RowSuggestion, type ScopeSample,
+  attachRows, grantConsent, hasConsent, readMemory, readScope, removeMemory, scopeSample, writeScope,
+  type AttachedRow, type Conversation, type ConversationEntry, type DataScope, type MemoryNote, type RowSuggestion, type ScopeSample,
 } from '@mosaix/core/assistant';
 import { planStatements, type AccountChoices } from '@mosaix/core/statements';
 import type { AssistantHub, AssistantStatus } from '../assistant/hub';
@@ -26,6 +26,7 @@ export interface AssistantView {
   suggestions: ({ key: string } & RowSuggestion)[];
   scope: DataScope;
   consent: { message: boolean; rows: boolean };         // hasConsent(db, 'mcp', level)
+  memory: MemoryNote[];                                 // gemerkte Notizen des Buches
 }
 
 /** Anhang einer Nachricht: die angenommenen Auszüge, ihre Konten und die gewählten Zeilen. */
@@ -123,6 +124,7 @@ export const assistantChatRoutes: FastifyPluginAsync<AssistantChatRoutesOptions>
       suggestions: [...conversation.suggestions()].map(([key, suggestion]) => ({ key, ...suggestion })),
       scope: readScope(db),
       consent: { message: hasConsent(db, 'mcp', 'message'), rows: hasConsent(db, 'mcp', 'rows') },
+      memory: readMemory(db),
     };
   };
 
@@ -270,6 +272,31 @@ export const assistantChatRoutes: FastifyPluginAsync<AssistantChatRoutesOptions>
       const { id } = request.params;
       const conversation = conversationOf(id);
       writeScope(registry.get(id).db, request.body);
+      assistant.changed();
+      return viewOf(id, conversation);
+    },
+  );
+
+  app.delete<{ Params: { id: string; noteId: string } }>(
+    '/api/books/:id/assistant/memory/:noteId',
+    {
+      schema: {
+        params: {
+          type: 'object',
+          required: ['id', 'noteId'],
+          properties: { id: { type: 'string' }, noteId: { type: 'integer' } },
+        },
+        operationId: 'forgetAssistantNote',
+        summary: 'Entfernt eine gemerkte Notiz des Assistenten. Der Verlauf bleibt unberührt.',
+        tags: ['assistant'],
+        response: { 200: { description: 'Die Ansicht ohne die Notiz', $ref: 'AssistantView#' }, ...errors(401, 403, 404, 409) },
+      },
+    },
+    async (request): Promise<AssistantView> => {
+      const { id, noteId } = request.params;
+      const conversation = conversationOf(id);
+      const { db } = registry.get(id);
+      if (!removeMemory(db, Number(noteId))) throw new NotFoundError('Die Notiz wurde nicht gefunden.');
       assistant.changed();
       return viewOf(id, conversation);
     },

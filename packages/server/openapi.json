@@ -3378,7 +3378,8 @@
           "discardable",
           "suggestions",
           "scope",
-          "consent"
+          "consent",
+          "memory"
         ],
         "additionalProperties": false,
         "properties": {
@@ -3494,6 +3495,29 @@
                       "type": "string"
                     }
                   }
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "noteId",
+                    "text"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "remembered"
+                      ]
+                    },
+                    "noteId": {
+                      "type": "integer"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  }
                 }
               ]
             }
@@ -3532,7 +3556,8 @@
               "examples",
               "examplesMonths",
               "rows",
-              "replaceRules"
+              "replaceRules",
+              "memory"
             ],
             "additionalProperties": false,
             "properties": {
@@ -3594,6 +3619,9 @@
               },
               "replaceRules": {
                 "type": "boolean"
+              },
+              "memory": {
+                "type": "boolean"
               }
             }
           },
@@ -3610,6 +3638,29 @@
               },
               "rows": {
                 "type": "boolean"
+              }
+            }
+          },
+          "memory": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "text",
+                "created"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "created": {
+                  "type": "string"
+                }
               }
             }
           }
@@ -10640,7 +10691,8 @@
                   "examples",
                   "examplesMonths",
                   "rows",
-                  "replaceRules"
+                  "replaceRules",
+                  "memory"
                 ],
                 "additionalProperties": false,
                 "properties": {
@@ -10702,6 +10754,9 @@
                   },
                   "replaceRules": {
                     "type": "boolean"
+                  },
+                  "memory": {
+                    "type": "boolean"
                   }
                 }
               }
@@ -10735,6 +10790,85 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/assistant/memory/{noteId}": {
+      "delete": {
+        "operationId": "forgetAssistantNote",
+        "summary": "Entfernt eine gemerkte Notiz des Assistenten. Der Verlauf bleibt unberührt.",
+        "tags": [
+          "assistant"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "noteId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Die Ansicht ohne die Notiz",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantView"
                 }
               }
             }
@@ -10921,7 +11055,8 @@
                       "examples",
                       "examplesMonths",
                       "rows",
-                      "replaceRules"
+                      "replaceRules",
+                      "memory"
                     ],
                     "additionalProperties": false,
                     "properties": {
@@ -10982,6 +11117,9 @@
                         ]
                       },
                       "replaceRules": {
+                        "type": "boolean"
+                      },
+                      "memory": {
                         "type": "boolean"
                       }
                     }

@@ -1283,7 +1283,7 @@ const flag = { type: 'boolean' } as const;
 // Freigaben je Umsatzfeld, Beispiele mit Zeitraum, Umsatzauswahl und Regeln ersetzen; für Ansicht, Speichern und Probe.
 export const dataScope = {
   type: 'object',
-  required: ['fields', 'examples', 'examplesMonths', 'rows', 'replaceRules'],
+  required: ['fields', 'examples', 'examplesMonths', 'rows', 'replaceRules', 'memory'],
   additionalProperties: false,
   properties: {
     fields: {
@@ -1296,6 +1296,7 @@ export const dataScope = {
     examplesMonths: { anyOf: [{ type: 'integer', enum: [3, 12] }, { type: 'null' }] },
     rows: { type: 'string', enum: ['uncategorised', 'all'] },
     replaceRules: flag,
+    memory: flag,
   },
 } as const;
 
@@ -1332,7 +1333,7 @@ const scopeSample = {
 const assistantView = {
   $id: 'AssistantView',
   type: 'object',
-  required: ['revision', 'status', 'busy', 'entries', 'discardable', 'suggestions', 'scope', 'consent'],
+  required: ['revision', 'status', 'busy', 'entries', 'discardable', 'suggestions', 'scope', 'consent', 'memory'],
   additionalProperties: false,
   properties: {
     revision: { type: 'integer' },
@@ -1346,6 +1347,7 @@ const assistantView = {
           entry('sent', { messageId: text, tool: text, payload: text }),
           entry('reply', { messageId: text, text, suggestionCount: { type: 'integer' }, discarded: flag }),
           entry('cancelled', { messageId: text }),
+          entry('remembered', { noteId: { type: 'integer' }, text }),
         ],
       },
     },
@@ -1365,6 +1367,15 @@ const assistantView = {
       required: ['message', 'rows'],
       additionalProperties: false,
       properties: { message: flag, rows: flag },
+    },
+    memory: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['id', 'text', 'created'],
+        additionalProperties: false,
+        properties: { id: { type: 'integer' }, text, created: text },
+      },
     },
   },
 } as const;

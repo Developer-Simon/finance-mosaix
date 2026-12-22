@@ -15,7 +15,7 @@ const KEY_A = 'DE89370400440532013000|a|0';
 const KEY_B = 'DE89370400440532013000|b|1';
 const SCOPE: DataScope = {
   fields: { counterparty: true, purpose: true, direction: true, amount: false, date: false, account: false },
-  examples: false, examplesMonths: 12, rows: 'uncategorised', replaceRules: false,
+  examples: false, examplesMonths: 12, rows: 'uncategorised', replaceRules: false, memory: true,
 };
 
 type CallResult = Awaited<ReturnType<Client['callTool']>>;
@@ -150,6 +150,25 @@ test('full flow: wait, message, read, suggest, reply', async () => {
   expect(reply.isError).toBeFalsy();
   expect(textOf(reply)).toBe('Sent. Call wait_for_message now.');
   expect(conv.entries.at(-1)).toMatchObject({ type: 'reply', text: 'Erledigt', suggestionCount: 1 });
+});
+
+test('remember and recall answer through MCP, and a switched off memory is refused', async () => {
+  const client = await connectClient();
+  const waiting = client.callTool({ name: 'wait_for_message', arguments: {} });
+  await until(() => connector.status().state === 'ready');
+  conv.send('Hallo', []);
+  await waiting;
+
+  const saved = await client.callTool({ name: 'remember', arguments: { text: 'Merkpunkt' } });
+  expect(saved.isError).toBeFalsy();
+  expect(JSON.parse(textOf(saved))).toMatchObject({ id: 1, text: 'Merkpunkt' });
+  expect(textOf(await client.callTool({ name: 'recall', arguments: {} }))).toContain('Merkpunkt');
+
+  writeScope(db, { ...SCOPE, memory: false });
+  const off = await client.callTool({ name: 'recall', arguments: {} });
+  expect(off.isError).toBe(true);
+  expect(textOf(off)).toContain('Memory is switched off');
+  expect(CHAT_PROMPT).toContain('remember');
 });
 
 test('a second client is refused, the first keeps working', async () => {

@@ -13,6 +13,7 @@ export const DEFAULT_SCOPE: DataScope = {
   examplesMonths: 12,
   rows: 'uncategorised',
   replaceRules: false,
+  memory: true,
 };
 
 /** Freigabestufe: „message“ erlaubt eine Nachricht ohne Umsätze, „rows“ erlaubt Umsätze. */
@@ -21,10 +22,11 @@ export type ConsentLevel = 'message' | 'rows';
 const copyScope = (scope: DataScope): DataScope => ({ ...scope, fields: { ...scope.fields } });
 
 /** Neue Werte je Stück prüfen. Ungültige Werte fallen auf die Vorgabe zurück, ohne den Rest zu verwerfen. */
-const readNewValues = (parsed: Record<string, unknown>): Pick<DataScope, 'examplesMonths' | 'rows' | 'replaceRules'> => ({
+const readNewValues = (parsed: Record<string, unknown>): Pick<DataScope, 'examplesMonths' | 'rows' | 'replaceRules' | 'memory'> => ({
   examplesMonths: parsed.examplesMonths === null ? null : parsed.examplesMonths === 3 || parsed.examplesMonths === 12 ? parsed.examplesMonths : DEFAULT_SCOPE.examplesMonths,
   rows: parsed.rows === 'all' || parsed.rows === 'uncategorised' ? parsed.rows : DEFAULT_SCOPE.rows,
   replaceRules: typeof parsed.replaceRules === 'boolean' ? parsed.replaceRules : DEFAULT_SCOPE.replaceRules,
+  memory: typeof parsed.memory === 'boolean' ? parsed.memory : DEFAULT_SCOPE.memory,
 });
 
 /** Liest die Freigaben aus meta. Fehlt ein Eintrag oder ist er unvollständig, gelten die Vorgaben. */

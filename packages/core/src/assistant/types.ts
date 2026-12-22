@@ -3,13 +3,14 @@ export type ScopeField = 'counterparty' | 'purpose' | 'direction' | 'amount' | '
 
 /** Freigaben für eine Nachricht. Nicht freigegebene Felder verlassen den Kern nicht.
  * examplesMonths: Zeitraum für frühere Buchungen in Monaten, null heißt alle. rows: Umsätze ohne Kategorie oder alle.
- * replaceRules: darf der Assistent eigene Regeln ersetzen. */
+ * replaceRules: darf der Assistent eigene Regeln ersetzen. memory: darf der Assistent Notizen merken und abrufen. */
 export interface DataScope {
   fields: Record<ScopeField, boolean>;
   examples: boolean;
   examplesMonths: 3 | 12 | null;
   rows: 'uncategorised' | 'all';
   replaceRules: boolean;
+  memory: boolean;
 }
 
 /** Zeile im Anhang einer Nachricht. key bleibt im Kern. mergedText: Name und Zweck stehen gemeinsam in counterparty. */

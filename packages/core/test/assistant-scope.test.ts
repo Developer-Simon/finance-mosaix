@@ -14,6 +14,7 @@ test('defaults: counterparty, purpose, direction on; amount, date, account and e
     examplesMonths: 12,
     rows: 'uncategorised',
     replaceRules: false,
+    memory: true,
   });
 });
 
@@ -29,6 +30,7 @@ test('writing and reading gives the same scope', () => {
     examplesMonths: 3,
     rows: 'all',
     replaceRules: true,
+    memory: false,
   };
   writeScope(db, scope);
   expect(readScope(db)).toEqual(scope);
@@ -66,6 +68,13 @@ test('readScope keeps stored releases without the new values', () => {
   expect(scope.examplesMonths).toBe(12);
   expect(scope.rows).toBe('uncategorised');
   expect(scope.replaceRules).toBe(false);
+  expect(scope.memory).toBe(true);
+});
+
+test('memory is read as stored and a stored off stays off', () => {
+  const db = freshDb();
+  writeScope(db, { ...DEFAULT_SCOPE, memory: false });
+  expect(readScope(db).memory).toBe(false);
 });
 
 test('invalid new values fall back one by one', () => {
@@ -76,8 +85,10 @@ test('invalid new values fall back one by one', () => {
     examplesMonths: 7,
     rows: 'x',
     replaceRules: 'ja',
+    memory: 'ja',
   }));
   const scope = readScope(db);
+  expect(scope.memory).toBe(true);
   expect(scope.examplesMonths).toBe(12);
   expect(scope.rows).toBe('uncategorised');
   expect(scope.replaceRules).toBe(false);

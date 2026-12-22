@@ -43,7 +43,7 @@ test('every api route is described with an operationId and a 401 response', asyn
     'DELETE /api/books/{id}/suggestion-rules/{ruleId}', 'POST /api/books/{id}/suggestion-rules/disabled',
     'GET /api/books/{id}/exports/years', 'GET /api/books/{id}/exports/{year}/summary', 'GET /api/books/{id}/exports/{year}/preview', 'GET /api/books/{id}/exports/{year}/file',
     'GET /api/assistant', 'PUT /api/assistant', 'GET /api/books/{id}/assistant', 'POST /api/books/{id}/assistant/messages', 'POST /api/books/{id}/assistant/cancel',
-    'POST /api/books/{id}/assistant/clear', 'POST /api/books/{id}/assistant/messages/{messageId}/discard', 'PUT /api/books/{id}/assistant/scope', 'POST /api/books/{id}/assistant/sample',
+    'POST /api/books/{id}/assistant/clear', 'POST /api/books/{id}/assistant/messages/{messageId}/discard', 'PUT /api/books/{id}/assistant/scope', 'DELETE /api/books/{id}/assistant/memory/{noteId}', 'POST /api/books/{id}/assistant/sample',
   ];
   expect(ops.map((o) => o.key).sort()).toEqual([...expected].sort());
   for (const { key, op } of ops) {

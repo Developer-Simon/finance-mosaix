@@ -1,7 +1,7 @@
 import type { Db } from '../db/database';
 import { AssistantUnavailableError } from '../errors';
 import { canSend, hasConsent, readScope } from './scope';
-import { openTransactionsPayload, suggestBookings, TOOLS, type RowSuggestion, type ToolResult } from './tools';
+import { memoryTool, openTransactionsPayload, suggestBookings, TOOLS, type RowSuggestion, type ToolResult } from './tools';
 import type { AttachedRow } from './types';
 
 export interface ConnectorStatus { state: 'disconnected' | 'ready'; name: string | null }
@@ -18,7 +18,8 @@ export type ConversationEntry =
   | { type: 'user'; id: string; text: string }
   | { type: 'sent'; messageId: string; tool: string; payload: string }
   | { type: 'reply'; messageId: string; text: string; suggestionCount: number; discarded: boolean }
-  | { type: 'cancelled'; messageId: string };
+  | { type: 'cancelled'; messageId: string }
+  | { type: 'remembered'; noteId: number; text: string };
 
 interface Running {
   id: string;
@@ -102,6 +103,18 @@ export class Conversation {
         if (outcome === null) return { ok: false, error: 'invalid_input' };
         for (const { key, ...suggestion } of outcome.accepted) this.setSuggestion(running, key, suggestion);
         if (outcome.accepted.length > 0) this.changed();
+        return { ok: true, payload: outcome.payload };
+      }
+      case 'remember':
+      case 'recall':
+      case 'forget': {
+        // Ohne Freigabe des Gedächtnisses gibt es keine Antwort; die Notizen bleiben unberührt.
+        if (!readScope(this.db).memory) return { ok: false, error: 'memory_off' };
+        const outcome = memoryTool(this.db, name, input);
+        if (!outcome.ok) return outcome;
+        this.log.push({ type: 'sent', messageId, tool: name, payload: outcome.payload });
+        if (outcome.saved) this.log.push({ type: 'remembered', noteId: outcome.saved.id, text: outcome.saved.text });
+        this.changed();
         return { ok: true, payload: outcome.payload };
       }
       default:

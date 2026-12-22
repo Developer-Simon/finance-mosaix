@@ -7,5 +7,7 @@ export type { ScopeSample } from './sample';
 export { TOOLS } from './tools';
 export type { RowSuggestion, SuggestPayload, ToolDefinition, ToolError, ToolKind, ToolResult } from './tools';
 export { canSend, DEFAULT_SCOPE, grantConsent, hasConsent, readScope, writeScope } from './scope';
+export { addMemory, MEMORY_LIMIT, MEMORY_TEXT_LIMIT, readMemory, removeMemory } from './memory';
+export type { MemoryNote } from './memory';
 export type { ConsentLevel } from './scope';
 export type { AttachedRow, DataScope, ScopeField, SentTransaction } from './types';

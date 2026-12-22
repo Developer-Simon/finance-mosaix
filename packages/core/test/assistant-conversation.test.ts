@@ -2,12 +2,15 @@ import { expect, test } from 'vitest';
 import { Conversation, type AssistantConnector, type ConnectorStatus } from '../src/assistant/conversation';
 import { TOOLS } from '../src/assistant/tools';
 import { grantConsent, writeScope } from '../src/assistant/scope';
+import { addMemory, MEMORY_LIMIT, readMemory } from '../src/assistant/memory';
 import type { AttachedRow, DataScope } from '../src/assistant/types';
 import { MosaixError } from '../src/errors';
 import { createAccount } from '../src/ledger/accounts';
 import { createCategory } from '../src/ledger/categories';
 import { createTransaction } from '../src/ledger/transactions';
 import { freshDb } from './statement-helpers';
+
+const TODAY = new Date('2031-05-06T10:00:00Z');
 
 class FakeConnector implements AssistantConnector {
   readonly kind = 'fake';
@@ -40,6 +43,7 @@ const scope = (over: Partial<DataScope> = {}): DataScope => ({
   examplesMonths: 12,
   rows: 'uncategorised',
   replaceRules: false,
+  memory: true,
   ...over,
 });
 
@@ -409,4 +413,65 @@ test('clear while busy empties the chat and keeps the suggestions', () => {
   expect(conv.reply(id, 'spät')).toBe(false);
   expect(connector.cancelled).toEqual([id]);
   expect(conv.send('neu', [])).not.toBe(id);
+});
+
+test('memory off: remember, recall and forget give memory_off and the notes stay', () => {
+  const { db, conv } = setup();
+  const kept = addMemory(db, 'Testnotiz', TODAY);
+  if (typeof kept === 'string') throw new Error('Testnotiz nicht gespeichert');
+  writeScope(db, scope({ memory: false }));
+  const id = conv.send('Frage', []);
+  expect(conv.callTool(id, 'remember', { text: 'Neu' })).toEqual({ ok: false, error: 'memory_off' });
+  expect(conv.callTool(id, 'recall', {})).toEqual({ ok: false, error: 'memory_off' });
+  expect(conv.callTool(id, 'forget', { id: kept.id })).toEqual({ ok: false, error: 'memory_off' });
+  expect(readMemory(db)).toEqual([kept]);
+  db.close();
+});
+
+test('memory tools without a running message give no_message', () => {
+  const { db, conv } = setup();
+  addMemory(db, 'Testnotiz', TODAY);
+  expect(conv.callTool('x', 'remember', { text: 'Neu' })).toEqual({ ok: false, error: 'no_message' });
+  expect(conv.callTool('x', 'recall', {})).toEqual({ ok: false, error: 'no_message' });
+  expect(conv.callTool('x', 'forget', { id: 1 })).toEqual({ ok: false, error: 'no_message' });
+});
+
+test('remember saves a note, logs the answer and a remembered entry', () => {
+  const { db, conv } = setup();
+  const id = conv.send('Frage', []);
+  const result = conv.callTool(id, 'remember', { text: 'Sportverein immer unter Freizeit > Sport' });
+  expect(result.ok).toBe(true);
+  expect(readMemory(db)).toHaveLength(1);
+  const sent = conv.entries.find((e) => e.type === 'sent');
+  expect(sent?.type === 'sent' && sent.tool).toBe('remember');
+  const remembered = conv.entries.find((e) => e.type === 'remembered');
+  expect(remembered).toEqual({ type: 'remembered', noteId: 1, text: 'Sportverein immer unter Freizeit > Sport' });
+  db.close();
+});
+
+test('remember refuses a full list and invalid text, recall lists the notes, forget removes one', () => {
+  const { db, conv } = setup();
+  const id = conv.send('Frage', []);
+  expect(conv.callTool(id, 'remember', { text: '   ' })).toEqual({ ok: false, error: 'invalid_input' });
+  expect(conv.callTool(id, 'remember', { text: 'x', extra: 1 })).toEqual({ ok: false, error: 'invalid_input' });
+  for (let i = 0; i < MEMORY_LIMIT; i += 1) addMemory(db, `Notiz ${i}`, TODAY);
+  expect(conv.callTool(id, 'remember', { text: 'Zu viel' })).toEqual({ ok: false, error: 'memory_full' });
+
+  const listed = conv.callTool(id, 'recall', {});
+  expect(listed.ok && JSON.parse(listed.payload).notes).toHaveLength(MEMORY_LIMIT);
+  expect(conv.callTool(id, 'forget', { id: 1 })).toMatchObject({ ok: true });
+  expect(readMemory(db)).toHaveLength(MEMORY_LIMIT - 1);
+  expect(conv.callTool(id, 'forget', { id: 9999 })).toMatchObject({ ok: true });
+  expect(readMemory(db)).toHaveLength(MEMORY_LIMIT - 1);
+  db.close();
+});
+
+test('clear empties the chat and keeps the notes', () => {
+  const { db, conv } = setup();
+  const id = conv.send('Frage', []);
+  conv.callTool(id, 'remember', { text: 'Bleibt' });
+  conv.clear();
+  expect(conv.entries).toHaveLength(0);
+  expect(readMemory(db).map((note) => note.text)).toEqual(['Bleibt']);
+  db.close();
 });

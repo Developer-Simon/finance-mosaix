@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { addMemory } from '../src/assistant/memory';
 import { createAccount } from '../src/ledger/accounts';
 import { createCategory } from '../src/ledger/categories';
 import { createTransaction } from '../src/ledger/transactions';
@@ -17,6 +18,7 @@ const scope = (over: Partial<DataScope> = {}): DataScope => ({
   examplesMonths: 12,
   rows: 'uncategorised',
   replaceRules: false,
+  memory: true,
   ...over,
 });
 
@@ -123,9 +125,12 @@ test('the last valid suggestion for a ref wins', () => {
   db.close();
 });
 
-test('TOOLS names the read and suggest tools', () => {
+test('TOOLS names the read, memory and suggest tools', () => {
   expect(TOOLS.map((t) => [t.name, t.kind])).toEqual([
     ['get_open_transactions', 'read'],
+    ['remember', 'change'],
+    ['recall', 'read'],
+    ['forget', 'change'],
     ['suggest_bookings', 'suggest'],
   ]);
 });
@@ -210,3 +215,14 @@ test('examples with null take all months', () => {
   expect(payload.examples.map((e: { text: string }) => e.text)).toContain('Testhorizont alt');
   db.close();
 });
+
+test('the payload carries the notes only while memory is on', () => {
+  const db = freshDb();
+  addMemory(db, 'Testnotiz', TODAY);
+  const on = JSON.parse(openTransactionsPayload(db, [row()], scope({ memory: true }), TODAY));
+  expect(on.memory).toEqual([{ id: 1, text: 'Testnotiz' }]);
+  const off = JSON.parse(openTransactionsPayload(db, [row()], scope({ memory: false }), TODAY));
+  expect(off).not.toHaveProperty('memory');
+  db.close();
+});
+

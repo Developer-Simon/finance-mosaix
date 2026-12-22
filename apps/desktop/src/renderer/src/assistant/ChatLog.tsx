@@ -49,6 +49,8 @@ function Entry({ entry, control }: { entry: ConversationEntry; control: Assistan
   if (entry.type === 'user') return <div className="as-msg-me">{entry.text}</div>;
   if (entry.type === 'sent') return <SentEntry payload={entry.payload} />;
   if (entry.type === 'cancelled') return <div className="hint">{t('assistant.cancelled')}</div>;
+  // Gemerkt-Eintrag: die Anzeige folgt mit der Oberfläche des Gedächtnisses.
+  if (entry.type === 'remembered') return null;
   return (
     <div className="as-msg-ai">
       <ReplyText text={entry.text} />
