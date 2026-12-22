@@ -56,7 +56,7 @@ test('suggestCategories returns null for bad shapes', () => {
 
 test('suggestCategories rejects an unknown ref and an unknown category id', () => {
   const db = freshDb();
-  const rows = [row(), row({ key: 'zweite' })];
+  const rows = [row({ key: 'DE89370400440532013000|a|0' }), row({ key: 'DE89370400440532013000|b|1' })];
   const valid = listCategories(db)[0]!.id;
 
   const outcome = suggestCategories(db, rows, {
@@ -67,7 +67,8 @@ test('suggestCategories rejects an unknown ref and an unknown category id', () =
     ],
   });
   expect(outcome).not.toBeNull();
-  expect(outcome!.accepted).toEqual([{ key: 'u1', categoryId: valid }]);
+  expect(outcome!.accepted).toEqual([{ key: 'DE89370400440532013000|a|0', categoryId: valid }]);
+  expect(outcome!.payload).not.toContain('DE89');
   const payload = JSON.parse(outcome!.payload);
   expect(payload.results).toEqual([
     { ref: 'u1', accepted: true },
@@ -80,10 +81,10 @@ test('suggestCategories rejects an unknown ref and an unknown category id', () =
 test('the last valid suggestion for a ref wins', () => {
   const db = freshDb();
   const [first, second] = listCategories(db);
-  const outcome = suggestCategories(db, [row()], {
+  const outcome = suggestCategories(db, [row({ key: 'DE89370400440532013000|a|0' })], {
     suggestions: [{ ref: 'u1', categoryId: first!.id }, { ref: 'u1', categoryId: second!.id }],
   });
-  expect(outcome!.accepted).toEqual([{ key: 'u1', categoryId: second!.id }]);
+  expect(outcome!.accepted).toEqual([{ key: 'DE89370400440532013000|a|0', categoryId: second!.id }]);
   db.close();
 });
 

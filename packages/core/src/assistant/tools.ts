@@ -118,24 +118,25 @@ export function suggestCategories(db: Db, rows: readonly AttachedRow[], input: u
   const list = (input as { suggestions?: unknown }).suggestions;
   if (!Array.isArray(list) || !list.every(isSuggestion)) return null;
 
-  const refs = new Set(rows.map((_, index) => `u${index + 1}`));
+  // Ref → Zeilenschlüssel. Die Ausgabe trägt nur Refs, die Schlüssel bleiben im Kern.
+  const keyByRef = new Map<string, string>(rows.map((row, index) => [`u${index + 1}`, row.key]));
   const categoryExists = db.prepare('SELECT 1 FROM categories WHERE id = ?');
-  const accepted = new Map<string, number>();
+  const acceptedByRef = new Map<string, number>();
   const results: SuggestPayload['results'] = [];
 
   for (const { ref, categoryId } of list) {
-    if (!refs.has(ref)) {
+    if (!keyByRef.has(ref)) {
       results.push({ ref, accepted: false, reason: 'unknown_ref' });
     } else if (!categoryExists.get(categoryId)) {
       results.push({ ref, accepted: false, reason: 'unknown_category' });
     } else {
-      accepted.set(ref, categoryId);
+      acceptedByRef.set(ref, categoryId);
       results.push({ ref, accepted: true });
     }
   }
 
   return {
     payload: JSON.stringify({ results } satisfies SuggestPayload),
-    accepted: [...accepted].map(([key, categoryId]) => ({ key, categoryId })),
+    accepted: [...acceptedByRef].map(([ref, categoryId]) => ({ key: keyByRef.get(ref)!, categoryId })),
   };
 }
