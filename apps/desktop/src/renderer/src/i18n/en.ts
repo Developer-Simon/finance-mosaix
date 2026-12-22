@@ -127,6 +127,7 @@ export const en: Messages = {
   'combine.block.transfer': 'Not for transfers',
   'combine.block.correction': 'Not for correction bookings',
   'combine.block.linked': 'Not for counter-bookings',
+  'combine.block.deposit': 'Not for different fixed-term deposits',
   'combine.separateBlocked': 'Amount or month no longer matches the transactions, or linked with Excel or a counter-booking',
   'ledger.pasteSkipped': '{n} cells not applied',
   'placeholder.text': '“{screen}” arrives in a later stage.',

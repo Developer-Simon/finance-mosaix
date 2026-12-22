@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { combineCheck, combineTransactions, separateTransaction, sourceCategory } from '../src/ledger/combineActions.ts';
 import { createAccount } from '../src/ledger/accounts.ts';
+import { getDeposit } from '../src/deposits/store.ts';
 import { seedDefaults } from '../src/ledger/defaults.ts';
 import { LedgerHistory } from '../src/ledger/history.ts';
 import { createTransaction, getTransaction, setImportSource, updateTransaction } from '../src/ledger/transactions.ts';
@@ -406,5 +407,39 @@ describe('combineTransactions', () => {
     combineTransactions(db, h, [zinsen, steuer]);
     h.undo();
     expect(links()).toEqual(before);
+  });
+
+  test('combining moves the deposit link to the remaining booking', () => {
+    const db = freshDb();
+    seedDefaults(db);
+    const h = new LedgerHistory(db);
+    const accountId = createAccount(db, 'Giro').id;
+    const small = createTransaction(db, { date: '2025-03-02', accountId, text: 'Klein', lines: [{ categoryId: null, amountCents: -1000 }] }).id;
+    const large = createTransaction(db, { date: '2025-03-03', accountId, text: 'Groß', lines: [{ categoryId: null, amountCents: -5000 }] }).id;
+    // kleine Buchung verknüpft, die große bleibt übrig
+    h.apply([{ type: 'saveDeposit', depositId: 1, name: 'A', terms: null, closedOn: null }]);
+    h.apply([{ type: 'linkDeposit', depositId: 1, transactionId: small, role: 'repayment' }]);
+    combineTransactions(db, h, [small, large]);
+    expect(getDeposit(db, 1).links).toMatchObject([{ transactionId: large, role: 'repayment' }]);
+    h.undo();
+    expect(getDeposit(db, 1).links).toMatchObject([{ transactionId: small, role: 'repayment' }]);
+  });
+
+  test('bookings of different deposits cannot be combined', () => {
+    const db = freshDb();
+    seedDefaults(db);
+    const h = new LedgerHistory(db);
+    const accountId = createAccount(db, 'Giro').id;
+    const small = createTransaction(db, { date: '2025-03-02', accountId, text: 'Klein', lines: [{ categoryId: null, amountCents: -1000 }] }).id;
+    const large = createTransaction(db, { date: '2025-03-03', accountId, text: 'Groß', lines: [{ categoryId: null, amountCents: -5000 }] }).id;
+    // small gehört zu Festgeld 1, large zu Festgeld 2
+    h.apply([
+      { type: 'saveDeposit', depositId: 1, name: 'A', terms: null, closedOn: null },
+      { type: 'saveDeposit', depositId: 2, name: 'B', terms: null, closedOn: null },
+    ]);
+    h.apply([{ type: 'linkDeposit', depositId: 1, transactionId: small, role: 'open' }]);
+    h.apply([{ type: 'linkDeposit', depositId: 2, transactionId: large, role: 'open' }]);
+    expect(combineCheck(db, [small, large]).combine).toBe('deposit');
+    expect(() => combineTransactions(db, h, [small, large])).toThrow(CannotCombineError);
   });
 });

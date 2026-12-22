@@ -151,6 +151,7 @@ export const de = {
   'combine.block.transfer': 'Nicht bei Überträgen',
   'combine.block.correction': 'Nicht bei Korrekturbuchungen',
   'combine.block.linked': 'Nicht bei Gegenbuchungen',
+  'combine.block.deposit': 'Nicht bei verschiedenen Festgeldern',
   'combine.separateBlocked': 'Betrag oder Monat passt nicht mehr zu den Umsätzen, oder mit Excel oder Gegenbuchung verknüpft',
   'ledger.pasteSkipped': '{n} Zellen nicht übernommen',
   'split.title': 'Aufteilen',

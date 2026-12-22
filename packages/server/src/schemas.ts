@@ -225,7 +225,7 @@ const combineCheck = {
   additionalProperties: false,
   properties: {
     // Grund, warum sich die Buchungen nicht zusammenrechnen lassen; null, wenn sie es können.
-    combine: { type: ['string', 'null'], enum: ['too_few', 'account', 'month', 'transfer', 'correction', 'linked', null] },
+    combine: { type: ['string', 'null'], enum: ['too_few', 'account', 'month', 'transfer', 'correction', 'linked', 'deposit', null] },
     separate: { type: 'string', enum: ['hidden', 'blocked', 'ready'] },
   },
 } as const;
@@ -1210,7 +1210,7 @@ const statementGroupCheck = {
   required: ['block', 'candidates'],
   additionalProperties: false,
   properties: {
-    block: { type: ['string', 'null'], enum: ['too_few', 'account', 'month', 'transfer', 'correction', 'linked', null] },
+    block: { type: ['string', 'null'], enum: ['too_few', 'account', 'month', 'transfer', 'correction', 'linked', 'deposit', null] },
     candidates: { type: 'array', items: statementCandidate },
   },
 } as const;
