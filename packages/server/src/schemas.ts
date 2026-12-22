@@ -1283,7 +1283,7 @@ const flag = { type: 'boolean' } as const;
 // Freigaben je Umsatzfeld, Beispiele mit Zeitraum, Umsatzauswahl und Regeln ersetzen; für Ansicht, Speichern und Probe.
 export const dataScope = {
   type: 'object',
-  required: ['fields', 'examples'],
+  required: ['fields', 'examples', 'examplesMonths', 'rows', 'replaceRules'],
   additionalProperties: false,
   properties: {
     fields: {
@@ -1354,13 +1354,18 @@ const assistantView = {
       type: 'array',
       items: {
         type: 'object',
-        required: ['key', 'categoryId'],
+        required: ['key'],
         additionalProperties: false,
-        properties: { key: text, categoryId: { type: 'integer' } },
+        properties: { key: text, categoryId: { type: 'integer' }, text },
       },
     },
     scope: dataScope,
-    consent: flag,
+    consent: {
+      type: 'object',
+      required: ['message', 'rows'],
+      additionalProperties: false,
+      properties: { message: flag, rows: flag },
+    },
   },
 } as const;
 

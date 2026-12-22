@@ -66,7 +66,7 @@ test('the first view is empty', async () => {
   expect(res.json()).toEqual({
     revision: hub.revision,
     status: { available: true, enabled: false, connection: { state: 'disconnected', name: null }, startCommand: null, desktop: null, model: 'haiku', cacheExpiresAt: null, keepCacheWarm: false },
-    busy: false, entries: [], discardable: [], suggestions: [], scope: DEFAULT_SCOPE, consent: false,
+    busy: false, entries: [], discardable: [], suggestions: [], scope: DEFAULT_SCOPE, consent: { message: false, rows: false },
   });
 });
 
@@ -85,7 +85,7 @@ test('a poll with the current revision answers after a change', async () => {
 
   conversation.reply(messageId, 'Antwort');
   const body = (await pending).json();
-  expect(body).toMatchObject({ busy: false, consent: true, revision: hub.revision });
+  expect(body).toMatchObject({ busy: false, consent: { message: true, rows: true }, revision: hub.revision });
   expect(body.entries).toEqual([
     { type: 'user', id: messageId, text: 'Hallo' },
     { type: 'reply', messageId, text: 'Antwort', suggestionCount: 0, discarded: false },
@@ -290,7 +290,7 @@ test('without consent the send answers 409 and does not deliver', async () => {
 
   const granted = await post(`/api/books/${id}/assistant/messages`, { text: 'Hallo', attachment: null, consent: true });
   expect(granted.statusCode).toBe(200);
-  expect(granted.json()).toMatchObject({ consent: true, busy: true });
+  expect(granted.json()).toMatchObject({ consent: { message: true, rows: false }, busy: true });
   expect(deliver).toHaveBeenCalledTimes(1);
 
   hub.active(id)!.reply('m1', 'Antwort');
@@ -417,6 +417,73 @@ test('a scope change ends a waiting poll at once', async () => {
   const res = await pending;
   expect(res.json().revision).toBeGreaterThan(revision);
   expect(Date.now() - started).toBeLessThan(2000);
+});
+
+test('a message with rows asks for row consent of its own, and nothing is delivered before it', async () => {
+  await make();
+  const id = registry.create({ name: 'Ohne Freigabe', password: null }).id;
+  connect();
+  const deliver = vi.spyOn(hub['connector'], 'deliver');
+  const plain = await post(`/api/books/${id}/assistant/messages`, { text: 'Hallo', attachment: null, consent: true });
+  expect(plain.statusCode).toBe(200);
+  hub.active(id)!.reply('m1', 'Antwort');
+  expect(deliver).toHaveBeenCalledTimes(1);
+
+  const f = await importFile(id);
+  const refused = await post(`/api/books/${id}/assistant/messages`, { text: 'Mit Umsätzen', attachment: attachment(f, f.keys.slice(0, 1)), consent: false });
+  expect(refused.statusCode).toBe(409);
+  expect(deliver).toHaveBeenCalledTimes(1);
+  expect((await view(id)).json().consent).toEqual({ message: true, rows: false });
+
+  const granted = await post(`/api/books/${id}/assistant/messages`, { text: 'Mit Umsätzen', attachment: attachment(f, f.keys.slice(0, 1)), consent: true });
+  expect(granted.statusCode).toBe(200);
+  expect(granted.json().consent).toEqual({ message: true, rows: true });
+  expect(deliver).toHaveBeenCalledTimes(2);
+});
+
+test('a scope without all five parts answers 400', async () => {
+  await make();
+  const id = book('Privat');
+  const partial = { fields: DEFAULT_SCOPE.fields, examples: false, rows: 'all', replaceRules: false };
+  expect((await put(`/api/books/${id}/assistant/scope`, partial)).statusCode).toBe(400);
+});
+
+test('a booking text suggestion appears in the view', async () => {
+  await make();
+  const id = book('Privat');
+  connect();
+  const conversation = hub.conversation(id);
+  const row = { key: 'k1', counterparty: 'Laden', operation: '', purpose: 'Einkauf', cents: -100, date: '2026-01-02', accountName: 'Giro', mergedText: false };
+  const first = conversation.send('Eins', [row]);
+  const sent = conversation.callTool(first, 'get_open_transactions', {});
+  const ref = JSON.parse((sent as { payload: string }).payload).transactions[0].ref;
+  conversation.callTool(first, 'suggest_bookings', { suggestions: [{ ref, text: 'REWE' }] });
+  expect((await view(id)).json().suggestions).toEqual([{ key: 'k1', text: 'REWE' }]);
+});
+
+test('clear empties the entries and answers a waiting poll at once', async () => {
+  await make();
+  const id = book('Privat');
+  connect();
+  const conversation = hub.conversation(id);
+  conversation.send('Hallo', []);
+  conversation.reply('m1', 'Antwort');
+  const revision = (await view(id)).json().revision;
+  const poll = view(id, revision);
+  const cleared = await post(`/api/books/${id}/assistant/clear`, { disconnect: false });
+  expect(cleared.statusCode).toBe(200);
+  expect(cleared.json()).toMatchObject({ entries: [], busy: false, status: { connection: { state: 'ready' } } });
+  expect((await poll).json().entries).toEqual([]);
+});
+
+test('clear with disconnect ends the open wait as closed and the status is disconnected', async () => {
+  await make();
+  const id = book('Privat');
+  const waiting = hub['connector'].wait({ id: Symbol('test'), clientName: 'claude-code' }, new AbortController().signal, () => {});
+  const cleared = await post(`/api/books/${id}/assistant/clear`, { disconnect: true });
+  expect(cleared.statusCode).toBe(200);
+  expect(await waiting).toEqual({ type: 'closed' });
+  expect(cleared.json().status.connection).toEqual({ state: 'disconnected', name: null });
 });
 
 test('cancel ends the running message', async () => {

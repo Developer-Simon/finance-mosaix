@@ -166,6 +166,11 @@ export class McpConnector implements AssistantConnector {
     return ok;
   }
 
+  /** Trennt den Agenten von außen: das offene wait endet als closed, eine laufende Nachricht wird abgebrochen. */
+  disconnect(): void {
+    if (this.connected !== null) this.end(this.connected);
+  }
+
   /** Die Verbindung dieser Sitzung endet. Eine unbeantwortete Nachricht wird am Kern abgebrochen. */
   release(session: Session): void {
     const conn = this.connected;

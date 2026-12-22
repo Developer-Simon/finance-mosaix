@@ -129,6 +129,11 @@ export class AssistantHub {
     return this.current?.bookId === bookId ? this.current.conversation : null;
   }
 
+  /** Trennt den verbundenen Agenten. Das offene wait endet als closed, eine laufende Nachricht wird abgebrochen. */
+  disconnectAgent(): void {
+    this.connector.disconnect();
+  }
+
   /** Meldet eine Änderung von außen, etwa Freigaben oder Einwilligung: offene Abfragen antworten sofort. */
   changed(): void {
     this.notify();

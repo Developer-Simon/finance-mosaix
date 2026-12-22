@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { BookNotFoundError, BookNotOpenError, type BookRegistry } from '@mosaix/core';
 import {
   attachRows, grantConsent, hasConsent, readScope, scopeSample, writeScope,
-  type AttachedRow, type Conversation, type ConversationEntry, type DataScope, type ScopeSample,
+  type AttachedRow, type Conversation, type ConversationEntry, type DataScope, type RowSuggestion, type ScopeSample,
 } from '@mosaix/core/assistant';
 import { planStatements, type AccountChoices } from '@mosaix/core/statements';
 import type { AssistantHub, AssistantStatus } from '../assistant/hub';
@@ -23,9 +23,9 @@ export interface AssistantView {
   busy: boolean;
   entries: ConversationEntry[];
   discardable: string[];                                // Nachrichten-Ids mit canDiscard
-  suggestions: { key: string; categoryId: number }[];
+  suggestions: ({ key: string } & RowSuggestion)[];
   scope: DataScope;
-  consent: boolean;                                     // hasConsent(db, 'mcp')
+  consent: { message: boolean; rows: boolean };         // hasConsent(db, 'mcp', level)
 }
 
 /** Anhang einer Nachricht: die angenommenen Auszüge, ihre Konten und die gewählten Zeilen. */
@@ -74,6 +74,13 @@ const messageBody = {
   },
 } as const;
 
+const clearBody = {
+  type: 'object',
+  required: ['disconnect'],
+  additionalProperties: false,
+  properties: { disconnect: { type: 'boolean' } },
+} as const;
+
 const sampleBody = {
   type: 'object',
   required: ['attachment', 'scope'],
@@ -113,9 +120,9 @@ export const assistantChatRoutes: FastifyPluginAsync<AssistantChatRoutesOptions>
       busy: conversation.busy,
       entries,
       discardable: entries.flatMap((e) => (e.type === 'user' && conversation.canDiscard(e.id) ? [e.id] : [])),
-      suggestions: [...conversation.suggestions()].flatMap(([key, { categoryId }]) => (categoryId === undefined ? [] : [{ key, categoryId }])),
+      suggestions: [...conversation.suggestions()].map(([key, suggestion]) => ({ key, ...suggestion })),
       scope: readScope(db),
-      consent: hasConsent(db, 'mcp'),
+      consent: { message: hasConsent(db, 'mcp', 'message'), rows: hasConsent(db, 'mcp', 'rows') },
     };
   };
 
@@ -177,10 +184,34 @@ export const assistantChatRoutes: FastifyPluginAsync<AssistantChatRoutesOptions>
       const conversation = conversationOf(id);
       const rows = attachment === null ? [] : rowsOf(id, attachment);
       if (consent) {
-        grantConsent(registry.get(id).db, 'mcp');
+        // Umsätze setzen die Nachricht voraus, daher gilt die Zustimmung zu Umsätzen auch für die Nachricht.
+        const { db } = registry.get(id);
+        grantConsent(db, 'mcp', 'message');
+        if (attachment !== null) grantConsent(db, 'mcp', 'rows');
         assistant.changed();
       }
       conversation.send(text, rows);
+      return viewOf(id, conversation);
+    },
+  );
+
+  app.post<{ Params: { id: string }; Body: { disconnect: boolean } }>(
+    '/api/books/:id/assistant/clear',
+    {
+      schema: {
+        params: bookParams,
+        body: clearBody,
+        operationId: 'clearAssistantChat',
+        summary: 'Leert den Verlauf des Assistenten. Mit disconnect trennt sich außerdem der Agent.',
+        tags: ['assistant'],
+        response: { 200: { description: 'Die Ansicht nach dem Leeren', $ref: 'AssistantView#' }, ...errors(400, 401, 403, 404, 409) },
+      },
+    },
+    async (request): Promise<AssistantView> => {
+      const { id } = request.params;
+      const conversation = conversationOf(id);
+      conversation.clear();
+      if (request.body.disconnect) assistant.disconnectAgent();
       return viewOf(id, conversation);
     },
   );
