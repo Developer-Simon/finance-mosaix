@@ -4,6 +4,7 @@ import { Icon } from '../shell/icons';
 import { t } from '../i18n';
 import type { ImportStep } from './AssistantContext';
 import { ChatLog } from './ChatLog';
+import { ClearChat } from './ClearChat';
 import { Composer } from './Composer';
 import { counted } from './fields';
 import type { AssistantControl } from './useAssistant';
@@ -27,7 +28,7 @@ function useRemaining(expiresAt: string | null): number | null {
   return remaining;
 }
 
-export function AssistantPanel({ open, instant, control, review, text, onText, onClose }: {
+export function AssistantPanel({ open, instant, control, review, step, text, onText, onClose }: {
   open: boolean;
   instant: boolean;                                   // per Tastatur geöffnet
   control: AssistantControl;
@@ -71,14 +72,34 @@ export function AssistantPanel({ open, instant, control, review, text, onText, o
           <h2>{t('assistant.title')}</h2>
           <div className={connected ? 'as-status on' : 'as-status'}>{line}</div>
         </div>
-        <button type="button" className="btn icon-only" aria-label={t('assistant.close')} onClick={onClose}>
-          <Icon name="close" />
-        </button>
+        <div className="as-head-actions">
+          {(control.view?.entries.length ?? 0) > 0 && (
+            <ClearChat
+              active={open}
+              onClear={(disconnect) => {
+                void control.clear(disconnect);
+                // Der Knopf verschwindet mit dem Verlauf.
+                input.current?.focus({ preventScroll: true });
+              }}
+            />
+          )}
+          <button type="button" className="btn icon-only" aria-label={t('assistant.close')} onClick={onClose}>
+            <Icon name="close" />
+          </button>
+        </div>
       </div>
       <ChatLog control={control} enableRef={enable} />
       {cacheHint !== null && <p className="hint warn as-cache">{cacheHint}</p>}
       {usable && (
-        <Composer open={open} control={control} review={review} text={text} onText={onText} inputRef={input} />
+        <Composer
+          open={open}
+          control={control}
+          review={review}
+          step={step}
+          text={text}
+          onText={onText}
+          inputRef={input}
+        />
       )}
     </aside>
   );

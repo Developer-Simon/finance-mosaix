@@ -2,13 +2,20 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { Icon } from '../shell/icons';
 import { Popover, useDismiss } from '../ui/Popover';
 import { t } from '../i18n';
+import type { ImportStep } from './AssistantContext';
 import type { ReviewTarget } from './AssistantPanel';
 import { anyField, counted, fieldLabel, FIELDS } from './fields';
+import { IdleHint } from './IdleHint';
 import { ScopePopover } from './ScopePopover';
 import type { AssistantControl } from './useAssistant';
 
-function ScopeLine({ control, review }: { control: AssistantControl; review: ReviewTarget | null }) {
+function ScopeLine({ control, review, step }: {
+  control: AssistantControl;
+  review: ReviewTarget | null;
+  step: ImportStep;
+}) {
   const scope = control.scope;
+  if (step === 'files' || step === 'accounts') return <>{t('assistant.scope.later')}</>;
   if (!review) return <>{t('assistant.scope.messageOnly')}</>;
   if (!scope || !anyField(scope)) return <>{t('assistant.scope.nothing')}</>;
   const names = [
@@ -19,15 +26,17 @@ function ScopeLine({ control, review }: { control: AssistantControl; review: Rev
   return <>{counted('assistant.scope.line', review.attachment.keys.length)} <b>{names.join(', ')}</b></>;
 }
 
-export function Composer({ open, control, review, text, onText, inputRef }: {
+export function Composer({ open, control, review, step, text, onText, inputRef }: {
   open: boolean;
   control: AssistantControl;
   review: ReviewTarget | null;
+  step: ImportStep | null;
   text: string;
   onText(text: string): void;
   inputRef: RefObject<HTMLTextAreaElement>;
 }) {
-  const [picker, setPicker] = useState<{ consent: boolean; instant: boolean } | null>(null);
+  // consent: beim Senden geöffnet, für die Stufe mit oder ohne Umsätze.
+  const [picker, setPicker] = useState<{ consent: 'message' | 'rows' | null; instant: boolean } | null>(null);
   const foot = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const latestText = useRef(text);
@@ -35,16 +44,20 @@ export function Composer({ open, control, review, text, onText, inputRef }: {
 
   const close = useCallback((byKey: boolean) => {
     setPicker(null);
-    if (byKey) trigger.current?.focus();
-  }, []);
+    // Außerhalb des Imports gibt es keine Zeile am Senden-Knopf.
+    if (byKey) (trigger.current ?? inputRef.current)?.focus();
+  }, [inputRef]);
   // Nur solange die Fläche offen ist, gehört Escape der Auswahl.
   useDismiss(open && picker !== null, foot, close);
   useEffect(() => { if (!open) setPicker(null); }, [open]);
+  useEffect(() => setPicker(null), [step]);
 
   const { view, scope } = control;
   const busy = view?.busy ?? false;
   const connected = view?.status.enabled === true && view.status.connection.state === 'ready';
-  const attachment = review?.attachment ?? null;
+  // Umsätze hängen nur im Schritt Prüfung an.
+  const target = step === 'preview' ? review : null;
+  const attachment = target?.attachment ?? null;
   const ready = connected && !busy && text.trim() !== '' && (!attachment || (scope !== null && anyField(scope)));
 
   const send = async (consent: boolean) => {
@@ -63,8 +76,13 @@ export function Composer({ open, control, review, text, onText, inputRef }: {
   const submit = (byKey: boolean) => {
     if (!ready) return;
     if (consented) void send(false);
-    else setPicker({ consent: true, instant: byKey });
+    else setPicker({ consent: attachment ? 'rows' : 'message', instant: byKey });
   };
+
+  const asking = picker !== null && picker.consent !== null && !consented;
+  // Kommen während der kurzen Rückfrage Umsätze dazu, braucht es die Auswahl.
+  const confirming = asking && picker.consent === 'message' && !attachment;
+  const answers = { allowed: ready, onCancel: () => close(true), onAllow: () => void send(true) };
 
   return (
     <div className="as-foot" ref={foot}>
@@ -84,19 +102,21 @@ export function Composer({ open, control, review, text, onText, inputRef }: {
           }}
         />
         <div className="as-composer-row">
-          <button
-            ref={trigger}
-            type="button"
-            className="as-scope"
-            aria-haspopup="dialog"
-            aria-expanded={picker !== null}
-            disabled={scope === null}
-            onClick={(e) => setPicker(picker ? null : { consent: false, instant: e.detail === 0 })}
-          >
-            <Icon name="lock" />
-            <span className="as-val"><ScopeLine control={control} review={review} /></span>
-            <Icon name="chevron" className="icon as-chev" />
-          </button>
+          {step === null ? <IdleHint /> : (
+            <button
+              ref={trigger}
+              type="button"
+              className="as-scope"
+              aria-haspopup="dialog"
+              aria-expanded={picker !== null}
+              disabled={scope === null}
+              onClick={(e) => setPicker(picker ? null : { consent: null, instant: e.detail === 0 })}
+            >
+              <Icon name="lock" />
+              <span className="as-val"><ScopeLine control={control} review={target} step={step} /></span>
+              <Icon name="chevron" className="icon as-chev" />
+            </button>
+          )}
           <button
             type="button"
             className="btn primary as-send"
@@ -114,7 +134,7 @@ export function Composer({ open, control, review, text, onText, inputRef }: {
         </div>
       </div>
       <Popover
-        open={open && picker !== null && scope !== null}
+        open={open && picker !== null && !confirming && scope !== null}
         instant={picker?.instant}
         className="as-scope-pop"
         origin="24% 100%"
@@ -127,11 +147,26 @@ export function Composer({ open, control, review, text, onText, inputRef }: {
             attachment={attachment}
             load={control.sample}
             onScope={control.setScope}
-            consent={picker?.consent && !consented
-              ? { allowed: ready, onCancel: () => close(true), onAllow: () => void send(true) }
-              : null}
+            consent={asking ? answers : null}
           />
         )}
+      </Popover>
+      {/* Eigene Fläche, damit beim Ausblenden nicht kurz die Auswahl erscheint. */}
+      <Popover
+        open={open && confirming}
+        instant={picker?.instant}
+        className="as-scope-pop"
+        origin="92% 100%"
+        role="dialog"
+        label={t('assistant.consent.messageOnly')}
+      >
+        <p className="as-confirm">{t('assistant.consent.messageOnly')}</p>
+        <div className="as-pop-actions">
+          <button type="button" className="btn" onClick={answers.onCancel}>{t('assistant.cancel')}</button>
+          <button type="button" className="btn primary" disabled={!answers.allowed} onClick={answers.onAllow}>
+            {t('assistant.consent.send')}
+          </button>
+        </div>
       </Popover>
     </div>
   );

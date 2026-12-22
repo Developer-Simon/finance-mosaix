@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Attachment, DataScope, ScopeSample } from '../api/assistant';
+import { Segmented } from '../ui/Segmented';
 import { Switch } from '../ui/Switch';
 import { t } from '../i18n';
 import { cellText, counted, fieldLabel, FIELDS } from './fields';
@@ -43,6 +44,26 @@ export function ScopePopover({ scope, attachment, load, onScope, consent }: {
     <>
       <h3>{t('assistant.scope.title')}</h3>
       <p className="hint">{t('assistant.scope.hint')}</p>
+      <div className="as-choice">
+        <span>{t('assistant.scope.rows')}</span>
+        <Segmented
+          label={t('assistant.scope.rows')}
+          value={scope.rows}
+          choices={(['uncategorised', 'all'] as const).map((value) => (
+            { value, label: t(`assistant.scope.rows.${value}`) }
+          ))}
+          onChange={(rows) => onScope({ ...scope, rows })}
+        />
+      </div>
+      <label className="as-opt">
+        <span>{t('assistant.scope.replaceRules')}</span>
+        <Switch
+          label={t('assistant.scope.replaceRules')}
+          checked={scope.replaceRules}
+          onChange={(replaceRules) => onScope({ ...scope, replaceRules })}
+        />
+      </label>
+      <div className="as-sep" />
       <div className="as-grid2">
         {FIELDS.map((field) => (
           <label key={field} className="as-opt">
@@ -68,6 +89,21 @@ export function ScopePopover({ scope, attachment, load, onScope, consent }: {
           onChange={(on) => onScope({ ...scope, examples: on })}
         />
       </label>
+      {scope.examples && (
+        <div className="as-choice">
+          <span>{t('assistant.scope.horizon')}</span>
+          <Segmented
+            label={t('assistant.scope.horizon')}
+            value={scope.examplesMonths === null ? 'all' : `${scope.examplesMonths}`}
+            choices={(['3', '12', 'all'] as const).map((value) => (
+              { value, label: t(`assistant.scope.horizon.${value}`) }
+            ))}
+            onChange={(value) => onScope({
+              ...scope, examplesMonths: value === 'all' ? null : value === '3' ? 3 : 12,
+            })}
+          />
+        </div>
+      )}
       {attachment && (
         <div className="as-sample">
           <b>{t('assistant.sample.title')}</b>

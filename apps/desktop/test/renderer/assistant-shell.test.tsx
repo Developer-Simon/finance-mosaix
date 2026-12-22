@@ -82,7 +82,7 @@ test('ask füllt ein leeres Feld vor und sendet nie', async () => {
   fireEvent.click(toggle(), { detail: 1 });
   await waitFor(() => expect(link).not.toBeNull());
   link!.ask(5, false);
-  await waitFor(() => expect(input().value).toBe('Schlage für die 5 Umsätze ohne Kategorie passende Kategorien vor.'));
+  await waitFor(() => expect(input().value).toBe('Schlage für die 5 Umsätze ohne Kategorie passende Kategorien und kurze Buchungstexte vor.'));
   expect(client.send).not.toHaveBeenCalled();
 });
 
@@ -92,7 +92,7 @@ test('ask mit einem Umsatz nimmt den Einzelsatz', async () => {
   fireEvent.click(toggle(), { detail: 1 });
   await waitFor(() => expect(link).not.toBeNull());
   link!.ask(1, true);
-  await waitFor(() => expect(input().value).toBe('Schlage für den Umsatz ohne Kategorie eine passende Kategorie vor.'));
+  await waitFor(() => expect(input().value).toBe('Schlage für den Umsatz ohne Kategorie passende Kategorien und kurze Buchungstexte vor.'));
 });
 
 test('ask überschreibt einen eigenen Text nicht', async () => {
@@ -130,4 +130,22 @@ test('die Vorschläge der Ansicht und die Vorgaben stehen im Kontext', async () 
   await waitFor(() => expect(link!.rows).toBe('all'));
   expect(link!.replaceRules).toBe(true);
   expect([...link!.suggestions]).toEqual([['a', { categoryId: 5 }], ['b', { text: 'Brot' }]]);
+});
+
+test.each([
+  [5, 'Schlage für die 5 Umsätze passende Kategorien und kurze Buchungstexte vor.'],
+  [1, 'Schlage für den Umsatz passende Kategorien und kurze Buchungstexte vor.'],
+])('ask im Modus „Alle“ nennt keine fehlende Kategorie (%i)', async (count, text) => {
+  const { api, client } = fakeApi();
+  client.view.mockResolvedValueOnce({
+    revision: 1, busy: false, entries: [], discardable: [], suggestions: [], consent: { message: true, rows: true },
+    scope: { fields: {}, examples: false, examplesMonths: 12, rows: 'all', replaceRules: false },
+    status: { available: true, enabled: true, connection: { state: 'ready', name: 'Claude Code' }, cacheExpiresAt: null },
+  } as never);
+  render(shell(api));
+  await waitFor(() => expect(link).not.toBeNull());
+  fireEvent.click(toggle(), { detail: 1 });
+  await waitFor(() => expect(link!.rows).toBe('all'));
+  link!.ask(count, false);
+  await waitFor(() => expect(input().value).toBe(text));
 });

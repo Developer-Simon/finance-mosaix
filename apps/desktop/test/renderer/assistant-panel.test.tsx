@@ -1,10 +1,11 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type {
   AssistantStatus, AssistantView, ConversationEntry, DataScope, ScopeSample,
 } from '../../src/renderer/src/api/assistant';
+import type { ImportStep } from '../../src/renderer/src/assistant/AssistantContext';
 import { AssistantPanel, type ReviewTarget } from '../../src/renderer/src/assistant/AssistantPanel';
 import type { AssistantControl } from '../../src/renderer/src/assistant/useAssistant';
 import { de } from '../../src/renderer/src/i18n/de';
@@ -45,13 +46,15 @@ const fake = (over: Partial<AssistantControl> = {}): AssistantControl => ({
   ...over,
 });
 
-interface Props { control: AssistantControl; review?: ReviewTarget | null; text?: string; open?: boolean }
+interface Props {
+  control: AssistantControl; review?: ReviewTarget | null; text?: string; open?: boolean; step?: ImportStep | null;
+}
 
-function Harness({ control, review: target = null, text: initial = '', open = true }: Props) {
+function Harness({ control, review: target = null, text: initial = '', open = true, step = 'preview' }: Props) {
   const [text, setText] = useState(initial);
   return (
     <AssistantPanel
-      open={open} instant={false} control={control} review={target} step={null}
+      open={open} instant={false} control={control} review={target} step={step}
       text={text} onText={setText} onClose={vi.fn()}
     />
   );
@@ -148,12 +151,14 @@ describe('end of the conversation', () => {
 });
 
 describe('composer', () => {
-  test('the first message asks for release', async () => {
+  test('asks again before the first rows', async () => {
     const user = userEvent.setup();
     const control = fake({ view: view({ consent: { message: true, rows: false } }) });
     render(<Harness control={control} review={review} text="Hallo" />);
     await user.click(sendButton());
     expect(control.send).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Was der Assistent sehen darf' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Zweck' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Freigeben und senden' }));
     expect(control.send).toHaveBeenCalledWith('Hallo', review.attachment, true);
     expect(input().value).toBe('');
@@ -237,6 +242,109 @@ describe('composer', () => {
   });
 });
 
+const unreleased = () => view({ consent: { message: false, rows: false } });
+const confirmDialog = () => screen.queryByRole('dialog', { name: de['assistant.consent.messageOnly'] });
+
+describe('outside the review', () => {
+  test.each<ImportStep | null>([null, 'files', 'preview'])('without rows only a short confirmation is asked (%s)', async (step) => {
+    const user = userEvent.setup();
+    const control = fake({ view: unreleased() });
+    render(<Harness control={control} step={step} text="Hallo" />);
+    await user.click(sendButton());
+    expect(control.send).not.toHaveBeenCalled();
+    expect(confirmDialog()).toBeTruthy();
+    expect(screen.queryByRole('switch')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Abbrechen' }));
+    await waitFor(() => expect(confirmDialog()).toBeNull());
+    await user.click(sendButton());
+    await user.click(screen.getByRole('button', { name: 'Freigeben und senden' }));
+    expect(control.send).toHaveBeenCalledWith('Hallo', null, true);
+  });
+
+  test('rows arriving while the confirmation is open bring up the picker', async () => {
+    const user = userEvent.setup();
+    const control = fake({ view: unreleased() });
+    const { rerender } = render(<Harness control={control} text="Hallo" />);
+    await user.click(sendButton());
+    rerender(<Harness control={control} review={review} text="Hallo" />);
+    await waitFor(() => expect(confirmDialog()).toBeNull());
+    expect(screen.getByRole('dialog', { name: 'Was der Assistent sehen darf' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Zweck' })).toBeTruthy();
+  });
+
+  test('idle page shows the collapsed hint and no picker', () => {
+    render(<Harness control={fake()} step={null} />);
+    const hint = screen.getByText(de['assistant.idle.title']).closest('details')!;
+    expect(hint.open).toBe(false);
+    expect(hint.textContent).toContain(de['assistant.idle.text']);
+    expect(scopeButton()).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  test('rows are never attached outside the review', async () => {
+    const user = userEvent.setup();
+    const control = fake();
+    render(<Harness control={control} step="commit" review={review} text="Hallo" />);
+    await user.click(sendButton());
+    expect(control.send).toHaveBeenCalledWith('Hallo', null, false);
+  });
+
+  test.each<[ImportStep, string]>([
+    ['files', 'Umsätze gehen ab dem Schritt Prüfung mit'],
+    ['accounts', 'Umsätze gehen ab dem Schritt Prüfung mit'],
+    ['preview', 'Nur die Nachricht, keine Umsätze'],
+    ['commit', 'Nur die Nachricht, keine Umsätze'],
+  ])('the line in step %s', (step, line) => {
+    render(<Harness control={fake()} step={step} />);
+    expect(scopeButton().textContent).toBe(line);
+    expect(screen.queryByText(de['assistant.idle.title'])).toBeNull();
+  });
+});
+
+describe('clear history', () => {
+  const entries: ConversationEntry[] = [{ type: 'user', id: 'm1', text: 'Hallo' }];
+  const clearButton = () => screen.queryByRole('button', { name: 'Verlauf löschen' });
+  const disconnect = () => screen.getByRole('switch', { name: 'Agenten trennen' }) as HTMLInputElement;
+
+  test('no button with an empty log', () => {
+    render(<Harness control={fake()} />);
+    expect(clearButton()).toBeNull();
+  });
+
+  test('clear passes the disconnect switch', async () => {
+    const user = userEvent.setup();
+    const control = fake({ view: view({ entries }) });
+    render(<Harness control={control} />);
+    await user.click(clearButton()!);
+    expect(screen.getByText(de['assistant.clear.text'])).toBeTruthy();
+    expect(disconnect().checked).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Löschen' }));
+    expect(control.clear).toHaveBeenLastCalledWith(false);
+    expect(document.activeElement).toBe(input());
+    await user.click(clearButton()!);
+    await user.click(disconnect());
+    await user.click(screen.getByRole('button', { name: 'Löschen' }));
+    expect(control.clear).toHaveBeenLastCalledWith(true);
+  });
+
+  test('cancel and escape close only the popover and reset the switch', async () => {
+    const user = userEvent.setup();
+    const control = fake({ view: view({ entries }) });
+    render(<Harness control={control} />);
+    await user.click(clearButton()!);
+    await user.click(disconnect());
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.activeElement).toBe(clearButton());
+    await user.click(clearButton()!);
+    expect(disconnect().checked).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Abbrechen' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(control.clear).not.toHaveBeenCalled();
+    expect(input()).toBeTruthy();
+  });
+});
+
 describe('scope popover', () => {
   test('a switch asks for a new sample and an older answer is ignored', async () => {
     const answers: ((value: ScopeSample) => void)[] = [];
@@ -270,6 +378,35 @@ describe('scope popover', () => {
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(document.activeElement).toBe(scopeButton());
+  });
+});
+
+describe('scope choices', () => {
+  const open = async (current: DataScope = scope) => {
+    const user = userEvent.setup();
+    const control = fake({ scope: current });
+    render(<Harness control={control} />);
+    await user.click(scopeButton());
+    return { user, control };
+  };
+
+  test('rows and rules are chosen', async () => {
+    const { user, control } = await open();
+    await user.click(screen.getByRole('button', { name: 'Alle' }));
+    expect(control.setScope).toHaveBeenLastCalledWith({ ...scope, rows: 'all' });
+    await user.click(screen.getByRole('switch', { name: 'Eigene Regeln ersetzen' }));
+    expect(control.setScope).toHaveBeenLastCalledWith({ ...scope, replaceRules: true });
+    expect(screen.queryByRole('group', { name: 'Zeitraum' })).toBeNull();
+  });
+
+  test('the period appears with earlier bookings', async () => {
+    const { user, control } = await open({ ...scope, examples: true });
+    const period = within(screen.getByRole('group', { name: 'Zeitraum' }));
+    expect(period.getByRole('button', { name: '12 Monate' }).getAttribute('aria-pressed')).toBe('true');
+    await user.click(period.getByRole('button', { name: '3 Monate' }));
+    expect(control.setScope).toHaveBeenLastCalledWith({ ...scope, examples: true, examplesMonths: 3 });
+    await user.click(period.getByRole('button', { name: 'Alle' }));
+    expect(control.setScope).toHaveBeenLastCalledWith({ ...scope, examples: true, examplesMonths: null });
   });
 });
 

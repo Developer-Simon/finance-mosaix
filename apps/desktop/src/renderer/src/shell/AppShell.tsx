@@ -122,11 +122,12 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
     [assistant.view],
   );
   // Füllt nur ein leeres Feld vor; gesendet wird nie.
+  const rows = assistant.scope?.rows ?? 'uncategorised';
   const ask = useCallback((count: number, byKey: boolean) => {
     openAssistant(byKey);
-    setAssistantText((text) => (text.trim() === '' ? counted('assistant.prompt', count) : text));
-  }, [openAssistant]);
-  const rows = assistant.scope?.rows ?? 'uncategorised';
+    const prompt = rows === 'all' ? 'assistant.promptAll' : 'assistant.prompt';
+    setAssistantText((text) => (text.trim() === '' ? counted(prompt, count) : text));
+  }, [openAssistant, rows]);
   const replaceRules = assistant.scope?.replaceRules ?? false;
   const link = useMemo<AssistantLink>(
     () => ({ suggestions, rows, replaceRules, setStep: setImportStep, setReview, ask }),
