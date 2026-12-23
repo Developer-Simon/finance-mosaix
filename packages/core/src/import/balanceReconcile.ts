@@ -10,10 +10,10 @@ export interface BankProposal { name: string; target: BankTarget; source: 'saved
 
 interface BalanceState { amount_cents: number | null; expression: string | null; excel_cents: number | null; excel_expression: string | null }
 
-const keyOf = (name: string): string => name.trim().toLowerCase();
+export const keyOf = (name: string): string => name.trim().toLowerCase();
 
 /** Vergleich nach Cent und Ausdruck. */
-const sameValue = (a: BalanceValue | null, b: BalanceValue | null): boolean => {
+export const sameValue = (a: BalanceValue | null, b: BalanceValue | null): boolean => {
   if (a === null || b === null) return a === b;
   return a.cents === b.cents && (a.expression ?? null) === (b.expression ?? null);
 };

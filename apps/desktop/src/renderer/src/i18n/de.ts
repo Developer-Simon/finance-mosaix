@@ -516,6 +516,7 @@ export const de = {
   'import.action.take_excel': 'Excel übernehmen',
   'import.action.keep_app': 'App behalten',
   'import.action.keep': 'In App behalten',
+  'import.action.end': 'Als beendet markieren',
   'import.action.delete': 'Löschen',
   'import.action.correction': 'Das ist meine Korrektur',
   'import.action.newBooking': 'Neue Buchung',

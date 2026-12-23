@@ -518,6 +518,7 @@ export const en: Messages = {
   'import.action.take_excel': 'Take Excel',
   'import.action.keep_app': 'Keep app',
   'import.action.keep': 'Keep in app',
+  'import.action.end': 'Mark as ended',
   'import.action.delete': 'Delete',
   'import.action.correction': 'This is my correction',
   'import.action.newBooking': 'New booking',

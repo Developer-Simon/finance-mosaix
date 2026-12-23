@@ -17,6 +17,7 @@ export const ACTION_KEYS: Record<DiffAction, MessageKey> = {
   keep_app: 'import.action.keep_app',
   keep: 'import.action.keep',
   delete: 'import.action.delete',
+  end: 'import.action.end',
 };
 
 /** Eigene Bezeichnungen für eine Korrektur-Konflikt-Zeile (DiffRow.correction). */
