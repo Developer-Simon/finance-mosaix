@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.5.0](https://github.com/Developer-Simon/finance-mosaix/compare/v0.4.0...v0.5.0) (2026-12-23)
+
+
+### Features
+
+* combine several bookings into one ([#42](https://github.com/Developer-Simon/finance-mosaix/issues/42)) ([6572dd2](https://github.com/Developer-Simon/finance-mosaix/commit/6572dd2a61974ee6a6abb1f80f6f08844bbbfb26))
+* **core:** add fixed-term deposits (stage 1) ([#44](https://github.com/Developer-Simon/finance-mosaix/issues/44)) ([9e3a146](https://github.com/Developer-Simon/finance-mosaix/commit/9e3a146d0f8f80082174d017ef1fdcb3b3fda316))
+* **core:** add fixed-term deposits (stage 1) ([#44](https://github.com/Developer-Simon/finance-mosaix/issues/44)) ([9e3a146](https://github.com/Developer-Simon/finance-mosaix/commit/9e3a146d0f8f80082174d017ef1fdcb3b3fda316))
+
 ## [0.4.0](https://github.com/Developer-Simon/finance-mosaix/compare/v0.3.0...v0.4.0) (2026-12-22)
 
 
