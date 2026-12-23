@@ -7,9 +7,14 @@ import { openDatabase } from '../src/db/database';
 import { migrate } from '../src/db/migrations';
 import { seedDefaults } from '../src/ledger/defaults';
 import { LedgerHistory } from '../src/ledger/history';
-import { saveDepositAlias } from '../src/deposits/store';
+import { balanceReport } from '../src/balances/report';
+import { DuplicateNameError } from '../src/errors';
+import { standAt } from '../src/deposits/calc';
+import { findDepositByExcelName, getDeposit, listDeposits, saveDepositAlias } from '../src/deposits/store';
 import type { DepositTerms, InterestMode } from '../src/deposits/types';
 import { proposeDeposits, reconcileDeposits, resolveDepositTargets } from '../src/import/depositReconcile';
+import { commitImport, parseWorkbook, previewImport } from '../src/import';
+import type { CommitRequest } from '../src/import/commit';
 import type { ParsedSheet } from '../src/import/types';
 
 const freshDb = () => {
@@ -26,11 +31,31 @@ const COMPOUND = terms(800_000, 2600, '2025-03-01', 36, 'compound');
 
 let db: ReturnType<typeof freshDb>;
 let h: LedgerHistory;
+let backupCalls = 0;
 
 beforeEach(() => {
   db = freshDb();
   h = new LedgerHistory(db);
+  backupCalls = 0;
 });
+
+const backup = () => { backupCalls++; return '/tmp/x'; };
+/** Import mit Blättern ohne Buchungen; nur Festgeld-Blöcke. */
+const commit = (sheets: ParsedSheet[], extra: Partial<CommitRequest> = {}) => commitImport(db, h, backup, {
+  fileName: 'test.xlsx', data: new Uint8Array(), workbook: { sheets, skipped: [], sha256: 'x' },
+  sheets: sheets.map((s) => ({ name: s.name, month: s.month! })), columns: {}, accounts: {}, decisions: {}, ...extra,
+});
+/** Echte Stände eines Festgelds als [Monat, Cent]. */
+const stands = (id: number) => getDeposit(db, id).stands
+  .filter((s) => s.value !== null).map((s) => [s.month, s.value!.cents]);
+const sampleRequest = async (): Promise<CommitRequest> => {
+  const data = new Uint8Array(fs.readFileSync(path.join(__dirname, 'fixtures', 'SampleDE.xlsx')));
+  const workbook = await parseWorkbook(data);
+  return {
+    fileName: 'SampleDE.xlsx', data, workbook,
+    sheets: [{ name: workbook.sheets[0]!.name, month: '2026-06' }], columns: {}, accounts: {}, decisions: {},
+  };
+};
 
 const save = (depositId: number, name: string, t: DepositTerms | null, closedOn: string | null = null) =>
   h.apply([{ type: 'saveDeposit', depositId, name, terms: t, closedOn }]);
@@ -102,4 +127,66 @@ test('gaps, zero balances and sheets without the block are not missing', () => {
   expect(rows([sheet('2026-03', [['Neu', 500]]), sheet('2026-04', [['Neu', 0]]), sheet('2026-05', [])])).toHaveLength(2);
   save(1, 'A', END);
   expect(rows([sheet('2026-03', null)])).toEqual([]);
+});
+
+test('a deposit alias is undone with its step', () => {
+  save(1, 'Nordbank', END);
+  h.apply([{ type: 'setDepositAlias', depositId: 1, name: 'Account 05' }]);
+  expect(findDepositByExcelName(db, 'Account 05')?.id).toBe(1);
+  h.undo();
+  expect(findDepositByExcelName(db, 'Account 05')).toBeNull();
+});
+
+test('the sample creates three deposits in one undo step and stays unchanged', async () => {
+  const request = await sampleRequest();
+  const result = commitImport(db, h, backup, request);
+  expect(result.deposits).toBe(3);
+  expect(listDeposits(db).map((d) => [d.deposit.name, d.deposit.terms, standAt(d, '2026-06').cents]))
+    .toEqual([['Account 05', null, 4_319_404], ['Account 06', null, 411_286], ['Account 07', null, 4_317_821]]);
+  expect(balanceReport(db, '2026-06').total).toMatchObject({ bankCents: 6_855_666, diffCents: -1832 });
+  const [again] = previewImport(db, request);
+  expect(again!.deposits.every((r) => r.status === 'unchanged')).toBe(true);
+  h.undo();
+  expect(listDeposits(db)).toEqual([]);
+});
+
+test('a later month keeps its Excel value when an earlier month changes', () => {
+  commit([sheet('2026-01', [['A', 100]])]);
+  commit([sheet('2026-02', [['A', 110]]), sheet('2026-03', [['A', 100]])]);   // März passte vorher zufällig
+  expect(['2026-01', '2026-02', '2026-03'].map((m) => standAt(listDeposits(db)[0]!, m).cents)).toEqual([100, 110, 100]);
+});
+
+test('a matching computed stand is not stored', () => {
+  save(1, 'A', END);
+  commit([sheet('2026-03', [['A', 1_500_000]])]);
+  expect(stands(1)).toEqual([]);
+});
+
+test('keep app remembers the Excel value only', () => {
+  save(1, 'A', END);
+  commit([sheet('2026-03', [['A', 1_501_000]])], { decisions: { 'deposit:2026-03#a': 'keep_app' } });
+  expect(getDeposit(db, 1).stands).toEqual([{ month: '2026-03', value: null, source: 'manual', excel: { cents: 1_501_000, expression: null } }]);
+});
+
+test('ending a deposit clears it from that month on', () => {
+  commit([sheet('2026-04', [['Neu', 600]]), sheet('2026-05', [])], { decisions: { 'deposit:2026-05#gone:neu': 'end' } });
+  const [d] = listDeposits(db);
+  expect(d!.deposit.closedOn).toBe('2026-05-31');
+  expect(['2026-04', '2026-05'].map((m) => standAt(d!, m).cents)).toEqual([600, 0]);
+});
+
+test('a different app name survives undo and redo', () => {
+  const s = [sheet('2026-04', [['Account 05', 600]])];
+  commit(s, { deposits: { 'Account 05': { create: { name: 'Nordbank' } } } });
+  h.undo(); h.redo();
+  commit(s);
+  expect(listDeposits(db).map((d) => d.deposit.name)).toEqual(['Nordbank']);
+});
+
+test('duplicate targets and names are refused before the backup', () => {
+  save(1, 'A', END);
+  const two = [sheet('2026-04', [['X', 1], ['Y', 2]])];
+  expect(() => commit(two, { deposits: { X: { depositId: 1 }, Y: { depositId: 1 } } })).toThrow(DuplicateNameError);
+  expect(() => commit(two, { deposits: { X: { create: { name: 'a' } } } })).toThrow(DuplicateNameError);
+  expect(backupCalls).toBe(0);
 });

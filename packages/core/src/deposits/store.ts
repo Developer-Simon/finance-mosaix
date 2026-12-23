@@ -110,7 +110,7 @@ export function saveDepositAlias(db: Db, name: string, depositId: number): void 
 
 export const isDepositOp = (op: LedgerOp | DepositOp): op is DepositOp =>
   op.type === 'saveDeposit' || op.type === 'deleteDeposit' || op.type === 'setDepositStand'
-  || op.type === 'linkDeposit' || op.type === 'unlinkDeposit';
+  || op.type === 'linkDeposit' || op.type === 'unlinkDeposit' || op.type === 'setDepositAlias';
 
 /**
  * Umfang der Festgelder eines Batches: Ids aus den Operationen, die Festgelder der betroffenen Buchungen
@@ -124,7 +124,8 @@ export function depositScope(db: Db, ops: readonly (LedgerOp | DepositOp)[], tra
     if (!isDepositOp(op)) continue;
     if (op.type === 'unlinkDeposit' || op.type === 'linkDeposit') txIds.add(op.transactionId);
     if (op.type !== 'unlinkDeposit') ids.add(op.depositId);
-    if (op.type === 'saveDeposit') {
+    if (op.type === 'saveDeposit' || op.type === 'setDepositAlias') {
+      // Das Festgeld, dessen Alias dem neuen Namen gleicht, verliert ihn.
       const alias = db.prepare('SELECT deposit_id FROM deposit_aliases WHERE source_name = ? COLLATE NOCASE')
         .get(op.name.trim()) as { deposit_id: number } | undefined;
       if (alias) ids.add(alias.deposit_id);
@@ -236,6 +237,13 @@ function linkDeposit(db: Db, op: Extract<DepositOp, { type: 'linkDeposit' }>): v
     .run(op.transactionId, op.depositId, op.role);
 }
 
+function setDepositAlias(db: Db, op: Extract<DepositOp, { type: 'setDepositAlias' }>): void {
+  const exists = db.prepare('SELECT 1 FROM deposits WHERE id = ?').get(op.depositId);
+  if (!exists) throw new NotFoundError('The deposit was not found.');
+  // Gehört der Name einem anderen Festgeld, wechselt er (source_name ist Primärschlüssel).
+  saveDepositAlias(db, op.name.trim(), op.depositId);
+}
+
 /** Schreibt eine Festgeld-Operation. Liest keine Operations-Id. */
 export function applyDepositOp(db: Db, op: DepositOp): void {
   if (op.type === 'saveDeposit') saveDeposit(db, op);
@@ -244,5 +252,6 @@ export function applyDepositOp(db: Db, op: DepositOp): void {
     if (result.changes === 0) throw new NotFoundError('The deposit was not found.');
   } else if (op.type === 'setDepositStand') setDepositStand(db, op);
   else if (op.type === 'linkDeposit') linkDeposit(db, op);
+  else if (op.type === 'setDepositAlias') setDepositAlias(db, op);
   else db.prepare('DELETE FROM deposit_links WHERE transaction_id = ?').run(op.transactionId);
 }

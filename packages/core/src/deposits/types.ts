@@ -21,4 +21,5 @@ export type DepositOp =
   | { type: 'deleteDeposit'; depositId: number }
   | { type: 'setDepositStand'; depositId: number; month: string; value: BalanceValue | null; source: StandSource; excel?: BalanceValue | null }
   | { type: 'linkDeposit'; depositId: number; transactionId: number; role: DepositRole }
-  | { type: 'unlinkDeposit'; transactionId: number };
+  | { type: 'unlinkDeposit'; transactionId: number }
+  | { type: 'setDepositAlias'; depositId: number; name: string };   // Excel-Name, Teil des Undo-Schritts

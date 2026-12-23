@@ -3,6 +3,9 @@ import { createBankAccount, saveBankAlias } from '../balances/bankAccounts';
 import { DuplicateNameError, NotFoundError, UnresolvedConflictsError } from '../errors';
 import { createAccount } from '../ledger/accounts';
 import { createCategory, listCategories } from '../ledger/categories';
+import { closeDateOf, monthOf } from '../deposits/calc';
+import { findDepositByExcelName, listDeposits, nextDepositId } from '../deposits/store';
+import type { DepositData, DepositOp } from '../deposits/types';
 import type { LedgerHistory } from '../ledger/history';
 import { getTransaction } from '../ledger/transactions';
 import type { BalanceSource, Transaction, LedgerOp, LineInput, TransactionInput, StateOp } from '../ledger/types';
@@ -13,6 +16,8 @@ import type { AccountTarget, CategoryTarget } from './mapping';
 import { reconcileSheet } from './reconcile';
 import { proposeBankAccounts } from './balanceReconcile';
 import type { BankTarget } from './balanceReconcile';
+import { reconcileDeposits, resolveDepositTargets } from './depositReconcile';
+import type { DepositDiffRow, DepositTarget } from './depositReconcile';
 import type { DiffAction, DiffRow, LinkAction, RowAction, SheetDiff } from './reconcile';
 import type { ParsedSheet, ParsedWorkbook } from './types';
 
@@ -23,9 +28,10 @@ export interface CommitRequest {
   columns: Record<string, CategoryTarget>;    // label → Ziel; fehlende Labels → Vorschlag aus proposeColumns
   accounts: Record<string, AccountTarget>;    // Kontoname bzw. '' für „ohne Konto“
   bankAccounts?: Record<string, BankTarget>;  // Excel-Kontoname → Bankkonto; fehlt er, gilt Alias bzw. Name
+  deposits?: Record<string, DepositTarget>;   // Excel-Festgeldname → Festgeld; fehlt er, gilt Vorschlag
   decisions: Record<string, RowAction>;       // DiffRow.key → Aktion; fehlende → defaultAction
 }
-export interface CommitResult { created: number; updated: number; deleted: number; ignored: number; skipped: number; balances: number; backupFile: string; canUndo: boolean; canRedo: boolean }
+export interface CommitResult { created: number; updated: number; deleted: number; ignored: number; skipped: number; balances: number; deposits: number; backupFile: string; canUndo: boolean; canRedo: boolean }
 
 const selectSheets = (workbook: ParsedWorkbook, selections: SheetSelection[]): ParsedSheet[] =>
   selections.map((selection) => {
@@ -59,7 +65,7 @@ export function buildMappingContext(
   return { columns, accounts };
 }
 
-interface Plan { ctx: MappingContext; diffs: SheetDiff[]; sheets: ParsedSheet[]; banks: Record<string, BankTarget> }
+interface Plan { ctx: MappingContext; diffs: SheetDiff[]; sheets: ParsedSheet[]; banks: Record<string, BankTarget>; deposits: Record<string, DepositTarget> }
 
 const keyOf = (name: string): string => name.trim().toLowerCase();
 
@@ -92,15 +98,43 @@ function assertDistinctBanks(banks: Record<string, BankTarget>): void {
   }
 }
 
+/** Ziele der Festgelder: Wunsch, sonst Vorschlag. Doppelte Ziele, doppelte neue Namen und unbekannte Ids sind Fehler. */
+function checkedDepositTargets(db: Db, sheets: ParsedSheet[], requested?: Record<string, DepositTarget>): Record<string, DepositTarget> {
+  const targets = resolveDepositTargets(db, sheets, requested);
+  const existing = listDeposits(db);
+  const ids = new Set(existing.map((d) => d.deposit.id));
+  const names = new Set(existing.map((d) => keyOf(d.deposit.name)));
+  const owners = new Set<string>();
+  for (const target of Object.values(targets)) {
+    if ('skip' in target) continue;
+    if ('depositId' in target) {
+      if (!ids.has(target.depositId)) throw new NotFoundError('Das Festgeld wurde nicht gefunden.');
+      if (owners.has(`id:${target.depositId}`)) throw new DuplicateNameError('Zwei Festgeld-Namen zeigen auf dasselbe Festgeld.');
+      owners.add(`id:${target.depositId}`);
+    } else {
+      const key = keyOf(target.create.name);
+      if (names.has(key)) throw new DuplicateNameError('Ein Festgeld mit diesem Namen gibt es bereits.');
+      if (owners.has(`new:${key}`)) throw new DuplicateNameError('Zwei neue Festgelder haben denselben Namen.');
+      owners.add(`new:${key}`);
+    }
+  }
+  return targets;
+}
+
 function planImport(
-  db: Db, req: Pick<CommitRequest, 'sheets' | 'workbook' | 'columns' | 'accounts' | 'bankAccounts'>,
+  db: Db, req: Pick<CommitRequest, 'sheets' | 'workbook' | 'columns' | 'accounts' | 'bankAccounts' | 'deposits'>,
 ): Plan {
   const sheets = selectSheets(req.workbook, req.sheets);
   const ctx = buildMappingContext(db, req.workbook, req);
   const banks = resolveBankTargets(db, sheets, req.bankAccounts);
   assertDistinctBanks(banks);
-  const diffs = sheets.map((sheet) => reconcileSheet(db, sheet, sheet.month!, ctx, banks));
-  return { ctx, diffs, sheets, banks };
+  const deposits = checkedDepositTargets(db, sheets, req.deposits);
+  const depositRows = reconcileDeposits(db, sheets, deposits);
+  const diffs = sheets.map((sheet) => ({
+    ...reconcileSheet(db, sheet, sheet.month!, ctx, banks),
+    deposits: depositRows.get(sheet.name) ?? [],
+  }));
+  return { ctx, diffs, sheets, banks, deposits };
 }
 
 export function previewImport(db: Db, req: Omit<CommitRequest, 'decisions' | 'data' | 'fileName'>): SheetDiff[] {
@@ -241,6 +275,113 @@ function actionOf(
   return action;
 }
 
+type DepositAction = { row: DepositDiffRow; action: RowAction; month: string };
+
+const lastDayOf = (month: string): string => {
+  const [year, mon] = month.split('-').map(Number) as [number, number];
+  return new Date(Date.UTC(year, mon, 0)).toISOString().slice(0, 10);
+};
+
+/** Außerhalb der Laufzeit oder nach dem Beenden: dort schreibt ein unveränderter Wert nichts. */
+const outsideTerm = (data: DepositData, month: string): boolean => {
+  const { terms } = data.deposit;
+  const close = closeDateOf(data);
+  return (terms !== null && month < monthOf(terms.start)) || (close !== null && month >= monthOf(close));
+};
+
+/**
+ * Festgeld-Operationen eines Imports: neue Festgelder, Aliase, Stände und Beenden.
+ * Reihenfolge: Anlegen, Aliase, Stände nach Monat, Beenden.
+ */
+function depositOpsOf(db: Db, plan: Plan, actions: DepositAction[]): { ops: DepositOp[]; count: number } {
+  const existing = new Map(listDeposits(db).map((d) => [d.deposit.id, d]));
+  const targetOf = (name: string): DepositTarget | undefined => {
+    const hit = Object.keys(plan.deposits).find((key) => keyOf(key) === keyOf(name));
+    return hit === undefined ? undefined : plan.deposits[hit];
+  };
+
+  // Neue Festgelder mit mindestens einer Zeile `add`; Ids fortlaufend ab nextDepositId.
+  const createOps: DepositOp[] = [];
+  const createdIds = new Map<string, number>();   // keyOf(Name) → Id
+  let nextId = nextDepositId(db);
+  for (const { row, action } of actions) {
+    if (row.depositId !== null || action !== 'add') continue;
+    const target = targetOf(row.name);
+    if (target === undefined || !('create' in target)) continue;
+    const key = keyOf(target.create.name);
+    if (createdIds.has(key)) continue;
+    createdIds.set(key, nextId);
+    createOps.push({ type: 'saveDeposit', depositId: nextId, name: target.create.name, terms: null, closedOn: null });
+    nextId++;
+  }
+
+  const idOf = (row: DepositDiffRow): number | null => {
+    if (row.depositId !== null) return row.depositId;
+    const target = targetOf(row.name);
+    const key = target !== undefined && 'create' in target ? keyOf(target.create.name) : keyOf(row.name);
+    return createdIds.get(key) ?? null;
+  };
+
+  // Excel-Name weicht vom Festgeld-Namen ab: Alias, damit der nächste Import dasselbe Festgeld findet.
+  const aliasOps: DepositOp[] = [];
+  for (const [excelName, target] of Object.entries(plan.deposits)) {
+    if ('skip' in target) continue;
+    if ('depositId' in target) {
+      const name = existing.get(target.depositId)!.deposit.name;
+      if (keyOf(excelName) !== keyOf(name) && findDepositByExcelName(db, excelName)?.id !== target.depositId) {
+        aliasOps.push({ type: 'setDepositAlias', depositId: target.depositId, name: excelName });
+      }
+      continue;
+    }
+    const id = createdIds.get(keyOf(target.create.name));
+    if (id !== undefined && keyOf(excelName) !== keyOf(target.create.name)) {
+      aliasOps.push({ type: 'setDepositAlias', depositId: id, name: excelName });
+    }
+  }
+
+  // Stände: nach Monat. Ein unveränderter berechneter Stand wird nur geschrieben, wenn der Import
+  // dasselbe Festgeld in einem früheren Monat schreibt oder der Excel-Wert einen Ausdruck hat.
+  const standOps: DepositOp[] = [];
+  const endOps: DepositOp[] = [];
+  const written = new Set<number>();
+  let count = 0;
+  const sorted = [...actions].sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : 0));
+  for (const { row, action, month } of sorted) {
+    const id = idOf(row);
+    if (action === 'end') {
+      if (id === null) continue;
+      const data = existing.get(id);
+      endOps.push({
+        type: 'saveDeposit', depositId: id, name: data?.deposit.name ?? row.name,
+        terms: data?.deposit.terms ?? null, closedOn: lastDayOf(month),
+      });
+      count++;
+      continue;
+    }
+    if (id === null) continue;
+    if (action === 'keep_app') {
+      const stand = existing.get(id)?.stands.find((s) => s.month === month);
+      standOps.push({
+        type: 'setDepositStand', depositId: id, month, value: stand?.value ?? null, source: stand?.source ?? 'manual', excel: row.excel,
+      });
+      continue;
+    }
+    if (action !== 'add' && action !== 'take_excel') continue;
+    const excel = row.excel!;
+    if (row.status === 'unchanged') {
+      const data = existing.get(id);
+      const computed = !(data?.stands.some((s) => s.month === month && s.value !== null) ?? false);
+      const outside = data !== undefined && outsideTerm(data, month);
+      if (!computed || outside || (!written.has(id) && excel.expression === null)) continue;
+    } else {
+      count++;
+    }
+    standOps.push({ type: 'setDepositStand', depositId: id, month, value: excel, source: 'excel', excel });
+    written.add(id);
+  }
+  return { ops: [...createOps, ...aliasOps, ...standOps, ...endOps], count };
+}
+
 export function commitImport(db: Db, history: LedgerHistory, backup: () => string, req: CommitRequest): CommitResult {
   // 1. Abgleich und Entscheidungen prüfen, bevor etwas geschrieben wird.
   const plan = planImport(db, req);
@@ -250,6 +391,7 @@ export function commitImport(db: Db, history: LedgerHistory, backup: () => strin
     throw new UnresolvedConflictsError('Dieselbe Buchung ist zweimal verknüpft.');
   }
   const balanceActions = plan.diffs.flatMap((diff) => diff.balances.map((row) => ({ row, action: actionOf(row, req.decisions), month: diff.month })));
+  const depositActions: DepositAction[] = plan.diffs.flatMap((diff) => diff.deposits.map((row) => ({ row, action: actionOf(row, req.decisions), month: diff.month })));
 
   // 2. Sicherung vor jeder Übernahme.
   const backupFile = backup();
@@ -392,7 +534,8 @@ export function commitImport(db: Db, history: LedgerHistory, backup: () => strin
         break;
     }
   }
-  const result = history.apply([...ops, ...stateOps]);
+  const depositPlan = depositOpsOf(db, plan, depositActions);
+  const result = history.apply([...ops, ...stateOps, ...depositPlan.ops]);
 
   return {
     created: result.created.length,
@@ -401,6 +544,7 @@ export function commitImport(db: Db, history: LedgerHistory, backup: () => strin
     ignored: counts.ignored,
     skipped: counts.skipped,
     balances,
+    deposits: depositPlan.count,
     backupFile,
     canUndo: history.canUndo,
     canRedo: history.canRedo,
