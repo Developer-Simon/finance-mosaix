@@ -2,6 +2,7 @@ import type { Db } from '../db/database';
 import { CannotCombineError } from '../errors';
 import { combineBlock, combineParts, mainPart, type CombineBlock, type CombinePart } from './combine';
 import type { LedgerHistory } from './history';
+import type { DepositRole } from '../deposits/types';
 import { rememberedCategoryId, TRANSFER_CATEGORY } from './metaCategory';
 import { getTransaction } from './transactions';
 import type { BatchResult, BookingRef, ImportSourceInput, LedgerOp, Transaction, TransactionInput } from './types';
@@ -15,7 +16,7 @@ interface SourceRow {
   id: number; booking_date: string; amount_cents: number; counterparty: string | null; operation: string;
   raw_text: string; transfer_source_id: number | null; line_id: number | null;
 }
-interface Loaded { tx: Transaction; sources: SourceRow[]; part: CombinePart }
+interface Loaded { tx: Transaction; sources: SourceRow[]; part: CombinePart; link: { depositId: number; role: DepositRole } | null }
 
 const sourcesOf = (db: Db, txId: number) => db.prepare(
   `SELECT id, booking_date, amount_cents, counterparty, operation, raw_text, transfer_source_id, line_id
@@ -38,8 +39,10 @@ function load(db: Db, id: number): Loaded {
     `SELECT COUNT(*) AS n FROM transaction_lines d JOIN transaction_lines l ON d.linked_line_id = l.id
       WHERE l.transaction_id = ?`,
   ).get(id) as { n: number };
+  const link = db.prepare('SELECT deposit_id AS depositId, role FROM deposit_links WHERE transaction_id = ?')
+    .get(id) as { depositId: number; role: DepositRole } | undefined;
   return {
-    tx, sources,
+    tx, sources, link: link ?? null,
     part: {
       date: tx.date, dateIsEstimated: tx.dateIsEstimated, accountId: tx.accountId, text: tx.text, note: tx.note,
       lines: tx.lines.map(({ categoryId, amountCents, expression }) => ({ categoryId, amountCents, expression })),
@@ -47,6 +50,7 @@ function load(db: Db, id: number): Loaded {
         || (transferId !== null && tx.lines.some((l) => l.categoryId === transferId)),
       correction: c === 1,
       linked: n > 0 || tx.lines.some((l) => l.linkedLineId !== null),
+      depositId: link?.depositId ?? null,
     },
   };
 }
@@ -111,10 +115,22 @@ export function combineTransactions(db: Db, history: LedgerHistory, ids: readonl
     const position = positionOf(l.tx, s);
     return { sourceId: s.id, booking: { id: keep.tx.id }, skipped: false, line: position === null ? null : lineOf[i]![position]! };
   }));
+  // Die bleibende Buchung übernimmt das Festgeld; die Rolle ist „repayment“, wenn ein Teil sie hat, sonst die des größten verknüpften Teils.
+  const linked = loaded.filter((l) => l.link !== null).sort((a, b) => Math.abs(total(b)) - Math.abs(total(a)));
+  const largest = linked[0]?.link;
+  const deposit: LedgerOp[] = largest
+    ? [{
+      type: 'linkDeposit',
+      depositId: largest.depositId,
+      transactionId: keep.tx.id,
+      role: linked.some((l) => l.link?.role === 'repayment') ? 'repayment' : largest.role,
+    }]
+    : [];
   return history.apply([
     { type: 'update', id: keep.tx.id, input, ...(donor ? { source: donor } : {}) },
     ...loaded.filter((l) => l !== keep).map((l): LedgerOp => ({ type: 'delete', id: l.tx.id })),
     ...(rebook.length > 0 ? [{ type: 'importStatements', statements: [], rebook, pairs: [] } as LedgerOp] : []),
+    ...deposit,
   ]);
 }
 

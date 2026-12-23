@@ -9,6 +9,9 @@ import {
   applyStatementImport, clearStatements, insertStatements, restoreTransfers, snapshotStatements, statementScope,
 } from '../statements/store';
 import type { ImportStatementsOp, StatementSnapshot } from '../statements/store';
+import { applyDepositOp, depositScope, isDepositOp, restoreDeposits, snapshotDeposits } from '../deposits/store';
+import type { DepositSnapshot } from '../deposits/store';
+import type { DepositOp } from '../deposits/types';
 import type { BatchResult, ImportSourceInput, LedgerOp, LinkRef } from './types';
 
 type Row = Record<string, unknown>;
@@ -19,6 +22,7 @@ interface Step {
   before: Snapshot; after: Snapshot;
   stateScope: StateScope; stateBefore: StateSnapshot; stateAfter: StateSnapshot;
   statementsBefore: StatementSnapshot; statementsAfter: StatementSnapshot;
+  depositsBefore: DepositSnapshot; depositsAfter: DepositSnapshot;
 }
 
 const placeholders = (n: number) => Array.from({ length: n }, () => '?').join(', ');
@@ -43,7 +47,7 @@ function snapshot(db: Db, ids: readonly number[]): Snapshot {
 }
 
 /** Stellt Buchungen und Stände aus den Snapshots wieder her. IDs mit null werden gelöscht. */
-function restore(db: Db, snap: Snapshot, scope: StateScope, state: StateSnapshot, statements: StatementSnapshot): void {
+function restore(db: Db, snap: Snapshot, scope: StateScope, state: StateSnapshot, statements: StatementSnapshot, deposits: DepositSnapshot): void {
   db.transaction((): void => {
     restoreState(db, scope, state);
     clearStatements(db, statements);
@@ -78,6 +82,8 @@ function restore(db: Db, snap: Snapshot, scope: StateScope, state: StateSnapshot
         db.prepare('UPDATE statement_sources SET transaction_id = ?, line_id = ? WHERE id = ?').run(id, origin.lineId, origin.id);
       }
     }
+    // Festgelder zuletzt: das Löschen der Buchungen hat ihre Verknüpfungen schon entfernt.
+    restoreDeposits(db, deposits);
   })();
 }
 
@@ -125,22 +131,30 @@ export class LedgerHistory {
     const result = db.transaction((): BatchResult => {
       const statementScopeBefore = statementScope(db, ops);
       const targets = unique([
-        ...ops.flatMap((op) => (op.type === 'create' || op.type === 'tombstone' || op.type === 'importStatements' || isStateOp(op) ? [] : [op.id])),
+        ...ops.flatMap((op) => (op.type === 'create' || op.type === 'tombstone' || op.type === 'importStatements' || isStateOp(op) || isDepositOp(op) ? [] : [op.id])),
         ...statementScopeBefore.bookingIds,
       ]);
       const affected = unique(closure(db, targets));
       const before = snapshot(db, affected);
       const statementsBefore = snapshotStatements(db, statementScopeBefore.statementIds);
+      const depositIds = depositScope(db, ops, affected);
+      const depositsBefore = snapshotDeposits(db, depositIds);
       const scope = stateScope(ops);
       const stateBefore = snapshotState(db, scope);
       const created: number[] = [];
       const pendingLinks: { lineId: number; ref: LinkRef }[] = [];
       const pendingSources: { txId: number; source: ImportSourceInput }[] = [];
       const importOps: ImportStatementsOp[] = [];
+      const depositOps: DepositOp[] = [];
       for (const op of ops) {
         if (op.type === 'importStatements') {
           // Auszüge laufen nach allen Buchungen, damit create-Verweise aufgelöst sind.
           importOps.push(op);
+          continue;
+        }
+        if (isDepositOp(op)) {
+          // Festgeld-Operationen laufen nach den Buchungen und Auszügen, damit Verknüpfungen auf neue Buchungen zeigen.
+          depositOps.push(op);
           continue;
         }
         if (isStateOp(op)) {
@@ -177,6 +191,7 @@ export class LedgerHistory {
       for (const link of pendingLinks) linkLine(db, link.lineId, link.ref);
       const statementIds = [...statementScopeBefore.statementIds];
       for (const op of importOps) statementIds.push(...applyStatementImport(db, op, created));
+      for (const op of depositOps) applyDepositOp(db, op);
       const touched = unique([...affected, ...created]);
       const after = snapshot(db, closure(db, touched));
       for (const id of after.keys()) {
@@ -187,7 +202,10 @@ export class LedgerHistory {
         if (!statementsBefore.has(id)) statementsBefore.set(id, null);
       }
       const stateAfter = snapshotState(db, scope);
-      this.push({ before, after, stateScope: scope, stateBefore, stateAfter, statementsBefore, statementsAfter });
+      const depositsAfter = snapshotDeposits(db, depositIds);
+      this.push({
+        before, after, stateScope: scope, stateBefore, stateAfter, statementsBefore, statementsAfter, depositsBefore, depositsAfter,
+      });
       return {
         created,
         updated: ops.flatMap((op) => (op.type === 'update' ? [op.id] : [])),
@@ -203,7 +221,7 @@ export class LedgerHistory {
   undo(): BatchResult {
     const step = this.undoStack.pop();
     if (!step) throw new NothingToUndoError();
-    restore(this.db, step.before, step.stateScope, step.stateBefore, step.statementsBefore);
+    restore(this.db, step.before, step.stateScope, step.stateBefore, step.statementsBefore, step.depositsBefore);
     this.redoStack.push(step);
     return summarize(step.before);
   }
@@ -211,7 +229,7 @@ export class LedgerHistory {
   redo(): BatchResult {
     const step = this.redoStack.pop();
     if (!step) throw new NothingToUndoError();
-    restore(this.db, step.after, step.stateScope, step.stateAfter, step.statementsAfter);
+    restore(this.db, step.after, step.stateScope, step.stateAfter, step.statementsAfter, step.depositsAfter);
     this.undoStack.push(step);
     this.trim();
     return summarize(step.after);

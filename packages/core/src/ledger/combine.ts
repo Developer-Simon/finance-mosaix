@@ -1,12 +1,14 @@
 import type { LineInput, TransactionInput } from './types';
 
 /** Grund, warum Teile nicht zusammengerechnet werden können. Die Reihenfolge entspricht der Prüfreihenfolge. */
-export type CombineBlock = 'too_few' | 'account' | 'month' | 'transfer' | 'correction' | 'linked';
+export type CombineBlock = 'too_few' | 'account' | 'month' | 'transfer' | 'correction' | 'linked' | 'deposit';
 
 export interface CombinePart {
   date: string; dateIsEstimated: boolean; accountId: number; text: string; note: string;
   lines: { categoryId: number | null; amountCents: number; expression: string | null }[];
   transfer: boolean; correction: boolean; linked: boolean;
+  /** Festgeld der Buchung aus deposit_links; fehlt beim Auszug-Import. */
+  depositId?: number | null;
 }
 
 const MAX_EXPRESSION = 200;
@@ -21,6 +23,8 @@ export function combineBlock(parts: readonly CombinePart[]): CombineBlock | null
   if (parts.some((p) => p.transfer)) return 'transfer';
   if (parts.some((p) => p.correction)) return 'correction';
   if (parts.some((p) => p.linked)) return 'linked';
+  const deposits = new Set(parts.map((p) => p.depositId).filter((d) => d != null));
+  if (deposits.size > 1) return 'deposit';
   return null;
 }
 
