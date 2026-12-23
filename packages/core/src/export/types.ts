@@ -1,3 +1,4 @@
+import type { DepositMonthRow } from '../deposits/monthRow';
 import type { BalanceValue } from '../ledger/types';
 
 export type ExportLanguage = 'de' | 'en';
@@ -16,6 +17,7 @@ export interface ExportMonth {
   jumpCents: number; accountJumps: number[];              // Sprung = Excel-Summe minus Fortrechnung; Index wie YearModel.accounts; Januar 0
   changeCents: number; accountChanges: number[];          // Index wie YearModel.accounts
   balances: { name: string; value: BalanceValue | null }[];  // Kontostandkontrolle: erwartete Bankkonten des Monats, null = ohne Stand
+  deposits: DepositMonthRow[];                              // Festgelder des Monats, leer ohne Buchungen
 }
 export type ExportWarningCode = 'uncategorized' | 'extra_column' | 'lines_merged' | 'link_flattened' | 'no_opening_balance';
 export interface ExportWarning { code: ExportWarningCode; month: string | null; count: number }
