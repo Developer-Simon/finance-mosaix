@@ -257,7 +257,7 @@ describe('Seitenblatt: Ende und Löschen', () => {
     const api = fakeApi({
       detail: vi.fn(async () => detail({
         closeDate: '2026-12-16',
-        bookings: [{ transactionId: 42, role: 'repayment', date: '2026-12-16', text: 'Rückzahlung Südbank', accountId: 2, cents: 1542000 }],
+        bookings: [{ transactionId: 42, role: 'repayment', date: '2026-12-16', text: 'Rückzahlung Südbank', accountId: 2, cents: 1542000, totalCents: 1542000, check: false }],
       })),
     });
     renderScreen(api);
@@ -444,8 +444,8 @@ describe('Seitenblatt: Monatswechsel, Schließen und Fokus', () => {
 });
 
 describe('Seitenblatt: Buchungen', () => {
-  const REPAYMENT = { transactionId: 42, date: '2026-12-16', text: 'Rückzahlung Südbank', accountId: 1, cents: 1542000 };
-  const SECOND = { transactionId: 43, date: '2026-12-17', text: 'Gutschrift Südbank', accountId: 1, cents: 1542000 };
+  const REPAYMENT = { transactionId: 42, date: '2026-12-16', text: 'Rückzahlung Südbank', accountId: 1, cents: 1542000, openCents: 1542000, shares: [] };
+  const SECOND = { transactionId: 43, date: '2026-12-17', text: 'Gutschrift Südbank', accountId: 1, cents: 1542000, openCents: 1542000, shares: [] };
 
   test('Vorschlag: „Passt diese Rückzahlung?“, Verknüpfen ruft link auf, die Meldung heißt „Rückzahlung verknüpft“', async () => {
     const user = userEvent.setup();
@@ -503,7 +503,7 @@ describe('Seitenblatt: Buchungen', () => {
     const user = userEvent.setup();
     const api = fakeApi({
       detail: vi.fn(async () => detail({
-        bookings: [{ transactionId: 42, role: 'open', date: '2026-06-02', text: 'Anlage Südbank', accountId: 1, cents: -1500000 }],
+        bookings: [{ transactionId: 42, role: 'open', date: '2026-06-02', text: 'Anlage Südbank', accountId: 1, cents: -1500000, totalCents: -1500000, check: false }],
       })),
     });
     renderScreen(api);
@@ -576,7 +576,7 @@ describe('Tagesgeld-Blatt', () => {
 
 describe('Fix-Runde: Seitenblatt bleibt beim gewählten Festgeld', () => {
   const NORD: Deposit = { id: 2, name: 'Nordbank', terms: TERMS, closedOn: null, sortOrder: 1 };
-  const REPAYMENT = { transactionId: 42, date: '2026-12-16', text: 'Rückzahlung Südbank', accountId: 1, cents: 1542000 };
+  const REPAYMENT = { transactionId: 42, date: '2026-12-16', text: 'Rückzahlung Südbank', accountId: 1, cents: 1542000, openCents: 1542000, shares: [] };
 
   /** Zwei Festgelder im Bericht: Südbank (id 1) und Nordbank (id 2). */
   function twoDeposits(over: Partial<DepositReport> = {}): DepositReport {
@@ -624,7 +624,7 @@ describe('Fix-Runde: Seitenblatt bleibt beim gewählten Festgeld', () => {
     const user = userEvent.setup();
     const api = fakeApi({
       detail: vi.fn(async () => detail({
-        bookings: [{ transactionId: 42, role: 'open', date: '2026-06-02', text: 'Anlage Südbank', accountId: 1, cents: -1500000 }],
+        bookings: [{ transactionId: 42, role: 'open', date: '2026-06-02', text: 'Anlage Südbank', accountId: 1, cents: -1500000, totalCents: -1500000, check: false }],
       })),
       unlink: vi.fn(() => new Promise(() => {})),
     });
@@ -681,7 +681,7 @@ describe('Fix-Runde: Seitenblatt bleibt beim gewählten Festgeld', () => {
 });
 
 describe('Fix-Runde: Namen, Meldung, beendetes Festgeld, Tagesgeld-Blatt', () => {
-  const REPAY = { transactionId: 42, date: '2026-12-16', text: 'Rückzahlung Südbank', accountId: 1, cents: 1542000 };
+  const REPAY = { transactionId: 42, date: '2026-12-16', text: 'Rückzahlung Südbank', accountId: 1, cents: 1542000, openCents: 1542000, shares: [] };
   const failingLink = () => Promise.reject(Object.assign(new Error('invalid'), { code: 'invalid_amount' }));
   const dueDetail = () => detail({
     due: true,
@@ -695,7 +695,7 @@ describe('Fix-Runde: Namen, Meldung, beendetes Festgeld, Tagesgeld-Blatt', () =>
       report: vi.fn(async (month: string) => report({ month, names: ['Südbank', 'Südbank 2'] })),
       detail: vi.fn(async () => detail({
         closeDate: '2026-12-16',
-        bookings: [{ transactionId: 42, role: 'repayment', date: '2026-12-16', text: 'Rückzahlung Südbank', accountId: 2, cents: 1542000 }],
+        bookings: [{ transactionId: 42, role: 'repayment', date: '2026-12-16', text: 'Rückzahlung Südbank', accountId: 2, cents: 1542000, totalCents: 1542000, check: false }],
       })),
     });
     renderScreen(api);
@@ -772,7 +772,7 @@ describe('Seitenblatt: virtuelle Buchung und Umwandeln', () => {
 
   test('mit verknüpfter Anlage gibt es keine virtuelle Buchung', async () => {
     const user = userEvent.setup();
-    const bookings = [{ transactionId: 7, role: 'open' as const, date: '2026-06-01', text: 'Anlage', accountId: 1, cents: -1500000 }];
+    const bookings = [{ transactionId: 7, role: 'open' as const, date: '2026-06-01', text: 'Anlage', accountId: 1, cents: -1500000, totalCents: -1500000, check: false }];
     renderScreen(fakeApi({ detail: vi.fn(async () => detail({ bookings })) }));
     const sheet = await openSheet(user);
     expect(within(sheet).queryByRole('button', { name: 'Virtuelle Buchung …' })).toBeNull();

@@ -4,6 +4,7 @@ import type { LedgerHistory } from '../ledger/history';
 import type { LedgerOp } from '../ledger/types';
 import { AmountParseError, parseAmountInput } from '../money';
 import { getDeposit, nextDepositId } from './store';
+import { openCentsOf, sharesOf } from './shares';
 import type { DepositRole, DepositTerms } from './types';
 
 /** Jede Funktion ist ein Undo-Schritt. Ein Änderungsversuch auf ein fehlendes Festgeld wirft, er legt nichts an. */
@@ -59,9 +60,13 @@ export function enterDepositStand(db: Db, history: LedgerHistory, id: number, mo
   }]);
 }
 
+/** Ist die Buchung teilweise verteilt, nimmt die Verknüpfung den offenen Rest. */
 export function linkBooking(db: Db, history: LedgerHistory, id: number, transactionId: number, role: DepositRole): void {
   getDeposit(db, id);
-  history.apply([{ type: 'linkDeposit', depositId: id, transactionId, role }]);
+  const shared = sharesOf(db, transactionId).length > 0;
+  const rest = shared ? openCentsOf(db, transactionId) : 0;
+  // Ohne Rest bleibt es bei der Verknüpfung ohne Betrag; ist alles verteilt, meldet linkDeposit die Belegung.
+  history.apply([{ type: 'linkDeposit', depositId: id, transactionId, role, ...(rest !== 0 ? { cents: rest } : {}) }]);
 }
 
 /** Löst nur eine Buchung, die zu diesem Festgeld gehört. */

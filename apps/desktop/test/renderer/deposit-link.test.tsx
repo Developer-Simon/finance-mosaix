@@ -22,9 +22,9 @@ const TERMS: DepositTerms = { principalCents: 1500000, rateMilli: 2750, start: '
 const SUEDBANK: Deposit = { id: 1, name: 'Südbank', terms: TERMS, closedOn: null, sortOrder: 0 };
 const OHNE_VERTRAG: Deposit = { ...SUEDBANK, terms: null };
 
-const ANLAGE: LinkCandidate = { transactionId: 12, date: '2025-12-15', text: 'Anlage Südbank', accountId: 1, cents: -1500000 };
-const RUECK: LinkCandidate = { transactionId: 11, date: '2026-12-16', text: 'Rückzahlung Südbank', accountId: 1, cents: 1542000 };
-const MIETE: LinkCandidate = { transactionId: 21, date: '2026-11-03', text: 'Miete Dezember', accountId: 1, cents: -95000 };
+const ANLAGE: LinkCandidate = { transactionId: 12, date: '2025-12-15', text: 'Anlage Südbank', accountId: 1, cents: -1500000, openCents: -1500000, shares: [] };
+const RUECK: LinkCandidate = { transactionId: 11, date: '2026-12-16', text: 'Rückzahlung Südbank', accountId: 1, cents: 1542000, openCents: 1542000, shares: [] };
+const MIETE: LinkCandidate = { transactionId: 21, date: '2026-11-03', text: 'Miete Dezember', accountId: 1, cents: -95000, openCents: -95000, shares: [] };
 
 /** Bericht für Dezember 2026, heute ist der 23.12.2026. Ein Festgeld: Südbank. */
 function report(over: Partial<DepositReport> = {}): DepositReport {

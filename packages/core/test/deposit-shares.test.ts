@@ -12,6 +12,10 @@ import { depositToSavings } from '../src/deposits/convert';
 import { findBankAccountByExcelName } from '../src/balances/bankAccounts';
 import { BookingLinkedError, InvalidDepositError } from '../src/errors';
 import type { DepositTerms } from '../src/deposits/types';
+import { linkBooking } from '../src/deposits/actions';
+import { shareBooking, openCentsOf } from '../src/deposits/shares';
+import { suggestLinks } from '../src/deposits/suggest';
+import { depositDetail, searchLinkCandidates } from '../src/deposits/detail';
 
 const freshDb = (): Db => {
   const db = openDatabase(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mosaix-deposit-shares-')), 'b.db'), null);
@@ -103,4 +107,43 @@ test('a shared Excel name does not move to a savings account', () => {
   depositToSavings(db, h, 1, '2026-01');
   expect(ids('Raisin')).toEqual([2]);
   expect(findBankAccountByExcelName(db, 'Raisin')).toBeNull();
+});
+
+test('sharing a booking is one undo step and replaces earlier links', () => {
+  save(1, 'A', T(1_000_000)); save(2, 'B', T(1_500_000));
+  const tx = book('2025-06-01', -2_500_000, 'Raisin');
+  linkBooking(db, h, 1, tx, 'open');
+  shareBooking(db, h, tx, [{ depositId: 1, role: 'open', cents: -1_000_000 }, { depositId: 2, role: 'open', cents: -1_000_000 }]);
+  expect(openCentsOf(db, tx)).toBe(-500_000);
+  h.undo();
+  expect(getDeposit(db, 1).links).toMatchObject([{ cents: -2_500_000, shared: false }]);
+});
+
+test('a partly shared booking stays findable and links with its remainder', () => {
+  save(1, 'A', T(1_000_000)); save(2, 'B', T(1_500_000));
+  const tx = book('2025-06-01', -2_500_000, 'Raisin');
+  shareBooking(db, h, tx, [{ depositId: 1, role: 'open', cents: -1_000_000 }]);
+  expect(searchLinkCandidates(db, 'raisin')).toMatchObject([{ transactionId: tx, cents: -2_500_000, openCents: -1_500_000, shares: [{ depositId: 1, name: 'A' }] }]);
+  expect(suggestLinks(db, 2)[0]).toMatchObject({ role: 'open', candidates: [{ transactionId: tx }] });
+  linkBooking(db, h, 2, tx, 'open');
+  expect(getDeposit(db, 2).links).toMatchObject([{ cents: -1_500_000 }]);
+  expect(searchLinkCandidates(db, 'raisin')).toEqual([]);
+});
+
+test('one booking for all parts of an Excel name is suggested with shares', () => {
+  save(1, 'A', T(1_000_000)); save(2, 'B', T(1_500_000));
+  h.apply([{ type: 'setDepositAliases', name: 'Raisin', depositIds: [1, 2] }]);
+  const tx = book('2025-06-02', -2_500_000, 'Raisin');
+  expect(suggestLinks(db, 1)).toMatchObject([{ role: 'open', candidates: [{ transactionId: tx }], shares: [
+    { depositId: 1, role: 'open', cents: -1_000_000 }, { depositId: 2, role: 'open', cents: -1_500_000 },
+  ] }]);
+});
+
+test('shares that no longer fit the booking are flagged', () => {
+  save(1, 'A', T(1_000_000)); save(2, 'B', T(1_500_000));
+  const tx = book('2025-06-01', -2_500_000, 'Raisin');
+  shareBooking(db, h, tx, [{ depositId: 1, role: 'open', cents: -1_000_000 }, { depositId: 2, role: 'open', cents: -1_500_000 }]);
+  expect(depositDetail(db, 1, '2025-07', '2025-07-31').bookings[0]).toMatchObject({ cents: -1_000_000, totalCents: -2_500_000, check: false });
+  h.apply([{ type: 'update', id: tx, input: { date: '2025-06-01', accountId: account, text: 'Raisin', lines: [{ categoryId: null, amountCents: -2_000_000 }] } }]);
+  expect(depositDetail(db, 1, '2025-07', '2025-07-31').bookings[0]).toMatchObject({ cents: -1_000_000, check: true });
 });
