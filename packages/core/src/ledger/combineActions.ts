@@ -17,7 +17,7 @@ interface SourceRow {
   raw_text: string; transfer_source_id: number | null; line_id: number | null;
 }
 /** Verknüpfung einer Buchung; cents ist der Anteil, bei ganzer Verknüpfung der Buchungsbetrag. */
-interface LinkOf { depositId: number; role: DepositRole; cents: number }
+interface LinkOf { depositId: number; role: DepositRole; cents: number; whole: boolean }
 interface Loaded { tx: Transaction; sources: SourceRow[]; part: CombinePart; links: LinkOf[] }
 
 const sourcesOf = (db: Db, txId: number) => db.prepare(
@@ -45,7 +45,7 @@ function load(db: Db, id: number): Loaded {
   const links: LinkOf[] = (db.prepare(
     'SELECT deposit_id AS depositId, role, amount_cents AS amountCents FROM deposit_links WHERE transaction_id = ?',
   ).all(id) as { depositId: number; role: DepositRole; amountCents: number | null }[])
-    .map((k) => ({ depositId: k.depositId, role: k.role, cents: k.amountCents ?? bookingTotal }));
+    .map((k) => ({ depositId: k.depositId, role: k.role, cents: k.amountCents ?? bookingTotal, whole: k.amountCents === null }));
   return {
     tx, sources, links,
     part: {
@@ -121,8 +121,9 @@ export function combineTransactions(db: Db, history: LedgerHistory, ids: readonl
     return { sourceId: s.id, booking: { id: keep.tx.id }, skipped: false, line: position === null ? null : lineOf[i]![position]! };
   }));
   // Die bleibende Buchung übernimmt je Festgeld die Summe der Anteile; die Rolle ist „repayment“, wenn ein Teil sie hat, sonst die des größten Teils.
-  // Eine ganze Verknüpfung wird dabei wieder eine ganze, weil linkDeposit einen Anteil gleich dem Buchungsbetrag als ganz speichert.
+  // Gehört alles zu einem Festgeld und ist ganz, bleibt die Verknüpfung ganz (ohne Anteil).
   const links = loaded.flatMap((l) => l.links);
+  const singleWhole = links.every((k) => k.whole) && new Set(links.map((k) => k.depositId)).size === 1;
   const shares = [...new Set(links.map((k) => k.depositId))].map((depositId): LedgerOp => {
     const mine = links.filter((k) => k.depositId === depositId);
     const largest = [...mine].sort((a, b) => Math.abs(b.cents) - Math.abs(a.cents))[0]!;
@@ -131,7 +132,7 @@ export function combineTransactions(db: Db, history: LedgerHistory, ids: readonl
       depositId,
       transactionId: keep.tx.id,
       role: mine.some((k) => k.role === 'repayment') ? 'repayment' : largest.role,
-      cents: mine.reduce((sum, k) => sum + k.cents, 0),
+      ...(singleWhole ? {} : { cents: mine.reduce((sum, k) => sum + k.cents, 0) }),
     };
   });
   const deposit: LedgerOp[] = shares.length > 0 ? [{ type: 'unlinkDeposit', transactionId: keep.tx.id }, ...shares] : [];

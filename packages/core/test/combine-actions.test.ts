@@ -425,6 +425,19 @@ describe('combineTransactions', () => {
     expect(getDeposit(db, 1).links).toMatchObject([{ transactionId: small, role: 'repayment' }]);
   });
 
+  test('a whole link stays whole when only one of the combined bookings is linked', () => {
+    const db = freshDb();
+    seedDefaults(db);
+    const h = new LedgerHistory(db);
+    const accountId = createAccount(db, 'Giro').id;
+    const linked = createTransaction(db, { date: '2025-03-02', accountId, text: 'Verknüpft', lines: [{ categoryId: null, amountCents: -1000 }] }).id;
+    const free = createTransaction(db, { date: '2025-03-03', accountId, text: 'Frei', lines: [{ categoryId: null, amountCents: -5000 }] }).id;
+    h.apply([{ type: 'saveDeposit', depositId: 1, name: 'A', terms: null, closedOn: null }]);
+    h.apply([{ type: 'linkDeposit', depositId: 1, transactionId: linked, role: 'open' }]);
+    combineTransactions(db, h, [linked, free]);
+    expect(getDeposit(db, 1).links).toMatchObject([{ cents: -6000, shared: false }]);
+  });
+
   test('bookings of different deposits combine into shares', () => {
     const db = freshDb();
     seedDefaults(db);
