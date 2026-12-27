@@ -2,7 +2,8 @@
 .deposits-page { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: clip; }
 .deposits-page > .content { flex: 1; min-height: 0; }
 .dep-stack { display: flex; flex-direction: column; gap: 16px; max-width: 1080px; }
-.dep-stale { opacity: .55; pointer-events: none; transition: opacity 160ms ease; }
+/* Der alte Bericht bleibt unverändert stehen, bis der neue da ist: kein Abdunkeln, das flackert beim Blättern. */
+.dep-stale { pointer-events: none; }
 .dep-bar-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .dep-undo, .dep-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .dep-alert { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--warn-soft); color: var(--warn); }
