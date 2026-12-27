@@ -44,7 +44,7 @@ export function SavingsSheet({ selected, api, month, revision, onClose, onAccoun
     >
       <header className="dep-sheet-head">
         <div className="dep-sheet-title">
-          <h2>{d?.name ?? ''}</h2>
+          <h2 title={d?.name ?? undefined}>{d?.name ?? ''}</h2>
           <span className="dep-sub">{`${t('deposits.savings')} · ${monthLabel(month)}`}</span>
         </div>
         <button

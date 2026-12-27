@@ -333,3 +333,41 @@ describe('Fest- & Tagesgeld: Schritt während des Monatswechsels', () => {
     expect(api.report).toHaveBeenLastCalledWith('2026-06');
   });
 });
+
+describe('Fest- & Tagesgeld: Bewegung und Namen', () => {
+  test('die Klasse dep-intro ist nach dem ersten Laden gesetzt, nach 900 ms weg und kommt bei einem Monatswechsel nicht wieder', async () => {
+    const api = fakeDeposits();
+    const { container, rerender } = renderScreen(api, '2026-12');
+    await screen.findByText('Konten und Verträge');
+    const stack = () => container.querySelector('.dep-stack');
+    expect(stack()?.classList.contains('dep-intro')).toBe(true);
+    await waitFor(() => expect(stack()?.classList.contains('dep-intro')).toBe(false), { timeout: 2000 });
+    rerender(
+      <DepositsScreen
+        bookId="book"
+        api={api}
+        ledger={fakeLedger()}
+        balances={{} as BalancesApi}
+        month="2027-01"
+        registerActions={vi.fn()}
+        onOpenImport={vi.fn()}
+        onChanged={vi.fn()}
+      />,
+    );
+    await waitFor(() => expect(api.report).toHaveBeenCalledWith('2027-01'));
+    await screen.findByText('Konten und Verträge');
+    expect(stack()?.classList.contains('dep-intro')).toBe(false);
+  });
+
+  test('lange Namen in der Zeitleiste tragen den vollen Namen als title', async () => {
+    const api = fakeDeposits((month) => {
+      const base = report({ month });
+      return { ...base, deposits: base.deposits.map((row) => ({ ...row, deposit: { ...row.deposit, name: 'Festgeld mit sehr langem Namen zur Prüfung' } })) };
+    });
+    renderScreen(api);
+    await screen.findByText('Konten und Verträge');
+    const names = screen.getAllByText('Festgeld mit sehr langem Namen zur Prüfung');
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) expect(name.getAttribute('title')).toBe('Festgeld mit sehr langem Namen zur Prüfung');
+  });
+});

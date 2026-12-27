@@ -140,7 +140,7 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
       >
         <header className="dep-sheet-head">
           <div className="dep-sheet-title">
-            <h2>{deposit?.name ?? ''}</h2>
+            <h2 title={deposit?.name ?? undefined}>{deposit?.name ?? ''}</h2>
             <span className="dep-sub">{`${t('deposits.fixed')} · ${monthLabel(month)}`}</span>
           </div>
           <button

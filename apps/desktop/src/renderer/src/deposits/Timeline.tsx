@@ -54,7 +54,7 @@ export function Timeline({ report, selection, onSelect }: {
             onClick={() => onSelect({ kind: 'savings', id: account.bankAccountId })}
           >
             <span className="dep-row-name">
-              <b>{account.name}</b>
+              <b title={account.name}>{account.name}</b>
               <small>{account.rateMilli !== null ? t('deposits.rateVariable', { rate: formatRate(account.rateMilli) }) : t('deposits.rateMissing')}</small>
             </span>
             <span className="dep-lane">
@@ -83,7 +83,7 @@ export function Timeline({ report, selection, onSelect }: {
             onClick={() => onSelect({ kind: 'deposit', id: deposit.id })}
           >
             <span className="dep-row-name">
-              <b>{deposit.name}</b>
+              <b title={deposit.name}>{deposit.name}</b>
               <small>
                 {deposit.terms !== null ? t('deposits.rateFixed', { rate: formatRate(deposit.terms.rateMilli) }) : t('deposits.rateMissing')}
                 {row.due && <span className="dep-pill dep-pill-warn">{t('deposits.due')}</span>}

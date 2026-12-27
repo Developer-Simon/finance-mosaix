@@ -50,6 +50,8 @@
 .dep-row b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dep-row small { font-size: 12px; color: var(--text-2); }
 .dep-row .dep-r b { font-variant-numeric: tabular-nums; }
+.dep-row:last-child { border-radius: 0 0 14px 14px; }
+@media (hover: hover) and (pointer: fine) { .dep-row:hover { background: color-mix(in srgb, var(--line) 45%, transparent); } }
 .dep-lane { position: relative; height: 54px; background: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px calc(100% / 3)); }
 .dep-today { position: absolute; top: 0; bottom: 0; width: 1.5px; background: var(--text); opacity: .55; }
 .dep-bar { position: absolute; top: 18px; height: 18px; border-radius: 5px; background: color-mix(in srgb, var(--fixed) 26%, var(--surface)); overflow: hidden; }
@@ -168,4 +170,11 @@
   .dep-split i, .dep-seg::before, .dep-bar i, .dep-row { transition: none; }
   .dep-sheet, .dep-sheet.on { transform: none; opacity: 0; transition: opacity 180ms ease, visibility 0s 180ms; }
   .dep-sheet.on { opacity: 1; transition: opacity 180ms ease, visibility 0s; }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .dep-sheet { backdrop-filter: none; background: var(--surface); }
+}
+@media (prefers-contrast: more) {
+  .dep-card, .dep-sheet { outline: 1px solid var(--text-2); }
 }
