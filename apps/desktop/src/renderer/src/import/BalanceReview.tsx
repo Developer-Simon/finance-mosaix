@@ -2,7 +2,6 @@ import { Fragment } from 'react';
 import { formatCents } from '@mosaix/core/money';
 import type { BalanceDiffRow, DepositDiffRow, RowAction, DiffStatus } from '../api/imports';
 import { t } from '../i18n';
-import { Icon, type IconName } from '../shell/icons';
 import { SelectMenu, type MenuChoice } from '../ui/SelectMenu';
 import { ROW_CLASS, STATUS_KEYS, actionLabel } from './labels';
 
@@ -16,7 +15,6 @@ interface Props {
   isDeposit?: boolean;
   /** Spaltenkopf der Namensspalte. */
   nameLabel: string;
-  icon: IconName;
 }
 
 /** Alter Wert durchgestrichen vor dem neuen; ohne alten Wert (base null) nur der neue. */
@@ -32,13 +30,12 @@ export function changedValue(now: string, before: string | undefined) {
 const amountOf = (value: { cents: number } | null): string => (value === null ? '' : formatCents(value.cents));
 
 /** Abschnitt für Kontostände oder Festgelder: nur Stände mit Status ≠ unchanged, mit Auswahl wie bei den Buchungen. */
-export function BalanceReview({ balances, decisions, onDecide, title, nameLabel, icon, isDeposit = false }: Props) {
+export function BalanceReview({ balances, decisions, onDecide, title, nameLabel, isDeposit = false }: Props) {
   const visible = balances.filter((b) => b.status !== 'unchanged');
   if (visible.length === 0) return null;
 
   return (
-    <section className="balance-review">
-      <h3><Icon name={icon} />{title}</h3>
+    <section className="balance-review" aria-label={title}>
       <div className="review-card">
       <table className="import-table review-table">
         <thead>

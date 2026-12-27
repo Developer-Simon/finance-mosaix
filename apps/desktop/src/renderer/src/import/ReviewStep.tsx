@@ -4,11 +4,15 @@ import type { DiffAction, DiffRow, DiffStatus, RowAction, SheetDiff } from '../a
 import { t } from '../i18n';
 import { Icon } from '../shell/icons';
 import { CategoryPill } from '../ui/CategoryPill';
+import { Segmented } from '../ui/Segmented';
 import { SelectMenu, type MenuChoice } from '../ui/SelectMenu';
 import { BalanceReview, changedValue } from './BalanceReview';
 import { bulkDecisions } from './bulk';
 import { ROW_CLASS, STATUS_KEYS, actionLabel, isLinkAction } from './labels';
 import { rowSummary } from './rowView';
+
+type Tab = 'bookings' | 'balances' | 'deposits';
+const TAB_KEYS = { bookings: 'import.tab.bookings', balances: 'import.tab.balances', deposits: 'import.tab.deposits' } as const;
 
 const CHANGED: DiffStatus[] = ['excel_changed', 'app_changed', 'conflict', 'missing_in_excel'];
 
@@ -23,6 +27,7 @@ interface Props {
 
 export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, onNext }: Props) {
   const [selected, setSelected] = useState(0);
+  const [picked, setPicked] = useState<Tab | null>(null);
   const [appOpen, setAppOpen] = useState(false);
   const [bulkSkipped, setBulkSkipped] = useState<number | null>(null);
 
@@ -30,12 +35,11 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
   if (sheet === undefined) return <div className="review" />;
 
   // Offen sind Konflikte und mehrdeutige Verknüpfungen (Kandidaten ohne Vorauswahl), bis eine Wahl getroffen ist.
-  const openConflicts = diffs
-    .flatMap((d) => [...d.rows, ...d.balances, ...d.deposits])
-    .filter((r) => {
-      const ambiguous = 'links' in r && (r.links?.length ?? 0) > 0 && r.defaultAction === null;
-      return (r.status === 'conflict' || ambiguous) && !decisions[r.key];
-    }).length;
+  const isOpen = (r: SheetDiff['rows' | 'balances' | 'deposits'][number]) => {
+    const ambiguous = 'links' in r && (r.links?.length ?? 0) > 0 && r.defaultAction === null;
+    return (r.status === 'conflict' || ambiguous) && !decisions[r.key];
+  };
+  const openConflicts = diffs.flatMap((d) => [...d.rows, ...d.balances, ...d.deposits]).filter(isOpen).length;
   const hidden = diffs.reduce(
     (n, d) => n + d.counts.unchanged
       + d.balances.filter((b) => b.status === 'unchanged').length
@@ -50,13 +54,27 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
   const visibleBalances = sheet.balances.filter((b) => b.status !== 'unchanged');
   const visibleDeposits = sheet.deposits.filter((b) => b.status !== 'unchanged');
 
+  const shownRows = { bookings: visible, balances: visibleBalances, deposits: visibleDeposits };
+  // Reiter gibt es für alles, was in irgendeinem Blatt vorkommt; so springt die Leiste beim Blattwechsel nicht.
+  const tabs = (['bookings', 'balances', 'deposits'] as const).filter(
+    (name) => name === 'bookings'
+      || diffs.some((d) => d[name].some((r) => r.status !== 'unchanged')),
+  );
+  const tab: Tab = picked !== null && tabs.includes(picked)
+    ? picked
+    : (tabs.find((name) => shownRows[name].length > 0) ?? 'bookings');
+
+  // Die Sammelaktion wirkt nur auf den sichtbaren Reiter.
   const bulkChoices: MenuChoice<DiffAction | ''>[] = [
-    ...new Set([...visible, ...visibleBalances, ...visibleDeposits].flatMap((r) => r.allowed)),
+    ...new Set(shownRows[tab].flatMap((r) => r.allowed)),
   ].map((action) => ({ value: action, label: actionLabel(action, false) }));
 
   const onBulk = (action: DiffAction | '') => {
     if (action === '') return;
-    const result = bulkDecisions(sheet, action);
+    const result = bulkDecisions(
+      { ...sheet, rows: tab === 'bookings' ? sheet.rows : [], balances: tab === 'balances' ? sheet.balances : [], deposits: tab === 'deposits' ? sheet.deposits : [] },
+      action,
+    );
     onDecideMany(result.decisions);
     setBulkSkipped(result.skipped > 0 ? result.skipped : null);
   };
@@ -170,6 +188,36 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
       </aside>
 
       <section className="review-main">
+        <div className="review-bar">
+          {tabs.length > 1 && (
+            <Segmented
+              label={t('import.tab.label')}
+              value={tab}
+              onChange={(next) => {
+                setPicked(next);
+                setBulkSkipped(null);
+              }}
+              choices={tabs.map((name) => ({
+                value: name,
+                label: (
+                  <span className="review-tab">
+                    {t(TAB_KEYS[name])}
+                    <span className="review-tab-n">{shownRows[name].length}</span>
+                    {shownRows[name].some(isOpen) && <span className="review-tab-open" role="img" aria-label={t('import.tab.open')} />}
+                  </span>
+                ),
+              }))}
+            />
+          )}
+          {bulkChoices.length > 0 && (
+            <div className="review-action review-action-head">
+              <SelectMenu label={t('import.bulk.label')} value="" choices={bulkChoices} onChange={onBulk} />
+            </div>
+          )}
+        </div>
+        <div className="review-panel" key={tab}>
+        {shownRows[tab].length === 0 && <p className="review-card review-empty">{t('import.tab.empty')}</p>}
+        {tab === 'bookings' && visible.length > 0 && (
         <div className="review-card">
         <table className="import-table review-table">
           <thead>
@@ -179,13 +227,7 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
               <th>{t('import.col.text')}</th>
               <th className="cat">{t('import.col.category')}</th>
               <th className="amount">{t('import.col.amount')}</th>
-              <th className="act">
-                {bulkChoices.length > 0 && (
-                  <div className="review-action review-action-head">
-                    <SelectMenu label={t('import.bulk.label')} value="" choices={bulkChoices} onChange={onBulk} />
-                  </div>
-                )}
-              </th>
+              <th className="act" />
             </tr>
           </thead>
           <tbody>
@@ -203,23 +245,27 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
           </tbody>
         </table>
         </div>
-        <BalanceReview
-          balances={sheet.balances}
-          decisions={decisions}
-          onDecide={onDecide}
-          title={t('import.balances.title')}
-          nameLabel={t('import.balances.account')}
-          icon="bank"
-        />
-        <BalanceReview
-          balances={sheet.deposits}
-          decisions={decisions}
-          onDecide={onDecide}
-          title={t('import.deposits')}
-          nameLabel={t('import.deposit.excel')}
-          icon="ledger"
-          isDeposit
-        />
+        )}
+        {tab === 'balances' && (
+          <BalanceReview
+            balances={sheet.balances}
+            decisions={decisions}
+            onDecide={onDecide}
+            title={t('import.balances.title')}
+            nameLabel={t('import.balances.account')}
+          />
+        )}
+        {tab === 'deposits' && (
+          <BalanceReview
+            balances={sheet.deposits}
+            decisions={decisions}
+            onDecide={onDecide}
+            title={t('import.deposits')}
+            nameLabel={t('import.deposit.excel')}
+            isDeposit
+          />
+        )}
+        </div>
         {bulkSkipped !== null && <p className="review-hint">{t('import.bulk.skipped', { n: bulkSkipped })}</p>}
       </section>
 

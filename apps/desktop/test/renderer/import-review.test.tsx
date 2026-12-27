@@ -150,7 +150,7 @@ describe('ReviewStep: Abgleich', () => {
     };
     const { props, rerender } = renderReview({ diffs: [balanceDiff] });
 
-    expect(screen.getByText('Kontostände')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Konten/ }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getAllByText('Kasse').length).toBeGreaterThan(0);
     expect(screen.queryByText('Konto')).toBeNull();
     expect(screen.getByText('1 Konflikte offen – bitte für jede Zeile wählen')).toBeTruthy();
@@ -238,6 +238,29 @@ function deposit(over: Partial<DepositDiffRow> & Pick<DepositDiffRow, 'key' | 's
   };
 }
 
+describe('ReviewStep: Reiter', () => {
+  const mixed: SheetDiff = {
+    ...diff,
+    rows: [row({ key: 'b#1', status: 'new', defaultAction: 'add', allowed: ['add', 'skip'] })],
+    balances: [balance({ key: 'balance:2026-06#kasse', status: 'new', defaultAction: 'take_excel', allowed: ['take_excel'] })],
+    deposits: [deposit({ key: 'deposit:2026-06#a', name: 'Festgeld A', status: 'conflict', allowed: ['take_excel', 'keep_app'] })],
+  };
+
+  test('je Reiter erscheint nur ein Abschnitt, offene Konflikte sind am Reiter markiert', async () => {
+    const user = userEvent.setup();
+    renderReview({ diffs: [mixed] });
+
+    expect(screen.queryByText('Festgeld A')).toBeNull();
+    expect(screen.queryByText('Kasse')).toBeNull();
+    expect(within(screen.getByRole('button', { name: /^Festgeld/ })).getByRole('img', { name: 'offene Entscheidung' })).toBeTruthy();
+    expect(within(screen.getByRole('button', { name: /^Konten/ })).queryByRole('img')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: /^Festgeld/ }));
+    expect(screen.getAllByText('Festgeld A').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Miete')).toBeNull();
+  });
+});
+
 describe('ReviewStep: Festgeld', () => {
   test('der Abschnitt Festgeld zeigt nur geänderte Stände', () => {
     renderReview({
@@ -251,7 +274,7 @@ describe('ReviewStep: Festgeld', () => {
         ],
       }],
     });
-    expect(screen.getByRole('heading', { name: /Festgeld/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Festgeld1/ }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getAllByText('Festgeld A').length).toBeGreaterThan(0);
     expect(screen.queryByText('Festgeld B')).toBeNull();
   });
