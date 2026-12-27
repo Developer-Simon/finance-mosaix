@@ -6,15 +6,18 @@ import { colToLetter } from '../src/import/formula';
 import { expect, test } from 'vitest';
 import { createBankAccount } from '../src/balances/bankAccounts';
 import { applyDepositOp, nextDepositId } from '../src/deposits/store';
+import { splitDeposit } from '../src/deposits/split';
 import { depositMonthRow } from '../src/deposits/monthRow';
 import type { DepositData, DepositRole, DepositStand, DepositTerms, InterestMode } from '../src/deposits/types';
 import { openDatabase, type Db } from '../src/db/database';
 import { migrate } from '../src/db/migrations';
 import { buildYearModel, exportPreview, exportYear } from '../src/export';
+import { reconcileDeposits, resolveDepositTargets } from '../src/import/depositReconcile';
 import { parseWorkbook } from '../src/import/workbook';
 import { createAccount, listAccounts } from '../src/ledger/accounts';
 import { createCategory, listCategories } from '../src/ledger/categories';
 import { seedDefaults } from '../src/ledger/defaults';
+import { LedgerHistory } from '../src/ledger/history';
 import { createTransaction } from '../src/ledger/transactions';
 
 const terms = (principalCents: number, rateMilli: number, start: string, months: number, mode: InterestMode): DepositTerms =>
@@ -213,4 +216,23 @@ test('the preview shows dates and rates as text', async () => {
   const preview = await exportPreview(db, { year: 2026, withBookings: true, language: 'de' });
   const texts = preview.sheets.find((s) => s.name === 'März 2026')!.rows.flatMap((r) => r.cells.map((c) => c.text));
   expect(texts).toEqual(expect.arrayContaining(['2,80 %', '15.12.2026']));
+});
+
+test.each([[true], [false]])('a split deposit exports and reads back unchanged (rest kept: %s)', async (keepRest) => {
+  const db = freshDb();
+  const h = new LedgerHistory(db);
+  storeOpening(db, 'Bank', '2026-01', 100000); book(db, '2026-01-10', -20000);
+  stand(db, 'Giro', '2026-03', 80000);
+  addDeposit(db, 'Raisin', terms(3_000_000, 2750, '2025-12-15', 12, 'end'));
+  const parts = [{ name: 'Bank A', terms: terms(1_000_000, 2750, '2025-12-15', 12, 'end') }, { name: 'Bank B', terms: terms(keepRest ? 1_500_000 : 2_000_000, 2750, '2025-12-15', 12, 'end') }];
+  splitDeposit(db, h, 1, { month: '2026-03', parts, keepRest });
+  const { data: file } = await exportYear(db, { year: 2026, withBookings: true, language: 'de' });
+  const parsed = await parseWorkbook(file);
+  const sheet = { ...parsed.sheets[2]!, month: '2026-03' };
+  expect(sheet.issues).toEqual([]);
+  expect(sheet.deposits!.map((d) => d.name).sort()).toEqual(keepRest ? ['Bank A', 'Bank B', 'Raisin'] : ['Bank A', 'Bank B']);
+  const rows = [...reconcileDeposits(db, [sheet], resolveDepositTargets(db, [sheet])).values()].flat();
+  expect(rows.map((r) => [r.name, r.status]).sort()).toEqual(
+    (keepRest ? ['Bank A', 'Bank B', 'Raisin'] : ['Bank A', 'Bank B']).map((name) => [name, 'unchanged']),
+  );
 });

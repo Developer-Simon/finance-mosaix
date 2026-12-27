@@ -19,6 +19,7 @@ import { reconcileSheet } from './reconcile';
 import { proposeBankAccounts } from './balanceReconcile';
 import type { BankTarget } from './balanceReconcile';
 import { reconcileDeposits, resolveDepositTargets } from './depositReconcile';
+import { sumChoiceOf, sumOpsOf } from './depositSums';
 import type { DepositDiffRow, DepositTarget } from './depositReconcile';
 import type { DiffAction, DiffRow, LinkAction, RowAction, SheetDiff } from './reconcile';
 import type { ParsedSheet, ParsedWorkbook } from './types';
@@ -109,7 +110,17 @@ function checkedDepositTargets(db: Db, sheets: ParsedSheet[], requested?: Record
   const ids = new Set(existing.map((d) => d.deposit.id));
   const names = new Set(existing.map((d) => keyOf(d.deposit.name)));
   const owners = new Set<string>();
+  const sumOwners = new Set<number>();
   for (const target of Object.values(targets)) {
+    if ('depositIds' in target) {
+      // Eine Summe darf jedes Festgeld nur einmal haben; als eigene Zeile ist dasselbe Festgeld erlaubt.
+      for (const id of target.depositIds) {
+        if (!ids.has(id)) throw new NotFoundError('Das Festgeld wurde nicht gefunden.');
+        if (sumOwners.has(id)) throw new DuplicateNameError('Zwei Festgeld-Namen zeigen auf dasselbe Festgeld.');
+        sumOwners.add(id);
+      }
+      continue;
+    }
     if (!('depositId' in target) && !('create' in target)) continue;
     if ('depositId' in target) {
       if (!ids.has(target.depositId)) throw new NotFoundError('Das Festgeld wurde nicht gefunden.');
@@ -327,11 +338,13 @@ function actionOf(
 
 type DepositAction = { row: DepositDiffRow; action: RowAction; month: string };
 
+const sortedIds = (ids: number[]): number[] => [...ids].sort((x, y) => x - y);
+
 /**
  * Prüft vor der Sicherung, was der Import an Festgeldern schreiben würde: Stände nach der Regel von
  * assertCents und neue Namen nach normalizeName. Die Fehler nennen weder Namen noch Beträge.
  */
-function checkDepositWrites(actions: DepositAction[], targets: Record<string, DepositTarget>): void {
+function checkDepositWrites(actions: DepositAction[], targets: Record<string, DepositTarget>, assignments: Record<string, number>): void {
   for (const { row, action } of actions) {
     const writes = (action === 'add' || action === 'take_excel' || (action === 'keep_app' && !row.outside)) && row.excel !== null;
     if (writes) {
@@ -340,6 +353,7 @@ function checkDepositWrites(actions: DepositAction[], targets: Record<string, De
         throw new InvalidDepositError('Ein Festgeld-Stand im Import ist ungültig.');
       }
     }
+    if (row.parts !== undefined && action === 'take_excel' && row.status !== 'unchanged') sumChoiceOf(row, assignments);
   }
   for (const target of Object.values(targets)) {
     if (!('create' in target)) continue;
@@ -368,8 +382,12 @@ const outsideTerm = (data: DepositData, month: string): boolean => {
  * Festgeld-Operationen eines Imports: neue Festgelder, Aliase, Stände und Beenden.
  * Reihenfolge: Anlegen, Aliase, Stände nach Monat, Beenden.
  */
-function depositOpsOf(db: Db, plan: Plan, actions: DepositAction[], kinds: Record<string, StandKind> = {}): { ops: DepositOp[]; count: number } {
+function depositOpsOf(
+  db: Db, plan: Plan, allActions: DepositAction[], assignments: Record<string, number>, kinds: Record<string, StandKind> = {},
+): { ops: DepositOp[]; count: number } {
   const existing = new Map(listDeposits(db).map((d) => [d.deposit.id, d]));
+  // Summenzeilen schreiben über sumOpsOf; hier bleiben die Zeilen eines einzelnen Festgelds.
+  const actions = allActions.filter(({ row }) => row.parts === undefined);
   const targetOf = (name: string): DepositTarget | undefined => {
     const hit = Object.keys(plan.deposits).find((key) => keyOf(key) === keyOf(name));
     return hit === undefined ? undefined : plan.deposits[hit];
@@ -400,6 +418,14 @@ function depositOpsOf(db: Db, plan: Plan, actions: DepositAction[], kinds: Recor
   // Excel-Name weicht vom Festgeld-Namen ab: Alias, damit der nächste Import dasselbe Festgeld findet.
   const aliasOps: DepositOp[] = [];
   for (const [excelName, target] of Object.entries(plan.deposits)) {
+    if ('depositIds' in target) {
+      const saved = (db.prepare('SELECT deposit_id FROM deposit_aliases WHERE source_name = ? COLLATE NOCASE')
+        .all(excelName) as { deposit_id: number }[]).map((r) => r.deposit_id);
+      if (sortedIds(saved).join(',') !== sortedIds(target.depositIds).join(',')) {
+        aliasOps.push({ type: 'setDepositAliases', name: excelName, depositIds: sortedIds(target.depositIds) });
+      }
+      continue;
+    }
     if (!('depositId' in target) && !('create' in target)) continue;
     if ('depositId' in target) {
       const name = existing.get(target.depositId)!.deposit.name;
@@ -457,7 +483,8 @@ function depositOpsOf(db: Db, plan: Plan, actions: DepositAction[], kinds: Recor
       kind: row.diffCents === undefined ? null : kinds[row.key] ?? row.suggested ?? null });
     written.add(id);
   }
-  return { ops: [...createOps, ...aliasOps, ...standOps, ...endOps], count };
+  const sums = sumOpsOf(db, allActions.filter(({ row }) => row.parts !== undefined), assignments, kinds);
+  return { ops: [...createOps, ...aliasOps, ...standOps, ...endOps, ...sums.ops], count: count + sums.count };
 }
 
 export function commitImport(db: Db, history: LedgerHistory, backup: () => string, req: CommitRequest): CommitResult {
@@ -471,7 +498,7 @@ export function commitImport(db: Db, history: LedgerHistory, backup: () => strin
   const balanceActions = plan.diffs.flatMap((diff) => diff.balances.map((row) => ({ row, action: actionOf(row, req.decisions), month: diff.month })));
   const depositActions: DepositAction[] = plan.diffs.flatMap((diff) => diff.deposits.map((row) => ({ row, action: actionOf(row, req.decisions), month: diff.month })));
 
-  checkDepositWrites(depositActions, plan.deposits);
+  checkDepositWrites(depositActions, plan.deposits, req.depositAssignments ?? {});
 
   // 2. Sicherung vor jeder Übernahme.
   const backupFile = backup();
@@ -616,7 +643,7 @@ export function commitImport(db: Db, history: LedgerHistory, backup: () => strin
         break;
     }
   }
-  const depositPlan = depositOpsOf(db, plan, depositActions, req.depositKinds);
+  const depositPlan = depositOpsOf(db, plan, depositActions, req.depositAssignments ?? {}, req.depositKinds);
   const result = history.apply([...ops, ...stateOps, ...depositPlan.ops]);
 
   return {

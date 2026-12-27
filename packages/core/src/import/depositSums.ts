@@ -79,6 +79,19 @@ export function reconcileSum(input: {
 }
 
 /**
+ * Festgeld, dem die Differenz einer Summenzeile gehört: die Wahl, sonst der Vorschlag. Die Wahl muss zur Summe
+ * gehören und die Differenz aufnehmen können. Die Fehler nennen weder Namen noch Beträge.
+ */
+export function sumChoiceOf(row: DepositDiffRow, assignments: Record<string, number>): number {
+  const chosen = assignments[row.key] ?? row.assign ?? null;
+  if (chosen === null) throw new UnresolvedConflictsError('The sum needs a contract for the difference.');
+  const part = row.parts!.find((p) => p.depositId === chosen);
+  if (part === undefined) throw new InvalidDepositError('The contract does not belong to the sum.');
+  if (!part.eligible) throw new InvalidDepositError('The contract cannot take the difference.');
+  return chosen;
+}
+
+/**
  * Schreib-Operationen für Summenzeilen. Es gilt immer der Stand vor dem Import, sonst würden sich Differenzen
  * über die Monate addieren. Festgelder, die schon in einem früheren Monat geschrieben wurden, behalten dort ihren Stand.
  */
@@ -113,14 +126,7 @@ export function sumOpsOf(
     }
     if (action !== 'take_excel' && action !== 'keep_app') continue;
 
-    const changes = action === 'take_excel' && row.status !== 'unchanged';
-    const chosen = changes ? assignments[row.key] ?? row.assign ?? null : null;
-    if (changes) {
-      if (chosen === null) throw new UnresolvedConflictsError('Für die Summe fehlt das Festgeld, dem die Differenz gehört.');
-      const part = parts.find((p) => p.depositId === chosen);
-      if (part === undefined) throw new InvalidDepositError('Das Festgeld gehört nicht zur Summe.');
-      if (!part.eligible) throw new InvalidDepositError('Das Festgeld kann die Differenz nicht aufnehmen.');
-    }
+    const chosen = action === 'take_excel' && row.status !== 'unchanged' ? sumChoiceOf(row, assignments) : null;
 
     for (const part of parts) {
       const hit = part.depositId === chosen;
