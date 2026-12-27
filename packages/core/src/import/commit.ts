@@ -19,7 +19,7 @@ import { reconcileSheet } from './reconcile';
 import { proposeBankAccounts } from './balanceReconcile';
 import type { BankTarget } from './balanceReconcile';
 import { reconcileDeposits, resolveDepositTargets } from './depositReconcile';
-import { sumChoiceOf, sumOpsOf } from './depositSums';
+import { carriedOf, sumChoiceOf, sumOpsOf } from './depositSums';
 import type { DepositDiffRow, DepositTarget } from './depositReconcile';
 import type { DiffAction, DiffRow, LinkAction, RowAction, SheetDiff } from './reconcile';
 import type { ParsedSheet, ParsedWorkbook } from './types';
@@ -449,6 +449,9 @@ function depositOpsOf(
     }
   }
 
+  const sumActions = allActions.filter(({ row }) => row.parts !== undefined);
+  const carried = carriedOf(sumActions, assignments);
+
   // Stände: nach Monat. Ein unveränderter berechneter Stand wird nur geschrieben, wenn der Import
   // dasselbe Festgeld in einem früheren Monat schreibt oder der Excel-Wert einen Ausdruck hat.
   const standOps: DepositOp[] = [];
@@ -484,7 +487,10 @@ function depositOpsOf(
       const data = existing.get(id);
       const computed = !(data?.stands.some((s) => s.month === month && s.value !== null) ?? false);
       const outside = data !== undefined && outsideTerm(data, month);
-      if (!computed || outside || (!written.has(id) && excel.expression === null)) continue;
+      // Eine Differenz aus einer Summe im früheren Monat hebt den berechneten Stand an: der Excel-Wert setzt ihn zurück.
+      const carriedFrom = carried.get(id);
+      const carry = carriedFrom !== undefined && carriedFrom < month;
+      if (!computed || outside || (!written.has(id) && excel.expression === null && !carry)) continue;
     } else {
       count++;
     }
@@ -492,7 +498,7 @@ function depositOpsOf(
       kind: row.diffCents === undefined ? null : kinds[row.key] ?? row.suggested ?? null });
     written.add(id);
   }
-  const sums = sumOpsOf(db, allActions.filter(({ row }) => row.parts !== undefined), assignments, kinds);
+  const sums = sumOpsOf(db, sumActions, assignments, kinds);
   return { ops: [...createOps, ...aliasOps, ...standOps, ...endOps, ...sums.ops], count: count + sums.count };
 }
 

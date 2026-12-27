@@ -166,8 +166,7 @@ test('ending a missing sum leaves a contract that starts later open', () => {
 });
 
 test('a second identical import reports a February row unchanged after a January sum difference', () => {
-  const sheets = [raisin('2026-01', 2_502_000), withEntries('2026-02', [['Bank B', 1_502_000]])];
+  const sheets = [raisin('2026-01', 2_502_000), withEntries('2026-02', [['Bank B', 1_500_000]])];
   commit(sheets, { decisions: { [KEY]: 'take_excel' }, depositAssignments: { [KEY]: 2 } });
-  expect(rowsOf(sheets).filter((r) => r.key.startsWith('deposit:2026-02')))
-    .toMatchObject([{ key: 'deposit:2026-02#bank b', status: 'unchanged' }]);
+  expect(rowsOf(sheets).filter((r) => r.key === 'deposit:2026-02#bank b')).toMatchObject([{ status: 'unchanged' }]);
 });

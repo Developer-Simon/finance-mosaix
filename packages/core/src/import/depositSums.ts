@@ -92,6 +92,24 @@ export function sumChoiceOf(row: DepositDiffRow, assignments: Record<string, num
 }
 
 /**
+ * Festgeld → erster Monat, in dem eine Differenz aus einer Summe landet. Spätere Monate tragen sie im berechneten Stand weiter.
+ */
+export function carriedOf(
+  rows: { row: DepositDiffRow; action: RowAction; month: string }[],
+  assignments: Record<string, number>,
+): Map<number, string> {
+  const carried = new Map<number, string>();
+  const sorted = rows
+    .filter((r) => r.row.parts !== undefined && r.action === 'take_excel' && r.row.status !== 'unchanged')
+    .sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : 0));
+  for (const { row, month } of sorted) {
+    const id = sumChoiceOf(row, assignments);
+    if (!carried.has(id)) carried.set(id, month);
+  }
+  return carried;
+}
+
+/**
  * Schreib-Operationen für Summenzeilen. Es gilt immer der Stand vor dem Import, sonst würden sich Differenzen
  * über die Monate addieren. Festgelder, die schon in einem früheren Monat geschrieben wurden, behalten dort ihren Stand.
  */
