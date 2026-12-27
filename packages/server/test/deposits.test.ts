@@ -141,7 +141,7 @@ test('split a deposit over HTTP: preview, split, read back, undo', async () => {
   expect(restored.deposits.map((d: { deposit: { name: string } }) => d.deposit.name)).toEqual(['Großbank']);
 });
 
-test('a split refuses a savings plan, one part and a rest mismatch; an unknown id is 404', async () => {
+test('a split refuses one part and a rest mismatch; an unknown id is 404', async () => {
   const app = await make(CLOCK); const id = await book(app); const base = `/api/books/${id}`;
   await req(app, 'POST', `${base}/deposits`, { name: 'Großbank', terms: { ...TERMS, principalCents: 2_500_000 } });
   await req(app, 'POST', `${base}/deposits`, { name: 'Sparplan', terms: { ...TERMS, mode: 'compound', principalCents: 0, saving: { cents: 40_000, everyMonths: 1 } } });
@@ -149,7 +149,6 @@ test('a split refuses a savings plan, one part and a rest mismatch; an unknown i
     { name: 'Teil A', terms: { ...TERMS, principalCents: 1_000_000 } },
     { name: 'Teil B', terms: { ...TERMS, principalCents: 1_500_000 } },
   ];
-  expect((await req(app, 'POST', `${base}/deposits/2/split/preview`, { month: '2026-06', keepRest: false, parts })).statusCode).toBe(400);
   expect((await req(app, 'POST', `${base}/deposits/1/split`, { month: '2026-06', keepRest: false, parts: [parts[0]] })).statusCode).toBe(400);
   // Die Vorschau prüft den Rest nicht, das Aufteilen schon.
   const mismatch = { month: '2026-06', keepRest: false, parts: [parts[0], { ...parts[1], terms: { ...TERMS, principalCents: 1_000_000 } }] };
@@ -158,6 +157,25 @@ test('a split refuses a savings plan, one part and a rest mismatch; an unknown i
   expect(rejected.statusCode).toBe(400);
   expect(rejected.json().error).toBe('invalid_deposit');
   expect((await req(app, 'POST', `${base}/deposits/99/split/preview`, { month: '2026-06', keepRest: false, parts })).statusCode).toBe(404);
+});
+
+test('a savings plan splits over HTTP; a plan part keeps its rate and saving', async () => {
+  const app = await make(CLOCK); const id = await book(app); const base = `/api/books/${id}`;
+  const plan = { ...TERMS, mode: 'compound', principalCents: 1_000_000, months: 0, saving: { cents: 40_000, everyMonths: 1 } };
+  await req(app, 'POST', `${base}/deposits`, { name: 'Sparplan', terms: plan });
+  const body = {
+    month: '2026-06', keepRest: true,
+    parts: [
+      { name: 'Teil A', terms: { ...TERMS, principalCents: 300_000 } },
+      { name: 'Teil B', terms: { ...plan, principalCents: 200_000, rateMilli: 1900 } },
+    ],
+  };
+  expect((await req(app, 'POST', `${base}/deposits/1/split/preview`, body)).statusCode).toBe(200);
+  const split = await req(app, 'POST', `${base}/deposits/1/split`, body);
+  expect(split.statusCode).toBe(200);
+  expect(split.json().ids).toHaveLength(3);
+  const deposits = (await req(app, 'GET', `${base}/deposits?month=2026-06`)).json().deposits as { deposit: { name: string; terms: unknown } }[];
+  expect(deposits.find((d) => d.deposit.name === 'Teil B')!.deposit.terms).toMatchObject({ rateMilli: 1900, saving: { cents: 40_000, everyMonths: 1 } });
 });
 
 test('share a booking over HTTP: totals, candidate shares and the check flag after the amount changes', async () => {

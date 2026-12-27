@@ -294,7 +294,7 @@ describe('Seitenblatt: Aufteilen', () => {
     );
   }
 
-  test('„Aufteilen …“ steht bei einem Festgeld und fehlt bei einem Sparplan', async () => {
+  test('„Aufteilen …“ steht bei einem Festgeld', async () => {
     const user = userEvent.setup();
     renderScreen(fakeApi(), RAISIN);
     await user.click(await screen.findByRole('button', { name: /Raisin/ }));
@@ -302,12 +302,12 @@ describe('Seitenblatt: Aufteilen', () => {
     expect(within(sheetEl()).getByRole('button', { name: 'Aufteilen …' })).toBeTruthy();
   });
 
-  test('bei einem Sparplan fehlt „Aufteilen …“', async () => {
+  test('bei einem Sparplan steht „Aufteilen …“ auch', async () => {
     const user = userEvent.setup();
     renderScreen(fakeApi(), SPARPLAN);
     await user.click(await screen.findByRole('button', { name: /Sparplan/ }));
     await waitFor(() => expect(sheetEl().querySelector('.dep-sheet-stand')).not.toBeNull());
-    expect(within(sheetEl()).queryByRole('button', { name: 'Aufteilen …' })).toBeNull();
+    expect(within(sheetEl()).getByRole('button', { name: 'Aufteilen …' })).toBeTruthy();
   });
 
   test('ohne Vertragsdaten (Excel-Summe) gibt es „Aufteilen …“, und der Dialog teilt', async () => {
@@ -343,5 +343,50 @@ describe('Seitenblatt: Aufteilen', () => {
     expect(await screen.findByText('Festgeld aufgeteilt')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'Rückgängig' }).length).toBeGreaterThan(0);
     await waitFor(() => expect(sheetEl().classList.contains('on')).toBe(false));
+  });
+});
+
+describe('Dialog Aufteilen: Sparpläne', () => {
+  const rowsOf = () => screen.getAllByRole('group').filter((g) => g.classList.contains('dep-split-row'));
+
+  test('ein Festgeld startet mit zwei Festgeld-Zeilen', () => {
+    renderDialog(fakeApi());
+    for (const row of rowsOf()) expect(within(row).queryByLabelText('Rate in €')).toBeNull();
+  });
+
+  test('ein Sparplan startet mit zwei Sparplan-Zeilen', () => {
+    render(
+      <SplitDialog api={fakeApi() as unknown as DepositsApi} deposit={SPARPLAN} month="2026-12" today="2026-12-27" names={['Sparplan']} onSplit={vi.fn()} onClose={vi.fn()} />,
+    );
+    expect(rowsOf()).toHaveLength(2);
+    for (const row of rowsOf()) expect(within(row).getByLabelText('Rate in €')).toBeTruthy();
+  });
+
+  test('eine neue Zeile übernimmt die Art der vorigen', async () => {
+    const user = userEvent.setup();
+    render(
+      <SplitDialog api={fakeApi() as unknown as DepositsApi} deposit={SPARPLAN} month="2026-12" today="2026-12-27" names={['Sparplan']} onSplit={vi.fn()} onClose={vi.fn()} />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Vertrag hinzufügen' }));
+    expect(rowsOf()).toHaveLength(3);
+    expect(within(rowsOf()[2]!).getByLabelText('Rate in €')).toBeTruthy();
+  });
+
+  test('eine Zeile als Sparplan teilt; die Vorschau und das Teilen schicken die Rate mit', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    const { onSplit } = renderDialog(api);
+    await fillRow(user, 0, 'Bank A', '10.000,00');
+    await user.click(within(rowsOf()[1]!).getByRole('button', { name: 'Sparplan' }));
+    const r = within(rowsOf()[1]!);
+    await user.type(r.getByLabelText('Bezeichnung'), 'Bank B');
+    await user.type(r.getByLabelText('Rate in €'), '100');
+    await user.type(r.getByLabelText('Zinssatz in % pro Jahr'), '2,75');
+    await waitFor(() => expect(api.splitPreview).toHaveBeenLastCalledWith(1, expect.objectContaining({
+      parts: [expect.any(Object), expect.objectContaining({ name: 'Bank B', terms: expect.objectContaining({ saving: { cents: 10000, everyMonths: 1 } }) })],
+    })));
+    await user.click(screen.getByRole('button', { name: 'Aufteilen' }));
+    await waitFor(() => expect(onSplit).toHaveBeenCalledTimes(1));
+    expect(onSplit.mock.calls[0]![0].parts[1]!.terms.saving).toEqual({ cents: 10000, everyMonths: 1 });
   });
 });

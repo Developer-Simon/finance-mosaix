@@ -7,11 +7,10 @@ export interface SplitRow {
   form: DepositForm;
 }
 
-/** Die Teile aus den Zeilen; null, solange eine Zeile unvollständig oder ungültig ist. Sparpläne gibt es hier nicht. */
+/** Die Teile aus den Zeilen; null, solange eine Zeile unvollständig oder ungültig ist. Sparpläne sind Teile wie Festgelder. */
 export function partsOf(rows: readonly SplitRow[]): SplitPart[] | null {
   const parts: SplitPart[] = [];
   for (const row of rows) {
-    if (row.form.kind === 'plan') return null;
     const parsed = parseForm(row.form, false);
     if (parsed === null || parsed.terms === null) return null;
     parts.push({ name: parsed.name, terms: parsed.terms });

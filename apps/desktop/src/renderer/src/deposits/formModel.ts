@@ -43,6 +43,15 @@ export function formOf(deposit: Deposit): DepositForm {
   };
 }
 
+/**
+ * Die Art wechseln: die vorausgefüllten 12 Monate gelten nur fürs Festgeld; ein Sparplan läuft ohne Angabe ohne Ende.
+ * Wer auf Festgeld zurückwechselt, bekommt wieder 12 Monate, wenn die Laufzeit leer ist.
+ */
+export function withKind(form: DepositForm, kind: 'fixed' | 'plan'): DepositForm {
+  const months = kind === 'plan' && form.months === '12' ? '' : kind === 'fixed' && form.months === '' ? '12' : form.months;
+  return { ...form, kind, months };
+}
+
 /** Ein gültiges Datum im Format YYYY-MM-DD. */
 function isDate(text: string): boolean {
   if (!DATE_PATTERN.test(text)) return false;

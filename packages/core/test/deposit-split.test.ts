@@ -8,7 +8,7 @@ import { seedDefaults } from '../src/ledger/defaults';
 import { createAccount } from '../src/ledger/accounts';
 import { LedgerHistory } from '../src/ledger/history';
 import { getDeposit, listDeposits, depositsByExcelName, sumStandsOf } from '../src/deposits/store';
-import { standAt, closeDateOf } from '../src/deposits/calc';
+import { creditsOf, standAt, standBefore, closeDateOf } from '../src/deposits/calc';
 import { linkBooking } from '../src/deposits/actions';
 import { previewSplit, splitDeposit } from '../src/deposits/split';
 import { balanceReport } from '../src/balances/report';
@@ -170,4 +170,75 @@ test('splitting the rest again keeps the earlier parts under the Excel name', ()
   splitDeposit(db, h, rest, { month: M, parts: [{ name: 'Bank C', terms: T(200_000) }], keepRest: true });
   expect(depositsByExcelName(db, 'Raisin').map((d) => d.name).sort()).toEqual(['Bank A', 'Bank B', 'Bank C', 'Raisin']);
   expect(sumStandsOf(db, 'Raisin')).toEqual(sums);
+});
+
+/** Sparplan ohne Ende, 10.000 Cent monatlich, Startkapital wie angegeben. */
+const PLAN = (principalCents: number, start = '2025-06-01'): DepositTerms =>
+  ({ principalCents, rateMilli: 2750, start, months: 0, mode: 'compound', saving: { cents: 10_000, everyMonths: 1 } });
+const SAVING = () => {
+  save(1, 'Sparplan', PLAN(1_000_000));
+  h.apply([{ type: 'setDepositStand', depositId: 1, month: '2025-06', value: { cents: 1_010_000, expression: null }, source: 'manual' }]);
+};
+
+test('splits a savings plan into a fixed contract and a plan, the rest keeps the plan', () => {
+  SAVING();
+  const fixed = { name: 'Bank A', terms: T(600_000) };
+  const plan = { name: 'Bank B', terms: PLAN(300_000) };
+  const old = getDeposit(db, 1);
+  const preview = previewSplit(db, 1, { month: M, parts: [fixed, plan], keepRest: true });
+  const partsCents = standAt({ deposit: { id: 0, name: 'Bank A', terms: fixed.terms, closedOn: null, sortOrder: 0 }, stands: [], links: [] }, M).cents
+    + standAt({ deposit: { id: 0, name: 'Bank B', terms: plan.terms, closedOn: null, sortOrder: 0 }, stands: [], links: [] }, M).cents;
+  expect(preview.standCents).toBe(standAt(old, M).cents);
+  expect(preview.partsCents).toBe(partsCents);
+  expect(preview.restCents).toBe(preview.standCents - partsCents);
+  expect(preview.restCents).toBeGreaterThan(0);
+
+  const ids = splitDeposit(db, h, 1, { month: M, parts: [fixed, plan], keepRest: true });
+  const rest = getDeposit(db, ids[2]!);
+  expect(rest.deposit.name).toBe('Sparplan');
+  expect(getDeposit(db, ids[1]!).deposit.terms).toEqual(PLAN(300_000));
+  expect(standAt(getDeposit(db, ids[1]!), M).cents).toBe(preview.partsCents - standAt(getDeposit(db, ids[0]!), M).cents);
+
+  h.undo();
+  expect(getDeposit(db, 1).deposit.terms).toEqual(PLAN(1_000_000));
+  expect(listDeposits(db).map((d) => d.deposit.name)).toEqual(['Sparplan']);
+});
+
+test('an interest booking on a savings plan is distributed by the stand before the booking', () => {
+  SAVING();
+  const tx = book('2025-12-31', 3_000, 'Zinsen');
+  linkBooking(db, h, 1, tx, 'interest');
+  const fixed = { name: 'Bank A', terms: T(1_000_000, '2025-06-01', 24) };
+  const plan = { name: 'Bank B', terms: PLAN(0) };
+  const [shares] = [previewSplit(db, 1, { month: M, parts: [fixed, plan], keepRest: false }).bookings[0]!.shares];
+  const wantFixed = fixed.terms.principalCents + creditsOf(fixed.terms).reduce((s, c) => s + c.cents, 0);
+  const wantPlan = standBefore({ deposit: { id: 0, name: 'x', terms: plan.terms, closedOn: null, sortOrder: 0 }, stands: [], links: [] }, '2025-12-31');
+  expect(shares!.reduce((s, c) => s + c, 0)).toBe(3_000);
+  expect(wantPlan).toBeGreaterThan(0);
+  expect(Math.abs(shares![1]! - 3_000 * wantPlan / (wantFixed + wantPlan))).toBeLessThanOrEqual(1);
+});
+
+test('a repayment on maturity never goes to a plan without end', () => {
+  SAVING();
+  const tx = book('2027-06-01', 1_500_000, 'Rückzahlung');
+  linkBooking(db, h, 1, tx, 'repayment');
+  const fixed = { name: 'Bank A', terms: T(1_000_000, '2025-06-01', 24) };
+  const plan = { name: 'Bank B', terms: PLAN(0) };
+  expect(previewSplit(db, 1, { month: '2027-05', parts: [fixed, plan], keepRest: false }).bookings[0]!.shares).toEqual([1_500_000, 0]);
+});
+
+test('an opening booking never goes to a savings plan without starting capital', () => {
+  SAVING();
+  const tx = book('2025-06-01', -500_000, 'Anlage');
+  linkBooking(db, h, 1, tx, 'open');
+  const plan = { name: 'Bank B', terms: PLAN(0) };
+  const fixed = { name: 'Bank A', terms: T(1_000_000) };
+  expect(previewSplit(db, 1, { month: M, parts: [plan, fixed], keepRest: false }).bookings[0]!.shares).toEqual([0, -500_000]);
+});
+
+test('splitting a savings plan leaves the cash unchanged', () => {
+  SAVING();
+  const before = balanceReport(db, M);
+  splitDeposit(db, h, 1, { month: M, parts: [{ name: 'Bank A', terms: T(600_000) }, { name: 'Bank B', terms: PLAN(300_000) }], keepRest: true });
+  expect(balanceReport(db, M)).toEqual(before);
 });

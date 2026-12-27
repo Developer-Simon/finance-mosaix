@@ -36,8 +36,9 @@ describe('partsOf', () => {
     });
   });
 
-  test('ein Sparplan ist kein Teil', () => {
-    expect(partsOf(rows({ ...full('Plan'), kind: 'plan', saving: '100', every: '1' }))).toBeNull();
+  test('ein Sparplan ist ein Teil mit seiner Rate', () => {
+    const parts = partsOf(rows(full('Bank A'), { ...full('Plan'), kind: 'plan', saving: '100', every: '3' }));
+    expect(parts?.[1]).toMatchObject({ name: 'Plan', terms: { principalCents: 1000000, mode: 'compound', saving: { cents: 10000, everyMonths: 3 } } });
   });
 });
 

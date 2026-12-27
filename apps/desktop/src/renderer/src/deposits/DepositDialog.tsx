@@ -7,7 +7,7 @@ import { Modal } from '../ui/Modal';
 import { Segmented } from '../ui/Segmented';
 import { type MenuChoice, SelectMenu } from '../ui/SelectMenu';
 import { formatDate } from './format';
-import { type DepositForm, parseForm, preview } from './formModel';
+import { type DepositForm, parseForm, preview, withKind } from './formModel';
 
 export interface DepositDialogProps {
   mode: 'create' | 'edit';
@@ -84,10 +84,7 @@ export function DepositDialog({ mode, initial, allowNoTerms, onSubmit, onClose }
             label={t('deposits.dlg.kind')}
             value={form.kind ?? 'fixed'}
             choices={[{ value: 'fixed', label: t('deposits.kind.fixed') }, { value: 'plan', label: t('deposits.kind.plan') }]}
-            // Die vorausgefüllten 12 Monate gelten nur fürs Festgeld; ein Sparplan läuft ohne Angabe ohne Ende.
-            onChange={(kind) => setForm((f) => ({
-              ...f, kind, months: kind === 'plan' && f.months === '12' ? '' : kind === 'fixed' && f.months === '' ? '12' : f.months,
-            }))}
+            onChange={(kind) => setForm((f) => withKind(f, kind))}
           />
         </div>
         <label className="wide">

@@ -6,9 +6,10 @@ import { DialogHead } from '../balances/DialogHead';
 import { errorText, t, useLocale } from '../i18n';
 import { formatEuro } from '../reports/format';
 import { Modal } from '../ui/Modal';
+import { Segmented } from '../ui/Segmented';
 import { type MenuChoice, SelectMenu } from '../ui/SelectMenu';
 import { formatDate, monthLabel } from './format';
-import { type DepositForm, emptyForm, nextName } from './formModel';
+import { type DepositForm, emptyForm, nextName, withKind } from './formModel';
 import { type SplitRow, canSplit, partsOf } from './splitModel';
 
 /** Nach dem letzten Tastendruck wartet die Vorschau so lange. */
@@ -45,9 +46,11 @@ function shareOf(text: string): number {
 export function SplitDialog({ api, deposit, month, today, names, onSplit, onClose }: SplitDialogProps) {
   useLocale();
   const nextId = useRef(3);
+  // Auf einem Sparplan beginnen die Zeilen als Sparpläne, sonst als Festgeld.
+  const startKind: 'fixed' | 'plan' = deposit.terms?.saving !== undefined ? 'plan' : 'fixed';
   const [rows, setRows] = useState<SplitRow[]>(() => [
-    { id: 1, form: emptyForm(today) },
-    { id: 2, form: emptyForm(today) },
+    { id: 1, form: withKind(emptyForm(today), startKind) },
+    { id: 2, form: withKind(emptyForm(today), startKind) },
   ]);
   const [keepRest, setKeepRest] = useState(true);
   const [preview, setPreview] = useState<SplitPreview | null>(null);
@@ -102,12 +105,16 @@ export function SplitDialog({ api, deposit, month, today, names, onSplit, onClos
     setRows((rs) => rs.map((r) => (r.id === id ? { ...r, form: { ...r.form, ...patch } } : r)));
   };
 
-  /** Neue Zeile: Beginn und Laufzeit der vorigen, der Name ist frei. */
+  const setKind = (id: number, kind: 'fixed' | 'plan') => {
+    setRows((rs) => rs.map((r) => (r.id === id ? { ...r, form: withKind(r.form, kind) } : r)));
+  };
+
+  /** Neue Zeile: Art, Beginn und Laufzeit der vorigen, der Name ist frei. */
   const addRow = () => {
     setRows((rs) => {
       const last = rs[rs.length - 1]!.form;
       const taken = [...names, ...rs.map((r) => r.form.name)];
-      const form: DepositForm = { ...emptyForm(today), name: nextName(deposit.name, taken), start: last.start, months: last.months };
+      const form = withKind({ ...emptyForm(today), name: nextName(deposit.name, taken), start: last.start, months: last.months }, last.kind ?? 'fixed');
       return [...rs, { id: nextId.current++, form }];
     });
   };
@@ -170,37 +177,67 @@ export function SplitDialog({ api, deposit, month, today, names, onSplit, onClos
           void submit();
         }}
       >
-        {rows.map((row) => (
-          <div key={row.id} className="wide dep-split-row" role="group" aria-label={row.form.name || t('deposits.dlg.name')}>
-            <label className="wide">
-              {t('deposits.dlg.name')}
-              <input value={row.form.name} onChange={(e) => update(row.id, { name: e.target.value })} />
-            </label>
-            <label>
-              {t('deposits.dlg.amount')}
-              <input inputMode="decimal" value={row.form.amount} onChange={(e) => update(row.id, { amount: e.target.value })} />
-            </label>
-            <label>
-              {t('deposits.dlg.rate')}
-              <input inputMode="decimal" value={row.form.rate} onChange={(e) => update(row.id, { rate: e.target.value })} />
-            </label>
-            <label>
-              {t('deposits.dlg.start')}
-              <input type="date" value={row.form.start} onChange={(e) => update(row.id, { start: e.target.value })} />
-            </label>
-            <label>
-              {t('deposits.dlg.months')}
-              <input inputMode="numeric" value={row.form.months} onChange={(e) => update(row.id, { months: e.target.value })} />
-            </label>
-            <SelectMenu<InterestMode>
-              label={t('deposits.dlg.mode')}
-              className="stacked fill"
-              value={row.form.mode}
-              choices={modes}
-              onChange={(mode) => update(row.id, { mode })}
-            />
-          </div>
-        ))}
+        {rows.map((row) => {
+          const plan = row.form.kind === 'plan';
+          return (
+            <div key={row.id} className="wide dep-split-row" role="group" aria-label={row.form.name || t('deposits.dlg.name')}>
+              <div className="wide dep-kind">
+                <Segmented<'fixed' | 'plan'>
+                  label={t('deposits.dlg.kind')}
+                  value={row.form.kind ?? 'fixed'}
+                  choices={[{ value: 'fixed', label: t('deposits.kind.fixed') }, { value: 'plan', label: t('deposits.kind.plan') }]}
+                  onChange={(kind) => setKind(row.id, kind)}
+                />
+              </div>
+              <label className="wide">
+                {t('deposits.dlg.name')}
+                <input value={row.form.name} onChange={(e) => update(row.id, { name: e.target.value })} />
+              </label>
+              {plan && (
+                <>
+                  <label>
+                    {t('deposits.dlg.saving')}
+                    <input inputMode="decimal" value={row.form.saving ?? ''} onChange={(e) => update(row.id, { saving: e.target.value })} />
+                  </label>
+                  <SelectMenu<'1' | '3' | '12'>
+                    label={t('deposits.dlg.every')}
+                    className="stacked fill"
+                    value={row.form.every ?? '1'}
+                    choices={(['1', '3', '12'] as const).map((value) => ({ value, label: t(`deposits.every.${value}`) }))}
+                    onChange={(every) => update(row.id, { every })}
+                  />
+                </>
+              )}
+              <label>
+                {t(plan ? 'deposits.dlg.startCapital' : 'deposits.dlg.amount')}
+                <input inputMode="decimal" value={row.form.amount} onChange={(e) => update(row.id, { amount: e.target.value })} />
+              </label>
+              <label>
+                {t('deposits.dlg.rate')}
+                <input inputMode="decimal" value={row.form.rate} onChange={(e) => update(row.id, { rate: e.target.value })} />
+              </label>
+              <label>
+                {t('deposits.dlg.start')}
+                <input type="date" value={row.form.start} onChange={(e) => update(row.id, { start: e.target.value })} />
+              </label>
+              <label>
+                {t(plan ? 'deposits.dlg.monthsOptional' : 'deposits.dlg.months')}
+                <input inputMode="numeric" value={row.form.months} onChange={(e) => update(row.id, { months: e.target.value })} />
+              </label>
+              {plan ? (
+                <p className="dep-sub wide">{t('deposits.planNote')}</p>
+              ) : (
+                <SelectMenu<InterestMode>
+                  label={t('deposits.dlg.mode')}
+                  className="stacked fill"
+                  value={row.form.mode}
+                  choices={modes}
+                  onChange={(mode) => update(row.id, { mode })}
+                />
+              )}
+            </div>
+          );
+        })}
 
         <div className="wide">
           <button type="button" className="btn with-icon" onClick={addRow}>{t('deposits.split.add')}</button>

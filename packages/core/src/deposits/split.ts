@@ -1,7 +1,7 @@
 import type { Db } from '../db/database';
 import { InvalidDepositError } from '../errors';
 import type { LedgerHistory } from '../ledger/history';
-import { addDays, creditsOf, maturityOf, monthOf, standAt } from './calc';
+import { addDays, creditsOf, maturityOf, monthOf, standAt, standBefore } from './calc';
 import { assertTerms, getDeposit, nextDepositId } from './store';
 import type { DepositData, DepositOp, DepositRole, DepositTerms } from './types';
 
@@ -11,7 +11,7 @@ export interface SplitBooking { transactionId: number; role: DepositRole; date: 
 export interface SplitPreview { standCents: number; partsCents: number; restCents: number; deviations: { month: string; oldCents: number; newCents: number }[]; bookings: SplitBooking[] }
 
 /** Ein Ziel der Verteilung: ein Teil oder der Rest. */
-interface Slot { index: number; rest: boolean; principal: number; weight: number; start: string | null; maturity: string | null }
+interface Slot { index: number; rest: boolean; principal: number; /** Gewicht für eine Buchung am Datum. */ weightAt(date: string): number; start: string | null; maturity: string | null }
 
 interface Plan {
   old: DepositData;
@@ -41,11 +41,13 @@ function suggestShares(slots: Slot[], role: DepositRole, date: string, amount: n
   const shares = slots.map(() => 0);
   const sign = Math.sign(amount);
   const parts = slots.filter((s) => !s.rest);
+  // Ein Teil ohne Startkapital bekommt nie eine Eröffnung.
+  const capital = (s: Slot): boolean => s.principal > 0;
   // Ein Teil gilt als begonnen, wenn sein Beginn höchstens fünf Tage nach der Buchung liegt.
   const begun = (s: Slot): boolean => s.start !== null && s.start <= addDays(date, 5);
   const started = parts.filter(begun);
   if (role === 'open') {
-    const openable = started.filter((s) => !taken.has(s.index));
+    const openable = started.filter((s) => !taken.has(s.index) && capital(s));
     // Passt der Betrag genau zu einem Teil, bekommt er ihn ganz.
     const exact = openable.find((s) => s.principal === Math.abs(amount));
     if (exact) {
@@ -60,8 +62,8 @@ function suggestShares(slots: Slot[], role: DepositRole, date: string, amount: n
       }
     }
     // Der Rest des offenen Betrags geht an den Rest, sonst an den letzten Teil.
-    const target = slots.find((s) => s.rest) ?? started.at(-1) ?? slots[slots.length - 1]!;
-    shares[target.index] = (shares[target.index] ?? 0) + sign * left;
+    const target = slots.find((s) => s.rest) ?? started.filter(capital).at(-1) ?? parts.filter(capital).at(-1);
+    if (target) shares[target.index] = (shares[target.index] ?? 0) + sign * left;
     return shares;
   }
   const generic = slots.filter((s) => s.rest || begun(s));
@@ -70,11 +72,12 @@ function suggestShares(slots: Slot[], role: DepositRole, date: string, amount: n
     const due = parts.filter((s) => s.maturity !== null && s.maturity <= addDays(date, 5));
     if (due.length > 0) eligible = due;
   }
-  const total = sum(eligible.map((s) => s.weight));
+  const weights = eligible.map((s) => s.weightAt(date));
+  const total = sum(weights);
   if (eligible.length === 0 || total === 0) return shares;
   let assigned = 0;
   eligible.forEach((slot, i) => {
-    const share = i === eligible.length - 1 ? amount - assigned : roundShare(amount, slot.weight, total);
+    const share = i === eligible.length - 1 ? amount - assigned : roundShare(amount, weights[i]!, total);
     shares[slot.index] = share;
     assigned += share;
   });
@@ -84,11 +87,7 @@ function suggestShares(slots: Slot[], role: DepositRole, date: string, amount: n
 /** Prüft die Eingabe und rechnet Stände, Abweichungen und Buchungsvorschläge; schreibt nichts. */
 function planSplit(db: Db, depositId: number, input: SplitInput): Plan {
   const old = getDeposit(db, depositId);
-  if (old.deposit.terms?.saving !== undefined) throw new InvalidDepositError('A savings plan cannot be split.');
-  for (const part of input.parts) {
-    if (part.terms.saving !== undefined) throw new InvalidDepositError('A savings plan cannot be split.');
-    assertTerms(part.terms);
-  }
+  for (const part of input.parts) assertTerms(part.terms);
 
   // Teile erben den Schlusstag des alten Festgelds, sofern er nicht vor ihrem Beginn liegt.
   const oldClose = old.deposit.closedOn;
@@ -120,14 +119,14 @@ function planSplit(db: Db, depositId: number, input: SplitInput): Plan {
   }
 
   const slots: Slot[] = input.parts.map((p, index) => {
-    const credits = p.terms.saving === undefined ? creditsOf(p.terms) : [];
-    return {
-      index, rest: false, principal: p.terms.principalCents,
-      weight: p.terms.principalCents + sum(credits.map((c) => c.cents)),
-      start: p.terms.start, maturity: maturityOf(p.terms),
-    };
+    const data = partData[index]!;
+    // Ein Festgeld wiegt mit Anlage und allen Zinsen; ein Sparplan mit seinem Stand vor der Buchung, sonst mit dem Startkapital.
+    const weightAt = p.terms.saving === undefined
+      ? (() => { const weight = p.terms.principalCents + sum(creditsOf(p.terms).map((c) => c.cents)); return () => weight; })()
+      : (date: string) => standBefore(data, date) || p.terms.principalCents;
+    return { index, rest: false, principal: p.terms.principalCents, weightAt, start: p.terms.start, maturity: maturityOf(p.terms) };
   });
-  if (keepRest) slots.push({ index: input.parts.length, rest: true, principal: restCents, weight: restCents, start: null, maturity: null });
+  if (keepRest) slots.push({ index: input.parts.length, rest: true, principal: restCents, weightAt: () => restCents, start: null, maturity: null });
 
   const bookings = old.links.map((l) => ({
     transactionId: l.transactionId, role: l.role, date: l.date,
