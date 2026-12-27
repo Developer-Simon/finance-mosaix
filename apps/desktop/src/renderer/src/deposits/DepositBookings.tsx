@@ -12,7 +12,7 @@ export interface DepositBookingsProps {
   /** Kontonamen nach Konto-Id, einmal je Bildschirm geladen. */
   accountNames: ReadonlyMap<number, string>;
   onLink(candidate: LinkCandidate, role: DepositRole): void;
-  /** Den Dialog für andere Buchungen baut eine spätere Aufgabe; bis dahin darf die Funktion fehlen. */
+  /** Öffnet den Dialog „Buchung verknüpfen“ (ohne Vorschlag über den Knopf unten, sonst über „Andere wählen …“). */
   onOther(): void;
   onUnlink(transactionId: number): void;
 }
@@ -59,6 +59,11 @@ export function DepositBookings({ bookings, suggestions, accountNames, onLink, o
       ))}
       {!hasOpening && (
         <div className="dep-li"><span className="dep-sub">{t('deposits.noOpening')}</span></div>
+      )}
+      {suggestions.length === 0 && (
+        <button type="button" className="btn with-icon" onClick={onOther}>
+          <Icon name="link" />{t('deposits.pick')}
+        </button>
       )}
     </>
   );

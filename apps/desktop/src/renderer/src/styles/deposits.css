@@ -131,6 +131,13 @@
 .dep-suggest-item + .dep-suggest-item { padding-top: 10px; border-top: 1px solid var(--line-strong); }
 .dep-suggest .btn { align-self: flex-start; }
 .dep-li .btn { flex: none; }
+/* Trefferliste im Dialog „Buchung verknüpfen“: native Radio-Felder, die Pfeiltasten bewegen die Auswahl. */
+.dep-pick-list { min-width: 0; margin: 0; padding: 0; border: 0; max-height: 300px; overflow: auto; }
+.dep-pick-list legend { padding: 0; margin-bottom: 6px; font-size: 12px; color: var(--text-2); }
+.dep-form .dep-pick-row { display: flex; gap: 10px; align-items: center; padding: 8px 4px; border-top: 1px solid var(--line); font-size: 13px; color: var(--text); cursor: pointer; }
+.dep-form .dep-pick-row > span { flex: 1; min-width: 0; }
+.dep-form .dep-pick-row > input[type='radio'] { flex: none; width: auto; margin: 0; padding: 0; border: 0; background: none; accent-color: var(--fixed); }
+.dep-form .dep-pick-row > input[type='radio']:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; box-shadow: none; }
 .dep-facts { display: grid; grid-template-columns: auto auto; gap: 7px 16px; margin: 0; }
 .dep-facts dt { color: var(--text-2); }
 .dep-facts dd { margin: 0; text-align: right; font-weight: 500; }

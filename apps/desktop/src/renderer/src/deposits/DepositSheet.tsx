@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import type { Deposit, DepositDetail, DepositRole, LinkCandidate } from '@mosaix/core';
+import type { Account, Deposit, DepositDetail, DepositRole, LinkCandidate } from '@mosaix/core';
 import { formatCents } from '@mosaix/core/money';
 import type { DepositsApi } from '../api/deposits';
 import { errorText, t, useLocale } from '../i18n';
@@ -9,6 +9,7 @@ import { CloseDialog } from './CloseDialog';
 import { DepositBookings } from './DepositBookings';
 import { DepositFacts } from './DepositFacts';
 import { DepositStands } from './DepositStands';
+import { LinkDialog } from './LinkDialog';
 import { monthLabel } from './format';
 import { type DepositForm, emptyForm, nextName } from './formModel';
 import { useDetail } from './useDetail';
@@ -28,6 +29,8 @@ export interface DepositSheetProps {
   names: readonly string[];
   /** Kontonamen nach Konto-Id, für die Buchungen. */
   accountNames: ReadonlyMap<number, string>;
+  /** Alle Konten, für den Dialog „Buchung verknüpfen“. */
+  accounts: Account[];
   onClose(): void;
   /** Führt einen Schritt aus und meldet ihn; wirft bei Ablehnung. */
   commit(step: () => Promise<unknown>, text?: string): Promise<void>;
@@ -36,13 +39,14 @@ export interface DepositSheetProps {
 }
 
 /** Ein Festgeld im Seitenblatt: Vertrag, Ende, Stände und Löschen. Dialoge liegen außerhalb der Leiste. */
-export function DepositSheet({ selected, api, month, today, revision, names, accountNames, onClose, commit, onEdit, onRenew }: DepositSheetProps) {
+export function DepositSheet({ selected, api, month, today, revision, names, accountNames, accounts, onClose, commit, onEdit, onRenew }: DepositSheetProps) {
   useLocale();
   const { id, open, asideRef, dismiss } = useSheet(selected, onClose);
 
   // Der Fehler gehört zu einem Festgeld; ein anderes Festgeld zeigt ihn nicht.
   const [failure, setFailure] = useState<{ id: number; text: string } | null>(null);
   const [ending, setEnding] = useState(false);
+  const [picking, setPicking] = useState(false);
   // Läuft gerade ein Schritt? Dann werden weitere Klicks verworfen (kein Doppelklick).
   const busy = useRef(false);
 
@@ -58,19 +62,26 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
     id,
   );
 
-  /** Führt einen Schritt aus; Fehler stehen oben im Blatt. Solange ein Schritt läuft, wird nichts Weiteres gestartet. */
-  const run = async (step: () => Promise<unknown>, text?: string): Promise<boolean> => {
-    if (busy.current || id === null) return false;
+  /** Ein Schritt mit Sperre gegen Doppelklick; die Fehler reicht er weiter. */
+  const step = async (action: () => Promise<unknown>, text?: string): Promise<void> => {
     busy.current = true;
+    try {
+      await commit(action, text);
+    } finally {
+      busy.current = false;
+    }
+  };
+
+  /** Führt einen Schritt aus; Fehler stehen oben im Blatt. Solange ein Schritt läuft, wird nichts Weiteres gestartet. */
+  const run = async (action: () => Promise<unknown>, text?: string): Promise<boolean> => {
+    if (busy.current || id === null) return false;
     setFailure(null);
     try {
-      await commit(step, text);
+      await step(action, text);
       return true;
     } catch (err) {
       setFailure({ id, text: errorText(err) });
       return false;
-    } finally {
-      busy.current = false;
     }
   };
 
@@ -106,6 +117,12 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
   const link = (candidate: LinkCandidate, role: DepositRole) => {
     if (deposit === undefined) return;
     void run(() => api.link(deposit.id, candidate.transactionId, role), t(`deposits.toast.linked.${role}`));
+  };
+
+  /** Verknüpft aus dem Dialog; Fehler gehen zurück an den Dialog, der sie zeigt. */
+  const linkPicked = async (candidate: LinkCandidate, role: DepositRole): Promise<void> => {
+    if (deposit === undefined || busy.current) throw new Error('a deposit step is running');
+    await step(() => api.link(deposit.id, candidate.transactionId, role), t(`deposits.toast.linked.${role}`));
   };
 
   const unlink = (transactionId: number) => {
@@ -174,7 +191,7 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
                   suggestions={d.suggestions}
                   accountNames={accountNames}
                   onLink={link}
-                  onOther={() => undefined}
+                  onOther={() => setPicking(true)}
                   onUnlink={unlink}
                 />
               </section>
@@ -211,6 +228,16 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
           )}
         </div>
       </aside>
+
+      {picking && deposit !== undefined && (
+        <LinkDialog
+          api={api}
+          deposit={deposit}
+          accounts={accounts}
+          onLink={linkPicked}
+          onClose={() => setPicking(false)}
+        />
+      )}
 
       {ending && d !== null && deposit !== undefined && (
         <CloseDialog

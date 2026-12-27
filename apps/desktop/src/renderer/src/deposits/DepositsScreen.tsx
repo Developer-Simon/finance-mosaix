@@ -233,6 +233,7 @@ export function DepositsScreen({ bookId, api, ledger, balances, month, registerA
         revision={revision}
         names={shown.deposits.map((row) => row.deposit.name)}
         accountNames={accountNames}
+        accounts={accounts}
         onClose={() => setSelection(null)}
         commit={commit}
         onEdit={(deposit) => openDialog(undefined, deposit)}
