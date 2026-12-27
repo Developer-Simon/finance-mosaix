@@ -12,11 +12,13 @@ type Props = {
   bookName: string;
   encrypted: boolean;
   onSettings(): void;
+  /** Menüpunkte mit einem Hinweispunkt, etwa fälliges Festgeld. */
+  dots: ReadonlySet<ScreenId>;
 };
 
 const GROUP_LABELS = { analysis: 'nav.group.analysis', data: 'nav.group.data' } as const;
 
-export function Sidebar({ active, onNavigate, bookSwitcher, bookName, encrypted, onSettings }: Props) {
+export function Sidebar({ active, onNavigate, bookSwitcher, bookName, encrypted, onSettings, dots }: Props) {
   const asideRef = useRef<HTMLElement>(null);
   const [indicator, setIndicator] = useState<{ y: number; h: number } | null>(null);
   const [animate, setAnimate] = useState(false);
@@ -47,6 +49,7 @@ export function Sidebar({ active, onNavigate, bookSwitcher, bookName, encrypted,
       >
         <Icon name={n.id} />
         {t(n.labelKey)}
+        {dots.has(n.id) && <span className="dot" role="img" aria-label={t('deposits.dueDot')} />}
       </button>
     ));
 

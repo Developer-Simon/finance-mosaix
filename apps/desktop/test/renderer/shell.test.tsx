@@ -4,7 +4,7 @@ import { expect, test, vi } from 'vitest';
 import type { Api } from '../../src/renderer/src/api/client';
 import { AppShell } from '../../src/renderer/src/shell/AppShell';
 import { Modal } from '../../src/renderer/src/ui/Modal';
-import { t } from '../../src/renderer/src/i18n';
+import { setLocale, t } from '../../src/renderer/src/i18n';
 
 const api = {
   ledger: () => ({ categories: async () => [] }),
@@ -14,8 +14,8 @@ const api = {
 test('shows logo, book switcher and navigation in order', () => {
   render(<AppShell bookName="Privat" bookId="privat" bookEncrypted={false} api={api} bookSwitcher={<button>Privat</button>} />);
   expect(screen.getByRole('img', { name: 'finance mosaix' })).toBeTruthy();
-  const labels = screen.getAllByRole('button', { name: /^(Übersicht|Buchungen|Kontostände|Verlauf|Geldfluss|Import|Excel erzeugen|Kategorien)$/ }).map((b) => b.textContent);
-  expect(labels).toEqual(['Übersicht', 'Buchungen', 'Kontostände', 'Verlauf', 'Geldfluss', 'Import', 'Excel erzeugen', 'Kategorien']);
+  const labels = screen.getAllByRole('button', { name: /^(Übersicht|Buchungen|Kontostände|Fest- & Tagesgeld|Verlauf|Geldfluss|Import|Excel erzeugen|Kategorien)$/ }).map((b) => b.textContent);
+  expect(labels).toEqual(['Übersicht', 'Buchungen', 'Kontostände', 'Fest- & Tagesgeld', 'Verlauf', 'Geldfluss', 'Import', 'Excel erzeugen', 'Kategorien']);
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Übersicht');
 });
 
@@ -113,4 +113,53 @@ test('Kürzel auf document.body wirken nicht, solange ein Dialog offen ist', () 
     />,
   );
   expect(fireEvent.keyDown(document.body, { key: 'ArrowLeft', altKey: true })).toBe(true);
+});
+
+/** Api mit Festgeld-Zähler; das Festgeld-Seitenblatt braucht nur `due` und `report`. */
+function depositsApi(count: number) {
+  return {
+    ledger: () => ({ categories: async () => [] }),
+    reports: () => ({ overview: () => new Promise(() => {}), flow: () => new Promise(() => {}) }),
+    balances: () => ({}),
+    deposits: () => ({
+      due: vi.fn(async () => ({ count })),
+      report: vi.fn(async (month: string) => ({ month, today: month + '-01', deposits: [], savings: [], stands: [], interest: [], availableCents: 0, availableComplete: true, boundCents: 0, dueCents: 0, receivedCents: 0, expectedCents: 0 })),
+    }),
+  } as unknown as Api;
+}
+
+test('Fest- & Tagesgeld steht nach Kontostände im Menü', () => {
+  render(<AppShell bookName="Privat" bookId="privat" bookEncrypted={false} api={depositsApi(0)} bookSwitcher={null} />);
+  const buttons = screen.getAllByRole('button').map((b) => b.textContent);
+  expect(buttons.indexOf('Fest- & Tagesgeld')).toBe(buttons.indexOf('Kontostände') + 1);
+});
+
+test('der Menüpunkt zeigt einen Punkt, solange Festgeld fällig ist', async () => {
+  render(<AppShell bookName="Privat" bookId="privat" bookEncrypted={false} api={depositsApi(1)} bookSwitcher={null} />);
+  expect(await screen.findByRole('img', { name: 'Festgeld fällig' })).toBeTruthy();
+});
+
+test('ohne Festgeld-Fälligkeit steht kein Punkt im Menü', async () => {
+  render(<AppShell bookName="Privat" bookId="privat" bookEncrypted={false} api={depositsApi(0)} bookSwitcher={null} />);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(screen.queryByRole('img', { name: 'Festgeld fällig' })).toBeNull();
+});
+
+test('eine Api ohne deposits lässt die Shell unverändert laufen', async () => {
+  render(<AppShell bookName="Privat" bookId="privat" bookEncrypted={false} api={api} bookSwitcher={null} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Geldfluss' }));
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Geldfluss');
+  expect(screen.queryByRole('img', { name: 'Festgeld fällig' })).toBeNull();
+});
+
+test('Alt+Pfeil wechselt auf der Festgeld-Seite den Monat', async () => {
+  setLocale('de');
+  render(<AppShell bookName="Privat" bookId="privat" bookEncrypted={false} api={depositsApi(0)} bookSwitcher={null} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Fest- & Tagesgeld' }));
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Fest- & Tagesgeld');
+  const current = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' }).format(new Date());
+  const next = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' }).format(new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1));
+  expect(screen.getByText(current)).toBeTruthy();
+  fireEvent.keyDown(window, { key: 'ArrowRight', altKey: true });
+  expect(screen.getByText(next)).toBeTruthy();
 });
