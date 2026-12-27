@@ -310,6 +310,23 @@ describe('Seitenblatt: Aufteilen', () => {
     expect(within(sheetEl()).queryByRole('button', { name: 'Aufteilen …' })).toBeNull();
   });
 
+  test('ohne Vertragsdaten (Excel-Summe) gibt es „Aufteilen …“, und der Dialog teilt', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    const ohneVertrag: Deposit = { ...RAISIN, terms: null };
+    renderScreen(api, ohneVertrag);
+    await user.click(await screen.findByRole('button', { name: /Raisin/ }));
+    await waitFor(() => expect(sheetEl().querySelector('.dep-sheet-stand')).not.toBeNull());
+    await user.click(within(sheetEl()).getByRole('button', { name: 'Aufteilen …' }));
+    const dlg = within(await screen.findByRole('dialog'));
+    await fillRow(user, 0, 'Bank A', '10.000,00');
+    await fillRow(user, 1, 'Bank B', '15.000,00');
+    await dlg.findByText('Verteilt 25.000,00 € · Rest 5.000,00 €');
+    expect(api.splitPreview).toHaveBeenCalled();
+    await user.click(dlg.getByRole('button', { name: 'Aufteilen' }));
+    await waitFor(() => expect(api.split).toHaveBeenCalledTimes(1));
+  });
+
   test('nach dem Aufteilen schließt das Blatt, die Meldung bietet Rückgängig', async () => {
     const user = userEvent.setup();
     const api = fakeApi();

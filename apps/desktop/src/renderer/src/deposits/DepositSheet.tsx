@@ -268,7 +268,7 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
                   {deposit.terms === null && closedOn === null && (
                     <button type="button" className="btn" onClick={() => void toSavings()}>{t('deposits.toSavings')}</button>
                   )}
-                  {deposit.terms !== null && deposit.terms.saving === undefined && (
+                  {(deposit.terms === null || deposit.terms.saving === undefined) && (
                     <button type="button" className="btn" onClick={() => setSplitting(true)}>{t('deposits.split')}</button>
                   )}
                 </div>
