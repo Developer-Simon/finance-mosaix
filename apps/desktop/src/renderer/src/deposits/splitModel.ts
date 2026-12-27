@@ -1,5 +1,5 @@
 import type { SplitBooking, SplitPart, SplitPreview } from '@mosaix/core';
-import { parseAmountInput } from '@mosaix/core/money';
+import { formatCents, parseAmountInput } from '@mosaix/core/money';
 import { type DepositForm, parseForm } from './formModel';
 
 /** Eine Zeile im Dialog „Aufteilen“: eine Id für React und das Formular, wie getippt. */
@@ -45,6 +45,19 @@ export function remainderOf(standCents: number, others: readonly SplitRow[]): nu
       return left;
     }
   }, standCents);
+}
+
+/** Die Zeilen mit dem Rest auf dem Betrag einer Zeile; ein ungültiger Betrag bleibt stehen, damit er auffällt. */
+export function withRest(rows: readonly SplitRow[], targetId: number, restCents: number): SplitRow[] {
+  return rows.map((row) => {
+    if (row.id !== targetId) return row;
+    try {
+      const typed = row.form.amount.trim() === '' ? 0 : parseAmountInput(row.form.amount).cents;
+      return { ...row, form: { ...row.form, amount: formatCents(typed + restCents) } };
+    } catch {
+      return row;
+    }
+  });
 }
 
 /**

@@ -10,7 +10,7 @@ import { Segmented } from '../ui/Segmented';
 import { type MenuChoice, SelectMenu } from '../ui/SelectMenu';
 import { formatDate, monthLabel } from './format';
 import { type DepositForm, emptyForm, formOf, nextName, withKind } from './formModel';
-import { type SplitRow, canSplit, isRest, remainderOf, splitOf } from './splitModel';
+import { type SplitRow, canSplit, isRest, remainderOf, splitOf, withRest } from './splitModel';
 
 /** Nach dem letzten Tastendruck wartet die Vorschau so lange. */
 const DEBOUNCE_MS = 200;
@@ -57,6 +57,8 @@ export function SplitDialog({ api, deposit, month, standCents, today, names, onS
   });
   // Solange der Betrag der ersten Zeile nicht selbst getippt ist, folgt er dem Stand.
   const [typed, setTyped] = useState(false);
+  // Die Zeile, die den Rest bekommt; null: er bleibt, wie er ist.
+  const [restTo, setRestTo] = useState<number | null>(null);
   const [preview, setPreview] = useState<SplitPreview | null>(null);
   // Anteile als Text je Buchung; die Zahlen rechnet `editedBookings` daraus.
   const [shareText, setShareText] = useState<Record<number, string[]>>({});
@@ -74,7 +76,14 @@ export function SplitDialog({ api, deposit, month, standCents, today, names, onS
     const left = remainderOf(standCents, others);
     return [{ ...first, form: { ...first.form, amount: left > 0 ? formatCents(left) : '' } }, ...others];
   }, [rows, typed, standCents]);
-  const split = useMemo(() => splitOf(shown, deposit.name), [shown, deposit.name]);
+  // Der Rest ist, was auf keinem Vertrag steht. Zuordnen lohnt erst, wenn zwei Verträge zur Wahl stehen.
+  const firstRow = shown[0]!;
+  const firstIsRest = isRest(firstRow.form) && firstRow.form.name.trim() === deposit.name;
+  const targets = firstIsRest ? shown.slice(1) : shown;
+  const leftover = remainderOf(standCents, targets);
+  const offerRest = leftover > 0 && targets.length >= 2 && targets.some((r) => r.form.amount.trim() !== '');
+  const target = offerRest ? targets.find((r) => r.id === restTo) : undefined;
+  const split = splitOf(target === undefined ? shown : withRest(shown, target.id, leftover), deposit.name);
   const parts = split === null || split.parts.length === 0 ? null : split.parts;
   const rest = split?.rest ?? false;
   const key = parts === null ? null : JSON.stringify({ parts, rest });
@@ -175,6 +184,7 @@ export function SplitDialog({ api, deposit, month, standCents, today, names, onS
     { value: 'compound', label: t('deposits.mode.compound') },
     { value: 'payout', label: t('deposits.mode.payout') },
   ];
+  const heading = (index: number): string => (index === 0 ? t('deposits.split.current') : t('deposits.split.contract', { n: index + 1 }));
   const title = t('deposits.split.title', { name: deposit.name });
 
   return (
@@ -191,9 +201,9 @@ export function SplitDialog({ api, deposit, month, standCents, today, names, onS
         {shown.map((row, index) => {
           const plan = row.form.kind === 'plan';
           return (
-            <div key={row.id} className={`wide dep-split-row${row.id > 2 ? ' added' : ''}`} role="group" aria-label={index === 0 ? t('deposits.split.current') : t('deposits.split.contract', { n: index + 1 })}>
+            <div key={row.id} className={`wide dep-split-row${row.id > 2 ? ' added' : ''}`} role="group" aria-label={heading(index)}>
               <div className="wide dep-split-head">
-                <h3>{index === 0 ? t('deposits.split.current') : t('deposits.split.contract', { n: index + 1 })}</h3>
+                <h3>{heading(index)}</h3>
                 {index > 1 && (
                   <button type="button" className="btn" onClick={() => removeRow(row.id)}>{t('deposits.split.remove')}</button>
                 )}
@@ -227,7 +237,7 @@ export function SplitDialog({ api, deposit, month, standCents, today, names, onS
               )}
               <label>
                 {t(plan ? 'deposits.dlg.startCapital' : 'deposits.dlg.amount')}
-                <input inputMode="decimal" value={row.form.amount} onChange={(e) => update(row.id, { amount: e.target.value })} />
+                <input inputMode="decimal" value={index === 0 && firstIsRest && target !== undefined ? '' : row.form.amount} onChange={(e) => update(row.id, { amount: e.target.value })} />
               </label>
               <label>
                 {t('deposits.dlg.rate')}
@@ -241,7 +251,10 @@ export function SplitDialog({ api, deposit, month, standCents, today, names, onS
                 {t(plan ? 'deposits.dlg.monthsOptional' : 'deposits.dlg.months')}
                 <input inputMode="numeric" value={row.form.months} onChange={(e) => update(row.id, { months: e.target.value })} />
               </label>
-              {index === 0 && isRest(row.form) && (
+              {row.id === target?.id && (
+                <p className="dep-sub wide">{t('deposits.split.withRest', { value: formatEuro(leftover) })}</p>
+              )}
+              {index === 0 && target === undefined && isRest(row.form) && (
                 <p className="dep-sub wide">{t('deposits.split.restHint')}</p>
               )}
               {plan ? (
@@ -262,6 +275,21 @@ export function SplitDialog({ api, deposit, month, standCents, today, names, onS
         <div className="wide">
           <button type="button" className="btn with-icon" onClick={addRow}>{t('deposits.split.add')}</button>
         </div>
+
+        {offerRest && (
+          <div className="wide dep-rest">
+            <span className="dep-sub">{t('deposits.split.restLabel', { value: formatEuro(leftover) })}</span>
+            <Segmented<string>
+              label={t('deposits.split.restLabel', { value: formatEuro(leftover) })}
+              value={target === undefined ? '' : String(target.id)}
+              choices={[
+                { value: '', label: t(firstIsRest ? 'deposits.split.restStays' : 'deposits.split.restOpen') },
+                ...shown.flatMap((row, index) => (targets.includes(row) ? [{ value: String(row.id), label: row.form.name.trim() || heading(index) }] : [])),
+              ]}
+              onChange={(value) => setRestTo(value === '' ? null : Number(value))}
+            />
+          </div>
+        )}
 
         {view !== null && view.restCents < 0 && (
           <p className="wide dep-sub">{t('deposits.split.over', { value: formatEuro(-view.restCents) })}</p>

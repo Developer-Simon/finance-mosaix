@@ -212,6 +212,31 @@ describe('Dialog Aufteilen: Zeilen und Vorschau', () => {
     expect(screen.getAllByLabelText('Bezeichnung')).toHaveLength(2);
   });
 
+  test('der Rest bleibt stehen oder geht an einen der Verträge, und zurück', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    renderDialog(api, undefined, SUMME);
+    await user.click(screen.getByRole('button', { name: 'Vertrag hinzufügen' }));
+    await fillRow(user, 1, 'Bank B', '10.000,00');
+    await fillRow(user, 2, 'Bank C', '15.000,00');
+    expect(screen.getByText(/^Rest 5\.000,00\s€$/)).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Bank C' }));
+    expect(screen.getByText(/^Mit dem Rest von 5\.000,00\s€\.$/)).toBeTruthy();
+    await waitFor(() => expect(api.splitPreview).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({
+      parts: [
+        expect.objectContaining({ name: 'Bank B', terms: expect.objectContaining({ principalCents: 1000000 }) }),
+        expect.objectContaining({ name: 'Bank C', terms: expect.objectContaining({ principalCents: 2000000 }) }),
+      ],
+    })));
+
+    await user.click(screen.getByText('Bleibt stehen'));
+    await waitFor(() => expect(api.splitPreview).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({
+      parts: [expect.anything(), expect.objectContaining({ terms: expect.objectContaining({ principalCents: 1500000 }) })],
+      keepRest: true,
+    })));
+  });
+
   test('abweichende Monate stehen mit altem und neuem Betrag da', async () => {
     const user = userEvent.setup();
     renderDialog(fakeApi({
