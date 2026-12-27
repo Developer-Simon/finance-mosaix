@@ -28,3 +28,13 @@ export function formatDate(date: string): string {
   const [year, month, day] = date.split('-');
   return getLocale() === 'de' ? `${day}.${month}.${year}` : `${month}/${day}/${year}`;
 }
+
+/** „2026-06“ als „Juni 2026“ (Deutsch) bzw. „June 2026“ (Englisch). */
+export function monthLabel(month: string): string {
+  const [year, index] = month.split('-').map(Number) as [number, number];
+  return new Intl.DateTimeFormat(getLocale() === 'de' ? 'de-DE' : 'en-US', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(year, index - 1, 1)));
+}

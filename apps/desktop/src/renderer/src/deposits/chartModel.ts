@@ -39,6 +39,20 @@ function categoryAxis(months: string[], current: string, p: Palette) {
   };
 }
 
+/** Tooltip mit allen Reihen des Monats, Beträge in Euro. */
+function tooltip() {
+  return {
+    trigger: 'axis' as const,
+    formatter: (params: unknown) =>
+      (Array.isArray(params) ? params : [params])
+        .map((x) => {
+          const item = x as { seriesName: string; value: number };
+          return `${item.seriesName}: ${formatEuro(item.value)}`;
+        })
+        .join('<br/>'),
+  };
+}
+
 /** Diagramm des Festgeld-Berichts in Cent: Stände (zwei gestapelte Reihen) oder Zinsen des Jahres (drei Reihen). */
 export function chartOption(report: DepositReport, kind: ChartKind, p: Palette): EChartsCoreOption {
   const grid = { left: 8, right: 8, top: 16, bottom: 24, containLabel: true };
@@ -55,6 +69,7 @@ export function chartOption(report: DepositReport, kind: ChartKind, p: Palette):
       animation: false,
       color: [p.liquid, p.fixed],
       grid,
+      tooltip: tooltip(),
       xAxis: categoryAxis(report.stands.map((x) => x.month), report.month, p),
       yAxis: valueAxis,
       series: [
@@ -68,6 +83,7 @@ export function chartOption(report: DepositReport, kind: ChartKind, p: Palette):
     animation: false,
     color: [p.liquid, p.fixed, p.fixed],
     grid,
+    tooltip: tooltip(),
     xAxis: categoryAxis(report.interest.map((x) => x.month), report.month, p),
     yAxis: valueAxis,
     series: [
