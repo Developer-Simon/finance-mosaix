@@ -210,3 +210,9 @@ test('a rename by import keeps the alias when the old deposit ends in the same i
   expect(findDepositByExcelName(db, 'Festgeld A')?.id).toBe(neu.deposit.id);
   expect(preview(s).flatMap((d) => d.deposits).every((r) => r.status === 'unchanged')).toBe(true);
 });
+
+test('a name like an object property is an ordinary name', () => {
+  expect(rows([sheet('2026-03', [['constructor', 500]])])).toMatchObject([{ status: 'new', name: 'constructor' }]);
+  commit([sheet('2026-03', [['constructor', 500]])]);
+  expect(listDeposits(db).map((d) => d.deposit.name)).toEqual(['constructor']);
+});

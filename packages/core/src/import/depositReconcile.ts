@@ -23,7 +23,7 @@ const monthOfSheet = (sheet: ParsedSheet): string => sheet.month ?? sheet.name;
 
 /** Schlüssel-Lookup: erst exakt, danach ohne Groß/Klein. */
 function pick<T>(record: Record<string, T>, name: string): T | undefined {
-  if (record[name] !== undefined) return record[name];
+  if (Object.hasOwn(record, name)) return record[name];
   const hit = Object.keys(record).find((key) => keyOf(key) === keyOf(name));
   return hit === undefined ? undefined : record[hit];
 }
