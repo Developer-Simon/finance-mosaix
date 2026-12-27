@@ -92,7 +92,6 @@ export function AccountsDialog({ bookId, ledger, balances, onClose, onChanged }:
     }
   };
 
-  /** Schreibt die vollständige Reihenfolge: Bankkonten aller Einträge, danach die ohne Zuordnung. */
   /** Zinssatz eines Tagesgeldkontos. Leer löscht ihn; ungültiger Text wird nicht gesendet. */
   const rate = (bankId: number, text: string) => run(async () => {
     const clean = text.trim();
@@ -101,6 +100,7 @@ export function AccountsDialog({ bookId, ledger, balances, onClose, onChanged }:
     return balances.updateBankAccount(bankId, { rateMilli });
   });
 
+  /** Schreibt die vollständige Reihenfolge: Bankkonten aller Einträge, danach die ohne Zuordnung. */
   const sendOrder = (entries: AccountItem[], loose: BankAccount[]) => run(() => balances.orderBankAccounts([
     ...entries.flatMap((entry) => entry.banks.map((bank) => bank.id)),
     ...loose.map((bank) => bank.id),

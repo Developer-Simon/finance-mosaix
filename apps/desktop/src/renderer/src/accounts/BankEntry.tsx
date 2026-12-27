@@ -6,7 +6,7 @@ import { Icon } from '../shell/icons';
 import { type MenuChoice, SelectMenu } from '../ui/SelectMenu';
 import { KIND_ICON, kindChoices } from './bankKind';
 import { TextField } from './AccountEntry';
-import { RateField } from '../deposits/RateField';
+import { RateField } from './RateField';
 
 /** Auswahlwert „Konto wählen“ (noch nichts gewählt). Konto-Ids sind immer positiv. */
 const NO_ACCOUNT = 0;

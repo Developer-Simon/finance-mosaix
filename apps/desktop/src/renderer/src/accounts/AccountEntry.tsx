@@ -4,7 +4,7 @@ import type { BankAccountPatch } from '../api/balances';
 import { t } from '../i18n';
 import { Icon } from '../shell/icons';
 import { type MenuChoice, SelectMenu } from '../ui/SelectMenu';
-import { RateField } from '../deposits/RateField';
+import { RateField } from './RateField';
 import { KIND_ICON, kindChoices } from './bankKind';
 import type { AccountItem } from './groupAccounts';
 
