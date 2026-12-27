@@ -9,3 +9,4 @@ export * from './detail';
 export * from './actions';
 export * from './convert';
 export * from './shares';
+export * from './split';

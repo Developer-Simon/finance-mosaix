@@ -1,0 +1,110 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { beforeEach, expect, test } from 'vitest';
+import { openDatabase, type Db } from '../src/db/database';
+import { migrate } from '../src/db/migrations';
+import { seedDefaults } from '../src/ledger/defaults';
+import { createAccount } from '../src/ledger/accounts';
+import { LedgerHistory } from '../src/ledger/history';
+import { getDeposit, listDeposits, depositsByExcelName, sumStandsOf } from '../src/deposits/store';
+import { standAt, closeDateOf } from '../src/deposits/calc';
+import { linkBooking } from '../src/deposits/actions';
+import { previewSplit, splitDeposit } from '../src/deposits/split';
+import { balanceReport } from '../src/balances/report';
+import { InvalidDepositError } from '../src/errors';
+import type { DepositTerms } from '../src/deposits/types';
+
+const freshDb = (): Db => {
+  const db = openDatabase(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mosaix-deposit-split-')), 'b.db'), null);
+  migrate(db);
+  seedDefaults(db);
+  return db;
+};
+
+let db: Db;
+let h: LedgerHistory;
+let account: number;
+
+beforeEach(() => {
+  db = freshDb();
+  h = new LedgerHistory(db);
+  account = createAccount(db, 'Giro').id;
+});
+
+/** Legt eine Buchung ohne Kategorie an und gibt ihre Id zurück. */
+const book = (date: string, cents: number, text: string): number =>
+  h.apply([{ type: 'create', input: { date, accountId: account, text, lines: [{ categoryId: null, amountCents: cents }] } }]).created[0]!;
+
+const T = (principalCents: number, start = '2025-06-01', months = 24): DepositTerms =>
+  ({ principalCents, rateMilli: 2750, start, months, mode: 'end' });
+const save = (depositId: number, name: string, terms: DepositTerms | null = null) =>
+  h.apply([{ type: 'saveDeposit', depositId, name, terms, closedOn: null }]);
+
+const M = '2026-01';
+
+const RAISIN = () => {
+  save(1, 'Raisin');
+  h.apply([
+    { type: 'setDepositStand', depositId: 1, month: '2025-06', value: { cents: 2_500_000, expression: null }, source: 'excel', excel: { cents: 2_500_000, expression: null } },
+    { type: 'setDepositStand', depositId: 1, month: '2025-12', value: { cents: 3_000_000, expression: null }, source: 'excel', excel: { cents: 3_000_000, expression: null } },
+  ]);
+};
+const A = { name: 'Bank A', terms: T(1_000_000) };
+const B = { name: 'Bank B', terms: T(1_500_000) };
+
+test('splits into contracts and keeps the rest under the old name', () => {
+  RAISIN();
+  expect(previewSplit(db, 1, { month: M, parts: [A, B], keepRest: true })).toMatchObject({ standCents: 3_000_000, partsCents: 2_500_000, restCents: 500_000, deviations: [] });
+  const ids = splitDeposit(db, h, 1, { month: M, parts: [A, B], keepRest: true });
+  expect(listDeposits(db).map((d) => [d.deposit.name, standAt(d, M).cents])).toEqual([['Bank A', 1_000_000], ['Bank B', 1_500_000], ['Raisin', 500_000]]);
+  expect(depositsByExcelName(db, 'Raisin').map((d) => d.id)).toEqual(ids);
+  expect(sumStandsOf(db, 'Raisin').get('2025-12')).toEqual({ cents: 3_000_000, expression: null });
+  h.undo();
+  expect(listDeposits(db).map((d) => d.deposit.name)).toEqual(['Raisin']);
+  expect(getDeposit(db, 1).stands).toHaveLength(2);
+  h.redo();
+  expect(listDeposits(db)).toHaveLength(3);
+});
+
+test('refuses to drop money or to split into one', () => {
+  RAISIN();
+  expect(() => splitDeposit(db, h, 1, { month: M, parts: [A, B], keepRest: false })).toThrow(InvalidDepositError);
+  expect(() => splitDeposit(db, h, 1, { month: '2025-07', parts: [{ name: 'X', terms: T(2_500_000) }], keepRest: false })).toThrow(InvalidDepositError);
+  expect(listDeposits(db)).toHaveLength(1);
+});
+
+test('reports months in which the parts differ from the old stand', () => {
+  RAISIN();
+  expect(previewSplit(db, 1, { month: '2025-07', parts: [A, B], keepRest: false }).deviations)
+    .toEqual([{ month: '2025-12', oldCents: 3_000_000, newCents: 2_500_000 }]);
+});
+
+test('shares a linked booking and restores the whole link on undo', () => {
+  RAISIN();
+  const tx = book('2025-06-01', -2_500_000, 'Raisin');
+  linkBooking(db, h, 1, tx, 'open');
+  expect(previewSplit(db, 1, { month: M, parts: [A, B], keepRest: true }).bookings[0]!.shares).toEqual([-1_000_000, -1_500_000, 0]);
+  const [a] = splitDeposit(db, h, 1, { month: M, parts: [A, B], keepRest: true });
+  expect(getDeposit(db, a!).links).toMatchObject([{ role: 'open', cents: -1_000_000 }]);
+  h.undo();
+  expect(getDeposit(db, 1).links).toMatchObject([{ cents: -2_500_000, shared: false }]);
+});
+
+test('a repayment closes only the parts that receive a share', () => {
+  save(1, 'Raisin', null);
+  h.apply([{ type: 'setDepositStand', depositId: 1, month: '2025-06', value: { cents: 2_500_000, expression: null }, source: 'manual' }]);
+  const tx = book('2026-06-01', 1_027_500, 'Rückzahlung');
+  linkBooking(db, h, 1, tx, 'repayment');
+  const short = { name: 'Bank A', terms: T(1_000_000, '2025-06-01', 12) };
+  const [a, b] = splitDeposit(db, h, 1, { month: '2026-05', parts: [short, B], keepRest: false });
+  expect(closeDateOf(getDeposit(db, a!))).toBe('2026-06-01');
+  expect(closeDateOf(getDeposit(db, b!))).toBeNull();
+});
+
+test('cash does not change', () => {
+  RAISIN();
+  const before = balanceReport(db, M);
+  splitDeposit(db, h, 1, { month: M, parts: [A, B], keepRest: true });
+  expect(balanceReport(db, M)).toEqual(before);
+});
