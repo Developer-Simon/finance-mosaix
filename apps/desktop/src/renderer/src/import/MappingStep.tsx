@@ -9,7 +9,7 @@ import {
   BankTargets, followAccountRename, hasBlankBankName, hasDuplicateBank, resolveBankTargets, type BookingOption,
 } from './BankTargets';
 import {
-  DepositTargets, depositTargetOf, hasBlankDepositName, duplicateDepositKind,
+  DepositTargets, depositTargetOf, hasBlankDepositName, duplicateDepositKind, hasShortDepositSum,
 } from './DepositTargets';
 import { termsOf, type TermsDraft } from './depositTerms';
 
@@ -249,6 +249,7 @@ export function MappingStep({
     && !hasDuplicateBank(bankValues)
     && !hasBlankDepositName(depositValues)
     && duplicateDepositKind(depositValues) === null
+    && !hasShortDepositSum(depositValues)
     && !session.deposits.some((p) => 'create' in depositTargetOf(p, mapping.deposits)
       && termsOf(mapping.terms[p.name], termsDefaults(session, mapping, p)) === 'invalid');
 

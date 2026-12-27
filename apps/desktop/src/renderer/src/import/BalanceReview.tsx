@@ -18,6 +18,9 @@ interface Props {
   onKind?(key: string, kind: 'interest' | 'flow'): void;
   /** Spaltenkopf der Namensspalte. */
   nameLabel: string;
+  /** Summenzeilen: gewähltes Festgeld für die Differenz (Zeilenschlüssel → Festgeld-Id). */
+  assignments?: Record<string, number>;
+  onAssign?(key: string, depositId: number): void;
 }
 
 /** Alter Wert durchgestrichen vor dem neuen; ohne alten Wert (base null) nur der neue. */
@@ -33,7 +36,7 @@ export function changedValue(now: string, before: string | undefined) {
 const amountOf = (value: { cents: number } | null): string => (value === null ? '' : formatCents(value.cents));
 
 /** Abschnitt für Kontostände oder Festgelder: nur Stände mit Status ≠ unchanged, mit Auswahl wie bei den Buchungen. */
-export function BalanceReview({ balances, decisions, onDecide, title, nameLabel, isDeposit = false, kinds = {}, onKind = () => {} }: Props) {
+export function BalanceReview({ balances, decisions, onDecide, title, nameLabel, isDeposit = false, kinds = {}, onKind = () => {}, assignments = {}, onAssign = () => {} }: Props) {
   const visible = balances.filter((b) => b.status !== 'unchanged');
   if (visible.length === 0) return null;
 
@@ -60,9 +63,13 @@ export function BalanceReview({ balances, decisions, onDecide, title, nameLabel,
 
             const choices: MenuChoice<RowAction | ''>[] = [];
             if (b.defaultAction === null) choices.push({ value: '', label: t('import.action.choose') });
-            for (const action of b.allowed) choices.push({ value: action, label: actionLabel(action, false) });
-
             const action = decisions[b.key] ?? b.defaultAction;
+            const isSum = 'parts' in b && b.status !== 'unchanged';
+            for (const choice of b.allowed) {
+              choices.push({ value: choice, label: isSum && choice === 'take_excel' ? t('import.sum.assign') : actionLabel(choice, false) });
+            }
+            const eligible = 'parts' in b ? (b.parts ?? []).filter((part) => part.eligible) : [];
+            const assigned = assignments[b.key] ?? ('assign' in b ? b.assign ?? null : null);
             const diff = 'diffCents' in b && (action === 'add' || action === 'take_excel') ? b.diffCents : undefined;
             const suggested = 'suggested' in b ? b.suggested : undefined;
 
@@ -100,6 +107,25 @@ export function BalanceReview({ balances, decisions, onDecide, title, nameLabel,
                           value={kinds[b.key] ?? suggested ?? 'flow'}
                           choices={[{ value: 'interest', label: t('import.kind.interest') }, { value: 'flow', label: t('import.kind.flow') }]}
                           onChange={(kind) => onKind(b.key, kind)}
+                        />
+                      </div>
+                    </td>
+                  </tr>
+                )}
+                {isSum && action === 'take_excel' && (
+                  <tr className="review-sub">
+                    <td />
+                    <td colSpan={3}>
+                      <div className="review-kind">
+                        <span className="review-kind-value">{t('import.sum.to')}</span>
+                        <SelectMenu
+                          label={t('import.sum.to')}
+                          hideLabel
+                          value={assigned ?? ''}
+                          choices={[{ value: '', label: t('import.action.choose') }, ...eligible.map((part) => ({ value: part.depositId, label: part.name }))]}
+                          onChange={(depositId) => {
+                            if (depositId !== '') onAssign(b.key, depositId);
+                          }}
                         />
                       </div>
                     </td>

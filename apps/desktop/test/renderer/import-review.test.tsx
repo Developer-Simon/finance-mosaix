@@ -351,3 +351,53 @@ describe('ReviewStep: Festgeld', () => {
     expect(screen.getByText(`Excel: ${formatCents(150100)}`)).toBeTruthy();
   });
 });
+
+describe('ReviewStep: Festgeld-Summen', () => {
+  const sum = deposit({
+    key: 'deposit:2026-06#summe', name: 'Summe', status: 'excel_changed', depositId: null,
+    excel: { cents: 300100, expression: null }, app: { cents: 300000, expression: null }, base: { cents: 300000, expression: null },
+    diffCents: 100, defaultAction: null, allowed: ['take_excel', 'keep_app'], assign: null,
+    parts: [
+      { depositId: 4, name: 'Festgeld Nord', cents: 100000, eligible: true },
+      { depositId: 5, name: 'Festgeld Süd', cents: 200000, eligible: false },
+      { depositId: 6, name: 'Festgeld West', cents: 0, eligible: true },
+    ],
+  });
+  const sumDiff: SheetDiff = {
+    ...diff,
+    rows: [],
+    counts: { ...diff.counts, new: 0, unchanged: 0, excel_changed: 0, app_changed: 0, conflict: 0 },
+    deposits: [sum],
+  };
+  const sumProps = (over: Partial<Parameters<typeof ReviewStep>[0]> = {}) => ({
+    diffs: [sumDiff], decisions: {}, assignments: {}, onAssign: vi.fn(), ...over,
+  });
+
+  test('Summenzeile mit Excel übernehmen zeigt nur die geeigneten Teile; ohne Wahl bleibt Weiter gesperrt', async () => {
+    const user = userEvent.setup();
+    const { props, rerender } = renderReview(sumProps());
+    await user.click(screen.getByRole('button', { name: /^Festgeld/ }));
+    expect((screen.getByRole('button', { name: 'Weiter' }) as HTMLButtonElement).disabled).toBe(true);
+
+    await user.click(screen.getByRole('button', { name: /^Summe/ }));
+    await user.click(screen.getByRole('option', { name: 'Differenz zuordnen' }));
+    expect(props.onDecide).toHaveBeenCalledWith('deposit:2026-06#summe', 'take_excel');
+
+    rerender(<ReviewStep {...props} decisions={{ 'deposit:2026-06#summe': 'take_excel' }} />);
+    await user.click(screen.getByRole('button', { name: /^Differenz gehört zu/ }));
+    expect(screen.queryByRole('option', { name: 'Festgeld Süd' })).toBeNull();
+    await user.click(screen.getByRole('option', { name: 'Festgeld West' }));
+    expect(props.onAssign).toHaveBeenCalledWith('deposit:2026-06#summe', 6);
+  });
+
+  test('eine gewählte Zuordnung gibt Weiter frei', () => {
+    renderReview(sumProps({ decisions: { 'deposit:2026-06#summe': 'take_excel' }, assignments: { 'deposit:2026-06#summe': 4 } }));
+    expect((screen.getByRole('button', { name: 'Weiter' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  test('eine Summe mit Vorschlag der Sitzung braucht keine weitere Wahl', () => {
+    const suggested = { ...sum, defaultAction: 'take_excel' as const, assign: 4 };
+    renderReview(sumProps({ diffs: [{ ...sumDiff, deposits: [suggested] }] }));
+    expect((screen.getByRole('button', { name: 'Weiter' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+});

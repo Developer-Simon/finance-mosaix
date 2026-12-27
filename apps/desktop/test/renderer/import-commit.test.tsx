@@ -186,3 +186,32 @@ describe('CommitStep', () => {
     expect(screen.getByRole('button', { name: '2 Änderungen übernehmen' })).toBeTruthy();
   });
 });
+
+describe('CommitStep: Festgeld-Summen', () => {
+  test('eine zugeordnete Summenzeile zählt als ein geänderter Stand', () => {
+    const sum: DepositDiffRow = {
+      key: 'deposit:2026-06#summe', name: 'Summe', depositId: null, status: 'excel_changed',
+      excel: { cents: 300100, expression: null }, app: { cents: 300000, expression: null }, base: { cents: 300000, expression: null },
+      defaultAction: 'take_excel', allowed: ['take_excel', 'keep_app'], assign: 4,
+      parts: [
+        { depositId: 4, name: 'Festgeld Nord', cents: 100000, eligible: true },
+        { depositId: 5, name: 'Festgeld Süd', cents: 200000, eligible: true },
+      ],
+    };
+    const onlySum: SheetDiff[] = [{ ...diffs[0]!, rows: [], counts: { ...diffs[0]!.counts, new: 0, unchanged: 0, excel_changed: 0, conflict: 0, missing_in_excel: 0, ignored: 0 }, deposits: [sum] }];
+    render(
+      <CommitStep
+        api={{ commit: vi.fn() } as unknown as ImportsApi}
+        session={session}
+        body={{ ...body, depositAssignments: { 'deposit:2026-06#summe': 4 } }}
+        diffs={onlySum}
+        decisions={{}}
+        bookId="book-1"
+        onNavigate={vi.fn()}
+        onAnother={vi.fn()}
+      />,
+    );
+    expect(tiles()).toEqual(['0Neu', '0Aktualisiert', '0Gelöscht', '0Ignoriert', '1Festgeld-Stände']);
+    expect(screen.getByRole('button', { name: '1 Änderungen übernehmen' })).toBeTruthy();
+  });
+});
