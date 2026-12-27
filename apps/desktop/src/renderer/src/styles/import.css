@@ -247,8 +247,9 @@
 .commit .dlg-badge { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 12px; color: #fff;
   background: linear-gradient(145deg, var(--accent), color-mix(in srgb, var(--accent) 55%, var(--brand-pink))); box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 35%, transparent); }
 .commit .dlg-badge .icon { width: 20px; height: 20px; }
-.commit-tiles { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
-.commit-tiles .tile { flex: 1 1 82px; min-width: 0; hyphens: auto; display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 14px; background: var(--line);
+/* Die Kachelhöhe liegt bei rund 108 px: schmaler als quadratisch wird keine Kachel, vorher bricht die Reihe um. */
+.commit-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); gap: 10px; }
+.commit-tiles .tile { min-width: 0; hyphens: auto; display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 14px; background: var(--line);
   animation: rise 300ms var(--ease-out) calc(var(--i, 0) * 45ms + 80ms) backwards; transition: opacity 150ms ease; }
 .commit-tiles .tile .icon { width: 16px; height: 16px; margin-bottom: 6px; }
 .commit-tiles .tile strong { font-size: 26px; font-weight: 600; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
