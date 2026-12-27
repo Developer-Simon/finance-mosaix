@@ -13,12 +13,13 @@ export function depositTargetOf(proposal: DepositProposal, chosen: Record<string
   return chosen[proposal.name] ?? proposal.target;
 }
 
-/** Auswahlwert: „id:4“ (Festgeld), „savings:9“ (Tagesgeld), „new“, „newSavings“ oder „skip“. */
+/** Auswahlwert: „id:4“ (Festgeld), „sum:4,5“ (Summe), „savings:9“ (Tagesgeld), „new“, „newSavings“ oder „skip“. */
 function valueOf(target: DepositTarget): string {
   if ('skip' in target) return 'skip';
   if ('create' in target) return 'new';
   if ('createSavings' in target) return 'newSavings';
   if ('savingsAccountId' in target) return `savings:${target.savingsAccountId}`;
+  if ('depositIds' in target) return `sum:${target.depositIds.join(',')}`;
   return `id:${target.depositId}`;
 }
 
@@ -26,6 +27,7 @@ function targetOf(value: string, name: string): DepositTarget {
   if (value === 'skip') return { skip: true };
   if (value === 'new') return { create: { name: name.trim() } };
   if (value === 'newSavings') return { createSavings: true };
+  if (value.startsWith('sum:')) return { depositIds: value.slice(4).split(',').map(Number) };
   const id = Number(value.slice(value.indexOf(':') + 1));
   return value.startsWith('savings:') ? { savingsAccountId: id } : { depositId: id };
 }

@@ -33,6 +33,7 @@ export interface CommitRequest {
   deposits?: Record<string, DepositTarget>;   // Excel-Festgeldname → Festgeld; fehlt er, gilt Vorschlag
   decisions: Record<string, RowAction>;       // DiffRow.key → Aktion; fehlende → defaultAction
   depositKinds?: Record<string, StandKind>;    // DepositDiffRow.key → Einordnung; fehlende → Vorschlag
+  depositAssignments?: Record<string, number>; // DepositDiffRow.key (Summenzeile) → Festgeld, dem die Differenz gehört
 }
 export interface CommitResult { created: number; updated: number; deleted: number; ignored: number; skipped: number; balances: number; deposits: number; backupFile: string; canUndo: boolean; canRedo: boolean }
 

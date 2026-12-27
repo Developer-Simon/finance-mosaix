@@ -11,9 +11,13 @@ import type { ParsedBalance, ParsedSheet } from './types';
 /** Ziel eines Excel-Festgelds: vorhandenes Festgeld, neues Festgeld oder überspringen. */
 export type DepositTarget =
   | { depositId: number } | { create: { name: string; terms?: DepositTerms } } | { skip: true }
+  // Summenzeile: mindestens zwei Festgelder, deren Summe der Excel-Wert ist.
+  | { depositIds: number[] }
   // Die Stände gehören zu einem Tagesgeld: vorhandenes Konto oder ein neues mit dem Excel-Namen.
   | { savingsAccountId: number } | { createSavings: true };
 export interface DepositProposal { name: string; target: DepositTarget; source: 'saved' | 'name' | 'savings' | 'new'; sheet: string; cents: number }
+/** Festgeld hinter einer Summenzeile. eligible: die Differenz darf auf diesem Festgeld landen. */
+export interface SumPart { depositId: number; name: string; cents: number; eligible: boolean }
 // key `deposit:<Monat>#<Name klein>`, bei missing_in_excel `deposit:<Monat>#gone:<Name klein>`.
 export interface DepositDiffRow {
   key: string; name: string; depositId: number | null; status: DiffStatus;
@@ -21,6 +25,10 @@ export interface DepositDiffRow {
   defaultAction: DiffAction | null; allowed: DiffAction[]; outside?: true;
   /** Veränderung zum Vormonat, die als Zins oder Ein-/Auszahlung eingeordnet werden kann, und der Vorschlag dazu. */
   diffCents?: number; suggested?: StandKind;
+  /** Summenzeile: die Festgelder dahinter. depositId ist dann null. */
+  parts?: SumPart[];
+  /** Summenzeile: das Festgeld, dem die Differenz gehört, sofern eindeutig. */
+  assign?: number | null;
 }
 
 /** Monat eines Blatts: der gewählte Monat, sonst der Blattname. */
