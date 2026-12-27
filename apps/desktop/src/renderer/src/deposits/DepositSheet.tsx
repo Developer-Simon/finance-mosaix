@@ -266,7 +266,7 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
                     <button type="button" className="btn" onClick={() => update(null, t('deposits.toast.reopened'))}>{t('deposits.reopen')}</button>
                   )}
                   {deposit.terms === null && closedOn === null && (
-                    <button type="button" className="btn" onClick={() => void toSavings()}>{t('deposits.toSavings')}</button>
+                    <button type="button" className="btn with-icon" onClick={() => void toSavings()}><Icon name="wallet" />{t('deposits.toSavings')}</button>
                   )}
                   <button type="button" className="btn with-icon" onClick={() => setSplitting(true)}><Icon name="split" />{t('deposits.split')}</button>
                 </div>
