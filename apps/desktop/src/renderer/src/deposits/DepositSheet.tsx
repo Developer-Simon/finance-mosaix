@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import type { Account, CategoryNode, Deposit, DepositDetail, DepositRole, LinkCandidate } from '@mosaix/core';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Account, BookingShare, CategoryNode, Deposit, DepositDetail, DepositRole, LinkCandidate } from '@mosaix/core';
 import { formatCents } from '@mosaix/core/money';
 import type { DepositsApi } from '../api/deposits';
 import { errorText, t, useLocale } from '../i18n';
@@ -32,6 +32,8 @@ export interface DepositSheetProps {
   names: readonly string[];
   /** Kontonamen nach Konto-Id, für die Buchungen. */
   accountNames: ReadonlyMap<number, string>;
+  /** Alle Festgelder im Bericht, für die Anteile einer Buchung. */
+  deposits: { id: number; name: string }[];
   /** Alle Konten, für den Dialog „Buchung verknüpfen“. */
   accounts: Account[];
   onClose(): void;
@@ -45,7 +47,7 @@ export interface DepositSheetProps {
 }
 
 /** Ein Festgeld im Seitenblatt: Vertrag, Ende, Stände und Löschen. Dialoge liegen außerhalb der Leiste. */
-export function DepositSheet({ selected, api, month, today, revision, names, accountNames, accounts, onClose, commit, onEdit, onRenew, loadCategories, onConverted }: DepositSheetProps) {
+export function DepositSheet({ selected, api, month, today, revision, names, accountNames, deposits, accounts, onClose, commit, onEdit, onRenew, loadCategories, onConverted }: DepositSheetProps) {
   useLocale();
   const { id, open, asideRef, dismiss } = useSheet(selected, onClose);
 
@@ -130,8 +132,18 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
     onClose();
   };
 
-  const link = (candidate: LinkCandidate, role: DepositRole) => {
+  const depositNames = useMemo(() => new Map(deposits.map((d) => [d.id, d.name])), [deposits]);
+
+  /** Vorschlag mit Anteilen: die Anteile ersetzen alle Verknüpfungen, Anteile anderer Festgelder bleiben. */
+  const link = (candidate: LinkCandidate, role: DepositRole, shares?: BookingShare[]) => {
     if (deposit === undefined) return;
+    if (shares !== undefined) {
+      const others = candidate.shares
+        .filter((c) => !shares.some((s) => s.depositId === c.depositId))
+        .map(({ depositId, role: r, cents }) => ({ depositId, role: r, cents }));
+      void run(() => api.shareBooking(candidate.transactionId, [...shares, ...others]), t('deposits.toast.shared'));
+      return;
+    }
     void run(() => api.link(deposit.id, candidate.transactionId, role), t(`deposits.toast.linked.${role}`));
   };
 
@@ -139,6 +151,12 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
   const linkPicked = async (candidate: LinkCandidate, role: DepositRole): Promise<void> => {
     if (deposit === undefined || busy.current) throw new Error('a deposit step is running');
     await step(() => api.link(deposit.id, candidate.transactionId, role), t(`deposits.toast.linked.${role}`));
+  };
+
+  /** Verteilt aus dem Dialog; Fehler gehen zurück an den Dialog, der sie zeigt. */
+  const sharePicked = async (transactionId: number, shares: BookingShare[]): Promise<void> => {
+    if (deposit === undefined || busy.current) throw new Error('a deposit step is running');
+    await step(() => api.shareBooking(transactionId, shares), t('deposits.toast.shared'));
   };
 
   const unlink = (transactionId: number) => {
@@ -217,6 +235,7 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
                   bookings={d.bookings}
                   suggestions={d.suggestions}
                   accountNames={accountNames}
+                  depositNames={depositNames}
                   onLink={link}
                   onOther={() => setPicking(true)}
                   onUnlink={unlink}
@@ -289,8 +308,10 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
         <LinkDialog
           api={api}
           deposit={deposit}
+          deposits={deposits}
           accounts={accounts}
           onLink={linkPicked}
+          onShare={sharePicked}
           onClose={() => setPicking(false)}
         />
       )}

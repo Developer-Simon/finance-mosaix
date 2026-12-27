@@ -20,10 +20,12 @@ beforeEach(() => {
 /** Vertrag: 15.000 € zu 2,75 % ab 01.06.2026 für 12 Monate, Zinsen am Ende. Fällig am 01.06.2027. */
 const TERMS: DepositTerms = { principalCents: 1500000, rateMilli: 2750, start: '2026-06-01', months: 12, mode: 'end' };
 const SUEDBANK: Deposit = { id: 1, name: 'Südbank', terms: TERMS, closedOn: null, sortOrder: 0 };
+const NORD: Deposit = { id: 2, name: 'Nordbank', terms: TERMS, closedOn: null, sortOrder: 1 };
 const OHNE_VERTRAG: Deposit = { ...SUEDBANK, terms: null };
 
 const ANLAGE: LinkCandidate = { transactionId: 12, date: '2025-12-15', text: 'Anlage Südbank', accountId: 1, cents: -1500000, openCents: -1500000, shares: [] };
 const RUECK: LinkCandidate = { transactionId: 11, date: '2026-12-16', text: 'Rückzahlung Südbank', accountId: 1, cents: 1542000, openCents: 1542000, shares: [] };
+const TEIL: LinkCandidate = { transactionId: 31, date: '2026-10-02', text: 'Sparen Oktober', accountId: 1, cents: 2500000, openCents: 500000, shares: [{ depositId: 2, name: 'Nordbank', role: 'repayment', cents: 2000000 }] };
 const MIETE: LinkCandidate = { transactionId: 21, date: '2026-11-03', text: 'Miete Dezember', accountId: 1, cents: -95000, openCents: -95000, shares: [] };
 
 /** Bericht für Dezember 2026, heute ist der 23.12.2026. Ein Festgeld: Südbank. */
@@ -80,6 +82,7 @@ function fakeApi(over: Record<string, unknown> = {}) {
     setStand: vi.fn(async () => OK),
     link: vi.fn(async () => OK),
     unlink: vi.fn(async () => OK),
+    shareBooking: vi.fn(async () => OK),
     update: vi.fn(async () => OK),
     remove: vi.fn(async () => OK),
     create: vi.fn(async () => ({ ...OK, id: 9 })),
@@ -332,5 +335,145 @@ describe('Buchung wählen: Fehler und Schließen', () => {
     await user.keyboard('{Escape}');
     await waitFor(() => expect(dialogEl()).toBeNull());
     expect(sheetEl().classList.contains('on')).toBe(true);
+  });
+});
+
+/** Zwei Festgelder im Bericht: Südbank und Nordbank. */
+function zwei(month = '2026-12'): DepositReport {
+  const entry = (deposit: Deposit) => ({
+    deposit,
+    maturity: '2027-06-01',
+    closeDate: null,
+    due: false,
+    stand: { cents: 1520000, expression: null, kind: 'computed' },
+    suggestedCents: null,
+  });
+  return report({ month, deposits: [entry(SUEDBANK), entry(NORD)] } as Partial<DepositReport>);
+}
+
+describe('Buchung verteilen: Aufteilung im Dialog', () => {
+  test('Betragsfelder tragen den Festgeldnamen sichtbar; das aktuelle ist mit dem offenen Rest vorausgefüllt', async () => {
+    const user = userEvent.setup();
+    renderScreen(fakeApi({ report: vi.fn(async (month: string) => zwei(month)), candidates: vi.fn(async () => [RUECK]) }));
+    const dlg = await openDialog(user);
+    await user.click(await dlg.findByRole('radio', { name: /Rückzahlung Südbank/ }));
+    await user.click(dlg.getByRole('button', { name: 'Auf mehrere verteilen' }));
+    expect((dlg.getByRole('textbox', { name: 'Südbank' }) as HTMLInputElement).value).toBe('15.420,00');
+    expect((dlg.getByRole('textbox', { name: 'Nordbank' }) as HTMLInputElement).value).toBe('');
+  });
+
+  test('Speichern ruft shareBooking mit Beträgen im Vorzeichen der Buchung', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({ report: vi.fn(async (month: string) => zwei(month)) });
+    renderScreen(api);
+    const dlg = await openDialog(user);
+    await user.click(await dlg.findByRole('radio', { name: /Anlage Südbank/ }));
+    await user.click(dlg.getByRole('button', { name: 'Auf mehrere verteilen' }));
+    await user.clear(dlg.getByRole('textbox', { name: 'Südbank' }));
+    await user.type(dlg.getByRole('textbox', { name: 'Südbank' }), '-10.000,00');
+    await user.type(dlg.getByRole('textbox', { name: 'Nordbank' }), '-5.000,00');
+    await user.click(dlg.getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(dialogEl()).toBeNull());
+    expect(api.shareBooking).toHaveBeenCalledWith(12, [
+      { depositId: 1, role: 'open', cents: -1000000 },
+      { depositId: 2, role: 'open', cents: -500000 },
+    ]);
+    expect(api.link).not.toHaveBeenCalled();
+  });
+
+  test('„Offen“ rechnet die Eingaben mit; eine zu große Summe sperrt „Speichern“', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({ report: vi.fn(async (month: string) => zwei(month)), candidates: vi.fn(async () => [RUECK]) });
+    renderScreen(api);
+    const dlg = await openDialog(user);
+    await user.click(await dlg.findByRole('radio', { name: /Rückzahlung Südbank/ }));
+    await user.click(dlg.getByRole('button', { name: 'Auf mehrere verteilen' }));
+    const save = dlg.getByRole('button', { name: 'Speichern' }) as HTMLButtonElement;
+    await user.type(dlg.getByRole('textbox', { name: 'Nordbank' }), '1,00');
+    expect(save.disabled).toBe(true);
+    await user.clear(dlg.getByRole('textbox', { name: 'Südbank' }));
+    await user.type(dlg.getByRole('textbox', { name: 'Südbank' }), '10.000,00');
+    await user.clear(dlg.getByRole('textbox', { name: 'Nordbank' }));
+    await user.type(dlg.getByRole('textbox', { name: 'Nordbank' }), '5.000,00');
+    expect(dlg.getByText('Offen: 420,00 €')).toBeTruthy();
+    expect(save.disabled).toBe(false);
+    await user.click(save);
+    await waitFor(() => expect(dialogEl()).toBeNull());
+    expect(api.shareBooking).toHaveBeenCalledWith(11, [
+      { depositId: 1, role: 'repayment', cents: 1000000 },
+      { depositId: 2, role: 'repayment', cents: 500000 },
+    ]);
+  });
+
+  test('teilweise verteilte Buchung zeigt „offen 5.000,00 € von 25.000,00 €“', async () => {
+    const user = userEvent.setup();
+    renderScreen(fakeApi({ candidates: vi.fn(async () => [TEIL]) }));
+    const dlg = await openDialog(user);
+    expect(await dlg.findByText('offen 5.000,00 € von 25.000,00 €')).toBeTruthy();
+  });
+});
+
+describe('Buchung verteilen: Vorschläge und Anzeige', () => {
+  const SPLIT: LinkCandidate = {
+    ...RUECK,
+    shares: [
+      { depositId: 1, name: 'Südbank', role: 'repayment', cents: 1000000 },
+      { depositId: 2, name: 'Nordbank', role: 'repayment', cents: 542000 },
+    ],
+  };
+
+  test('Vorschlag mit shares nennt alle Festgelder mit Betrag; „Verknüpfen“ ruft shareBooking mit genau diesen Teilen', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({
+      report: vi.fn(async (month: string) => zwei(month)),
+      detail: vi.fn(async () => detail({
+        suggestions: [{
+          role: 'repayment',
+          date: '2026-12-16',
+          candidates: [SPLIT],
+          shares: [{ depositId: 1, role: 'repayment', cents: 1000000 }, { depositId: 2, role: 'repayment', cents: 542000 }],
+        }],
+      })),
+    });
+    renderScreen(api);
+    const s = within(await openSheet(user));
+    expect(s.getByText('Nordbank')).toBeTruthy();
+    await user.click(s.getByRole('button', { name: 'Verknüpfen' }));
+    await waitFor(() => expect(api.shareBooking).toHaveBeenCalledTimes(1));
+    expect(api.shareBooking).toHaveBeenCalledWith(11, [
+      { depositId: 1, role: 'repayment', cents: 1000000 },
+      { depositId: 2, role: 'repayment', cents: 542000 },
+    ]);
+    expect(api.link).not.toHaveBeenCalled();
+  });
+
+  test('Vorschlag ohne Anteile des anderen Festgelds behält dessen Anteile', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({
+      report: vi.fn(async (month: string) => zwei(month)),
+      detail: vi.fn(async () => detail({
+        suggestions: [{ role: 'repayment', date: '2026-12-16', candidates: [SPLIT], shares: [{ depositId: 1, role: 'repayment', cents: 1000000 }] }],
+      })),
+    });
+    renderScreen(api);
+    const s = within(await openSheet(user));
+    await user.click(s.getByRole('button', { name: 'Verknüpfen' }));
+    await waitFor(() => expect(api.shareBooking).toHaveBeenCalledTimes(1));
+    expect(api.shareBooking).toHaveBeenCalledWith(11, [
+      { depositId: 1, role: 'repayment', cents: 1000000 },
+      { depositId: 2, role: 'repayment', cents: 542000 },
+    ]);
+  });
+
+  test('verknüpfte Buchung mit Teilbetrag zeigt „Teil von 15.420,00 €“ und bei check „Aufteilung prüfen“', async () => {
+    const user = userEvent.setup();
+    renderScreen(fakeApi({
+      detail: vi.fn(async () => detail({
+        bookings: [{ transactionId: 11, role: 'repayment', date: '2026-12-16', text: 'Rückzahlung Südbank', accountId: 1, cents: 1000000, totalCents: 1542000, check: true }],
+      })),
+    }));
+    const s = within(await openSheet(user));
+    expect(await s.findByText(/Teil von 15\.420,00 €/)).toBeTruthy();
+    expect(s.getByText('Aufteilung prüfen')).toBeTruthy();
   });
 });

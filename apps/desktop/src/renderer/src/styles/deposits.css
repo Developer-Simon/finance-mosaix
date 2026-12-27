@@ -223,3 +223,6 @@
 @media (prefers-contrast: more) {
   .dep-card, .dep-sheet { outline: 1px solid var(--text-2); }
 }
+.dep-share { display: grid; gap: 8px; margin-top: 8px; }
+.dep-share .dep-share-field { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; color: var(--text); }
+.dep-share .dep-share-field input { width: 9em; text-align: right; }
