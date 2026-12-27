@@ -17,9 +17,9 @@ interface Props {
   onAnother(): void;
 }
 
-/** Zählt die Aktionen: Entscheidung, sonst Standardaktion der Zeile. Kontostände zählen getrennt. */
+/** Zählt die Aktionen: Entscheidung, sonst Standardaktion der Zeile. Kontostände und Festgelder zählen getrennt. */
 function tally(diffs: SheetDiff[], decisions: Record<string, RowAction>) {
-  const counts = { added: 0, updated: 0, deleted: 0, ignored: 0, balances: 0 };
+  const counts = { added: 0, updated: 0, deleted: 0, ignored: 0, balances: 0, deposits: 0 };
   for (const diff of diffs) {
     for (const row of diff.rows) {
       const action = decisions[row.key] ?? row.defaultAction;
@@ -33,6 +33,11 @@ function tally(diffs: SheetDiff[], decisions: Record<string, RowAction>) {
       if (balance.status === 'unchanged') continue;
       if (action === 'add' || action === 'take_excel') counts.balances++;
     }
+    for (const deposit of diff.deposits) {
+      const action = decisions[deposit.key] ?? deposit.defaultAction;
+      if (deposit.status === 'unchanged') continue;
+      if (action === 'add' || action === 'take_excel' || action === 'end') counts.deposits++;
+    }
   }
   return counts;
 }
@@ -43,7 +48,7 @@ export function CommitStep({ api, session, body, diffs, decisions, bookId, onNav
   const [done, setDone] = useState<CommitResult | null>(null);
 
   const counts = tally(diffs, decisions);
-  const changes = counts.added + counts.updated + counts.deleted + counts.balances;
+  const changes = counts.added + counts.updated + counts.deleted + counts.balances + counts.deposits;
 
   async function onCommit() {
     setBusy(true);
@@ -90,6 +95,7 @@ export function CommitStep({ api, session, body, diffs, decisions, bookId, onNav
     { key: 'deleted', icon: 'trash', value: counts.deleted, label: t('import.tile.deleted') },
     { key: 'ignored', icon: 'ban', value: counts.ignored, label: t('import.tile.ignored') },
     ...(counts.balances > 0 ? [{ key: 'balances', icon: 'bank' as const, value: counts.balances, label: t('import.tile.balances') }] : []),
+    ...(counts.deposits > 0 ? [{ key: 'deposits', icon: 'ledger' as const, value: counts.deposits, label: t('import.tile.deposits') }] : []),
   ];
 
   return (

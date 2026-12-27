@@ -7,14 +7,14 @@ export interface BulkDecisions {
 }
 
 /**
- * Setzt `action` für alle sichtbaren Zeilen eines Blatts (Buchungen und Kontostände, Status ≠ unchanged),
+ * Setzt `action` für alle sichtbaren Zeilen eines Blatts (Buchungen, Kontostände und Festgelder, Status ≠ unchanged),
  * sofern die Zeile sie erlaubt. Nicht erlaubte Zeilen zählen als übersprungen.
  */
 export function bulkDecisions(sheet: SheetDiff, action: DiffAction): BulkDecisions {
   const decisions: Record<string, DiffAction> = {};
   let applied = 0;
   let skipped = 0;
-  for (const row of [...sheet.rows, ...sheet.balances]) {
+  for (const row of [...sheet.rows, ...sheet.balances, ...sheet.deposits]) {
     if (row.status === 'unchanged') continue;
     if (row.allowed.includes(action)) {
       decisions[row.key] = action;

@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import type { BalanceDiffRow, CanonRow, CommitBody, CommitResult, DiffAction, DiffRow, ImportSession, ImportsApi, SheetDiff } from '../../src/renderer/src/api/imports';
+import type { BalanceDiffRow, CanonRow, CommitBody, CommitResult, DepositDiffRow, DiffAction, DiffRow, ImportSession, ImportsApi, SheetDiff } from '../../src/renderer/src/api/imports';
 import { CommitStep } from '../../src/renderer/src/import/CommitStep';
 import { accounts, cats } from './fixtures';
 
@@ -44,6 +44,7 @@ const diffs: SheetDiff[] = [
     sheet: 'Juni 2026',
     month: '2026-06',
     balances: [],
+    deposits: [],
     counts: { new: 1, unchanged: 1, excel_changed: 1, app_changed: 0, conflict: 0, missing_in_excel: 0, ignored: 1 },
     rows: [
       row({
@@ -76,10 +77,10 @@ const session = {
   accounts: [],
 } as unknown as ImportSession;
 
-const body: CommitBody = { sheets: [], columns: {}, accounts: {}, bankAccounts: {}, decisions };
+const body: CommitBody = { sheets: [], columns: {}, accounts: {}, bankAccounts: {}, deposits: {}, decisions };
 
 const result: CommitResult = {
-  created: 1, updated: 1, deleted: 0, ignored: 1, skipped: 0, balances: 0,
+  created: 1, updated: 1, deleted: 0, ignored: 1, skipped: 0, balances: 0, deposits: 0,
   backupFile: 'backup.db', canUndo: true, canRedo: false,
 };
 
@@ -160,5 +161,28 @@ describe('CommitStep', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Weitere Datei importieren' }));
     expect(onAnother).toHaveBeenCalledTimes(1);
+  });
+
+  test('Festgeld-Änderungen allein ergeben eine Übernahme und eine eigene Kachel', () => {
+    const deposits: DepositDiffRow[] = [
+      { key: 'deposit:2026-06#a', name: 'Festgeld A', depositId: null, status: 'new', excel: { cents: 100, expression: null }, app: null, base: null, defaultAction: 'add', allowed: ['add', 'skip'] },
+      { key: 'deposit:2026-06#b', name: 'Festgeld B', depositId: 2, status: 'missing_in_excel', excel: null, app: { cents: 100, expression: null }, base: null, defaultAction: 'end', allowed: ['keep', 'end'] },
+    ];
+    const onlyDeposits: SheetDiff[] = [{ ...diffs[0]!, rows: [], counts: { ...diffs[0]!.counts, new: 0, unchanged: 0, excel_changed: 0, conflict: 0, missing_in_excel: 0, ignored: 0 }, deposits }];
+    const api = { commit: vi.fn() } as unknown as ImportsApi;
+    render(
+      <CommitStep
+        api={api}
+        session={session}
+        body={body}
+        diffs={onlyDeposits}
+        decisions={{}}
+        bookId="book-1"
+        onNavigate={vi.fn()}
+        onAnother={vi.fn()}
+      />,
+    );
+    expect(tiles()).toEqual(['0Neu', '0Aktualisiert', '0Gelöscht', '0Ignoriert', '2Festgeld-Stände']);
+    expect(screen.getByRole('button', { name: '2 Änderungen übernehmen' })).toBeTruthy();
   });
 });

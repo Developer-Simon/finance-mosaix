@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { Account, CategoryKind, CategoryNode } from '@mosaix/core';
-import type { AccountProposal, AccountTarget, BankTarget, CategoryTarget, ImportSession } from '../api/imports';
+import type { AccountProposal, AccountTarget, BankTarget, CategoryTarget, DepositProposal, DepositTarget, ImportSession } from '../api/imports';
 import { ChoiceEditor, type Choice } from '../ledger/ChoiceEditor';
 import { categoryPath } from '../ledger/listModel';
 import { t, type MessageKey } from '../i18n';
@@ -8,6 +8,10 @@ import { issueText } from './labels';
 import {
   BankTargets, followAccountRename, hasBlankBankName, hasDuplicateBank, resolveBankTargets, type BookingOption,
 } from './BankTargets';
+import {
+  DepositTargets, depositTargetOf, hasBlankDepositName, hasDuplicateDeposit,
+} from './DepositTargets';
+import { termsOf, type TermsDraft } from './depositTerms';
 
 export interface SheetChoice { selected: boolean; month: string }
 /** Vom Nutzer geänderte Zuordnung; nicht geänderte Werte kommen aus dem Vorschlag der Sitzung. */
@@ -16,6 +20,15 @@ export interface Mapping {
   columns: Record<string, CategoryTarget>;
   accounts: Record<string, AccountTarget>;
   bankAccounts: Record<string, BankTarget>;
+  deposits: Record<string, DepositTarget>;
+  /** Eingaben der Vertragsfelder neuer Festgelder. */
+  terms: Record<string, TermsDraft>;
+}
+/** Vorgaben der Vertragsfelder: erster Excel-Stand, Beginn am Ersten seines Monats. */
+export function termsDefaults(session: ImportSession, mapping: Mapping, proposal: DepositProposal): { cents: number; start: string } {
+  const sheet = session.sheets.find((s) => s.name === proposal.sheet);
+  const month = sheet ? parseMonthInput(sheetChoice(mapping, sheet).month) : null;
+  return { cents: proposal.cents, start: month === null ? '' : `${month}-01` };
 }
 export interface AccountRow { key: string; name: string | null; target: AccountTarget }
 
@@ -224,6 +237,7 @@ export function MappingStep({
   const booking = bookingOptions(accounts, rows, mapping);
   const bankTargets = resolveBankTargets(session.bankAccounts, mapping.bankAccounts, booking);
   const bankValues = Object.values(bankTargets);
+  const depositValues = session.deposits.map((p) => depositTargetOf(p, mapping.deposits));
   const canNext = !busy
     && selected.length > 0
     && selected.every((sheet) => parseMonthInput(sheetChoice(mapping, sheet).month) !== null)
@@ -232,7 +246,11 @@ export function MappingStep({
       return !('create' in target) || target.create.name.trim() !== '';
     })
     && !hasBlankBankName(bankValues)
-    && !hasDuplicateBank(bankValues);
+    && !hasDuplicateBank(bankValues)
+    && !hasBlankDepositName(depositValues)
+    && !hasDuplicateDeposit(depositValues)
+    && !session.deposits.some((p) => 'create' in depositTargetOf(p, mapping.deposits)
+      && termsOf(mapping.terms[p.name], termsDefaults(session, mapping, p)) === 'invalid');
 
   const setSheet = (sheet: SheetInfo, patch: Partial<SheetChoice>) =>
     onMapping({ ...mapping, sheets: { ...mapping.sheets, [sheet.name]: { ...sheetChoice(mapping, sheet), ...patch } } });
@@ -386,6 +404,21 @@ export function MappingStep({
             chosen={mapping.bankAccounts}
             bookingOptions={booking}
             onPick={(name, target) => onMapping({ ...mapping, bankAccounts: { ...mapping.bankAccounts, [name]: target } })}
+          />
+        </section>
+      )}
+
+      {session.deposits.length > 0 && (
+        <section className="import-card">
+          <h2>{t('import.deposits')}</h2>
+          <DepositTargets
+            proposals={session.deposits}
+            chosen={mapping.deposits}
+            options={session.depositOptions}
+            onPick={(name, target) => onMapping({ ...mapping, deposits: { ...mapping.deposits, [name]: target } })}
+            drafts={mapping.terms}
+            defaultsOf={(proposal) => termsDefaults(session, mapping, proposal)}
+            onTerms={(name, draft) => onMapping({ ...mapping, terms: { ...mapping.terms, [name]: draft } })}
           />
         </section>
       )}

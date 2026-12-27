@@ -1,11 +1,11 @@
 import ExcelJS from 'exceljs';
 import { colToLetter } from '../import/formula';
 import { addCharts, type ChartSpec } from './charts';
+import { MONEY, writeDepositTable } from './depositTable';
 import { LABELS } from './labels';
 import { euroLiteral, excelFormulaOf } from './rows';
 import type { ExportCell, ExportMonth, ExportRow, YearModel } from './types';
 
-const MONEY = '#,##0.00 "€";[Red]-#,##0.00 "€"';
 const FIRST_CAT_COL = 3;   // Spalte C
 const FIRST_ROW = 5;       // erste Buchungszeile
 const SERIES_COLORS = ['4F46E5', '0D9488', 'EC4899', 'D97706', '0EA5E9', '65A30D', '8B5CF6', 'DC2626'];
@@ -64,6 +64,7 @@ function sizeMonthSheet(ws: ExcelJS.Worksheet, model: YearModel, month: ExportMo
     balances.push(moneyLength(run));
   }
   balances.push(...month.balances.flatMap((b) => (b.value === null ? [] : [moneyLength(b.value.cents)])));
+  balances.push(...month.deposits.map((d) => moneyLength(d.stand.cents)));
   balances.push(moneyLength(totals.reduce((sum, v) => sum + v, 0)));
 
   ws.getColumn(1).width = widthFor([String(month.rowCount).length], 6);
@@ -176,15 +177,16 @@ function writeMonthSheet(wb: ExcelJS.Workbook, model: YearModel, month: ExportMo
   ws.getCell(sums, cash).value = { formula: `SUM(C${sums}:${lastCatL}${sums})`, result: total / 100 };
   ws.getCell(sums, cash).numFmt = MONEY;
   underline(ws, sums, cash);
-  writeBalanceBlock(ws, model, month, layout, runCash);
+  const next = writeBalanceBlock(ws, model, month, layout, runCash);
+  if (month.deposits.length > 0) writeDepositTable(ws, model.language, month.deposits, { row: next, cash });
 }
 
 /**
  * Kontostandkontrolle unter der Bilanz: je erwartetem Bankkonto eine Zeile, eine Leerzeile, dann Summe
  * und Diff. Die Diff-Zeile bleibt leer, solange ein Stand fehlt. Ohne Bankkonto kein Block.
  */
-function writeBalanceBlock(ws: ExcelJS.Worksheet, model: YearModel, month: ExportMonth, layout: MonthLayout, lastCash: number): void {
-  if (month.balances.length === 0) return;
+function writeBalanceBlock(ws: ExcelJS.Worksheet, model: YearModel, month: ExportMonth, layout: MonthLayout, lastCash: number): number {
+  if (month.balances.length === 0) return layout.check;
   const labels = LABELS[model.language];
   const { cash, acct, check, last } = layout;
   const nameCol = cash - 2;
@@ -221,6 +223,7 @@ function writeBalanceBlock(ws: ExcelJS.Worksheet, model: YearModel, month: Expor
     result: complete ? (lastCash - total) / 100 : '',
   };
   ws.getCell(sum + 1, acct).numFmt = MONEY;
+  return sum + 3;   // zwei Zeilen unter der Diff-Zeile
 }
 
 /** Trennstrich über einer Summenzeile. */

@@ -1,0 +1,248 @@
+import type { Db } from '../db/database';
+import { findBankAccountByExcelName } from '../balances/bankAccounts';
+import { addMonths, closeDateOf, creditsOf, monthOf, standAt } from '../deposits/calc';
+import { findDepositByExcelName, listDeposits } from '../deposits/store';
+import type { DepositData, DepositTerms, StandKind } from '../deposits/types';
+import type { BalanceValue } from '../ledger/types';
+import { keyOf, sameValue } from './balanceReconcile';
+import type { DiffAction, DiffStatus } from './reconcile';
+import type { ParsedBalance, ParsedSheet } from './types';
+
+/** Ziel eines Excel-Festgelds: vorhandenes Festgeld, neues Festgeld oder überspringen. */
+export type DepositTarget = { depositId: number } | { create: { name: string; terms?: DepositTerms } } | { skip: true };
+export interface DepositProposal { name: string; target: DepositTarget; source: 'saved' | 'name' | 'savings' | 'new'; sheet: string; cents: number }
+// key `deposit:<Monat>#<Name klein>`, bei missing_in_excel `deposit:<Monat>#gone:<Name klein>`.
+export interface DepositDiffRow {
+  key: string; name: string; depositId: number | null; status: DiffStatus;
+  excel: BalanceValue | null; app: BalanceValue | null; base: BalanceValue | null;
+  defaultAction: DiffAction | null; allowed: DiffAction[]; outside?: true;
+  /** Veränderung zum Vormonat, die als Zins oder Ein-/Auszahlung eingeordnet werden kann, und der Vorschlag dazu. */
+  diffCents?: number; suggested?: StandKind;
+}
+
+/** Monat eines Blatts: der gewählte Monat, sonst der Blattname. */
+const monthOfSheet = (sheet: ParsedSheet): string => sheet.month ?? sheet.name;
+
+/** Schlüssel-Lookup: erst exakt, danach ohne Groß/Klein. */
+function pick<T>(record: Record<string, T>, name: string): T | undefined {
+  if (Object.hasOwn(record, name)) return record[name];
+  const hit = Object.keys(record).find((key) => keyOf(key) === keyOf(name));
+  return hit === undefined ? undefined : record[hit];
+}
+
+/**
+ * Schlägt je Excel-Festgeldnamen (über alle Blätter, ohne Groß/Klein) ein Ziel vor:
+ * gespeicherter Alias, sonst gleicher Name, sonst ein Bankkonto der Art Sparen bzw. gleicher Name in einer
+ * Kontostandkontrolle der Mappe überspringen, sonst neu anlegen.
+ */
+export function proposeDeposits(db: Db, sheets: ParsedSheet[]): DepositProposal[] {
+  const deposits = listDeposits(db);
+  const aliases = db.prepare('SELECT source_name, deposit_id FROM deposit_aliases').all() as
+    { source_name: string; deposit_id: number }[];
+  const balanceNames = new Set(sheets.flatMap((sheet) => (sheet.balances ?? []).map((b) => keyOf(b.name))));
+  const proposals: DepositProposal[] = [];
+  const seen = new Set<string>();
+  for (const sheet of sheets) {
+    for (const entry of sheet.deposits ?? []) {
+      const key = keyOf(entry.name);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const first = { sheet: sheet.name, cents: entry.cents };
+      const alias = aliases.find((a) => keyOf(a.source_name) === key);
+      if (alias) {
+        proposals.push({ ...first, name: entry.name, target: { depositId: alias.deposit_id }, source: 'saved' });
+        continue;
+      }
+      const named = deposits.find((d) => keyOf(d.deposit.name) === key);
+      if (named) {
+        proposals.push({ ...first, name: entry.name, target: { depositId: named.deposit.id }, source: 'name' });
+        continue;
+      }
+      const account = findBankAccountByExcelName(db, entry.name);
+      if ((account !== null && account.kind === 'savings') || balanceNames.has(key)) {
+        proposals.push({ ...first, name: entry.name, target: { skip: true }, source: 'savings' });
+        continue;
+      }
+      proposals.push({ ...first, name: entry.name, target: { create: { name: entry.name.trim() } }, source: 'new' });
+    }
+  }
+  return proposals;
+}
+
+/** Ziele je Excel-Name: angefragte Ziele haben Vorrang, sonst vorgeschlagene. */
+export function resolveDepositTargets(
+  db: Db, sheets: ParsedSheet[], requested: Record<string, DepositTarget> = {},
+): Record<string, DepositTarget> {
+  const targets: Record<string, DepositTarget> = {};
+  for (const proposal of proposeDeposits(db, sheets)) {
+    targets[proposal.name] = pick(requested, proposal.name) ?? proposal.target;
+  }
+  return targets;
+}
+
+/** Festgeld hinter einem Excel-Namen: id für den Vergleich, depositId nur bei vorhandenem Festgeld. */
+type Identity = { id: string; depositId: number | null; name: string };
+
+/**
+ * Abgleich der Festgeld-Blöcke. Zeilen je Blattname; die Blätter tragen ihren gewählten Monat.
+ * Fehlt ein Festgeld ab einem Monat in allen folgenden Blättern mit Block, gibt es eine Zeile `missing_in_excel`.
+ */
+export function reconcileDeposits(
+  db: Db, sheets: ParsedSheet[], targets: Record<string, DepositTarget>,
+): Map<string, DepositDiffRow[]> {
+  const deposits = listDeposits(db);
+  const byId = new Map<number, DepositData>(deposits.map((d) => [d.deposit.id, d]));
+  const defaults = resolveDepositTargets(db, sheets);
+  const targetOf = (name: string): DepositTarget => pick(targets, name) ?? pick(defaults, name) ?? { skip: true };
+
+  const result = new Map<string, DepositDiffRow[]>();
+  for (const sheet of sheets) result.set(sheet.name, []);
+
+  const blocks = sheets
+    .filter((sheet) => sheet.deposits !== null)
+    .sort((a, b) => (monthOfSheet(a) < monthOfSheet(b) ? -1 : monthOfSheet(a) > monthOfSheet(b) ? 1 : 0));
+
+  // Identität je Eintrag; übersprungene Namen gelten als vorhanden, wenn sie zu einem Festgeld gehören.
+  const identityOf = (name: string): Identity | null => {
+    const target = targetOf(name);
+    if ('depositId' in target) return { id: `id:${target.depositId}`, depositId: target.depositId, name };
+    if ('create' in target) return { id: `new:${keyOf(name)}`, depositId: null, name: target.create.name };
+    const deposit = findDepositByExcelName(db, name);
+    return deposit ? { id: `id:${deposit.id}`, depositId: deposit.id, name: deposit.name } : null;
+  };
+
+  // Je Block: Identität → Eintrag.
+  const presentAt = blocks.map((sheet) => {
+    const map = new Map<string, { identity: Identity; entry: ParsedBalance }>();
+    for (const entry of sheet.deposits ?? []) {
+      const identity = identityOf(entry.name);
+      if (identity !== null && !map.has(identity.id)) map.set(identity.id, { identity, entry });
+    }
+    return map;
+  });
+
+  // Zeilen je Eintrag.
+  blocks.forEach((sheet, index) => {
+    const month = monthOfSheet(sheet);
+    const rowsOfSheet = result.get(sheet.name)!;
+    for (const entry of sheet.deposits ?? []) {
+      const target = targetOf(entry.name);
+      if ('skip' in target) continue;
+      const E: BalanceValue = { cents: entry.cents, expression: entry.expression };
+      const key = `deposit:${month}#${keyOf(entry.name)}`;
+      const data = 'depositId' in target ? byId.get(target.depositId) : undefined;
+      // Stand des Vormonats: aus diesem Import, sonst aus der App.
+      const prevMonth = monthOf(addMonths(`${month}-01`, -1));
+      const identity = identityOf(entry.name)!;
+      const earlier = blocks.slice(0, index).findIndex((b) => monthOfSheet(b) === prevMonth);
+      const prev = (earlier >= 0 ? presentAt[earlier]!.get(identity.id)?.entry.cents : undefined)
+        ?? (data ? standAt(data, prevMonth).cents : 0);
+      const terms = data ? data.deposit.terms : 'create' in target ? target.create.terms ?? null : null;
+      const row: DepositDiffRow = data === undefined
+        ? {
+          key, name: entry.name, depositId: null, status: 'new', excel: E, app: null, base: null,
+          defaultAction: 'add', allowed: ['add', 'skip'],
+        }
+        : { key, name: entry.name, depositId: data.deposit.id, ...compare(data, month, E) };
+      rowsOfSheet.push({ ...row, ...classify(row, prev, month, terms) });
+    }
+  });
+
+  // Fehlt in Excel: je Festgeld einmal, ab dem ersten Monat, der in allen folgenden Blöcken fehlt.
+  const candidates = new Map<string, { identity: Identity; data: DepositData | null }>();
+  for (const data of deposits) {
+    if (closeDateOf(data) !== null) continue;
+    const id = `id:${data.deposit.id}`;
+    candidates.set(id, { identity: { id, depositId: data.deposit.id, name: data.deposit.name }, data });
+  }
+  for (const sheet of blocks) {
+    for (const entry of sheet.deposits ?? []) {
+      const identity = identityOf(entry.name);
+      if (identity === null || !identity.id.startsWith('new:')) continue;
+      candidates.set(identity.id, { identity, data: null });
+    }
+  }
+  for (const { identity, data } of candidates.values()) {
+    const presence = presentAt.map((map) => map.has(identity.id));
+    const last = presence.lastIndexOf(true);
+    const gone = last + 1;
+    if (gone >= blocks.length) continue;
+    const goneMonth = monthOfSheet(blocks[gone]!);
+    const lastEntry = last >= 0 ? presentAt[last]!.get(identity.id)!.entry : null;
+    const app: BalanceValue = lastEntry !== null
+      ? { cents: lastEntry.cents, expression: lastEntry.expression }
+      : { cents: data ? standAt(data, goneMonth).cents : 0, expression: null };
+    if (app.cents === 0) continue;
+    result.get(blocks[gone]!.name)!.push({
+      key: `deposit:${goneMonth}#gone:${keyOf(identity.name)}`, name: identity.name, depositId: identity.depositId,
+      status: 'missing_in_excel', excel: null, app, base: null, defaultAction: 'keep', allowed: ['keep', 'end'],
+    });
+  }
+  return result;
+}
+
+/** Einordnung nur für Zeilen, die einen geänderten Stand schreiben können. */
+function classify(
+  row: DepositDiffRow, prev: number, month: string, terms: DepositTerms | null,
+): Pick<DepositDiffRow, 'diffCents' | 'suggested'> {
+  if (row.status !== 'new' && row.status !== 'excel_changed' && row.status !== 'conflict') return {};
+  const diff = row.excel!.cents - prev;
+  if (prev === 0 || diff === 0 || row.excel!.cents === 0) return {};
+  const credit = terms !== null && creditsOf(terms).some((c) => monthOf(c.date) === month);
+  // Ohne Gutschrift laut Vertrag gilt ein kleiner Zuwachs (bis 8 %) als Zins.
+  const interest = diff > 0 && (credit || diff * 100 <= prev * 8);
+  return { diffCents: diff, suggested: interest ? 'interest' : 'flow' };
+}
+
+/** Vergleich eines Excel-Werts mit einem bestehenden Festgeld im Monat. */
+function compare(
+  data: DepositData, month: string, E: BalanceValue,
+): Pick<DepositDiffRow, 'status' | 'excel' | 'app' | 'base' | 'defaultAction' | 'allowed' | 'outside'> {
+  const { terms } = data.deposit;
+  const close = closeDateOf(data);
+  const stand = data.stands.find((s) => s.month === month);
+  const real = stand?.value ?? null;
+  const computed = standAt(data, month);
+  const computedValue: BalanceValue = { cents: computed.cents, expression: computed.expression };
+  const outside = (terms !== null && month < monthOf(terms.start)) || (close !== null && month >= monthOf(close));
+
+  if (outside) {
+    if (E.cents === 0) {
+      return { status: 'unchanged', excel: E, app: computedValue, base: null, defaultAction: 'take_excel', allowed: ['take_excel'] };
+    }
+    return {
+      status: 'app_changed', excel: E, app: computedValue, base: null, defaultAction: 'keep_app', allowed: ['keep_app'], outside: true,
+    };
+  }
+  if (terms === null && !data.stands.some((s) => s.value !== null && s.month <= month)) {
+    return { status: 'new', excel: E, app: null, base: null, defaultAction: 'add', allowed: ['add', 'skip'] };
+  }
+  if (real !== null) {
+    // Echter Stand wie bei Bankkonto-Kontoständen: Dreiwege-Vergleich mit dem Excel-Wert vom letzten Import.
+    const last = stand?.excel ?? null;
+    if (last === null) {
+      const same = sameValue(E, real);
+      return {
+        status: same ? 'unchanged' : 'conflict', excel: E, app: real, base: null,
+        defaultAction: same ? 'take_excel' : null, allowed: same ? ['take_excel'] : ['take_excel', 'keep_app'],
+      };
+    }
+    if (sameValue(E, real)) return { status: 'unchanged', excel: E, app: real, base: last, defaultAction: 'take_excel', allowed: ['take_excel'] };
+    if (sameValue(real, last)) {
+      return { status: 'excel_changed', excel: E, app: real, base: last, defaultAction: 'take_excel', allowed: ['take_excel', 'keep_app'] };
+    }
+    if (sameValue(E, last)) {
+      return { status: 'app_changed', excel: E, app: real, base: last, defaultAction: 'keep_app', allowed: ['keep_app', 'take_excel'] };
+    }
+    return { status: 'conflict', excel: E, app: real, base: last, defaultAction: null, allowed: ['take_excel', 'keep_app'] };
+  }
+  // Berechneter Stand: Excel gewinnt, sofern die App nicht schon einen Excel-Wert behalten hat.
+  const last = stand?.excel ?? null;
+  if (E.cents === computedValue.cents) {
+    return { status: 'unchanged', excel: E, app: computedValue, base: last, defaultAction: 'take_excel', allowed: ['take_excel'] };
+  }
+  if (last !== null && sameValue(E, last)) {
+    return { status: 'app_changed', excel: E, app: computedValue, base: last, defaultAction: 'keep_app', allowed: ['keep_app', 'take_excel'] };
+  }
+  return { status: 'excel_changed', excel: E, app: computedValue, base: last, defaultAction: 'take_excel', allowed: ['take_excel', 'keep_app'] };
+}

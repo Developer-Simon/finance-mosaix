@@ -27,6 +27,7 @@ export interface ParsedSheet {
   opening: { account: string | null; cents: number; derived?: boolean } | null;  // derived: Formel auf die Monatsübersicht der App
   issues: SheetIssue[];
   balances: ParsedBalance[] | null;                      // null = kein Block
+  deposits: ParsedBalance[] | null;                      // null = kein Block „Festgeld:“
 }
 export interface SkippedSheet { name: string; reason: 'no_ledger' | 'empty' }
 export interface ParsedWorkbook { sheets: ParsedSheet[]; skipped: SkippedSheet[]; sha256: string }

@@ -1,6 +1,8 @@
 import { balanceMonths, openingAccountId, sumOf } from '../balances/chain';
 import { expectedBankAccounts } from '../balances/report';
 import type { Db } from '../db/database';
+import { depositMonthRow } from '../deposits/monthRow';
+import { listDeposits } from '../deposits/store';
 import type { Transaction } from '../ledger/types';
 import { exportColumns } from './columns';
 import { exportFileName, monthSheetName } from './labels';
@@ -101,6 +103,8 @@ export function buildYearModel(db: Db, opts: ExportOptions): YearModel {
 
   // Excel-Summe eines Monats, falls gespeichert
   const storedTotal = db.prepare('SELECT amount_cents AS cents FROM opening_totals WHERE month = ?');
+  // Festgelder einmal laden, je Monat die Zeile berechnen
+  const deposits = withBookings ? listDeposits(db) : [];
   // Kontostände je Monat: nur die erwarteten Bankkonten des Monats, ohne Stand null
   const checkOf = db.prepare('SELECT amount_cents AS cents, expression FROM balance_checks WHERE bank_account_id = ? AND month = ?');
   const months: ExportMonth[] = [];
@@ -131,6 +135,10 @@ export function buildYearModel(db: Db, opts: ExportOptions): YearModel {
       balances: expectedBankAccounts(db, month).map((bank) => {
         const check = checkOf.get(bank.id, month) as { cents: number | null; expression: string | null } | undefined;
         return { name: bank.name, value: check?.cents == null ? null : { cents: check.cents, expression: check.expression } };
+      }),
+      deposits: deposits.flatMap((d) => {
+        const row = depositMonthRow(d, month);
+        return row === null ? [] : [row];
       }),
     });
   }

@@ -7,6 +7,7 @@ import type { LedgerApi } from '../api/ledger';
 import type { DraftBalances, UploadedStatement, StatementsApi } from '../api/statements';
 import { errorText, t, type MessageKey } from '../i18n';
 import { Steps } from '../ui/Steps';
+import { useScrollTop } from '../ui/useScrollTop';
 import type { ScreenId } from '../shell/nav';
 import { StatementFiles } from './StatementFiles';
 import { StatementAccounts } from './StatementAccounts';
@@ -81,6 +82,7 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
   const assistant = useContext(AssistantContext);
   const suggestions = assistant?.suggestions ?? NO_SUGGESTIONS;
   const setReview = assistant?.setReview;
+  const root = useScrollTop<HTMLDivElement>(step);
   const setStepReport = assistant?.setStep;
   const mode = assistant?.rows ?? 'uncategorised';
   const replaceRules = assistant?.replaceRules ?? false;
@@ -205,7 +207,7 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
   }
 
   return (
-    <div className="import-step statements">
+    <div className="import-step statements" ref={root}>
       <Steps steps={STEPS} current={STEP_INDEX[step]} />
       {step === 'files' && (
         <>

@@ -15,6 +15,9 @@ import { createAccount, listAccounts, updateAccount } from '../src/ledger/accoun
 import { createCategory } from '../src/ledger/categories';
 import { seedDefaults } from '../src/ledger/defaults';
 import { createTransaction, getTransaction, listTransactions } from '../src/ledger/transactions';
+import { standAt } from '../src/deposits/calc';
+import { listDeposits } from '../src/deposits/store';
+import type { DepositTerms } from '../src/deposits/types';
 
 const freshBook = () => {
   const db: Db = openDatabase(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mosaix-roundtrip-')), 'b.db'), null);
@@ -277,4 +280,64 @@ test('a renamed pair survives export and the original file', async () => {
   commitImport(db, history, backups.fn, req(source));
   expect(listAccounts(db)).toEqual(accountsBefore);
   expect(listBankAccounts(db)).toEqual(banksBefore);
+});
+
+// ---- Festgeld im Round-Trip ----
+
+const months2026 = Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, '0')}`);
+const END_TERMS: DepositTerms = { principalCents: 1_500_000, rateMilli: 2800, start: '2025-12-15', months: 12, mode: 'end' };
+const COMPOUND_TERMS: DepositTerms = { principalCents: 800_000, rateMilli: 2600, start: '2025-03-01', months: 36, mode: 'compound' };
+
+/** Summe der Festgeld-Stände eines Monats in Cent. */
+const totalStand = (db: Db, month: string): number =>
+  listDeposits(db).reduce((sum, d) => sum + standAt(d, month).cents, 0);
+
+/**
+ * Buch mit Bankkonto, Festgeld END (Rückzahlung am 2026-12-16 verknüpft), COMPOUND und einem Festgeld
+ * nur mit Excel-Ständen, davon einer mit Ausdruck.
+ */
+const depositBook = () => {
+  const built = freshBook();
+  const { db, history } = built;
+  const giro = createBankAccount(db, { name: 'Giro' });
+  db.prepare('INSERT INTO balance_checks (bank_account_id, month, amount_cents, expression, source) VALUES (?, ?, ?, ?, ?)')
+    .run(giro.id, '2026-03', 80000, null, 'manual');
+  setOpening(db, 'Bank', '2026-01', 100000);
+  createTransaction(db, {
+    date: '2026-01-10', accountId: accountId(db, 'Bank'), text: 'Einkauf',
+    lines: [{ categoryId: catId(db, 'Lebensmittel'), amountCents: -20000 }],
+  });
+  const repayment = createTransaction(db, {
+    date: '2026-12-16', accountId: accountId(db, 'Bank'), text: 'Rückzahlung',
+    lines: [{ categoryId: catId(db, 'Lebensmittel'), amountCents: 1_542_000 }],
+  });
+  history.apply([
+    { type: 'saveDeposit', depositId: 1, name: 'Festgeld END', terms: END_TERMS, closedOn: null },
+    { type: 'saveDeposit', depositId: 2, name: 'Festgeld COMPOUND', terms: COMPOUND_TERMS, closedOn: null },
+    { type: 'saveDeposit', depositId: 3, name: 'Festgeld Excel', terms: null, closedOn: null },
+    { type: 'linkDeposit', depositId: 1, transactionId: repayment.id, role: 'repayment' },
+    { type: 'setDepositStand', depositId: 3, month: '2026-02', value: { cents: 500_000, expression: null }, source: 'excel', excel: { cents: 500_000, expression: null } },
+    { type: 'setDepositStand', depositId: 3, month: '2026-05', value: { cents: 520_000, expression: '=5000+200' }, source: 'excel', excel: { cents: 520_000, expression: '=5000+200' } },
+  ]);
+  return built;
+};
+
+test.each(['de', 'en'] as const)('an exported year with deposits comes back unchanged (%s)', async (language) => {
+  const { db, history, backups } = depositBook();
+  const { data } = await exportYear(db, { year: 2026, withBookings: true, language });
+  const workbook = await parseWorkbook(data);
+  expect(workbook.sheets.flatMap((s) => s.issues)).toEqual([]);
+  const diffs = previewImport(db, allSheets(workbook, data));
+  expect(diffs.flatMap((d) => d.deposits).filter((r) => r.status !== 'unchanged')).toEqual([]);
+  const before = listDeposits(db);
+  commitImport(db, history, backups.fn, allSheets(workbook, data));
+  expect(listDeposits(db).map((d) => d.deposit)).toEqual(before.map((d) => d.deposit));
+});
+
+test('an exported year fills a new book with the same stands', async () => {
+  const source = depositBook();
+  const { data } = await exportYear(source.db, { year: 2026, withBookings: true, language: 'de' });
+  const fresh = freshBook();
+  commitImport(fresh.db, fresh.history, fresh.backups.fn, allSheets(await parseWorkbook(data), data));
+  for (const month of months2026) expect(totalStand(fresh.db, month)).toBe(totalStand(source.db, month));
 });

@@ -1,6 +1,8 @@
+import type { ReactNode } from 'react';
+
 export interface Choice<T> {
   value: T;
-  label: string;
+  label: ReactNode;
 }
 
 /** Segment-Steuerung für wenige, gleichrangige Optionen; die Markierung gleitet zur Auswahl. */

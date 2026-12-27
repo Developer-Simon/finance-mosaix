@@ -6,3 +6,4 @@ export * from './canon';
 export * from './reconcile';
 export * from './commit';
 export * from './balanceReconcile';
+export * from './depositReconcile';

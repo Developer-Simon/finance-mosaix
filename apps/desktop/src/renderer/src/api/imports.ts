@@ -9,6 +9,9 @@ import type {
   CategoryTarget,
   ColumnProposal,
   CommitResult,
+  DepositDiffRow,
+  DepositProposal,
+  DepositTarget,
   DiffAction,
   DiffLink,
   LinkAction,
@@ -35,6 +38,9 @@ export type {
   CategoryTarget,
   ColumnProposal,
   CommitResult,
+  DepositDiffRow,
+  DepositProposal,
+  DepositTarget,
   DiffAction,
   DiffLink,
   LinkAction,
@@ -56,6 +62,10 @@ export interface ImportSession {
   columns: ColumnProposal[];
   accounts: AccountProposal[];
   bankAccounts: BankProposal[];
+  /** Festgelder der Mappe aus den Blättern (Excel-Name, Vorschlag). */
+  deposits: DepositProposal[];
+  /** Alle vorhandenen Festgelder für die Auswahl. */
+  depositOptions: { id: number; name: string }[];
 }
 
 export interface PreviewBody {
@@ -63,10 +73,13 @@ export interface PreviewBody {
   columns: Record<string, CategoryTarget>;
   accounts: Record<string, AccountTarget>;
   bankAccounts: Record<string, BankTarget>;
+  deposits: Record<string, DepositTarget>;
 }
 
 export interface CommitBody extends PreviewBody {
   decisions: Record<string, RowAction>;
+  /** Einordnung geänderter Festgeld-Stände; fehlende Schlüssel nehmen den Vorschlag. */
+  depositKinds?: Record<string, 'interest' | 'flow'>;
 }
 
 export interface ImportsApi {

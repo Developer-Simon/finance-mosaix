@@ -945,6 +945,124 @@
           }
         }
       },
+      "DepositTarget": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "depositId"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "depositId": {
+                "type": "integer"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "create"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "create": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "terms": {
+                    "type": "object",
+                    "required": [
+                      "principalCents",
+                      "rateMilli",
+                      "start",
+                      "months",
+                      "mode"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "principalCents": {
+                        "type": "integer"
+                      },
+                      "rateMilli": {
+                        "type": "integer"
+                      },
+                      "start": {
+                        "type": "string"
+                      },
+                      "months": {
+                        "type": "integer"
+                      },
+                      "mode": {
+                        "type": "string",
+                        "enum": [
+                          "end",
+                          "compound",
+                          "payout"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "skip"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "skip": {
+                "enum": [
+                  true
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "DepositProposal": {
+        "type": "object",
+        "required": [
+          "name",
+          "target",
+          "source",
+          "sheet",
+          "cents"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sheet": {
+            "type": "string"
+          },
+          "cents": {
+            "type": "integer"
+          },
+          "target": {
+            "$ref": "#/components/schemas/DepositTarget"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "saved",
+              "name",
+              "savings",
+              "new"
+            ]
+          }
+        }
+      },
       "BalanceValue": {
         "type": "object",
         "required": [
@@ -1045,6 +1163,7 @@
               "keep_app",
               "keep",
               "delete",
+              "end",
               null
             ]
           },
@@ -1059,9 +1178,128 @@
                 "take_excel",
                 "keep_app",
                 "keep",
-                "delete"
+                "delete",
+                "end"
               ]
             }
+          }
+        }
+      },
+      "DepositDiffRow": {
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "depositId",
+          "status",
+          "excel",
+          "app",
+          "base",
+          "defaultAction",
+          "allowed"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "depositId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "unchanged",
+              "excel_changed",
+              "app_changed",
+              "conflict",
+              "missing_in_excel"
+            ]
+          },
+          "excel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BalanceValue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "app": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BalanceValue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "base": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BalanceValue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "defaultAction": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "add",
+              "skip",
+              "ignore",
+              "take_excel",
+              "keep_app",
+              "keep",
+              "delete",
+              "end",
+              null
+            ]
+          },
+          "allowed": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "add",
+                "skip",
+                "ignore",
+                "take_excel",
+                "keep_app",
+                "keep",
+                "delete",
+                "end"
+              ]
+            }
+          },
+          "outside": {
+            "enum": [
+              true
+            ]
+          },
+          "diffCents": {
+            "type": "integer"
+          },
+          "suggested": {
+            "type": "string",
+            "enum": [
+              "interest",
+              "flow"
+            ]
           }
         }
       },
@@ -1108,7 +1346,9 @@
           "skipped",
           "columns",
           "accounts",
-          "bankAccounts"
+          "bankAccounts",
+          "deposits",
+          "depositOptions"
         ],
         "additionalProperties": false,
         "properties": {
@@ -1163,6 +1403,31 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/BankProposal"
+            }
+          },
+          "deposits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DepositProposal"
+            }
+          },
+          "depositOptions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
             }
           }
         }
@@ -1361,7 +1626,8 @@
                   "take_excel",
                   "keep_app",
                   "keep",
-                  "delete"
+                  "delete",
+                  "end"
                 ]
               },
               {
@@ -1384,7 +1650,8 @@
                 "take_excel",
                 "keep_app",
                 "keep",
-                "delete"
+                "delete",
+                "end"
               ]
             }
           }
@@ -1397,7 +1664,8 @@
           "month",
           "rows",
           "counts",
-          "balances"
+          "balances",
+          "deposits"
         ],
         "additionalProperties": false,
         "properties": {
@@ -1417,6 +1685,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/BalanceDiffRow"
+            }
+          },
+          "deposits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DepositDiffRow"
             }
           },
           "counts": {
@@ -1466,6 +1740,7 @@
           "ignored",
           "skipped",
           "balances",
+          "deposits",
           "backupFile",
           "canUndo",
           "canRedo"
@@ -1488,6 +1763,9 @@
             "type": "integer"
           },
           "balances": {
+            "type": "integer"
+          },
+          "deposits": {
             "type": "integer"
           },
           "backupFile": {
@@ -7786,6 +8064,12 @@
                     "additionalProperties": {
                       "$ref": "#/components/schemas/BankTarget"
                     }
+                  },
+                  "deposits": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "$ref": "#/components/schemas/DepositTarget"
+                    }
                   }
                 }
               }
@@ -7946,6 +8230,22 @@
                       "$ref": "#/components/schemas/BankTarget"
                     }
                   },
+                  "deposits": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "$ref": "#/components/schemas/DepositTarget"
+                    }
+                  },
+                  "depositKinds": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string",
+                      "enum": [
+                        "interest",
+                        "flow"
+                      ]
+                    }
+                  },
                   "decisions": {
                     "type": "object",
                     "additionalProperties": {
@@ -7959,7 +8259,8 @@
                             "take_excel",
                             "keep_app",
                             "keep",
-                            "delete"
+                            "delete",
+                            "end"
                           ]
                         },
                         {

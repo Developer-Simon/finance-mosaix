@@ -121,8 +121,28 @@ const formatters: Record<ExportLanguage, Intl.NumberFormat> = {
 /** Anzeigetext: Formeln mit „=“, Beträge im Währungsformat, sonst der Zelltext. */
 function textOf(cell: ExcelJS.Cell, language: ExportLanguage): string {
   if (cell.type === ExcelJS.ValueType.Formula) return `=${cell.formula ?? ''}`;
+  if (cell.value instanceof Date) return dateTextOf(cell.value, language);
   if (typeof cell.value === 'number') {
-    return cell.numFmt?.includes('€') ? formatters[language].format(cell.value) : String(cell.value);
+    if (cell.numFmt?.includes('€')) return formatters[language].format(cell.value);
+    if (cell.numFmt?.includes('%')) return percentOf(cell.value, language);
+    return String(cell.value);
   }
   return cell.text;
+}
+
+/** Datum in UTC, wie es im Blatt steht: de 15.12.2026, en 2026-12-15. */
+function dateTextOf(date: Date, language: ExportLanguage): string {
+  const iso = date.toISOString().slice(0, 10);
+  if (language === 'en') return iso;
+  const [year, month, day] = iso.split('-');
+  return `${day}.${month}.${year}`;
+}
+
+/** Prozent mit zwei Nachkommastellen; de mit Komma und geschütztem Leerzeichen vor dem %-Zeichen. */
+const percentFormatters: Record<ExportLanguage, Intl.NumberFormat> = {
+  de: new Intl.NumberFormat('de-DE', { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 3 }),
+  en: new Intl.NumberFormat('en-US', { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 3 }),
+};
+function percentOf(value: number, language: ExportLanguage): string {
+  return percentFormatters[language].format(value).replace('\u00a0', ' ');
 }

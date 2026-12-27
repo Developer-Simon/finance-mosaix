@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Account, CategoryNode } from '@mosaix/core';
-import type { RowAction, ImportSession, ImportsApi, PreviewBody, SheetDiff } from '../api/imports';
+import type { RowAction, ImportSession, ImportsApi, CommitBody, PreviewBody, SheetDiff } from '../api/imports';
 import type { LedgerApi } from '../api/ledger';
 import { errorText, t, useLocale, type MessageKey } from '../i18n';
 import { FileStep } from './FileStep';
 import {
-  accountRows, accountTarget, bookingOptions, columnTarget, parseMonthInput, sheetChoice, MappingStep, type AccountRow, type Mapping,
+  accountRows, accountTarget, bookingOptions, columnTarget, parseMonthInput, sheetChoice, termsDefaults, MappingStep, type AccountRow, type Mapping,
 } from './MappingStep';
 import { resolveBankTargets } from './BankTargets';
+import { depositTargetOf } from './DepositTargets';
+import { termsOf } from './depositTerms';
 import { CommitStep } from './CommitStep';
 import { ReviewStep } from './ReviewStep';
 import { Steps } from '../ui/Steps';
+import { useScrollTop } from '../ui/useScrollTop';
 import type { ScreenId } from '../shell/nav';
 
 type Step = 'file' | 'sheets' | 'review' | 'commit';
@@ -18,13 +21,15 @@ type Step = 'file' | 'sheets' | 'review' | 'commit';
 const STEPS: readonly MessageKey[] = ['import.step.file', 'import.step.sheets', 'import.step.review', 'import.step.commit'];
 const STEP_INDEX: Record<Step, number> = { file: 0, sheets: 1, review: 2, commit: 3 };
 
-const EMPTY_MAPPING: Mapping = { sheets: {}, columns: {}, accounts: {}, bankAccounts: {} };
+type DepositKind = NonNullable<CommitBody['depositKinds']>[string];
+
+const EMPTY_MAPPING: Mapping = { sheets: {}, columns: {}, accounts: {}, bankAccounts: {}, deposits: {}, terms: {} };
 
 /** Vorbelegte Entscheidungen: jede Buchung und jeder Kontostand mit Standardaktion; Konflikte bleiben offen. */
 function defaultDecisions(diffs: SheetDiff[]): Record<string, RowAction> {
   const out: Record<string, RowAction> = {};
   for (const diff of diffs) {
-    for (const row of [...diff.rows, ...diff.balances]) {
+    for (const row of [...diff.rows, ...diff.balances, ...diff.deposits]) {
       if (row.defaultAction !== null) out[row.key] = row.defaultAction;
     }
   }
@@ -40,6 +45,12 @@ function previewBody(session: ImportSession, mapping: Mapping, rows: AccountRow[
     columns: Object.fromEntries(session.columns.map((column) => [column.label, columnTarget(mapping, column)])),
     accounts: Object.fromEntries(rows.map((row) => [row.key, accountTarget(mapping, row)])),
     bankAccounts: resolveBankTargets(session.bankAccounts, mapping.bankAccounts, bookingOptions(accounts, rows, mapping)),
+    deposits: Object.fromEntries(session.deposits.map((p) => {
+      const target = depositTargetOf(p, mapping.deposits);
+      if (!('create' in target)) return [p.name, target];
+      const terms = termsOf(mapping.terms[p.name], termsDefaults(session, mapping, p));
+      return [p.name, terms === null || terms === 'invalid' ? target : { create: { ...target.create, terms } }];
+    })),
   };
 }
 
@@ -63,6 +74,7 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
   const [error, setError] = useState<string | null>(null);
   const [diffs, setDiffs] = useState<SheetDiff[] | null>(null);
   const [decisions, setDecisions] = useState<Record<string, RowAction>>({});
+  const [depositKinds, setDepositKinds] = useState<Record<string, DepositKind>>({});
 
   useEffect(() => {
     let alive = true;
@@ -82,6 +94,7 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
     };
   }, [ledger]);
 
+  const root = useScrollTop<HTMLDivElement>(step);
   const rows = useMemo(() => (session ? accountRows(session.accounts, accounts) : []), [session, accounts]);
 
   function onUploaded(next: ImportSession) {
@@ -100,6 +113,7 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
       const result = await api.preview(session.importId, previewBody(session, mapping, rows, accounts));
       setDiffs(result.sheets);
       setDecisions(defaultDecisions(result.sheets));
+      setDepositKinds({});
       setStep('review');
     } catch (err) {
       setError(errorText(err));
@@ -127,7 +141,7 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
   }
 
   return (
-    <div className="import">
+    <div className="import" ref={root}>
       <Steps steps={STEPS} current={STEP_INDEX[step]} />
 
       {step === 'file' && <FileStep api={api} bookId={bookId} onUploaded={onUploaded} initialFile={initialFile} />}
@@ -152,6 +166,8 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
           decisions={decisions}
           onDecide={onDecide}
           onDecideMany={onDecideMany}
+          kinds={depositKinds}
+          onKind={(key, kind) => setDepositKinds((prev) => ({ ...prev, [key]: kind }))}
           onNext={() => setStep('commit')}
         />
       )}
@@ -159,7 +175,7 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
         <CommitStep
           api={api}
           session={session}
-          body={{ ...previewBody(session, mapping, rows, accounts), decisions }}
+          body={{ ...previewBody(session, mapping, rows, accounts), decisions, depositKinds }}
           diffs={diffs}
           decisions={decisions}
           bookId={bookId}

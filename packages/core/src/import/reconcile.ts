@@ -7,10 +7,11 @@ import type { CanonRow, MappingContext } from './canon';
 import { reconcileBalances } from './balanceReconcile';
 import type { BankTarget } from './balanceReconcile';
 import type { ParsedSheet } from './types';
+import type { DepositDiffRow } from './depositReconcile';
 import { uniqueMatches } from '../statements/match';
 
 export type DiffStatus = 'new' | 'unchanged' | 'excel_changed' | 'app_changed' | 'conflict' | 'missing_in_excel';
-export type DiffAction = 'add' | 'skip' | 'ignore' | 'take_excel' | 'keep_app' | 'keep' | 'delete';
+export type DiffAction = 'add' | 'skip' | 'ignore' | 'take_excel' | 'keep_app' | 'keep' | 'delete' | 'end';
 export type LinkAction = `link:${number}`;      // Excel-Zeile auf eine Buchung legen, wie take_excel
 export type RowAction = DiffAction | LinkAction;
 // Kandidat für eine Verknüpfung: Buchung aus einem Auszug oder offene Korrektur.
@@ -33,6 +34,7 @@ export interface BalanceDiffRow {
 export interface SheetDiff {
   sheet: string; month: string; rows: DiffRow[]; counts: Record<DiffStatus | 'ignored', number>;
   balances: BalanceDiffRow[];       // counts bleibt Sache der Buchungen
+  deposits: DepositDiffRow[];       // Festgelder des Blatts; counts bleibt Sache der Buchungen
 }
 
 interface Existing { tx: Transaction; excelNr: number; base: CanonRow; app: CanonRow }
@@ -255,5 +257,5 @@ export function reconcileSheet(
     counts.missing_in_excel++;
   });
 
-  return { sheet: sheet.name, month, rows, counts, balances: reconcileBalances(db, sheet, month, bankAccounts) };
+  return { sheet: sheet.name, month, rows, counts, balances: reconcileBalances(db, sheet, month, bankAccounts), deposits: [] };
 }
