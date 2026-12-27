@@ -48,7 +48,7 @@ See [Limits](../using/assistant.md#limits) on the assistant page for more.
 When a bank is not listed, a statement can be anonymized and submitted as a GitHub issue. The steps are:
 
 1. The anonymization runs on this computer. Nothing is uploaded.
-2. Each word of three or more characters that is not on the list of common statement words is replaced. Numbers of four or more digits, IBANs, e-mail addresses and codes are replaced as well. Dates and amounts are changed.
+2. Each word of three or more characters that is not on the list of common statement words is replaced. Numbers of four or more digits, IBANs, e-mail addresses and codes are replaced as well, including codes in groups such as `ABC_123_456`. A date of birth is replaced completely. It is recognized by its label or because it is at least 16 years old. In all other dates only the year is shifted, day and month stay. Amounts and percentages are changed. A term such as `12 months` is replaced. If the start date and the end date are recognized, the end date is calculated from the start date and the new term.
 3. The check looks for the own names entered in the dialog and for leftover values. If it finds one, the submission stops. The report on the finding stays in memory and is not saved.
 4. The anonymized PDF, a JSON file with the text items and a text file with the layout are saved in the folder `submissions` in the app's user data folder. The original file is not saved.
 5. **Submit as issue …** opens a prefilled GitHub issue in the browser. The file is dragged into the issue by hand. The app itself sends nothing to GitHub. The upload happens when the issue is submitted in the browser.
