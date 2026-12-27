@@ -25,7 +25,7 @@ const EMPTY_MAPPING: Mapping = { sheets: {}, columns: {}, accounts: {}, bankAcco
 function defaultDecisions(diffs: SheetDiff[]): Record<string, RowAction> {
   const out: Record<string, RowAction> = {};
   for (const diff of diffs) {
-    for (const row of [...diff.rows, ...diff.balances]) {
+    for (const row of [...diff.rows, ...diff.balances, ...diff.deposits]) {
       if (row.defaultAction !== null) out[row.key] = row.defaultAction;
     }
   }

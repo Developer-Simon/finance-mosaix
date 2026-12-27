@@ -31,13 +31,15 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
 
   // Offen sind Konflikte und mehrdeutige Verknüpfungen (Kandidaten ohne Vorauswahl), bis eine Wahl getroffen ist.
   const openConflicts = diffs
-    .flatMap((d) => [...d.rows, ...d.balances])
+    .flatMap((d) => [...d.rows, ...d.balances, ...d.deposits])
     .filter((r) => {
       const ambiguous = 'links' in r && (r.links?.length ?? 0) > 0 && r.defaultAction === null;
       return (r.status === 'conflict' || ambiguous) && !decisions[r.key];
     }).length;
   const hidden = diffs.reduce(
-    (n, d) => n + d.counts.unchanged + d.balances.filter((b) => b.status === 'unchanged').length,
+    (n, d) => n + d.counts.unchanged
+      + d.balances.filter((b) => b.status === 'unchanged').length
+      + d.deposits.filter((b) => b.status === 'unchanged').length,
     0,
   );
   const ignored = diffs.reduce((n, d) => n + d.counts.ignored, 0);
@@ -46,9 +48,10 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
   const mainRows = visible.filter((r) => r.status !== 'app_changed');
   const appRows = visible.filter((r) => r.status === 'app_changed');
   const visibleBalances = sheet.balances.filter((b) => b.status !== 'unchanged');
+  const visibleDeposits = sheet.deposits.filter((b) => b.status !== 'unchanged');
 
   const bulkChoices: MenuChoice<DiffAction | ''>[] = [
-    ...new Set([...visible, ...visibleBalances].flatMap((r) => r.allowed)),
+    ...new Set([...visible, ...visibleBalances, ...visibleDeposits].flatMap((r) => r.allowed)),
   ].map((action) => ({ value: action, label: actionLabel(action, false) }));
 
   const onBulk = (action: DiffAction | '') => {
@@ -140,8 +143,11 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
         <ul>
           {diffs.map((d, index) => {
             const changes = CHANGED.reduce((n, status) => n + d.counts[status], 0)
-              + d.balances.filter((b) => CHANGED.includes(b.status)).length;
-            const fresh = d.counts.new + d.balances.filter((b) => b.status === 'new').length;
+              + d.balances.filter((b) => CHANGED.includes(b.status)).length
+              + d.deposits.filter((b) => CHANGED.includes(b.status)).length;
+            const fresh = d.counts.new
+              + d.balances.filter((b) => b.status === 'new').length
+              + d.deposits.filter((b) => b.status === 'new').length;
             return (
               <li key={d.sheet}>
                 <button
@@ -197,7 +203,22 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
           </tbody>
         </table>
         </div>
-        <BalanceReview balances={sheet.balances} decisions={decisions} onDecide={onDecide} />
+        <BalanceReview
+          balances={sheet.balances}
+          decisions={decisions}
+          onDecide={onDecide}
+          title={t('import.balances.title')}
+          nameLabel={t('import.balances.account')}
+          icon="bank"
+        />
+        <BalanceReview
+          balances={sheet.deposits}
+          decisions={decisions}
+          onDecide={onDecide}
+          title={t('import.deposits')}
+          nameLabel={t('import.deposit.excel')}
+          icon="ledger"
+        />
         {bulkSkipped !== null && <p className="review-hint">{t('import.bulk.skipped', { n: bulkSkipped })}</p>}
       </section>
 

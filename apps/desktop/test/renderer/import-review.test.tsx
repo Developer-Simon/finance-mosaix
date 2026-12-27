@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
-import type { BalanceDiffRow, CanonRow, DiffAction, DiffRow, SheetDiff } from '../../src/renderer/src/api/imports';
+import type { BalanceDiffRow, CanonRow, DepositDiffRow, DiffAction, DiffRow, SheetDiff } from '../../src/renderer/src/api/imports';
 import { ReviewStep } from '../../src/renderer/src/import/ReviewStep';
 import { accounts, cats } from './fixtures';
 
@@ -225,5 +225,75 @@ describe('ReviewStep: Verknüpfung mit Auszug', () => {
 
     rerender(<ReviewStep {...props} decisions={{ '2026-06#70': 'link:42' }} />);
     expect((screen.getByRole('button', { name: 'Weiter' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+function deposit(over: Partial<DepositDiffRow> & Pick<DepositDiffRow, 'key' | 'status'>): DepositDiffRow {
+  return {
+    name: 'Festgeld A', depositId: 1,
+    excel: { cents: 100000, expression: null }, app: { cents: 100000, expression: null }, base: { cents: 100000, expression: null },
+    defaultAction: null, allowed: [],
+    ...over,
+  };
+}
+
+describe('ReviewStep: Festgeld', () => {
+  test('der Abschnitt Festgeld zeigt nur geänderte Stände', () => {
+    renderReview({
+      diffs: [{
+        ...diff,
+        rows: [],
+        counts: { ...diff.counts, new: 0, unchanged: 0, excel_changed: 0, app_changed: 0, conflict: 0 },
+        deposits: [
+          deposit({ key: 'deposit:2026-06#a', name: 'Festgeld A', status: 'excel_changed', defaultAction: 'take_excel', allowed: ['take_excel', 'keep_app'] }),
+          deposit({ key: 'deposit:2026-06#b', name: 'Festgeld B', status: 'unchanged', defaultAction: null, allowed: [] }),
+        ],
+      }],
+    });
+    expect(screen.getByRole('heading', { name: /Festgeld/ })).toBeTruthy();
+    expect(screen.getAllByText('Festgeld A').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Festgeld B')).toBeNull();
+  });
+
+  test('ein offener Konflikt im Festgeld sperrt Weiter, bis eine Wahl getroffen ist', async () => {
+    const user = userEvent.setup();
+    const conflict = deposit({ key: 'deposit:2026-06#a', name: 'Festgeld A', status: 'conflict', allowed: ['take_excel', 'keep_app'] });
+    const { props, rerender } = renderReview({
+      diffs: [{ ...diff, rows: [], counts: { ...diff.counts, new: 0, unchanged: 0, excel_changed: 0, app_changed: 0, conflict: 0 }, deposits: [conflict] }],
+    });
+
+    expect((screen.getByRole('button', { name: 'Weiter' }) as HTMLButtonElement).disabled).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Festgeld A: Bitte wählen' }));
+    await user.click(screen.getByRole('option', { name: 'Excel übernehmen' }));
+    expect(props.onDecide).toHaveBeenCalledWith('deposit:2026-06#a', 'take_excel');
+
+    rerender(<ReviewStep {...props} diffs={[{ ...diff, rows: [], counts: { ...diff.counts, new: 0, unchanged: 0, excel_changed: 0, app_changed: 0, conflict: 0 }, deposits: [conflict] }]} decisions={{ 'deposit:2026-06#a': 'take_excel' }} />);
+    expect((screen.getByRole('button', { name: 'Weiter' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  test('„Als beendet markieren“ ruft onDecide mit end auf', async () => {
+    const user = userEvent.setup();
+    const gone = deposit({
+      key: 'deposit:2026-06#gone:festgeld a', name: 'Festgeld A', status: 'missing_in_excel',
+      excel: null, defaultAction: 'keep', allowed: ['keep', 'end'],
+    });
+    const { props } = renderReview({
+      diffs: [{ ...diff, rows: [], counts: { ...diff.counts, new: 0, unchanged: 0, excel_changed: 0, app_changed: 0, conflict: 0 }, deposits: [gone] }],
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Festgeld A: In App behalten' }));
+    await user.click(screen.getByRole('option', { name: 'Als beendet markieren' }));
+    expect(props.onDecide).toHaveBeenCalledWith('deposit:2026-06#gone:festgeld a', 'end');
+  });
+
+  test('outside zeigt den Hinweis zur Zuordnung', () => {
+    const outside = deposit({
+      key: 'deposit:2026-06#a', name: 'Festgeld A', status: 'new', defaultAction: 'add', allowed: ['add', 'skip'], outside: true,
+    });
+    renderReview({
+      diffs: [{ ...diff, rows: [], counts: { ...diff.counts, new: 0, unchanged: 0, excel_changed: 0, app_changed: 0, conflict: 0 }, deposits: [outside] }],
+    });
+
+    expect(screen.getByText(/Das Festgeld ist in diesem Monat beendet oder hat noch nicht begonnen/)).toBeTruthy();
   });
 });

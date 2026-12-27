@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import type { BalanceDiffRow, DiffAction, DiffRow, SheetDiff } from '../../src/renderer/src/api/imports';
+import type { BalanceDiffRow, DepositDiffRow, DiffAction, DiffRow, DiffStatus, SheetDiff } from '../../src/renderer/src/api/imports';
 import { bulkDecisions } from '../../src/renderer/src/import/bulk';
 
 function row(key: string, status: DiffRow['status'], allowed: DiffAction[]): DiffRow {
@@ -57,4 +57,25 @@ test('bulk decisions cover balances', () => {
     ],
   };
   expect(bulkDecisions(s, 'add')).toEqual({ decisions: { 'balance:2026-01#kasse': 'add' }, applied: 1, skipped: 1 });
+});
+
+function deposit(key: string, status: DiffStatus, allowed: DiffAction[]): DepositDiffRow {
+  return {
+    key, name: 'Festgeld', depositId: 1, status,
+    excel: { cents: 100, expression: null }, app: null, base: null,
+    defaultAction: null, allowed,
+  };
+}
+
+test('bulk decisions cover fixed deposits', () => {
+  const s: SheetDiff = {
+    ...sheet([]),
+    deposits: [
+      deposit('deposit:2026-01#a', 'new', ['add', 'skip']),
+      deposit('deposit:2026-01#b', 'missing_in_excel', ['keep', 'end']),
+      deposit('deposit:2026-01#c', 'unchanged', ['take_excel']),
+    ],
+  };
+  expect(bulkDecisions(s, 'add')).toEqual({ decisions: { 'deposit:2026-01#a': 'add' }, applied: 1, skipped: 1 });
+  expect(bulkDecisions(s, 'end')).toEqual({ decisions: { 'deposit:2026-01#b': 'end' }, applied: 1, skipped: 1 });
 });

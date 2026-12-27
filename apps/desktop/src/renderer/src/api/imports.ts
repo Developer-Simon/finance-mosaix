@@ -9,6 +9,7 @@ import type {
   CategoryTarget,
   ColumnProposal,
   CommitResult,
+  DepositDiffRow,
   DepositProposal,
   DepositTarget,
   DiffAction,
@@ -37,6 +38,7 @@ export type {
   CategoryTarget,
   ColumnProposal,
   CommitResult,
+  DepositDiffRow,
   DepositProposal,
   DepositTarget,
   DiffAction,
@@ -71,7 +73,7 @@ export interface PreviewBody {
   columns: Record<string, CategoryTarget>;
   accounts: Record<string, AccountTarget>;
   bankAccounts: Record<string, BankTarget>;
-  deposits?: Record<string, DepositTarget>;
+  deposits: Record<string, DepositTarget>;
 }
 
 export interface CommitBody extends PreviewBody {
