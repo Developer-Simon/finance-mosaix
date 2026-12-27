@@ -277,6 +277,7 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
               </div>
             ) : active === 'deposits' ? (
               <DepositsPage
+                key={bookId}
                 api={api}
                 bookId={bookId}
                 month={month}

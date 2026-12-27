@@ -123,7 +123,7 @@ function depositsApi(count: number) {
     balances: () => ({}),
     deposits: () => ({
       due: vi.fn(async () => ({ count })),
-      report: vi.fn(async (month: string) => ({ month, today: month + '-01', deposits: [], savings: [], stands: [], interest: [], availableCents: 0, availableComplete: true, boundCents: 0, dueCents: 0, receivedCents: 0, expectedCents: 0 })),
+      report: vi.fn(async (month: string) => ({ month, today: month + '-01', deposits: [], savings: [], names: [], stands: [], interest: [], availableCents: 0, availableComplete: true, boundCents: 0, dueCents: 0, receivedCents: 0, expectedCents: 0 })),
     }),
   } as unknown as Api;
 }
@@ -162,4 +162,55 @@ test('Alt+Pfeil wechselt auf der Festgeld-Seite den Monat', async () => {
   expect(screen.getByText(current)).toBeTruthy();
   fireEvent.keyDown(window, { key: 'ArrowRight', altKey: true });
   expect(screen.getByText(next)).toBeTruthy();
+});
+
+/** Bericht mit einem Festgeld ohne Vertrag; genug für die Seite, ohne Zahlen. */
+function depositsOf(name: string) {
+  const report = (month: string) => ({
+    month,
+    today: '2026-12-23',
+    availableCents: 0,
+    availableComplete: true,
+    boundCents: 0,
+    dueCents: 0,
+    receivedCents: 0,
+    expectedCents: 0,
+    names: [name],
+    savings: [],
+    deposits: [{
+      deposit: { id: 1, name, terms: null, closedOn: null, sortOrder: 0 },
+      maturity: null,
+      closeDate: null,
+      due: false,
+      stand: { cents: 0, expression: null, kind: 'computed' },
+      suggestedCents: null,
+    }],
+    stands: [],
+    interest: [],
+  });
+  return {
+    report: vi.fn(async (month: string) => report(month)),
+    due: vi.fn(async () => ({ count: 0 })),
+    detail: vi.fn(() => new Promise(() => {})),
+  };
+}
+
+test('ein Buchwechsel schließt das offene Seitenblatt und zeigt den Bericht des neuen Buchs', async () => {
+  const user = userEvent.setup();
+  const books = { a: depositsOf('Altbank'), b: depositsOf('Neubank') };
+  const bookApi = {
+    ledger: () => ({ categories: async () => [], accounts: async () => [] }),
+    reports: () => ({ overview: () => new Promise(() => {}), flow: () => new Promise(() => {}) }),
+    deposits: vi.fn((bookId: 'a' | 'b') => books[bookId]),
+    balances: () => ({ bankAccounts: async () => [] }),
+  } as unknown as Api;
+  const view = render(<AppShell bookName="A" bookId="a" bookEncrypted={false} api={bookApi} bookSwitcher={null} />);
+  await user.click(screen.getByRole('button', { name: 'Fest- & Tagesgeld' }));
+  await user.click(await screen.findByRole('button', { name: /Altbank/ }));
+  expect(document.querySelector('aside.dep-sheet.on')).not.toBeNull();
+
+  view.rerender(<AppShell bookName="B" bookId="b" bookEncrypted={false} api={bookApi} bookSwitcher={null} />);
+  expect(await screen.findByRole('button', { name: /Neubank/ })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Altbank/ })).toBeNull();
+  expect(document.querySelector('aside.dep-sheet.on')).toBeNull();
 });
