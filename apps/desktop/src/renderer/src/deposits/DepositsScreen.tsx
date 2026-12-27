@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Deposit, DepositReport, DepositTerms } from '@mosaix/core';
 import type { BalancesApi } from '../api/balances';
 import type { DepositsApi } from '../api/deposits';
@@ -7,6 +7,7 @@ import { errorText, t, useLocale } from '../i18n';
 import { Icon } from '../shell/icons';
 import { DepositChart } from './DepositChart';
 import { DepositDialog } from './DepositDialog';
+import { DepositSheet } from './DepositSheet';
 import { DueHints } from './DueHints';
 import { Head } from './Head';
 import { type DepositForm, emptyForm, formOf } from './formModel';
@@ -14,15 +15,8 @@ import { Timeline } from './Timeline';
 import { UndoToast } from './UndoToast';
 import { useDeposits } from './useDeposits';
 
-/** Die gewählte Zeile; das Seitenblatt folgt in einem späteren Schritt. */
+/** Die gewählte Zeile; ein Festgeld öffnet das Seitenblatt. */
 export type Selection = { kind: 'deposit'; id: number } | { kind: 'savings'; id: number } | null;
-
-/** Was die Seite nach außen anbietet: das Anlegen-/Bearbeiten-Fenster und die Meldung. */
-export interface DepositsScreenHandle {
-  /** Öffnet das Fenster; ohne `deposit` zum Anlegen, mit `deposit` zum Bearbeiten. */
-  openDialog(initial?: DepositForm, deposit?: Deposit): void;
-  notify(text: string): void;
-}
 
 interface DialogState {
   mode: 'create' | 'edit';
@@ -67,12 +61,9 @@ function Empty({ onAdd, onOpenImport }: { onAdd(): void; onOpenImport(): void })
   );
 }
 
-export const DepositsScreen = forwardRef<DepositsScreenHandle, DepositsScreenProps>(function DepositsScreen(
-  { api, ledger, month, registerActions, onOpenImport, onChanged },
-  ref,
-) {
+export function DepositsScreen({ api, ledger, month, registerActions, onOpenImport, onChanged }: DepositsScreenProps) {
   useLocale();
-  const { report, error, history, change } = useDeposits(api, ledger, month);
+  const { report, error, history, change, revision } = useDeposits(api, ledger, month);
   const [selection, setSelection] = useState<Selection>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogState | null>(null);
@@ -134,7 +125,6 @@ export const DepositsScreen = forwardRef<DepositsScreenHandle, DepositsScreenPro
       seq: (d?.seq ?? 0) + 1,
     }));
   };
-  useImperativeHandle(ref, () => ({ openDialog, notify }));
 
   /** Speichert das Fenster: wirft bei Ablehnung, dann bleibt es offen. */
   const submitDialog = async (value: { name: string; terms: DepositTerms | null }) => {
@@ -213,14 +203,30 @@ export const DepositsScreen = forwardRef<DepositsScreenHandle, DepositsScreenPro
             <>
               <Head report={shown} />
               <DueHints report={shown} onCheck={(id) => setSelection({ kind: 'deposit', id })} />
-              <Timeline report={shown} selection={selection} onSelect={setSelection} />
+              <Timeline
+                report={shown}
+                selection={selection}
+                onSelect={(s) => setSelection((cur) => (cur !== null && s !== null && cur.kind === s.kind && cur.id === s.id ? null : s))}
+              />
               <DepositChart report={shown} />
             </>
           )}
         </div>
       </div>
+      <DepositSheet
+        selected={selection?.kind === 'deposit' ? selection.id : null}
+        api={api}
+        month={month}
+        today={shown.today}
+        revision={revision}
+        names={shown.deposits.map((row) => row.deposit.name)}
+        onClose={() => setSelection(null)}
+        commit={commit}
+        onEdit={(deposit) => openDialog(undefined, deposit)}
+        onRenew={(initial) => openDialog(initial)}
+      />
       {toastNode}
       {dialogNode}
     </div>
   );
-});
+}

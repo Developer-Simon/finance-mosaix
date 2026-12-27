@@ -1,16 +1,15 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Deposit, DepositReport } from '@mosaix/core';
+import type { Deposit, DepositDetail, DepositReport } from '@mosaix/core';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { BalancesApi } from '../../src/renderer/src/api/balances';
 import type { DepositsApi } from '../../src/renderer/src/api/deposits';
 import type { LedgerApi } from '../../src/renderer/src/api/ledger';
 import { DepositDialog } from '../../src/renderer/src/deposits/DepositDialog';
 import { type DepositForm, emptyForm, formOf } from '../../src/renderer/src/deposits/formModel';
-import { DepositsScreen, type DepositsScreenHandle } from '../../src/renderer/src/deposits/DepositsScreen';
+import { DepositsScreen } from '../../src/renderer/src/deposits/DepositsScreen';
 import { UndoToast } from '../../src/renderer/src/deposits/UndoToast';
 import { setLocale } from '../../src/renderer/src/i18n';
-import { createRef } from 'react';
 
 // Das Diagramm ist ECharts; hier nicht gebraucht.
 vi.mock('../../src/renderer/src/reports/Chart', () => ({
@@ -66,10 +65,27 @@ function report(): DepositReport {
   } as unknown as DepositReport;
 }
 
+/** Einzelheiten zu Nordbank, damit das Blatt öffnet. */
+function detail(): DepositDetail {
+  return {
+    deposit: report().deposits[0]!.deposit,
+    month: '2026-12',
+    maturity: '2027-06-01',
+    closeDate: null,
+    due: false,
+    totalInterestCents: 0,
+    stand: { cents: 1500000, expression: null, kind: 'computed' },
+    months: [],
+    bookings: [],
+    suggestions: [],
+  } as DepositDetail;
+}
+
 function fakeDeposits(createImpl?: () => Promise<unknown>) {
   return {
     report: vi.fn(async () => report()),
     due: vi.fn(async () => ({ count: 0 })),
+    detail: vi.fn(async () => detail()),
     create: vi.fn(createImpl ?? (async () => ({ canUndo: true, canRedo: false, id: 11 }))),
     update: vi.fn(async () => ({ canUndo: true, canRedo: false })),
   } as unknown as DepositsApi & {
@@ -89,10 +105,8 @@ function fakeLedger() {
 function renderScreen(api: DepositsApi, ledger: LedgerApi) {
   const registerActions = vi.fn();
   const onChanged = vi.fn();
-  const ref = createRef<DepositsScreenHandle>();
   render(
     <DepositsScreen
-      ref={ref}
       bookId="book"
       api={api}
       ledger={ledger}
@@ -103,7 +117,7 @@ function renderScreen(api: DepositsApi, ledger: LedgerApi) {
       onChanged={onChanged}
     />,
   );
-  return { ref, registerActions, onChanged };
+  return { registerActions, onChanged };
 }
 
 /** Füllt die Felder des Dialogs aus einem Formular. */
@@ -242,19 +256,20 @@ describe('DepositsScreen: anlegen', () => {
 });
 
 describe('DepositsScreen: bearbeiten', () => {
-  test('Bearbeiten behält closedOn', async () => {
+  test('Bearbeiten im Blatt behält closedOn', async () => {
     const user = userEvent.setup();
     const api = fakeDeposits();
-    const { ref } = renderScreen(api, fakeLedger());
-    await screen.findByRole('button', { name: 'Festgeld anlegen' });
-    const deposit: Deposit = {
+    const closed: Deposit = {
       id: 10,
       name: 'Nordbank',
       terms: { principalCents: 1500000, rateMilli: 2800, start: '2026-06-01', months: 12, mode: 'end' },
       closedOn: '2026-11-30',
       sortOrder: 0,
     };
-    act(() => ref.current?.openDialog(undefined, deposit));
+    api.detail = vi.fn(async () => ({ ...detail(), deposit: closed })) as unknown as DepositsApi['detail'];
+    renderScreen(api, fakeLedger());
+    await user.click(await screen.findByRole('button', { name: /Nordbank/ }));
+    await user.click(await screen.findByRole('button', { name: 'Bearbeiten' }));
     const name = screen.getByLabelText('Bezeichnung');
     await user.clear(name);
     await user.type(name, 'Nordbank neu');
