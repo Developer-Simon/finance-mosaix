@@ -177,9 +177,21 @@ export function depositScope(db: Db, ops: readonly (LedgerOp | DepositOp)[], tra
     if (op.type === 'setDepositAliases') for (const id of op.depositIds) ids.add(id);
     // Alle heutigen Ziele des neuen Namens verlieren oder behalten ihn gemeinsam.
     if (op.type === 'saveDeposit' || op.type === 'setDepositAlias' || op.type === 'setDepositAliases') {
-      const targets = db.prepare('SELECT deposit_id FROM deposit_aliases WHERE source_name = ? COLLATE NOCASE')
-        .all(op.name.trim()) as { deposit_id: number }[];
-      for (const target of targets) ids.add(target.deposit_id);
+      for (const id of aliasTargetIds(db, op.name)) ids.add(id);
+    }
+    // Ein Umbenennen legt den bisherigen Namen als Alias an und kann dabei dessen Ziele verdrängen.
+    if (op.type === 'saveDeposit' && op.depositId !== undefined) {
+      const current = db.prepare('SELECT name FROM deposits WHERE id = ?').get(op.depositId) as { name: string } | undefined;
+      if (current) for (const id of aliasTargetIds(db, current.name)) ids.add(id);
+    }
+    // Ein Bankkonto, das zum Festgeld wird, verdrängt die Aliase seines Namens und seiner Bank-Aliase.
+    if (op.type === 'savingsToDeposit') {
+      const bank = db.prepare('SELECT name FROM bank_accounts WHERE id = ?').get(op.bankAccountId) as { name: string } | undefined;
+      const aliases = db.prepare('SELECT source_name FROM bank_account_aliases WHERE bank_account_id = ?')
+        .all(op.bankAccountId) as { source_name: string }[];
+      for (const name of [...(bank ? [bank.name] : []), ...aliases.map((a) => a.source_name)]) {
+        for (const id of aliasTargetIds(db, name)) ids.add(id);
+      }
     }
   }
   if (txIds.size > 0) {
@@ -189,6 +201,12 @@ export function depositScope(db: Db, ops: readonly (LedgerOp | DepositOp)[], tra
     for (const row of rows) ids.add(row.deposit_id);
   }
   return [...ids];
+}
+
+/** Festgelder, die ein Excel-Name heute als Alias haben. */
+function aliasTargetIds(db: Db, name: string): number[] {
+  return (db.prepare('SELECT deposit_id FROM deposit_aliases WHERE source_name = ? COLLATE NOCASE')
+    .all(name.trim()) as { deposit_id: number }[]).map((r) => r.deposit_id);
 }
 
 export type DepositSnapshot = Map<number, { deposit: Row; stands: Row[]; links: Row[]; aliases: Row[] } | null>;
