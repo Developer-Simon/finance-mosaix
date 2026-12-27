@@ -97,3 +97,12 @@ test('der Balken deckt ganze Monate: vom Startmonat bis einschließlich Endmonat
   expect(inside.bar!.left).toBeCloseTo((2 / 36) * 100, 5);
   expect(inside.bar!.width).toBeCloseTo((7 / 36) * 100, 5);
 });
+
+test('ohne Ende läuft der Balken bis kurz hinter den Stichtag und fadet aus', () => {
+  const open = row({ terms: { principalCents: 0, start: '2026-03-01', months: 0, saving: { cents: 100, everyMonths: 1 } } });
+  const lane = laneOf(open, 2026, '2026-12-23', '2026-06-30');
+  expect(lane.bar).toMatchObject({ open: true });
+  expect(lane.bar!.left + lane.bar!.width).toBeCloseTo(savingsWidth(2026, '2026-06-30'), 5);
+  expect(lane.label).toMatchObject({ kind: 'open_end', date: null });
+  expect(visibleDeposits([open], 2026)).toHaveLength(1);
+});

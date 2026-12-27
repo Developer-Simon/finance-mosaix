@@ -35,13 +35,14 @@ export function visibleDeposits(rows: readonly DepositRow[], firstYear: number):
   const windowEnd = `${firstYear + 3}-01-01`;
   return rows.filter((row) => {
     if (row.due || row.deposit.terms === null || row.stand.cents !== 0) return true;
-    return row.deposit.terms.start < windowEnd && row.maturity !== null && row.maturity > windowStart;
+    // Ohne Fälligkeit läuft ein Sparplan weiter.
+    return row.deposit.terms.start < windowEnd && (row.maturity === null || row.maturity > windowStart);
   });
 }
 
 export interface Lane {
-  bar: { left: number; width: number; progress: number; cutStart: boolean; cutEnd: boolean } | null;
-  label: { kind: 'until' | 'due' | 'repaid' | 'ended' | 'no_terms'; date: string | null; side: 'after' | 'inside'; at: number };
+  bar: { left: number; width: number; progress: number; cutStart: boolean; cutEnd: boolean; open?: boolean } | null;
+  label: { kind: 'until' | 'due' | 'repaid' | 'ended' | 'no_terms' | 'open_end'; date: string | null; side: 'after' | 'inside'; at: number };
 }
 
 /** Anfang bzw. Ende eines Monats im Fenster in Prozent; Balken rechnen in ganzen Monaten. */
@@ -70,6 +71,18 @@ export function laneOf(row: DepositRow, firstYear: number, today: string, asOf: 
     }
   }
 
+  // Sparplan ohne Ende: bis kurz hinter den Stichtag, dort fadet der Balken aus wie beim Tagesgeld.
+  if (terms !== null && maturity === null && closeDate === null && terms.start < windowEnd) {
+    const from = terms.start > windowStart ? terms.start : windowStart;
+    const left = monthEdge(from, firstYear, 'start');
+    const width = savingsWidth(firstYear, asOf) - left;
+    if (width > 0) bar = { left, width, progress: 1, cutStart: terms.start < windowStart, cutEnd: true, open: true };
+  }
+  if (terms !== null && maturity === null && closeDate !== null && closeDate >= windowStart && terms.start < windowEnd) {
+    const left = monthEdge(terms.start > windowStart ? terms.start : windowStart, firstYear, 'start');
+    bar = { left, width: monthEdge(closeDate, firstYear, 'end') - left, progress: 1, cutStart: terms.start < windowStart, cutEnd: false };
+  }
+
   let kind: Lane['label']['kind'];
   let date: string | null;
   if (closeDate !== null) {
@@ -77,6 +90,9 @@ export function laneOf(row: DepositRow, firstYear: number, today: string, asOf: 
     date = closeDate;
   } else if (terms === null) {
     kind = 'no_terms';
+    date = null;
+  } else if (maturity === null) {
+    kind = 'open_end';
     date = null;
   } else if (due) {
     kind = 'due';
@@ -91,6 +107,7 @@ export function laneOf(row: DepositRow, firstYear: number, today: string, asOf: 
     const barEnd = bar.left + bar.width;
     if (kind === 'due') at = Math.max(barEnd, position(today, firstYear));
     else if (kind === 'repaid' || kind === 'ended') at = Math.max(barEnd, position(date!, firstYear));
+    else if (kind === 'open_end') at = Math.max(0, barEnd - 2);
     else at = barEnd;
   }
 

@@ -1547,11 +1547,21 @@ export const depositTermsSchema = {
   required: ['principalCents', 'rateMilli', 'start', 'months', 'mode'],
   additionalProperties: false,
   properties: {
-    principalCents: { type: 'integer', minimum: 1, maximum: MAX_ABS_CENTS },
+    // 0 nur beim Sparplan; das prüft der Core zusammen mit der Laufzeit.
+    principalCents: { type: 'integer', minimum: 0, maximum: MAX_ABS_CENTS },
     rateMilli: { type: 'integer', minimum: 0, maximum: 100000 },
     start: isoDate,
-    months: { type: 'integer', minimum: 1, maximum: 360 },
+    months: { type: 'integer', minimum: 0, maximum: 360 },
     mode: { type: 'string', enum: ['end', 'compound', 'payout'] },
+    saving: {
+      type: 'object',
+      required: ['cents', 'everyMonths'],
+      additionalProperties: false,
+      properties: {
+        cents: { type: 'integer', minimum: 1, maximum: MAX_ABS_CENTS },
+        everyMonths: { type: 'integer', enum: [1, 3, 12] },
+      },
+    },
   },
 } as const;
 

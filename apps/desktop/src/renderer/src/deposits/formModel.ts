@@ -1,11 +1,17 @@
 import type { Deposit, DepositRole, DepositTerms, InterestMode } from '@mosaix/core';
-import { addDays, creditsOf, maturityOf } from '@mosaix/core/deposits';
+import { addDays, creditsOf, maturityOf, paymentsOf } from '@mosaix/core/deposits';
 import { MAX_ABS_CENTS, formatCents, parseAmountInput } from '@mosaix/core/money';
 import { formatRateInput, parseRateMilli } from './format';
 
 /** Eingaben des Festgeld-Formulars, wie getippt. */
 export interface DepositForm {
   name: string;
+  /** Sparplan mit regelmäßiger Rate; ohne Angabe ein Festgeld. */
+  kind?: 'fixed' | 'plan';
+  /** Rate des Sparplans und ihr Abstand in Monaten. */
+  saving?: string;
+  every?: '1' | '3' | '12';
+  /** Anlagebetrag, beim Sparplan das Startkapital. */
   amount: string;
   rate: string;
   start: string;
@@ -25,12 +31,14 @@ export function emptyForm(today: string): DepositForm {
 export function formOf(deposit: Deposit): DepositForm {
   const { terms } = deposit;
   if (terms === null) return { name: deposit.name, amount: '', rate: '', start: '', months: '', mode: 'end' };
+  const plan = terms.saving;
   return {
     name: deposit.name,
-    amount: formatCents(terms.principalCents),
+    ...(plan ? { kind: 'plan' as const, saving: formatCents(plan.cents), every: String(plan.everyMonths) as '1' | '3' | '12' } : {}),
+    amount: plan && terms.principalCents === 0 ? '' : formatCents(terms.principalCents),
     rate: formatRateInput(terms.rateMilli),
     start: terms.start,
-    months: String(terms.months),
+    months: terms.months === 0 ? '' : String(terms.months),
     mode: terms.mode,
   };
 }
@@ -67,23 +75,36 @@ export function parseForm(form: DepositForm, allowNoTerms: boolean): { name: str
   const name = form.name.trim();
   if (name === '') return null;
 
-  const contract = [form.amount, form.rate, form.start, form.months];
+  const plan = form.kind === 'plan';
+  const contract = [form.amount, form.rate, form.start, form.months, plan ? form.saving ?? '' : ''];
   if (contract.every((field) => field.trim() === '')) return allowNoTerms ? { name, terms: null } : null;
 
-  const principalCents = centsOf(form.amount);
+  // Beim Sparplan dürfen Startkapital (0) und Laufzeit (ohne Ende) leer sein.
+  const principalCents = plan && form.amount.trim() === '' ? 0 : centsOf(form.amount);
   const rateMilli = parseRateMilli(form.rate);
   const start = form.start.trim();
-  const months = monthsOf(form.months.trim());
+  const months = plan && form.months.trim() === '' ? 0 : monthsOf(form.months.trim());
   if (principalCents === null || rateMilli === null || !isDate(start) || months === null) return null;
+  if (!plan) return { name, terms: { principalCents, rateMilli, start, months, mode: form.mode } };
 
-  return { name, terms: { principalCents, rateMilli, start, months, mode: form.mode } };
+  const cents = centsOf(form.saving ?? '');
+  if (cents === null) return null;
+  const saving = { cents, everyMonths: Number(form.every ?? '1') as 1 | 3 | 12 };
+  return { name, terms: { principalCents, rateMilli, start, months, mode: 'compound', saving } };
 }
 
-/** Vorschau: Fälligkeit, Zinsen insgesamt und Endbetrag. Bei Auszahlung bleibt der Anlagebetrag. */
-export function preview(terms: DepositTerms): { maturity: string; interestCents: number; finalCents: number } {
-  const interestCents = creditsOf(terms).reduce((sum, credit) => sum + credit.cents, 0);
-  const finalCents = terms.principalCents + (terms.mode === 'payout' ? 0 : interestCents);
-  return { maturity: maturityOf(terms), interestCents, finalCents };
+/**
+ * Vorschau: Fälligkeit, Einzahlungen, Zinsen insgesamt und Endbetrag. Bei Auszahlung bleibt der Anlagebetrag.
+ * Ein Sparplan ohne Ende hat keine Summen.
+ */
+export function preview(terms: DepositTerms): { maturity: string | null; paidCents: number | null; interestCents: number | null; finalCents: number | null } {
+  const maturity = maturityOf(terms);
+  if (maturity === null) return { maturity, paidCents: null, interestCents: null, finalCents: null };
+  const sum = (entries: { cents: number }[]) => entries.reduce((total, entry) => total + entry.cents, 0);
+  const paidCents = terms.saving ? sum(paymentsOf(terms)) : null;
+  const interestCents = sum(creditsOf(terms));
+  const finalCents = terms.principalCents + (paidCents ?? 0) + (terms.mode === 'payout' ? 0 : interestCents);
+  return { maturity, paidCents, interestCents, finalCents };
 }
 
 /** Der erste freie Name: „Name“, sonst „Name 2“, „Name 3“ und so weiter. Vergleich ohne Groß- und Kleinschreibung. */
@@ -104,5 +125,5 @@ export function nextName(name: string, taken: readonly string[]): string {
 export function defaultRole(cents: number, date: string, terms: DepositTerms | null): DepositRole {
   if (cents < 0) return 'open';
   if (terms === null || terms.mode !== 'payout') return 'repayment';
-  return date >= addDays(maturityOf(terms), -5) ? 'repayment' : 'interest';
+  return date >= addDays(maturityOf(terms)!, -5) ? 'repayment' : 'interest';
 }

@@ -4209,7 +4209,7 @@
         "properties": {
           "principalCents": {
             "type": "integer",
-            "minimum": 1,
+            "minimum": 0,
             "maximum": 100000000000
           },
           "rateMilli": {
@@ -4223,7 +4223,7 @@
           },
           "months": {
             "type": "integer",
-            "minimum": 1,
+            "minimum": 0,
             "maximum": 360
           },
           "mode": {
@@ -4233,6 +4233,29 @@
               "compound",
               "payout"
             ]
+          },
+          "saving": {
+            "type": "object",
+            "required": [
+              "cents",
+              "everyMonths"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "cents": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000000000
+              },
+              "everyMonths": {
+                "type": "integer",
+                "enum": [
+                  1,
+                  3,
+                  12
+                ]
+              }
+            }
           }
         }
       },
@@ -8675,7 +8698,7 @@
                     "properties": {
                       "principalCents": {
                         "type": "integer",
-                        "minimum": 1,
+                        "minimum": 0,
                         "maximum": 100000000000
                       },
                       "rateMilli": {
@@ -8689,7 +8712,7 @@
                       },
                       "months": {
                         "type": "integer",
-                        "minimum": 1,
+                        "minimum": 0,
                         "maximum": 360
                       },
                       "mode": {
@@ -8699,6 +8722,29 @@
                           "compound",
                           "payout"
                         ]
+                      },
+                      "saving": {
+                        "type": "object",
+                        "required": [
+                          "cents",
+                          "everyMonths"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "cents": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100000000000
+                          },
+                          "everyMonths": {
+                            "type": "integer",
+                            "enum": [
+                              1,
+                              3,
+                              12
+                            ]
+                          }
+                        }
                       }
                     }
                   }
@@ -9062,7 +9108,7 @@
                         "properties": {
                           "principalCents": {
                             "type": "integer",
-                            "minimum": 1,
+                            "minimum": 0,
                             "maximum": 100000000000
                           },
                           "rateMilli": {
@@ -9076,7 +9122,7 @@
                           },
                           "months": {
                             "type": "integer",
-                            "minimum": 1,
+                            "minimum": 0,
                             "maximum": 360
                           },
                           "mode": {
@@ -9086,6 +9132,29 @@
                               "compound",
                               "payout"
                             ]
+                          },
+                          "saving": {
+                            "type": "object",
+                            "required": [
+                              "cents",
+                              "everyMonths"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "cents": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100000000000
+                              },
+                              "everyMonths": {
+                                "type": "integer",
+                                "enum": [
+                                  1,
+                                  3,
+                                  12
+                                ]
+                              }
+                            }
                           }
                         }
                       },

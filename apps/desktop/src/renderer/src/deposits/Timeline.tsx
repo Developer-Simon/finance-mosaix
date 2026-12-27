@@ -17,6 +17,7 @@ function labelText(lane: Lane): string {
   if (kind === 'due') return t('deposits.dueSince', { date: day });
   if (kind === 'repaid') return t('deposits.repaidOn', { date: day });
   if (kind === 'ended') return t('deposits.endedOn', { date: day });
+  if (kind === 'open_end') return t('deposits.openEnd');
   return t('deposits.noTerms');
 }
 
@@ -97,10 +98,10 @@ export function Timeline({ report, selection, onSelect }: {
             <span className="dep-lane">
               {bar !== null && (
                 <span
-                  className={`dep-bar${row.due ? ' dep-bar-due' : ''}${bar.cutStart ? ' dep-bar-cut' : ''}${bar.cutEnd ? ' dep-bar-cut-end' : ''}`}
+                  className={`dep-bar${row.due ? ' dep-bar-due' : ''}${bar.cutStart ? ' dep-bar-cut' : ''}${bar.cutEnd ? ' dep-bar-cut-end' : ''}${bar.open ? ' dep-bar-open' : ''}`}
                   style={{ left: `${bar.left}%`, width: `${Math.max(0.8, bar.width)}%` } as CSSProperties}
                 >
-                  {!row.due && <i style={{ transform: `scaleX(${bar.progress})` }} />}
+                  {!row.due && !bar.open && <i style={{ transform: `scaleX(${bar.progress})` }} />}
                 </span>
               )}
               <span className="dep-tag" style={labelStyle}>{labelText(lane)}</span>

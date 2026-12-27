@@ -17,7 +17,44 @@ export function addDays(date: string, count: number): string {
   return new Date(Date.parse(`${date}T00:00:00Z`) + count * DAY_MS).toISOString().slice(0, 10);
 }
 
-export const maturityOf = (terms: DepositTerms): string => addMonths(terms.start, terms.months);
+/** Fälligkeit; null bei einem Sparplan ohne Ende. */
+export const maturityOf = (terms: DepositTerms): string | null =>
+  terms.months === 0 ? null : addMonths(terms.start, terms.months);
+
+/** So weit wird ein Sparplan ohne Ende gerechnet. */
+const OPEN_MONTHS = 600;
+const planMonths = (terms: DepositTerms): number => terms.months || OPEN_MONTHS;
+
+/** Einzahlungen eines Sparplans, die erste am Beginn, keine mehr ab der Fälligkeit. */
+export function paymentsOf(terms: DepositTerms): Credit[] {
+  const { saving } = terms;
+  if (saving === undefined) return [];
+  const payments: Credit[] = [];
+  for (let i = 0; i < planMonths(terms); i += saving.everyMonths) payments.push({ date: addMonths(terms.start, i), cents: saving.cents });
+  return payments;
+}
+
+/** Sparplan: je Kalenderjahr die Zinsen auf das Guthaben jedes Monats, gutgeschrieben zum 31.12. oder zur Fälligkeit. */
+function planCredits(terms: DepositTerms, saving: NonNullable<DepositTerms['saving']>): Credit[] {
+  const maturity = maturityOf(terms);
+  const total = planMonths(terms);
+  const credits: Credit[] = [];
+  const divisor = 1_200_000n;
+  let balance = terms.principalCents;
+  let weighted = 0n;
+  for (let i = 0; i < total; i++) {
+    if (i % saving.everyMonths === 0) balance += saving.cents;
+    weighted += BigInt(balance) * BigInt(terms.rateMilli);
+    const year = addMonths(terms.start, i).slice(0, 4);
+    if (i < total - 1 && addMonths(terms.start, i + 1).slice(0, 4) === year) continue;
+    const cents = Number((weighted * 2n + divisor) / (divisor * 2n));
+    const yearEnd = `${year}-12-31`;
+    credits.push({ date: maturity !== null && maturity < yearEnd ? maturity : yearEnd, cents });
+    balance += cents;
+    weighted = 0n;
+  }
+  return credits;
+}
 
 /** Betrag × Zinssatz × Monate / 12, kaufmännisch auf Cent gerundet. rateMilli: 2750 = 2,75 %. */
 export function interestCents(cents: number, rateMilli: number, months: number): number {
@@ -27,8 +64,9 @@ export function interestCents(cents: number, rateMilli: number, months: number):
 
 /** Zinsgutschriften nach Vertrag, aufsteigend. Die letzte liegt immer auf der Fälligkeit. */
 export function creditsOf(terms: DepositTerms): Credit[] {
+  if (terms.saving !== undefined) return planCredits(terms, terms.saving);
   if (terms.mode === 'end') {
-    return [{ date: maturityOf(terms), cents: interestCents(terms.principalCents, terms.rateMilli, terms.months) }];
+    return [{ date: addMonths(terms.start, terms.months), cents: interestCents(terms.principalCents, terms.rateMilli, terms.months) }];
   }
   const credits: Credit[] = [];
   let base = terms.principalCents;
@@ -50,10 +88,12 @@ export function closeDateOf(data: DepositData): string | null {
 
 export function isDue(data: DepositData, today: string): boolean {
   const { terms } = data.deposit;
-  return terms !== null && closeDateOf(data) === null && maturityOf(terms) <= today;
+  if (terms === null || closeDateOf(data) !== null) return false;
+  const maturity = maturityOf(terms);
+  return maturity !== null && maturity <= today;
 }
 
-/** Fortgerechneter Stand: letzter echter Stand vor `month` (oder Anlagebetrag) plus passende Gutschriften. */
+/** Fortgerechneter Stand: letzter echter Stand vor `month` (oder Anlagebetrag) plus passende Gutschriften und Raten. */
 function carried(data: DepositData, month: string, include: (credit: Credit) => boolean): number {
   const { terms } = data.deposit;
   const real = data.stands
@@ -61,7 +101,7 @@ function carried(data: DepositData, month: string, include: (credit: Credit) => 
     .sort((a, b) => (a.month < b.month ? 1 : -1))[0];
   const base = real?.value?.cents ?? terms?.principalCents ?? 0;
   if (terms === null || terms.mode === 'payout') return base;
-  return creditsOf(terms)
+  return [...creditsOf(terms), ...paymentsOf(terms)]
     .filter((c) => (real === undefined || monthOf(c.date) > real.month) && include(c))
     .reduce((sum, c) => sum + c.cents, base);
 }
@@ -109,7 +149,10 @@ export function interestOf(data: DepositData, today: string): InterestEntry[] {
     if (!stand.kind || stand.value === null) continue;
     if (repaid.length > 0 && close !== null && monthOf(close) === stand.month) continue;
     classified.add(stand.month);
-    const cents = stand.value.cents - standAt(data, monthOf(addMonths(`${stand.month}-01`, -1))).cents;
+    // Die Rate des Monats ist weder Zins noch eigene Ein-/Auszahlung.
+    const paid = terms === null ? 0 : paymentsOf(terms)
+      .filter((p) => monthOf(p.date) === stand.month).reduce((sum, p) => sum + p.cents, 0);
+    const cents = stand.value.cents - standAt(data, monthOf(addMonths(`${stand.month}-01`, -1))).cents - paid;
     if (stand.kind === 'interest' && cents !== 0) entries.push({ month: stand.month, cents, received: true });
   }
   if (terms !== null) {

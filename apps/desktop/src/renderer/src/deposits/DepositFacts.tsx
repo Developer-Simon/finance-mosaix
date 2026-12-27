@@ -42,14 +42,20 @@ export function DepositFacts({ terms, ended, maturity, today, totalInterestCents
         </>
       )}
       <dl className="dep-facts num">
-        <dt>{t('deposits.principal')}</dt>
+        {terms.saving && (
+          <>
+            <dt>{t('deposits.saving')}</dt>
+            <dd>{formatEuro(terms.saving.cents)}, {t(`deposits.every.${terms.saving.everyMonths}`)}</dd>
+          </>
+        )}
+        <dt>{t(terms.saving ? 'deposits.startCapital' : 'deposits.principal')}</dt>
         <dd>{formatEuro(terms.principalCents)}</dd>
         <dt>{t('deposits.rate')}</dt>
         <dd>{formatRate(terms.rateMilli)}</dd>
         <dt>{t('deposits.term')}</dt>
-        <dd>{t('deposits.termMonths', { n: terms.months })}</dd>
+        <dd>{terms.months === 0 ? t('deposits.openEnd') : t('deposits.termMonths', { n: terms.months })}</dd>
         <dt>{t('deposits.dlg.mode')}</dt>
-        <dd>{t(`deposits.mode.${terms.mode}`)}</dd>
+        <dd>{terms.saving ? t('deposits.mode.plan') : t(`deposits.mode.${terms.mode}`)}</dd>
         <dt>{t('deposits.interestTotal')}</dt>
         <dd>{totalInterestCents === null ? '–' : formatEuro(totalInterestCents)}</dd>
       </dl>

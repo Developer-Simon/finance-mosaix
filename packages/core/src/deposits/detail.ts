@@ -85,7 +85,7 @@ export function depositDetail(db: Db, depositId: number, month: string, today: s
     maturity: terms === null ? null : maturityOf(terms),
     closeDate,
     due: isDue(data, today),
-    totalInterestCents: terms === null ? null : creditsOf(terms).reduce((sum, c) => sum + c.cents, 0),
+    totalInterestCents: terms === null || maturityOf(terms) === null ? null : creditsOf(terms).reduce((sum, c) => sum + c.cents, 0),
     stand: standAt(data, month),
     months: monthsUpTo(month, terms === null ? null : monthOf(terms.start)).map((m) => ({
       month: m,

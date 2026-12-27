@@ -43,7 +43,7 @@ export function suggestLinks(db: Db, depositId: number): LinkSuggestion[] {
   };
 
   // Anlage: exakt der Anlagebetrag, kurz um den Beginn.
-  if (!data.links.some((l) => l.role === 'open')) {
+  if (terms.principalCents > 0 && !data.links.some((l) => l.role === 'open')) {
     add('open', terms.start, search(db, terms.start, 5, 14, (c) => c === -terms.principalCents));
   }
 
@@ -58,8 +58,8 @@ export function suggestLinks(db: Db, depositId: number): LinkSuggestion[] {
   }
 
   // Rückzahlung: vom Stand vor der Fälligkeit bis Stand plus letzte Gutschrift (Steuer abgezogen oder nicht).
-  if (closeDateOf(data) === null) {
-    const maturity = maturityOf(terms);
+  const maturity = maturityOf(terms);
+  if (maturity !== null && closeDateOf(data) === null) {
     const lastCredit = creditsOf(terms).at(-1)!.cents;
     const low = standBefore(data, maturity);
     add('repayment', maturity, search(db, maturity, 5, 31, (c) => c >= low && c <= low + lastCredit));

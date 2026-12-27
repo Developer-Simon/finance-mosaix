@@ -39,7 +39,7 @@ export function VirtualBookingDialog({ deposit, accounts, today, loadCategories,
   useLocale();
   const open = accounts.filter((a) => !a.archived);
   const [date, setDate] = useState(deposit.terms?.start ?? today);
-  const [amount, setAmount] = useState(deposit.terms === null ? '' : formatCents(deposit.terms.principalCents));
+  const [amount, setAmount] = useState(deposit.terms === null ? '' : formatCents(deposit.terms.principalCents || (deposit.terms.saving?.cents ?? 0)));
   const [text, setText] = useState(() => t('deposits.virtual.defaultText', { name: deposit.name }));
   const [accountId, setAccountId] = useState(open[0]?.id ?? 0);
   const [tree, setTree] = useState<CategoryNode[]>([]);
