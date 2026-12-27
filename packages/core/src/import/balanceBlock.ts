@@ -109,13 +109,22 @@ function parseBlock(
   const rows = ws.rowCount;
   const cols = ws.columnCount;
   const isMarker = (r: number, c: number, set: string[]): boolean => set.includes(norm(textAt(ws, r, c)));
+  // Eine Marke des Blocks steht allein in ihrer Zeile: rechts daneben (bis drei Spalten) darf keine Zahl und keine Formel stehen.
+  // So ist ein Bankkonto oder Festgeld namens „Festgeld“ mit Betrag keine Blockmarke.
+  const hasValueRight = (r: number, c: number): boolean => {
+    for (let cc = c + 1; cc <= Math.min(c + 3, cols); cc++) {
+      if (isNumberOrFormula(ws.getCell(r, cc).value)) return true;
+    }
+    return false;
+  };
+  const isBoundary = (r: number, c: number, set: string[]): boolean => isMarker(r, c, set) && !hasValueRight(r, c);
 
   // Startzeile und Namensspalte: erste Zelle mit der Marke.
   let mark = 0;
   let nameCol = 0;
   for (let r = fromRow; r <= rows && mark === 0; r++) {
     for (let c = 1; c <= cols; c++) {
-      if (isMarker(r, c, start)) {
+      if (isBoundary(r, c, start)) {
         mark = r;
         nameCol = c;
         break;
@@ -145,7 +154,7 @@ function parseBlock(
   let end = rows + 1;
   for (let r = mark + 1; r <= rows && end > rows; r++) {
     for (let c = nameCol; c <= Math.max(nameCol + 3, valueCol); c++) {
-      if (isMarker(r, c, [...SUM, ...next])) {
+      if (isMarker(r, c, SUM) || isBoundary(r, c, next)) {
         end = r;
         break;
       }

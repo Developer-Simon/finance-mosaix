@@ -58,3 +58,33 @@ test('no block means null', async () => {
   const data = await buildWorkbook([HEAD_MAIN, HEAD, [1, 'A', 5], END]);
   expect((await parseWorkbook(data)).sheets[0]!.deposits).toBeNull();
 });
+
+test('a bank account or deposit named Festgeld with a value is no block marker', async () => {
+  const data = await buildWorkbook([
+    HEAD_MAIN, HEAD, [1, 'A', 5], END, [],
+    at(8, 'Kontostandkontrolle:'),
+    [...at(8, 'Bank X'), null, 100],
+    [...at(8, 'Festgeld'), null, 200],
+    [...at(8, 'Bank Y'), null, 300],
+    [],
+    [...at(8, 'Summe:'), null, 600],
+    [],
+    at(8, 'Festgeld:'),
+    [...at(8, 'Festgeld A'), null, 900],
+    [...at(8, 'Zweites'), null, 50],
+  ]);
+  const s = (await parseWorkbook(data)).sheets[0]!;
+  expect(s.balances!.map((b) => [b.name, b.cents])).toEqual([['Bank X', 10_000], ['Festgeld', 20_000], ['Bank Y', 30_000]]);
+  expect(s.deposits!.map((d) => [d.name, d.cents])).toEqual([['Festgeld A', 90_000], ['Zweites', 5_000]]);
+});
+
+test('a deposit named Festgeld with a value does not end the fixed deposit block', async () => {
+  const data = await buildWorkbook([
+    HEAD_MAIN, HEAD, [1, 'A', 5], END, [],
+    at(8, 'Festgeld:'),
+    [...at(8, 'Festgeld'), null, 200],
+    [...at(8, 'Zweites'), null, 300],
+  ]);
+  const s = (await parseWorkbook(data)).sheets[0]!;
+  expect(s.deposits!.map((d) => [d.name, d.cents])).toEqual([['Festgeld', 20_000], ['Zweites', 30_000]]);
+});
