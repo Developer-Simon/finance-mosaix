@@ -975,6 +975,39 @@
                 "properties": {
                   "name": {
                     "type": "string"
+                  },
+                  "terms": {
+                    "type": "object",
+                    "required": [
+                      "principalCents",
+                      "rateMilli",
+                      "start",
+                      "months",
+                      "mode"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "principalCents": {
+                        "type": "integer"
+                      },
+                      "rateMilli": {
+                        "type": "integer"
+                      },
+                      "start": {
+                        "type": "string"
+                      },
+                      "months": {
+                        "type": "integer"
+                      },
+                      "mode": {
+                        "type": "string",
+                        "enum": [
+                          "end",
+                          "compound",
+                          "payout"
+                        ]
+                      }
+                    }
                   }
                 }
               }
@@ -1001,12 +1034,20 @@
         "required": [
           "name",
           "target",
-          "source"
+          "source",
+          "sheet",
+          "cents"
         ],
         "additionalProperties": false,
         "properties": {
           "name": {
             "type": "string"
+          },
+          "sheet": {
+            "type": "string"
+          },
+          "cents": {
+            "type": "integer"
           },
           "target": {
             "$ref": "#/components/schemas/DepositTarget"
@@ -1248,6 +1289,16 @@
           "outside": {
             "enum": [
               true
+            ]
+          },
+          "diffCents": {
+            "type": "integer"
+          },
+          "suggested": {
+            "type": "string",
+            "enum": [
+              "interest",
+              "flow"
             ]
           }
         }
@@ -8183,6 +8234,16 @@
                     "type": "object",
                     "additionalProperties": {
                       "$ref": "#/components/schemas/DepositTarget"
+                    }
+                  },
+                  "depositKinds": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string",
+                      "enum": [
+                        "interest",
+                        "flow"
+                      ]
                     }
                   },
                   "decisions": {

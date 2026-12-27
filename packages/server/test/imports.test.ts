@@ -122,3 +122,17 @@ test('fixed deposits: skipping all three leaves no rows and writes no deposits',
   const done = (await req(app, 'POST', `/api/books/${id}/imports/${session.importId}/commit`, { ...sel, decisions: {} })).json();
   expect(done).toMatchObject({ deposits: 0 });
 });
+
+test('the routes accept contract terms and the kind of a change', async () => {
+  const app = await make();
+  const id = await book(app);
+  const session = (await upload(app, id)).json();
+  const [first] = session.deposits;
+  expect(first).toMatchObject({ sheet: 'Juni 2026' });
+  const sel = {
+    sheets: [{ name: 'Juni 2026', month: '2026-06' }], columns: {}, accounts: {},
+    deposits: { [first.name]: { create: { name: first.name, terms: { principalCents: first.cents, rateMilli: 2800, start: '2026-06-01', months: 12, mode: 'end' } } } },
+  };
+  const done = await req(app, 'POST', `/api/books/${id}/imports/${session.importId}/commit`, { ...sel, decisions: {}, depositKinds: {} });
+  expect(done.statusCode).toBe(200);
+});

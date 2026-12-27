@@ -1,7 +1,9 @@
+import { Fragment, useState } from 'react';
 import type { DepositProposal, DepositTarget } from '../api/imports';
 import { t } from '../i18n';
 import { Icon } from '../shell/icons';
 import { SelectMenu, type MenuChoice } from '../ui/SelectMenu';
+import { EMPTY_DRAFT, maturityAfter, principalText, startText, termsOf, type TermsDefaults, type TermsDraft } from './depositTerms';
 
 /** Vorhandenes Festgeld für die Auswahl. */
 export interface DepositOption { id: number; name: string }
@@ -43,9 +45,48 @@ export interface DepositTargetsProps {
   chosen: Record<string, DepositTarget>;
   options: DepositOption[];
   onPick(name: string, target: DepositTarget): void;
+  drafts: Record<string, TermsDraft>;
+  defaultsOf(proposal: DepositProposal): TermsDefaults;
+  onTerms(name: string, draft: TermsDraft): void;
 }
 
-export function DepositTargets({ proposals, chosen, options, onPick }: DepositTargetsProps) {
+const MODES = ['end', 'compound', 'payout'] as const;
+const MODE_KEYS = { end: 'import.terms.mode.end', compound: 'import.terms.mode.compound', payout: 'import.terms.mode.payout' } as const;
+
+/** Vertragsfelder eines neuen Festgelds. */
+function TermsFields({ draft, defaults, onChange }: { draft: TermsDraft; defaults: TermsDefaults; onChange(draft: TermsDraft): void }) {
+  const terms = termsOf(draft, defaults);
+  const due = terms !== null && terms !== 'invalid' ? maturityAfter(terms.start, terms.months) : null;
+  const field = (label: string, value: string, patch: (next: string) => Partial<TermsDraft>, type = 'text') => (
+    <label className="terms-field">
+      <span>{label}</span>
+      <input type={type} className="cat-input" value={value} onChange={(e) => onChange({ ...draft, ...patch(e.target.value) })} />
+    </label>
+  );
+  return (
+    <div className="terms">
+      {field(t('import.terms.rate'), draft.rate, (rate) => ({ rate }))}
+      {field(t('import.terms.maturity'), draft.maturity, (maturity) => ({ maturity }), 'date')}
+      {field(t('import.terms.start'), startText(draft, defaults), (start) => ({ start }), 'date')}
+      {field(t('import.terms.principal'), principalText(draft, defaults), (principal) => ({ principal }))}
+      <div className="terms-field">
+        <span aria-hidden="true">{t('import.terms.mode')}</span>
+        <SelectMenu
+          label={t('import.terms.mode')}
+          hideLabel
+          value={draft.mode ?? 'end'}
+          choices={MODES.map((mode) => ({ value: mode, label: t(MODE_KEYS[mode]) }))}
+          onChange={(mode) => onChange({ ...draft, mode })}
+        />
+      </div>
+      {terms === 'invalid' && <p className="terms-note import-error">{t('import.terms.incomplete')}</p>}
+      {due !== null && due !== draft.maturity && <p className="terms-note import-hint">{t('import.terms.due', { date: due })}</p>}
+    </div>
+  );
+}
+
+export function DepositTargets({ proposals, chosen, options, onPick, drafts, defaultsOf, onTerms }: DepositTargetsProps) {
+  const [open, setOpen] = useState<Record<string, boolean>>({});
   const targets = proposals.map((p) => depositTargetOf(p, chosen));
   const duplicate = hasDuplicateDeposit(targets);
   const choices: MenuChoice<string>[] = [
@@ -65,8 +106,10 @@ export function DepositTargets({ proposals, chosen, options, onPick }: DepositTa
         <tbody>
           {proposals.map((proposal, index) => {
             const target = targets[index]!;
+            const expanded = 'create' in target && (open[proposal.name] ?? drafts[proposal.name] !== undefined);
             return (
-              <tr key={proposal.name} className={'skip' in target ? 'bank-skipped' : undefined}>
+              <Fragment key={proposal.name}>
+              <tr className={'skip' in target ? 'bank-skipped' : undefined}>
                 <td><Icon name="bank" className="bank-glyph" />{proposal.name}</td>
                 <td>
                   <div className="import-target">
@@ -90,12 +133,34 @@ export function DepositTargets({ proposals, chosen, options, onPick }: DepositTa
                         onChange={(event) => onPick(proposal.name, { create: { name: event.target.value } })}
                       />
                     )}
+                    {'create' in target && (
+                      <button
+                        type="button"
+                        className="terms-toggle"
+                        aria-expanded={expanded}
+                        onClick={() => setOpen((prev) => ({ ...prev, [proposal.name]: !expanded }))}
+                      >
+                        <Icon name="chevron" />{t('import.terms.title')}
+                      </button>
+                    )}
                     {proposal.source === 'savings' && (
                       <span className="import-hint">{t('import.deposit.savings')}</span>
                     )}
                   </div>
                 </td>
               </tr>
+              {expanded && (
+                <tr className="terms-row">
+                  <td colSpan={2}>
+                    <TermsFields
+                      draft={drafts[proposal.name] ?? EMPTY_DRAFT}
+                      defaults={defaultsOf(proposal)}
+                      onChange={(draft) => onTerms(proposal.name, draft)}
+                    />
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             );
           })}
         </tbody>

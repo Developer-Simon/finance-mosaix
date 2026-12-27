@@ -78,6 +78,8 @@ export interface PreviewBody {
 
 export interface CommitBody extends PreviewBody {
   decisions: Record<string, RowAction>;
+  /** Einordnung geänderter Festgeld-Stände; fehlende Schlüssel nehmen den Vorschlag. */
+  depositKinds?: Record<string, 'interest' | 'flow'>;
 }
 
 export interface ImportsApi {

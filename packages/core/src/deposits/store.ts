@@ -12,7 +12,7 @@ interface DepositRow {
   id: number; name: string; principal_cents: number | null; rate_milli: number | null; start_date: string | null;
   term_months: number | null; interest_mode: InterestMode | null; closed_on: string | null; sort_order: number;
 }
-interface StandRow { month: string; amount_cents: number | null; expression: string | null; source: StandSource; excel_cents: number | null; excel_expression: string | null }
+interface StandRow { kind: DepositStand['kind']; month: string; amount_cents: number | null; expression: string | null; source: StandSource; excel_cents: number | null; excel_expression: string | null }
 interface LinkRow { deposit_id: number; transaction_id: number; role: DepositRole; date: string; cents: number }
 
 const INTEREST_MODES: readonly InterestMode[] = ['end', 'compound', 'payout'];
@@ -28,7 +28,7 @@ function assertCents(cents: number): void {
   if (!Number.isInteger(cents) || cents < 0 || cents > MAX_ABS_CENTS) throw new InvalidDepositError('The amount is invalid.');
 }
 
-function assertTerms(terms: DepositTerms): void {
+export function assertTerms(terms: DepositTerms): void {
   assertCents(terms.principalCents);
   if (terms.principalCents < 1) throw new InvalidDepositError('The principal must be positive.');
   if (!Number.isInteger(terms.rateMilli) || terms.rateMilli < 0 || terms.rateMilli > 100_000) {
@@ -59,11 +59,12 @@ const toStand = (row: StandRow): DepositStand => ({
   value: row.amount_cents === null ? null : { cents: row.amount_cents, expression: row.expression },
   source: row.source,
   excel: row.excel_cents === null ? null : { cents: row.excel_cents, expression: row.excel_expression },
+  ...(row.kind ? { kind: row.kind } : {}),
 });
 
 function loadDeposit(db: Db, row: DepositRow): DepositData {
   const stands = (db.prepare(
-    `SELECT month, amount_cents, expression, source, excel_cents, excel_expression
+    `SELECT month, amount_cents, expression, source, excel_cents, excel_expression, kind
        FROM deposit_stands WHERE deposit_id = ? ORDER BY month`,
   ).all(row.id) as StandRow[]).map(toStand);
   // Betrag einer Buchung: Summe ihrer Teilzeilen.
@@ -215,8 +216,8 @@ function setDepositStand(db: Db, op: Extract<DepositOp, { type: 'setDepositStand
   const exists = db.prepare('SELECT 1 FROM deposits WHERE id = ?').get(op.depositId);
   if (!exists) throw new NotFoundError('The deposit was not found.');
   // excel undefined lässt den Excel-Wert stehen, null löscht ihn.
-  const current = db.prepare('SELECT excel_cents, excel_expression FROM deposit_stands WHERE deposit_id = ? AND month = ?')
-    .get(op.depositId, op.month) as { excel_cents: number | null; excel_expression: string | null } | undefined;
+  const current = db.prepare('SELECT excel_cents, excel_expression, kind FROM deposit_stands WHERE deposit_id = ? AND month = ?')
+    .get(op.depositId, op.month) as { excel_cents: number | null; excel_expression: string | null; kind: DepositStand['kind'] } | undefined;
   const keptExcel = current && current.excel_cents !== null ? { cents: current.excel_cents, expression: current.excel_expression } : null;
   const excel = op.excel === undefined ? keptExcel : op.excel;
   if (op.value === null && excel === null) {
@@ -224,10 +225,10 @@ function setDepositStand(db: Db, op: Extract<DepositOp, { type: 'setDepositStand
     return;
   }
   db.prepare(
-    `INSERT OR REPLACE INTO deposit_stands (deposit_id, month, amount_cents, expression, source, excel_cents, excel_expression)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT OR REPLACE INTO deposit_stands (deposit_id, month, amount_cents, expression, source, excel_cents, excel_expression, kind)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(op.depositId, op.month, op.value?.cents ?? null, op.value?.expression ?? null, op.source,
-    excel?.cents ?? null, excel?.expression ?? null);
+    excel?.cents ?? null, excel?.expression ?? null, op.kind === undefined ? current?.kind ?? null : op.kind);
 }
 
 function linkDeposit(db: Db, op: Extract<DepositOp, { type: 'linkDeposit' }>): void {

@@ -9,7 +9,8 @@ import { seedDefaults } from '../src/ledger/defaults';
 import { LedgerHistory } from '../src/ledger/history';
 import { balanceReport } from '../src/balances/report';
 import { DuplicateNameError, InvalidDepositError } from '../src/errors';
-import { standAt } from '../src/deposits/calc';
+import { interestOf, standAt } from '../src/deposits/calc';
+import { depositMonthRow } from '../src/deposits/monthRow';
 import { findDepositByExcelName, getDeposit, listDeposits, saveDepositAlias } from '../src/deposits/store';
 import type { DepositTerms, InterestMode } from '../src/deposits/types';
 import { proposeDeposits, reconcileDeposits, resolveDepositTargets } from '../src/import/depositReconcile';
@@ -234,4 +235,44 @@ test('a name like an object property is an ordinary name', () => {
   expect(rows([sheet('2026-03', [['constructor', 500]])])).toMatchObject([{ status: 'new', name: 'constructor' }]);
   commit([sheet('2026-03', [['constructor', 500]])]);
   expect(listDeposits(db).map((d) => d.deposit.name)).toEqual(['constructor']);
+});
+
+test('contract terms entered during the import are stored with the new deposit', () => {
+  const t = terms(100_000, 3000, '2026-01-01', 12, 'end');
+  commit([sheet('2026-01', [['Neu', 100_000]])], { deposits: { Neu: { create: { name: 'Neu', terms: t } } } });
+  expect(listDeposits(db)[0]!.deposit.terms).toEqual(t);
+});
+
+test('invalid contract terms are refused before the backup', () => {
+  const t = terms(100_000, 3000, '2026-01-01', 0, 'end');
+  expect(() => commit([sheet('2026-01', [['Neu', 100_000]])], { deposits: { Neu: { create: { name: 'Neu', terms: t } } } }))
+    .toThrow(InvalidDepositError);
+  expect(backupCalls).toBe(0);
+});
+
+test('a change to the month before is offered as interest or as a payment', () => {
+  const list = rows([
+    sheet('2026-01', [['Neu', 100_000]]), sheet('2026-02', [['Neu', 101_000]]),
+    sheet('2026-03', [['Neu', 151_000]]), sheet('2026-04', [['Neu', 150_000]]),
+  ]);
+  expect(list.map((r) => [r.diffCents, r.suggested])).toEqual([
+    [undefined, undefined], [1_000, 'interest'], [50_000, 'flow'], [-1_000, 'flow']]);
+});
+
+test('the chosen kind is stored, drives the month row and survives undo and redo', () => {
+  const sheets = [sheet('2026-01', [['Neu', 100_000]]), sheet('2026-02', [['Neu', 101_000]]), sheet('2026-03', [['Neu', 151_000]])];
+  commit(sheets, { depositKinds: { 'deposit:2026-03#neu': 'interest' } });
+  const read = () => {
+    const data = listDeposits(db)[0]!;
+    return ['2026-02', '2026-03'].map((m) => {
+      const r = depositMonthRow(data, m)!;
+      return [r.movesCents, r.interestCents];
+    });
+  };
+  expect(read()).toEqual([[0, 1_000], [0, 50_000]]);
+  expect(interestOf(listDeposits(db)[0]!, '2026-12-31').map((e) => e.cents)).toEqual([1_000, 50_000]);
+  h.undo();
+  expect(listDeposits(db)).toEqual([]);
+  h.redo();
+  expect(read()).toEqual([[0, 1_000], [0, 50_000]]);
 });

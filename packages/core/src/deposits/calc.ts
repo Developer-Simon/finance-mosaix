@@ -103,10 +103,20 @@ export function interestOf(data: DepositData, today: string): InterestEntry[] {
     const cents = repaid.reduce((sum, l) => sum + l.cents, 0) - standBefore(data, close);
     if (cents !== 0) entries.push({ month: monthOf(close), cents, received: true });
   }
+  // Eingeordnete Monate ersetzen die berechnete Gutschrift desselben Monats.
+  const classified = new Set<string>();
+  for (const stand of data.stands) {
+    if (!stand.kind || stand.value === null) continue;
+    if (repaid.length > 0 && close !== null && monthOf(close) === stand.month) continue;
+    classified.add(stand.month);
+    const cents = stand.value.cents - standAt(data, monthOf(addMonths(`${stand.month}-01`, -1))).cents;
+    if (stand.kind === 'interest' && cents !== 0) entries.push({ month: stand.month, cents, received: true });
+  }
   if (terms !== null) {
     const maturity = maturityOf(terms);
     for (const credit of creditsOf(terms)) {
       if (close !== null && credit.date > close) continue;
+      if (terms.mode !== 'payout' && classified.has(monthOf(credit.date))) continue;
       if (terms.mode === 'payout') {
         if (creditIsLinked(data, credit) || (credit.date === maturity && repaid.length > 0)) continue;
         entries.push({ month: monthOf(credit.date), cents: credit.cents, received: false });

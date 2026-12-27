@@ -22,10 +22,13 @@ interface Props {
   decisions: Record<string, RowAction>;
   onDecide(key: string, action: RowAction): void;
   onDecideMany(decisions: Record<string, RowAction>): void;
+  /** Einordnung geänderter Festgeld-Stände: Zins oder Ein-/Auszahlung. */
+  kinds?: Record<string, 'interest' | 'flow'>;
+  onKind?(key: string, kind: 'interest' | 'flow'): void;
   onNext(): void;
 }
 
-export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, onNext }: Props) {
+export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, onNext, kinds = {}, onKind = () => {} }: Props) {
   const [selected, setSelected] = useState(0);
   const [picked, setPicked] = useState<Tab | null>(null);
   const [appOpen, setAppOpen] = useState(false);
@@ -263,6 +266,8 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
             title={t('import.deposits')}
             nameLabel={t('import.deposit.excel')}
             isDeposit
+            kinds={kinds}
+            onKind={onKind}
           />
         )}
         </div>

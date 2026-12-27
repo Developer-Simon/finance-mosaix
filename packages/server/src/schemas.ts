@@ -407,7 +407,21 @@ const depositTarget = {
           type: 'object',
           required: ['name'],
           additionalProperties: false,
-          properties: { name: { type: 'string' } },
+          properties: {
+            name: { type: 'string' },
+            terms: {
+              type: 'object',
+              required: ['principalCents', 'rateMilli', 'start', 'months', 'mode'],
+              additionalProperties: false,
+              properties: {
+                principalCents: { type: 'integer' },
+                rateMilli: { type: 'integer' },
+                start: { type: 'string' },
+                months: { type: 'integer' },
+                mode: { type: 'string', enum: ['end', 'compound', 'payout'] },
+              },
+            },
+          },
         },
       },
     },
@@ -423,10 +437,12 @@ const depositTarget = {
 const depositProposal = {
   $id: 'DepositProposal',
   type: 'object',
-  required: ['name', 'target', 'source'],
+  required: ['name', 'target', 'source', 'sheet', 'cents'],
   additionalProperties: false,
   properties: {
     name: { type: 'string' },
+    sheet: { type: 'string' },
+    cents: { type: 'integer' },
     target: { $ref: 'DepositTarget#' },
     source: { type: 'string', enum: ['saved', 'name', 'savings', 'new'] },
   },
@@ -594,6 +610,8 @@ const depositDiffRow = {
     defaultAction: { type: ['string', 'null'], enum: [...diffActions, null] },
     allowed: { type: 'array', items: { type: 'string', enum: diffActions } },
     outside: { const: true },
+    diffCents: { type: 'integer' },
+    suggested: { type: 'string', enum: ['interest', 'flow'] },
   },
 } as const;
 

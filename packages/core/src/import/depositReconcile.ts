@@ -1,21 +1,23 @@
 import type { Db } from '../db/database';
 import { findBankAccountByExcelName } from '../balances/bankAccounts';
-import { closeDateOf, monthOf, standAt } from '../deposits/calc';
+import { addMonths, closeDateOf, creditsOf, monthOf, standAt } from '../deposits/calc';
 import { findDepositByExcelName, listDeposits } from '../deposits/store';
-import type { DepositData } from '../deposits/types';
+import type { DepositData, DepositTerms, StandKind } from '../deposits/types';
 import type { BalanceValue } from '../ledger/types';
 import { keyOf, sameValue } from './balanceReconcile';
 import type { DiffAction, DiffStatus } from './reconcile';
 import type { ParsedBalance, ParsedSheet } from './types';
 
 /** Ziel eines Excel-Festgelds: vorhandenes Festgeld, neues Festgeld oder überspringen. */
-export type DepositTarget = { depositId: number } | { create: { name: string } } | { skip: true };
-export interface DepositProposal { name: string; target: DepositTarget; source: 'saved' | 'name' | 'savings' | 'new' }
+export type DepositTarget = { depositId: number } | { create: { name: string; terms?: DepositTerms } } | { skip: true };
+export interface DepositProposal { name: string; target: DepositTarget; source: 'saved' | 'name' | 'savings' | 'new'; sheet: string; cents: number }
 // key `deposit:<Monat>#<Name klein>`, bei missing_in_excel `deposit:<Monat>#gone:<Name klein>`.
 export interface DepositDiffRow {
   key: string; name: string; depositId: number | null; status: DiffStatus;
   excel: BalanceValue | null; app: BalanceValue | null; base: BalanceValue | null;
   defaultAction: DiffAction | null; allowed: DiffAction[]; outside?: true;
+  /** Veränderung zum Vormonat, die als Zins oder Ein-/Auszahlung eingeordnet werden kann, und der Vorschlag dazu. */
+  diffCents?: number; suggested?: StandKind;
 }
 
 /** Monat eines Blatts: der gewählte Monat, sonst der Blattname. */
@@ -45,22 +47,23 @@ export function proposeDeposits(db: Db, sheets: ParsedSheet[]): DepositProposal[
       const key = keyOf(entry.name);
       if (seen.has(key)) continue;
       seen.add(key);
+      const first = { sheet: sheet.name, cents: entry.cents };
       const alias = aliases.find((a) => keyOf(a.source_name) === key);
       if (alias) {
-        proposals.push({ name: entry.name, target: { depositId: alias.deposit_id }, source: 'saved' });
+        proposals.push({ ...first, name: entry.name, target: { depositId: alias.deposit_id }, source: 'saved' });
         continue;
       }
       const named = deposits.find((d) => keyOf(d.deposit.name) === key);
       if (named) {
-        proposals.push({ name: entry.name, target: { depositId: named.deposit.id }, source: 'name' });
+        proposals.push({ ...first, name: entry.name, target: { depositId: named.deposit.id }, source: 'name' });
         continue;
       }
       const account = findBankAccountByExcelName(db, entry.name);
       if ((account !== null && account.kind === 'savings') || balanceNames.has(key)) {
-        proposals.push({ name: entry.name, target: { skip: true }, source: 'savings' });
+        proposals.push({ ...first, name: entry.name, target: { skip: true }, source: 'savings' });
         continue;
       }
-      proposals.push({ name: entry.name, target: { create: { name: entry.name.trim() } }, source: 'new' });
+      proposals.push({ ...first, name: entry.name, target: { create: { name: entry.name.trim() } }, source: 'new' });
     }
   }
   return proposals;
@@ -119,7 +122,7 @@ export function reconcileDeposits(
   });
 
   // Zeilen je Eintrag.
-  blocks.forEach((sheet) => {
+  blocks.forEach((sheet, index) => {
     const month = monthOfSheet(sheet);
     const rowsOfSheet = result.get(sheet.name)!;
     for (const entry of sheet.deposits ?? []) {
@@ -128,14 +131,20 @@ export function reconcileDeposits(
       const E: BalanceValue = { cents: entry.cents, expression: entry.expression };
       const key = `deposit:${month}#${keyOf(entry.name)}`;
       const data = 'depositId' in target ? byId.get(target.depositId) : undefined;
-      if (data === undefined) {
-        rowsOfSheet.push({
+      // Stand des Vormonats: aus diesem Import, sonst aus der App.
+      const prevMonth = monthOf(addMonths(`${month}-01`, -1));
+      const identity = identityOf(entry.name)!;
+      const earlier = blocks.slice(0, index).findIndex((b) => monthOfSheet(b) === prevMonth);
+      const prev = (earlier >= 0 ? presentAt[earlier]!.get(identity.id)?.entry.cents : undefined)
+        ?? (data ? standAt(data, prevMonth).cents : 0);
+      const terms = data ? data.deposit.terms : 'create' in target ? target.create.terms ?? null : null;
+      const row: DepositDiffRow = data === undefined
+        ? {
           key, name: entry.name, depositId: null, status: 'new', excel: E, app: null, base: null,
           defaultAction: 'add', allowed: ['add', 'skip'],
-        });
-        continue;
-      }
-      rowsOfSheet.push({ key, name: entry.name, depositId: data.deposit.id, ...compare(data, month, E) });
+        }
+        : { key, name: entry.name, depositId: data.deposit.id, ...compare(data, month, E) };
+      rowsOfSheet.push({ ...row, ...classify(row, prev, month, terms) });
     }
   });
 
@@ -170,6 +179,19 @@ export function reconcileDeposits(
     });
   }
   return result;
+}
+
+/** Einordnung nur für Zeilen, die einen geänderten Stand schreiben können. */
+function classify(
+  row: DepositDiffRow, prev: number, month: string, terms: DepositTerms | null,
+): Pick<DepositDiffRow, 'diffCents' | 'suggested'> {
+  if (row.status !== 'new' && row.status !== 'excel_changed' && row.status !== 'conflict') return {};
+  const diff = row.excel!.cents - prev;
+  if (prev === 0 || diff === 0 || row.excel!.cents === 0) return {};
+  const credit = terms !== null && creditsOf(terms).some((c) => monthOf(c.date) === month);
+  // Ohne Gutschrift laut Vertrag gilt ein kleiner Zuwachs (bis 8 %) als Zins.
+  const interest = diff > 0 && (credit || diff * 100 <= prev * 8);
+  return { diffCents: diff, suggested: interest ? 'interest' : 'flow' };
 }
 
 /** Vergleich eines Excel-Werts mit einem bestehenden Festgeld im Monat. */

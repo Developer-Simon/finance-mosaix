@@ -6,8 +6,10 @@ export interface DepositTerms { principalCents: number; rateMilli: number; start
 /** terms null: nur aus Excel bekannt. closedOn: von Hand beendet. */
 export interface Deposit { id: number; name: string; terms: DepositTerms | null; closedOn: string | null; sortOrder: number }
 export type StandSource = 'manual' | 'excel';
+/** Veränderung zum Vormonat: Zinsgutschrift oder Ein-/Auszahlung. */
+export type StandKind = 'interest' | 'flow';
 /** value null: kein echter Stand, nur der gemerkte Excel-Wert. */
-export interface DepositStand { month: string; value: BalanceValue | null; source: StandSource; excel: BalanceValue | null }
+export interface DepositStand { month: string; value: BalanceValue | null; source: StandSource; excel: BalanceValue | null; kind?: StandKind | null }
 export type DepositRole = 'open' | 'interest' | 'repayment';
 export interface DepositLink { depositId: number; transactionId: number; role: DepositRole; date: string; cents: number }
 export interface DepositData { deposit: Deposit; stands: DepositStand[]; links: DepositLink[] }
@@ -19,7 +21,7 @@ export interface InterestEntry { month: string; cents: number; received: boolean
 export type DepositOp =
   | { type: 'saveDeposit'; depositId: number; name: string; terms: DepositTerms | null; closedOn: string | null }
   | { type: 'deleteDeposit'; depositId: number }
-  | { type: 'setDepositStand'; depositId: number; month: string; value: BalanceValue | null; source: StandSource; excel?: BalanceValue | null }
+  | { type: 'setDepositStand'; depositId: number; month: string; value: BalanceValue | null; source: StandSource; excel?: BalanceValue | null; kind?: StandKind | null }
   | { type: 'linkDeposit'; depositId: number; transactionId: number; role: DepositRole }
   | { type: 'unlinkDeposit'; transactionId: number }
   | { type: 'setDepositAlias'; depositId: number; name: string };   // Excel-Name, Teil des Undo-Schritts

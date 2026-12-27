@@ -5,7 +5,8 @@ import { createAccount, normalizeName } from '../ledger/accounts';
 import { MAX_ABS_CENTS } from '../money';
 import { createCategory, listCategories } from '../ledger/categories';
 import { closeDateOf, monthOf } from '../deposits/calc';
-import { findDepositByExcelName, listDeposits, nextDepositId } from '../deposits/store';
+import { assertTerms, findDepositByExcelName, listDeposits, nextDepositId } from '../deposits/store';
+import type { StandKind } from '../deposits/types';
 import type { DepositData, DepositOp } from '../deposits/types';
 import type { LedgerHistory } from '../ledger/history';
 import { getTransaction } from '../ledger/transactions';
@@ -31,6 +32,7 @@ export interface CommitRequest {
   bankAccounts?: Record<string, BankTarget>;  // Excel-Kontoname → Bankkonto; fehlt er, gilt Alias bzw. Name
   deposits?: Record<string, DepositTarget>;   // Excel-Festgeldname → Festgeld; fehlt er, gilt Vorschlag
   decisions: Record<string, RowAction>;       // DiffRow.key → Aktion; fehlende → defaultAction
+  depositKinds?: Record<string, StandKind>;    // DepositDiffRow.key → Einordnung; fehlende → Vorschlag
 }
 export interface CommitResult { created: number; updated: number; deleted: number; ignored: number; skipped: number; balances: number; deposits: number; backupFile: string; canUndo: boolean; canRedo: boolean }
 
@@ -294,6 +296,7 @@ function checkDepositWrites(actions: DepositAction[], targets: Record<string, De
   }
   for (const target of Object.values(targets)) {
     if (!('create' in target)) continue;
+    if (target.create.terms) assertTerms(target.create.terms);
     try {
       normalizeName(target.create.name);
     } catch {
@@ -318,7 +321,7 @@ const outsideTerm = (data: DepositData, month: string): boolean => {
  * Festgeld-Operationen eines Imports: neue Festgelder, Aliase, Stände und Beenden.
  * Reihenfolge: Anlegen, Aliase, Stände nach Monat, Beenden.
  */
-function depositOpsOf(db: Db, plan: Plan, actions: DepositAction[]): { ops: DepositOp[]; count: number } {
+function depositOpsOf(db: Db, plan: Plan, actions: DepositAction[], kinds: Record<string, StandKind> = {}): { ops: DepositOp[]; count: number } {
   const existing = new Map(listDeposits(db).map((d) => [d.deposit.id, d]));
   const targetOf = (name: string): DepositTarget | undefined => {
     const hit = Object.keys(plan.deposits).find((key) => keyOf(key) === keyOf(name));
@@ -336,7 +339,7 @@ function depositOpsOf(db: Db, plan: Plan, actions: DepositAction[]): { ops: Depo
     const key = keyOf(target.create.name);
     if (createdIds.has(key)) continue;
     createdIds.set(key, nextId);
-    createOps.push({ type: 'saveDeposit', depositId: nextId, name: target.create.name, terms: null, closedOn: null });
+    createOps.push({ type: 'saveDeposit', depositId: nextId, name: target.create.name, terms: target.create.terms ?? null, closedOn: null });
     nextId++;
   }
 
@@ -403,7 +406,8 @@ function depositOpsOf(db: Db, plan: Plan, actions: DepositAction[]): { ops: Depo
     } else {
       count++;
     }
-    standOps.push({ type: 'setDepositStand', depositId: id, month, value: excel, source: 'excel', excel });
+    standOps.push({ type: 'setDepositStand', depositId: id, month, value: excel, source: 'excel', excel,
+      kind: row.diffCents === undefined ? null : kinds[row.key] ?? row.suggested ?? null });
     written.add(id);
   }
   return { ops: [...createOps, ...aliasOps, ...standOps, ...endOps], count };
@@ -563,7 +567,7 @@ export function commitImport(db: Db, history: LedgerHistory, backup: () => strin
         break;
     }
   }
-  const depositPlan = depositOpsOf(db, plan, depositActions);
+  const depositPlan = depositOpsOf(db, plan, depositActions, req.depositKinds);
   const result = history.apply([...ops, ...stateOps, ...depositPlan.ops]);
 
   return {

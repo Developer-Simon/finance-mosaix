@@ -261,6 +261,18 @@ describe('ReviewStep: Reiter', () => {
   });
 });
 
+describe('ReviewStep: Zins oder Ein-/Auszahlung', () => {
+  test('ein geänderter Stand zeigt die Wahl mit Vorschlag', async () => {
+    const user = userEvent.setup();
+    const onKind = vi.fn();
+    const changed = deposit({ key: 'deposit:2026-06#a', name: 'Festgeld A', status: 'excel_changed', defaultAction: 'take_excel', allowed: ['take_excel', 'keep_app'], diffCents: 1200, suggested: 'interest' });
+    renderReview({ diffs: [{ ...diff, rows: [], deposits: [changed] }], onKind });
+    expect(screen.getByRole('button', { name: 'Zinsen' }).getAttribute('aria-pressed')).toBe('true');
+    await user.click(screen.getByRole('button', { name: 'Ein-/Auszahlung' }));
+    expect(onKind).toHaveBeenCalledWith('deposit:2026-06#a', 'flow');
+  });
+});
+
 describe('ReviewStep: Festgeld', () => {
   test('der Abschnitt Festgeld zeigt nur geänderte Stände', () => {
     renderReview({

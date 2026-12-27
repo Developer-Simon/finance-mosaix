@@ -191,6 +191,21 @@
 .review-foot .btn:disabled { opacity: .45; }
 @media (prefers-reduced-transparency: reduce) { .review-foot { background: var(--surface); backdrop-filter: none; } }
 
+/* Vertragsfelder eines neuen Festgelds und Einordnung im Abgleich */
+.terms-toggle { all: unset; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-2); cursor: default; }
+.terms-toggle .icon { width: 12px; height: 12px; transition: transform 150ms var(--ease-out); }
+.terms-toggle[aria-expanded="true"] .icon { transform: rotate(90deg); }
+.terms-toggle:active { transform: scale(.97); }
+.terms-toggle:focus-visible { outline: 2px solid var(--accent); }
+.terms { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; padding: 8px 0; opacity: 1; transition: opacity 150ms var(--ease-out); }
+@starting-style { .terms { opacity: 0; } }
+.terms-field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--text-2); }
+.terms-field .cat-input { width: 100%; box-sizing: border-box; border-color: var(--line-strong); box-shadow: none; }
+.terms-field .cat-input:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.terms-note { grid-column: 1 / -1; margin: 0; }
+.review-kind { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 4px 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .terms-toggle .icon { transition: none; } .terms-toggle:active { transform: none; } }
+
 /* Reiter Buchungen / Konten / Festgeld */
 .review-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
 .review-bar .review-action-head { margin-left: auto; }
