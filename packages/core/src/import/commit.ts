@@ -1,7 +1,8 @@
 import type { Db } from '../db/database';
 import { createBankAccount, saveBankAlias } from '../balances/bankAccounts';
-import { DuplicateNameError, NotFoundError, UnresolvedConflictsError } from '../errors';
-import { createAccount } from '../ledger/accounts';
+import { DuplicateNameError, InvalidDepositError, NotFoundError, UnresolvedConflictsError } from '../errors';
+import { createAccount, normalizeName } from '../ledger/accounts';
+import { MAX_ABS_CENTS } from '../money';
 import { createCategory, listCategories } from '../ledger/categories';
 import { closeDateOf, monthOf } from '../deposits/calc';
 import { findDepositByExcelName, listDeposits, nextDepositId } from '../deposits/store';
@@ -277,6 +278,30 @@ function actionOf(
 
 type DepositAction = { row: DepositDiffRow; action: RowAction; month: string };
 
+/**
+ * Prüft vor der Sicherung, was der Import an Festgeldern schreiben würde: Stände nach der Regel von
+ * assertCents und neue Namen nach normalizeName. Die Fehler nennen weder Namen noch Beträge.
+ */
+function checkDepositWrites(actions: DepositAction[], targets: Record<string, DepositTarget>): void {
+  for (const { row, action } of actions) {
+    const writes = (action === 'add' || action === 'take_excel' || (action === 'keep_app' && !row.outside)) && row.excel !== null;
+    if (writes) {
+      const cents = row.excel!.cents;
+      if (!Number.isInteger(cents) || cents < 0 || cents > MAX_ABS_CENTS) {
+        throw new InvalidDepositError('Ein Festgeld-Stand im Import ist ungültig.');
+      }
+    }
+  }
+  for (const target of Object.values(targets)) {
+    if (!('create' in target)) continue;
+    try {
+      normalizeName(target.create.name);
+    } catch {
+      throw new InvalidDepositError('Ein neuer Festgeld-Name im Import ist ungültig (1 bis 60 Zeichen).');
+    }
+  }
+}
+
 const lastDayOf = (month: string): string => {
   const [year, mon] = month.split('-').map(Number) as [number, number];
   return new Date(Date.UTC(year, mon, 0)).toISOString().slice(0, 10);
@@ -394,6 +419,8 @@ export function commitImport(db: Db, history: LedgerHistory, backup: () => strin
   }
   const balanceActions = plan.diffs.flatMap((diff) => diff.balances.map((row) => ({ row, action: actionOf(row, req.decisions), month: diff.month })));
   const depositActions: DepositAction[] = plan.diffs.flatMap((diff) => diff.deposits.map((row) => ({ row, action: actionOf(row, req.decisions), month: diff.month })));
+
+  checkDepositWrites(depositActions, plan.deposits);
 
   // 2. Sicherung vor jeder Übernahme.
   const backupFile = backup();

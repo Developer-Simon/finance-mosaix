@@ -8,7 +8,7 @@ import { migrate } from '../src/db/migrations';
 import { seedDefaults } from '../src/ledger/defaults';
 import { LedgerHistory } from '../src/ledger/history';
 import { balanceReport } from '../src/balances/report';
-import { DuplicateNameError } from '../src/errors';
+import { DuplicateNameError, InvalidDepositError } from '../src/errors';
 import { standAt } from '../src/deposits/calc';
 import { findDepositByExcelName, getDeposit, listDeposits, saveDepositAlias } from '../src/deposits/store';
 import type { DepositTerms, InterestMode } from '../src/deposits/types';
@@ -211,14 +211,27 @@ test('a rename by import keeps the alias when the old deposit ends in the same i
   expect(preview(s).flatMap((d) => d.deposits).every((r) => r.status === 'unchanged')).toBe(true);
 });
 
-test('a name like an object property is an ordinary name', () => {
-  expect(rows([sheet('2026-03', [['constructor', 500]])])).toMatchObject([{ status: 'new', name: 'constructor' }]);
-  commit([sheet('2026-03', [['constructor', 500]])]);
-  expect(listDeposits(db).map((d) => d.deposit.name)).toEqual(['constructor']);
+test('a negative fixed deposit stand is refused before the backup and writes nothing', () => {
+  expect(() => commit([sheet('2026-03', [['A', -500]])])).toThrow(InvalidDepositError);
+  expect(backupCalls).toBe(0);
+  expect(listDeposits(db)).toEqual([]);
+});
+
+test('a fixed deposit name longer than 60 characters is refused before the backup and writes nothing', () => {
+  expect(() => commit([sheet('2026-03', [['X', 500]])], { deposits: { X: { create: { name: 'a'.repeat(61) } } } }))
+    .toThrow(InvalidDepositError);
+  expect(backupCalls).toBe(0);
+  expect(listDeposits(db)).toEqual([]);
 });
 
 test('an outside row with keep app writes nothing', () => {
   save(1, 'A', END, '2026-06-30');
   commit([sheet('2026-07', [['A', 1_500_000]])], { decisions: { 'deposit:2026-07#a': 'keep_app' } });
   expect(getDeposit(db, 1).stands).toEqual([]);
+});
+
+test('a name like an object property is an ordinary name', () => {
+  expect(rows([sheet('2026-03', [['constructor', 500]])])).toMatchObject([{ status: 'new', name: 'constructor' }]);
+  commit([sheet('2026-03', [['constructor', 500]])]);
+  expect(listDeposits(db).map((d) => d.deposit.name)).toEqual(['constructor']);
 });
