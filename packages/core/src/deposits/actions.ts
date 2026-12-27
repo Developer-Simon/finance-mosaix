@@ -1,0 +1,65 @@
+import type { Db } from '../db/database';
+import { InvalidAmountError, InvalidDepositError, NotFoundError } from '../errors';
+import type { LedgerHistory } from '../ledger/history';
+import { AmountParseError, parseAmountInput } from '../money';
+import { getDeposit, nextDepositId } from './store';
+import type { DepositRole, DepositTerms } from './types';
+
+/** Jede Funktion ist ein Undo-Schritt. Ein Änderungsversuch auf ein fehlendes Festgeld wirft, er legt nichts an. */
+
+/** Legt ein Festgeld an und gibt seine Id zurück. */
+export function createDeposit(db: Db, history: LedgerHistory, input: { name: string; terms: DepositTerms }): number {
+  const id = nextDepositId(db);
+  history.apply([{ type: 'saveDeposit', depositId: id, name: input.name, terms: input.terms, closedOn: null }]);
+  return id;
+}
+
+/** Ein Schlusstag vor dem Vertragsbeginn ist ungültig. */
+function assertClosedAfterStart(closedOn: string | null, terms: DepositTerms | null): void {
+  if (closedOn !== null && terms !== null && closedOn < terms.start) {
+    throw new InvalidDepositError('The closing date is before the start.');
+  }
+}
+
+export function updateDeposit(
+  db: Db, history: LedgerHistory, id: number, input: { name: string; terms: DepositTerms | null; closedOn: string | null },
+): void {
+  getDeposit(db, id);
+  assertClosedAfterStart(input.closedOn, input.terms);
+  history.apply([{ type: 'saveDeposit', depositId: id, name: input.name, terms: input.terms, closedOn: input.closedOn }]);
+}
+
+export function removeDeposit(db: Db, history: LedgerHistory, id: number): void {
+  getDeposit(db, id);
+  history.apply([{ type: 'deleteDeposit', depositId: id }]);
+}
+
+/** Setzt den Stand eines Festgelds im Monat. Leere Eingabe nimmt den Stand weg, der Excel-Wert bleibt. */
+export function enterDepositStand(db: Db, history: LedgerHistory, id: number, month: string, input: string): void {
+  getDeposit(db, id);
+  const text = input.trim();
+  let value: { cents: number; expression: string | null } | null = null;
+  if (text !== '') {
+    try {
+      const parsed = parseAmountInput(text);
+      if (parsed.cents < 0) throw new InvalidAmountError('The amount must not be negative.');
+      value = { cents: parsed.cents, expression: parsed.expression };
+    } catch (err) {
+      if (err instanceof AmountParseError) throw new InvalidAmountError(err.message);
+      throw err;
+    }
+  }
+  history.apply([{ type: 'setDepositStand', depositId: id, month, value, source: 'manual' }]);
+}
+
+export function linkBooking(db: Db, history: LedgerHistory, id: number, transactionId: number, role: DepositRole): void {
+  getDeposit(db, id);
+  history.apply([{ type: 'linkDeposit', depositId: id, transactionId, role }]);
+}
+
+/** Löst nur eine Buchung, die zu diesem Festgeld gehört. */
+export function unlinkBooking(db: Db, history: LedgerHistory, id: number, transactionId: number): void {
+  const data = getDeposit(db, id);
+  if (!data.links.some((l) => l.transactionId === transactionId)) throw new NotFoundError('The booking is not linked to this deposit.');
+  history.apply([{ type: 'unlinkDeposit', transactionId }]);
+}
