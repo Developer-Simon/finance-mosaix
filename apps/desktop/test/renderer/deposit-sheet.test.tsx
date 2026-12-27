@@ -357,6 +357,22 @@ describe('Seitenblatt: Monatswechsel, Schließen und Fokus', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: /Südbank/ }));
   });
 
+  test('beim Öffnen geht der Fokus auf „Schließen“ mit preventScroll, damit die Seite nicht nach links rutscht', async () => {
+    const user = userEvent.setup();
+    renderScreen(fakeApi());
+    const spy = vi.spyOn(HTMLElement.prototype, 'focus');
+    try {
+      const sheet = await openSheet(user);
+      const close = within(sheet).getByRole('button', { name: 'Schließen' });
+      const calls = spy.mock.instances
+        .map((el, k) => ({ el, args: spy.mock.calls[k] ?? [] }))
+        .filter((c) => c.el === close);
+      expect(calls.some((c) => (c.args[0] as FocusOptions | undefined)?.preventScroll === true)).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   test('Esc im Standfeld bricht nur die Eingabe ab', async () => {
     const user = userEvent.setup();
     renderScreen(fakeApi());

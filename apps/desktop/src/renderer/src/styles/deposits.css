@@ -1,5 +1,5 @@
 /* ── Fest- & Tagesgeld (Entwurf: .docs/superpowers/drafts/2026-12-23-festgeld-tagesgeld.html) ── */
-.deposits-page { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.deposits-page { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: clip; }
 .deposits-page > .content { flex: 1; min-height: 0; }
 .dep-stack { display: flex; flex-direction: column; gap: 16px; max-width: 1080px; }
 .dep-stale { opacity: .55; pointer-events: none; transition: opacity 160ms ease; }

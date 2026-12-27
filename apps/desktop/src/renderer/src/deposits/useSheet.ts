@@ -23,7 +23,8 @@ export function useSheet(selected: number | null, onClose: () => void) {
   useEffect(() => {
     if (!open) return;
     trigger.current = document.activeElement as HTMLElement | null;
-    asideRef.current?.querySelector<HTMLElement>('.dep-sheet-close')?.focus();
+    // Das Blatt liegt beim Öffnen noch außerhalb (translateX); ohne preventScroll scrollt der Browser den Vorfahren nach links.
+    asideRef.current?.querySelector<HTMLElement>('.dep-sheet-close')?.focus({ preventScroll: true });
   }, [open]);
 
   const dismiss = () => {
