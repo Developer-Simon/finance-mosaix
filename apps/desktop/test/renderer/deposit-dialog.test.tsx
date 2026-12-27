@@ -96,6 +96,7 @@ function fakeDeposits(createImpl?: () => Promise<unknown>) {
 
 function fakeLedger() {
   return {
+    accounts: vi.fn(async () => []),
     history: vi.fn(async () => ({ canUndo: true, canRedo: false })),
     undo: vi.fn(async () => ({ canUndo: false, canRedo: true })),
     redo: vi.fn(async () => ({ canUndo: true, canRedo: false })),

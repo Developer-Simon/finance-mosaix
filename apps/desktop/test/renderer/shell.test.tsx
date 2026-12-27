@@ -7,7 +7,7 @@ import { Modal } from '../../src/renderer/src/ui/Modal';
 import { setLocale, t } from '../../src/renderer/src/i18n';
 
 const api = {
-  ledger: () => ({ categories: async () => [] }),
+  ledger: () => ({ categories: async () => [], accounts: async () => [] }),
   reports: () => ({ overview: () => new Promise(() => {}), flow: () => new Promise(() => {}) }),
 } as unknown as Api;
 
@@ -118,7 +118,7 @@ test('Kürzel auf document.body wirken nicht, solange ein Dialog offen ist', () 
 /** Api mit Festgeld-Zähler; das Festgeld-Seitenblatt braucht nur `due` und `report`. */
 function depositsApi(count: number) {
   return {
-    ledger: () => ({ categories: async () => [] }),
+    ledger: () => ({ categories: async () => [], accounts: async () => [] }),
     reports: () => ({ overview: () => new Promise(() => {}), flow: () => new Promise(() => {}) }),
     balances: () => ({}),
     deposits: () => ({

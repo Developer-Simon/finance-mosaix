@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Deposit, DepositDetail, DepositReport, DepositTerms } from '@mosaix/core';
+import type { Deposit, DepositDetail, DepositReport, DepositTerms, SavingsDetail } from '@mosaix/core';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { BalancesApi } from '../../src/renderer/src/api/balances';
 import type { DepositsApi } from '../../src/renderer/src/api/deposits';
@@ -32,7 +32,7 @@ function report(over: Partial<DepositReport> = {}): DepositReport {
     dueCents: 0,
     receivedCents: 0,
     expectedCents: 0,
-    savings: [{ bankAccountId: 2, name: 'Tagesgeld', rateMilli: 1800, standCents: 500000, receivedCents: 0 }],
+    savings: [{ bankAccountId: 2, name: 'Tagesgeld Nordbank', rateMilli: 1800, standCents: 500000, receivedCents: 0 }],
     deposits: [{
       deposit: SUEDBANK,
       maturity: '2027-06-01',
@@ -81,17 +81,42 @@ function fakeApi(over: Record<string, unknown> = {}) {
     update: vi.fn(async () => OK),
     remove: vi.fn(async () => OK),
     create: vi.fn(async () => ({ ...OK, id: 9 })),
+    savings: vi.fn(async () => savingsDetail()),
     ...over,
   };
 }
 type FakeApi = ReturnType<typeof fakeApi>;
+
+/** Tagesgeld Nordbank im Dezember 2026: 5.000 €, 1,80 %, Gutschriften März und Juni 2026. */
+function savingsDetail(over: Partial<SavingsDetail> = {}): SavingsDetail {
+  return {
+    bankAccountId: 2,
+    name: 'Tagesgeld Nordbank',
+    month: '2026-12',
+    rateMilli: 1800,
+    standCents: 500000,
+    receivedCents: 5670,
+    interest: [{ month: '2026-06', cents: 2850 }, { month: '2026-03', cents: 2820 }],
+    interestGap: null,
+    ...over,
+  };
+}
+
+const ACCOUNTS = [{ id: 1, name: 'Girokonto', archived: false }, { id: 2, name: 'Sparkonto', archived: false }];
 
 function fakeLedger() {
   return {
     history: vi.fn(async () => ({ canUndo: true, canRedo: false })),
     undo: vi.fn(async () => ({ canUndo: false, canRedo: true })),
     redo: vi.fn(async () => ({ canUndo: true, canRedo: false })),
+    accounts: vi.fn(async () => ACCOUNTS),
   } as unknown as LedgerApi;
+}
+
+function fakeBalances() {
+  return {
+    bankAccounts: vi.fn(async () => []),
+  } as unknown as BalancesApi;
 }
 
 function screenEl(api: FakeApi, month = '2026-12', registerActions = vi.fn()) {
@@ -100,7 +125,7 @@ function screenEl(api: FakeApi, month = '2026-12', registerActions = vi.fn()) {
       bookId="book"
       api={api as unknown as DepositsApi}
       ledger={fakeLedger()}
-      balances={{} as BalancesApi}
+      balances={fakeBalances()}
       month={month}
       registerActions={registerActions}
       onOpenImport={vi.fn()}
@@ -379,5 +404,136 @@ describe('Seitenblatt: Monatswechsel, Schließen und Fokus', () => {
     act(() => undo());
     await waitFor(() => expect(sheet.hasAttribute('inert')).toBe(true));
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('Seitenblatt: Buchungen', () => {
+  const REPAYMENT = { transactionId: 42, date: '2026-12-16', text: 'Rückzahlung Südbank', accountId: 1, cents: 1542000 };
+  const SECOND = { transactionId: 43, date: '2026-12-17', text: 'Gutschrift Südbank', accountId: 1, cents: 1542000 };
+
+  test('Vorschlag: „Passt diese Rückzahlung?“, Verknüpfen ruft link auf, die Meldung heißt „Rückzahlung verknüpft“', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({
+      detail: vi.fn(async () => detail({
+        due: true,
+        maturity: '2026-12-16',
+        suggestions: [{ role: 'repayment', date: '2026-12-16', candidates: [REPAYMENT] }],
+      })),
+    });
+    renderScreen(api);
+    const s = within(await openSheet(user));
+    expect(s.getByText('Passt diese Rückzahlung?')).toBeTruthy();
+    expect(s.getByText('Rückzahlung Südbank')).toBeTruthy();
+    await user.click(s.getByRole('button', { name: 'Verknüpfen' }));
+    expect(api.link).toHaveBeenCalledWith(1, 42, 'repayment');
+    expect(within(screen.getByRole('status')).getByText('Rückzahlung verknüpft')).toBeTruthy();
+  });
+
+  test('zwei Kandidaten stehen beide da, jeder mit eigenem Knopf', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({
+      detail: vi.fn(async () => detail({
+        due: true,
+        maturity: '2026-12-16',
+        suggestions: [{ role: 'repayment', date: '2026-12-16', candidates: [REPAYMENT, SECOND] }],
+      })),
+    });
+    renderScreen(api);
+    const s = within(await openSheet(user));
+    const buttons = s.getAllByRole('button', { name: 'Verknüpfen' });
+    expect(buttons).toHaveLength(2);
+    expect(s.getByText('Gutschrift Südbank')).toBeTruthy();
+    await user.click(buttons[1]!);
+    expect(api.link).toHaveBeenCalledWith(1, 43, 'repayment');
+  });
+
+  test('ein Fehler beim Verknüpfen steht oben im Blatt', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({
+      detail: vi.fn(async () => detail({
+        due: true,
+        maturity: '2026-12-16',
+        suggestions: [{ role: 'repayment', date: '2026-12-16', candidates: [REPAYMENT] }],
+      })),
+      link: vi.fn(async () => { throw Object.assign(new Error('invalid'), { code: 'invalid_amount' }); }),
+    });
+    renderScreen(api);
+    const s = within(await openSheet(user));
+    await user.click(s.getByRole('button', { name: 'Verknüpfen' }));
+    expect(await s.findByRole('alert')).toBeTruthy();
+  });
+
+  test('„Verknüpfung lösen“ ruft unlink auf', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({
+      detail: vi.fn(async () => detail({
+        bookings: [{ transactionId: 42, role: 'open', date: '2026-06-02', text: 'Anlage Südbank', accountId: 1, cents: -1500000 }],
+      })),
+    });
+    renderScreen(api);
+    const s = within(await openSheet(user));
+    expect(s.getByText('Anlage Südbank')).toBeTruthy();
+    await user.click(s.getByRole('button', { name: 'Verknüpfung lösen' }));
+    expect(api.unlink).toHaveBeenCalledWith(1, 42);
+    expect(within(screen.getByRole('status')).getByText('Verknüpfung gelöst')).toBeTruthy();
+  });
+
+  test('ohne Anlagebuchung steht „Noch keine Anlagebuchung verknüpft.“', async () => {
+    const user = userEvent.setup();
+    renderScreen(fakeApi());
+    const s = within(await openSheet(user));
+    expect(s.getByText('Noch keine Anlagebuchung verknüpft.')).toBeTruthy();
+  });
+});
+
+describe('Tagesgeld-Blatt', () => {
+  async function openSavings(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
+    await user.click(await screen.findByRole('button', { name: /Tagesgeld Nordbank/ }));
+    // Das Festgeld-Blatt steht davor und bleibt geschlossen im DOM; das Tagesgeld-Blatt ist das zweite.
+    const sheet = document.querySelectorAll('aside.dep-sheet')[1] as HTMLElement;
+    await waitFor(() => expect(sheet.querySelector('.dep-sheet-stand')).not.toBeNull());
+    return sheet;
+  }
+
+  test('zeigt Stand, Zinssatz, Zinsen und Gutschriften', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    renderScreen(api);
+    const sheet = await openSavings(user);
+    const s = within(sheet);
+    expect(s.getByText('5.000,00 €')).toBeTruthy();
+    expect(s.getByText('1,80 % variabel')).toBeTruthy();
+    expect(s.getByText('56,70 €')).toBeTruthy();
+    expect(s.getByText('Zinsgutschriften')).toBeTruthy();
+    expect(s.getByText('28,50 €')).toBeTruthy();
+    expect(s.getByText('28,20 €')).toBeTruthy();
+    expect(s.getByText('Stände und Buchungen kommen aus „Kontostände“ und „Buchungen“. Hier wird nur ausgewertet.')).toBeTruthy();
+    expect(api.savings).toHaveBeenCalledWith(2, '2026-12');
+  });
+
+  test('interestGap zeigt „nicht ermittelbar“ mit dem Grund', async () => {
+    const user = userEvent.setup();
+    renderScreen(fakeApi({
+      savings: vi.fn(async () => savingsDetail({ interestGap: 'no_account', interest: [], receivedCents: null })),
+    }));
+    const s = within(await openSavings(user));
+    expect(s.getByText('nicht ermittelbar')).toBeTruthy();
+    expect(s.getByText('Dem Bankkonto ist kein Buchungskonto zugeordnet.')).toBeTruthy();
+    expect(s.queryByText('Keine Zinsen in diesem Jahr.')).toBeNull();
+  });
+
+  test('„Konten …“ öffnet den Dialog „Konten“, danach laden Bericht und Blatt neu', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    renderScreen(api);
+    const s = within(await openSavings(user));
+    await user.click(s.getByRole('button', { name: 'Konten …' }));
+    expect(screen.getByRole('dialog', { name: 'Konten' })).toBeTruthy();
+    const reportCalls = api.report.mock.calls.length;
+    const savingsCalls = api.savings.mock.calls.length;
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Konten' })).toBeNull());
+    await waitFor(() => expect(api.report.mock.calls.length).toBeGreaterThan(reportCalls));
+    await waitFor(() => expect(api.savings.mock.calls.length).toBeGreaterThan(savingsCalls));
   });
 });

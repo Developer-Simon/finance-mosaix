@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Deposit, DepositReport, DepositTerms } from '@mosaix/core';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Account, Deposit, DepositReport, DepositTerms } from '@mosaix/core';
 import type { BalancesApi } from '../api/balances';
 import type { DepositsApi } from '../api/deposits';
 import type { LedgerApi } from '../api/ledger';
+import { AccountsDialog } from '../accounts/AccountsDialog';
 import { errorText, t, useLocale } from '../i18n';
 import { Icon } from '../shell/icons';
 import { DepositChart } from './DepositChart';
@@ -10,6 +11,7 @@ import { DepositDialog } from './DepositDialog';
 import { DepositSheet } from './DepositSheet';
 import { DueHints } from './DueHints';
 import { Head } from './Head';
+import { SavingsSheet } from './SavingsSheet';
 import { type DepositForm, emptyForm, formOf } from './formModel';
 import { Timeline } from './Timeline';
 import { UndoToast } from './UndoToast';
@@ -61,7 +63,7 @@ function Empty({ onAdd, onOpenImport }: { onAdd(): void; onOpenImport(): void })
   );
 }
 
-export function DepositsScreen({ api, ledger, month, registerActions, onOpenImport, onChanged }: DepositsScreenProps) {
+export function DepositsScreen({ bookId, api, ledger, balances, month, registerActions, onOpenImport, onChanged }: DepositsScreenProps) {
   useLocale();
   const { report, error, history, change, revision } = useDeposits(api, ledger, month);
   const [selection, setSelection] = useState<Selection>(null);
@@ -69,6 +71,16 @@ export function DepositsScreen({ api, ledger, month, registerActions, onOpenImpo
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const toastSeq = useRef(0);
+  const [accountsOpen, setAccountsOpen] = useState(false);
+  // Die Konten holt der Bildschirm einmal; nach dem Dialog „Konten“ wieder.
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const loadAccounts = useCallback(() => {
+    ledger.accounts().then(setAccounts).catch(() => undefined);
+  }, [ledger]);
+  useEffect(() => {
+    loadAccounts();
+  }, [loadAccounts]);
+  const accountNames = useMemo(() => new Map(accounts.map((a) => [a.id, a.name])), [accounts]);
 
   const notify = useCallback((text: string) => {
     toastSeq.current += 1;
@@ -220,13 +232,36 @@ export function DepositsScreen({ api, ledger, month, registerActions, onOpenImpo
         today={shown.today}
         revision={revision}
         names={shown.deposits.map((row) => row.deposit.name)}
+        accountNames={accountNames}
         onClose={() => setSelection(null)}
         commit={commit}
         onEdit={(deposit) => openDialog(undefined, deposit)}
         onRenew={(initial) => openDialog(initial)}
       />
+      <SavingsSheet
+        selected={selection?.kind === 'savings' ? selection.id : null}
+        api={api}
+        month={month}
+        revision={revision}
+        onClose={() => setSelection(null)}
+        onAccounts={() => setAccountsOpen(true)}
+      />
       {toastNode}
       {dialogNode}
+      {accountsOpen && (
+        <AccountsDialog
+          bookId={bookId}
+          ledger={ledger}
+          balances={balances}
+          onClose={() => {
+            // Nach dem Dialog: Konten neu holen, Bericht und Blatt laden neu.
+            setAccountsOpen(false);
+            loadAccounts();
+            commit(async () => undefined).catch((err: unknown) => setActionError(errorText(err)));
+          }}
+          onChanged={loadAccounts}
+        />
+      )}
     </div>
   );
 }

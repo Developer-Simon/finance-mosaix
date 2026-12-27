@@ -90,6 +90,7 @@ function fakeDeposits(reports: (month: string) => Promise<DepositReport> | Depos
 
 function fakeLedger(): LedgerApi {
   return {
+    accounts: vi.fn(async () => []),
     history: vi.fn(async () => ({ canUndo: true, canRedo: false })),
     undo: vi.fn(async () => ({ canUndo: false, canRedo: true })),
     redo: vi.fn(async () => ({ canUndo: true, canRedo: false })),
@@ -297,6 +298,7 @@ describe('Fest- & Tagesgeld: Schritt während des Monatswechsels', () => {
     const api = fakeDeposits();
     let finishUndo: (state: { canUndo: boolean; canRedo: boolean }) => void = () => {};
     const ledger = {
+      accounts: vi.fn(async () => []),
       history: vi.fn(async () => ({ canUndo: true, canRedo: false })),
       undo: vi.fn(() => new Promise<{ canUndo: boolean; canRedo: boolean }>((resolve) => {
         finishUndo = resolve;

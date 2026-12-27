@@ -125,6 +125,12 @@
 .dep-sheet-sechead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
 .dep-sheet-end, .dep-sheet-delete { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .dep-sheet-delete p { margin: 0; }
+.dep-suggest { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--accent-soft); }
+.dep-suggest > p { margin: 0; }
+.dep-suggest-item { display: flex; flex-direction: column; gap: 8px; }
+.dep-suggest-item + .dep-suggest-item { padding-top: 10px; border-top: 1px solid var(--line-strong); }
+.dep-suggest .btn { align-self: flex-start; }
+.dep-li .btn { flex: none; }
 .dep-facts { display: grid; grid-template-columns: auto auto; gap: 7px 16px; margin: 0; }
 .dep-facts dt { color: var(--text-2); }
 .dep-facts dd { margin: 0; text-align: right; font-weight: 500; }

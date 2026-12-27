@@ -1,21 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
-import type { Deposit, DepositDetail } from '@mosaix/core';
+import { useState } from 'react';
+import type { Deposit, DepositDetail, DepositRole, LinkCandidate } from '@mosaix/core';
 import { formatCents } from '@mosaix/core/money';
 import type { DepositsApi } from '../api/deposits';
 import { errorText, t, useLocale } from '../i18n';
 import { Icon } from '../shell/icons';
 import { formatEuro } from '../reports/format';
-import { usePresence } from '../ui/motion';
 import { CloseDialog } from './CloseDialog';
+import { DepositBookings } from './DepositBookings';
 import { DepositFacts } from './DepositFacts';
 import { DepositStands } from './DepositStands';
 import { monthLabel } from './format';
 import { type DepositForm, emptyForm, nextName } from './formModel';
 import { useDetail } from './useDetail';
-
-/** Seitenblatt: 320 ms rein, 260 ms raus; bei reduzierter Bewegung nur eine Überblendung. */
-const EXIT_MS = 260;
-const REDUCED_EXIT_MS = 180;
+import { useSheet } from './useSheet';
 
 export interface DepositSheetProps {
   /** Die gewählte Festgeld-Id; null, wenn das Blatt zu ist. */
@@ -29,6 +26,8 @@ export interface DepositSheetProps {
   revision: number;
   /** Namen aller Festgelder im Bericht, für „Name 2“ beim Neuanlegen. */
   names: readonly string[];
+  /** Kontonamen nach Konto-Id, für die Buchungen. */
+  accountNames: ReadonlyMap<number, string>;
   onClose(): void;
   /** Führt einen Schritt aus und meldet ihn; wirft bei Ablehnung. */
   commit(step: () => Promise<unknown>, text?: string): Promise<void>;
@@ -37,19 +36,12 @@ export interface DepositSheetProps {
 }
 
 /** Ein Festgeld im Seitenblatt: Vertrag, Ende, Stände und Löschen. Dialoge liegen außerhalb der Leiste. */
-export function DepositSheet({ selected, api, month, today, revision, names, onClose, commit, onEdit, onRenew }: DepositSheetProps) {
+export function DepositSheet({ selected, api, month, today, revision, names, accountNames, onClose, commit, onEdit, onRenew }: DepositSheetProps) {
   useLocale();
-  const open = selected !== null;
-  // Der Inhalt bleibt beim Schließen stehen, bis die Ausblend-Zeit um ist.
-  const present = usePresence(open, EXIT_MS, REDUCED_EXIT_MS);
-  const [kept, setKept] = useState<number | null>(selected);
-  if (selected !== null && selected !== kept) setKept(selected);
-  const id = selected ?? (present ? kept : null);
+  const { id, open, asideRef, dismiss } = useSheet(selected, onClose);
 
   const [error, setError] = useState<string | null>(null);
   const [ending, setEnding] = useState(false);
-  const asideRef = useRef<HTMLElement>(null);
-  const trigger = useRef<HTMLElement | null>(null);
 
   const detail = useDetail<DepositDetail | null>(
     () => (id === null
@@ -61,31 +53,6 @@ export function DepositSheet({ selected, api, month, today, revision, names, onC
       })),
     [id, month, revision],
   );
-
-  // Beim Öffnen geht der Fokus auf „Schließen“; der Auslöser (die Zeile) merkt sich der Fokus davor.
-  useEffect(() => {
-    if (!open) return;
-    trigger.current = document.activeElement as HTMLElement | null;
-    asideRef.current?.querySelector<HTMLElement>('.dep-sheet-close')?.focus();
-  }, [open]);
-
-  const dismiss = () => {
-    onClose();
-    trigger.current?.focus();
-  };
-
-  // Escape schließt das Blatt, außer ein Dialog ist offen oder ein Feld hat das Ereignis schon genutzt.
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
-      if (document.querySelector('.modal-scrim') !== null) return;
-      onClose();
-      trigger.current?.focus();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
 
   /** Führt einen Schritt aus; Fehler stehen oben im Blatt. */
   const run = async (step: () => Promise<unknown>, text?: string): Promise<boolean> => {
@@ -126,6 +93,16 @@ export function DepositSheet({ selected, api, month, today, revision, names, onC
   const remove = async () => {
     if (deposit === undefined) return;
     if (await run(() => api.remove(deposit.id), t('deposits.toast.deleted'))) onClose();
+  };
+
+  const link = (candidate: LinkCandidate, role: DepositRole) => {
+    if (deposit === undefined) return;
+    void run(() => api.link(deposit.id, candidate.transactionId, role), t(`deposits.toast.linked.${role}`));
+  };
+
+  const unlink = (transactionId: number) => {
+    if (deposit === undefined) return;
+    void run(() => api.unlink(deposit.id, transactionId), t('deposits.toast.unlinked'));
   };
 
   return (
@@ -182,8 +159,17 @@ export function DepositSheet({ selected, api, month, today, revision, names, onC
                 )}
               </section>
 
-              {/* Buchungen: der Platz für die Buchungsliste; sie folgt mit der Verknüpfung. */}
-              <div className="dep-bookings-slot" data-slot="bookings" />
+              <section className="dep-sheet-sec">
+                {/* Der Dialog für andere Buchungen kommt mit der nächsten Aufgabe; bis dahin ist der Knopf ohne Funktion. */}
+                <DepositBookings
+                  bookings={d.bookings}
+                  suggestions={d.suggestions}
+                  accountNames={accountNames}
+                  onLink={link}
+                  onOther={() => undefined}
+                  onUnlink={unlink}
+                />
+              </section>
 
               <section className="dep-sheet-sec">
                 <DepositStands
