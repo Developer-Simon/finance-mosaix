@@ -246,6 +246,18 @@ describe('Dialog Aufteilen: Buchungen und Absenden', () => {
     expect(input.shares['11']![0]).toBe(-400000);
   });
 
+  test('jedes Anteilsfeld trägt den Namen des Vertrags als sichtbare Beschriftung', async () => {
+    const user = userEvent.setup();
+    renderDialog(fakeApi());
+    await fillRow(user, 0, 'Bank A', '10.000,00');
+    await fillRow(user, 1, 'Bank B', '15.000,00');
+    await screen.findByText('Verteilt 25.000,00 € · Rest 5.000,00 €');
+    const fields = Array.from(document.querySelectorAll<HTMLLabelElement>('.dep-share .dep-share-field'));
+    // Zwei Verträge und der behaltene Rest, je mit sichtbarem Namen direkt vor dem Eingabefeld.
+    expect(fields.map((f) => f.querySelector('span')?.textContent)).toEqual(['Bank A', 'Bank B', 'Raisin']);
+    for (const field of fields) expect(field.querySelector('input')).not.toBeNull();
+  });
+
   test('ein Serverfehler bleibt im Dialog, die Eingaben bleiben', async () => {
     const user = userEvent.setup();
     const onSplit = vi.fn(async () => {

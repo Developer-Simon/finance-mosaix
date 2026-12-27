@@ -240,16 +240,19 @@ export function SplitDialog({ api, deposit, month, today, names, onSplit, onClos
                   {`${formatDate(b.date)} · ${b.text} `}
                   <span className="num">{formatEuro(b.cents)}</span>
                 </div>
-                {slotNames.map((name, i) => (
-                  <input
-                    key={`${b.transactionId}-${i}`}
-                    type="text"
-                    inputMode="decimal"
-                    aria-label={name}
-                    value={shareText[b.transactionId]?.[i] ?? ''}
-                    onChange={(e) => setShare(b.transactionId, i, e.target.value)}
-                  />
-                ))}
+                <div className="dep-share">
+                  {slotNames.map((name, i) => (
+                    <label key={`${b.transactionId}-${i}`} className="dep-share-field">
+                      <span>{name}</span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={shareText[b.transactionId]?.[i] ?? ''}
+                        onChange={(e) => setShare(b.transactionId, i, e.target.value)}
+                      />
+                    </label>
+                  ))}
+                </div>
               </div>
             ))}
           </div>
