@@ -30,6 +30,8 @@ const session: ImportSession = {
   ],
   accounts: [{ name: null, target: { accountId: 1 }, source: 'default' }],
   bankAccounts: [],
+  deposits: [],
+  depositOptions: [],
 };
 
 const ledger = {
@@ -236,5 +238,82 @@ describe('ImportScreen: Datei und Zuordnung', () => {
     render(<ImportScreen api={api} ledger={ledger} bookId="privat" onNavigate={vi.fn()} />);
     await user.upload(screen.getByLabelText('Excel-Datei wählen …'), new File(['text'], 'Haushalt.xlsx'));
     expect(await screen.findByText('Das ist keine Excel-Datei (.xlsx).')).toBeTruthy();
+  });
+});
+
+const depositOptions = [{ id: 4, name: 'Tagesgeld 2025' }, { id: 5, name: 'Festgeld Bank' }];
+
+/** Sitzung mit Festgeld-Vorschlägen: ein neues, ein vorhandenes und eines aus der Kontostandkontrolle. */
+function withDeposits(deposits: ImportSession['deposits']): ImportsApi {
+  return fakeApi({
+    upload: vi.fn(async () => ({ ...structuredClone(session), deposits, depositOptions })),
+  });
+}
+
+describe('ImportScreen: Festgeld-Zuordnung', () => {
+  test('die Karte Festgeld erscheint nur mit Vorschlägen', async () => {
+    await openMapping(fakeApi());
+    expect(screen.queryByRole('heading', { name: 'Festgeld' })).toBeNull();
+  });
+
+  test('die Karte Festgeld zeigt die Vorschläge der Sitzung', async () => {
+    await openMapping(withDeposits([
+      { name: 'Zinsbrief', target: { create: { name: 'Zinsbrief' } }, source: 'new' },
+    ]));
+    expect(screen.getByRole('heading', { name: 'Festgeld' })).toBeTruthy();
+    const row = screen.getByText('Zinsbrief', { selector: 'td' }).closest('tr') as HTMLElement;
+    expect(within(row).getByRole('textbox', { name: 'Name des neuen Festgelds' })).toBeTruthy();
+  });
+
+  test('ein vorhandenes Festgeld wird als depositId übergeben', async () => {
+    const api = withDeposits([{ name: 'Zinsbrief', target: { create: { name: 'Zinsbrief' } }, source: 'new' }]);
+    const user = await openMapping(api);
+    const row = screen.getByText('Zinsbrief', { selector: 'td' }).closest('tr') as HTMLElement;
+    await user.click(within(row).getByRole('button', { name: /^Ziel:/ }));
+    await user.click(screen.getByRole('option', { name: 'Tagesgeld 2025' }));
+    await user.click(screen.getByRole('button', { name: 'Weiter' }));
+    expect(api.preview).toHaveBeenCalledWith(
+      'imp-1',
+      expect.objectContaining({ deposits: expect.objectContaining({ Zinsbrief: { depositId: 4 } }) }),
+    );
+  });
+
+  test('Überspringen wird als skip übergeben', async () => {
+    const api = withDeposits([{ name: 'Zinsbrief', target: { create: { name: 'Zinsbrief' } }, source: 'new' }]);
+    const user = await openMapping(api);
+    const row = screen.getByText('Zinsbrief', { selector: 'td' }).closest('tr') as HTMLElement;
+    await user.click(within(row).getByRole('button', { name: /^Ziel:/ }));
+    await user.click(screen.getByRole('option', { name: 'Überspringen' }));
+    await user.click(screen.getByRole('button', { name: 'Weiter' }));
+    expect(api.preview).toHaveBeenCalledWith(
+      'imp-1',
+      expect.objectContaining({ deposits: expect.objectContaining({ Zinsbrief: { skip: true } }) }),
+    );
+  });
+
+  test('ein Festgeld aus der Kontostandkontrolle zeigt den Hinweis', async () => {
+    await openMapping(withDeposits([{ name: 'Sparen', target: { skip: true }, source: 'savings' }]));
+    const row = screen.getByText('Sparen', { selector: 'td' }).closest('tr') as HTMLElement;
+    expect(within(row).getByText('Steht schon unter Kontostände und würde sonst doppelt zählen.')).toBeTruthy();
+  });
+
+  test('ein leerer Name für ein neues Festgeld deaktiviert Weiter', async () => {
+    const user = await openMapping(withDeposits([{ name: 'Zinsbrief', target: { create: { name: 'Zinsbrief' } }, source: 'new' }]));
+    await user.clear(screen.getByRole('textbox', { name: 'Name des neuen Festgelds' }));
+    expect(screen.getByRole('button', { name: 'Weiter' })).toHaveProperty('disabled', true);
+  });
+
+  test('zwei Einträge auf dasselbe Festgeld deaktivieren Weiter', async () => {
+    const user = await openMapping(withDeposits([
+      { name: 'Alt', target: { depositId: 4 }, source: 'saved' },
+      { name: 'Doppelt', target: { depositId: 4 }, source: 'name' },
+    ]));
+    expect(screen.getByText('Zwei Einträge zeigen auf dasselbe Festgeld.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Weiter' })).toHaveProperty('disabled', true);
+    const row = screen.getByText('Doppelt', { selector: 'td' }).closest('tr') as HTMLElement;
+    await user.click(within(row).getByRole('button', { name: /^Ziel:/ }));
+    await user.click(screen.getByRole('option', { name: 'Überspringen' }));
+    expect(screen.queryByText('Zwei Einträge zeigen auf dasselbe Festgeld.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Weiter' })).toHaveProperty('disabled', false);
   });
 });
