@@ -76,6 +76,7 @@ const bankAccountCreateBody = {
     institution: { type: ['string', 'null'] },
     kind: { type: 'string', enum: KINDS },
     accountId: { type: ['integer', 'null'] },
+    rateMilli: { type: ['integer', 'null'], minimum: 0, maximum: 100000 },
   },
 } as const;
 
@@ -88,6 +89,7 @@ const bankAccountPatchBody = {
     institution: { type: ['string', 'null'] },
     kind: { type: 'string', enum: KINDS },
     accountId: { type: ['integer', 'null'] },
+    rateMilli: { type: ['integer', 'null'], minimum: 0, maximum: 100000 },
     sortOrder: { type: 'integer' },
     archived: { type: 'boolean' },
   },

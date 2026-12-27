@@ -15,10 +15,10 @@ const ACCOUNTS: Account[] = [
 ];
 
 const BANKS: BankAccount[] = [
-  { id: 10, name: 'Girokonto', iban: 'DE01', institution: 'Bank A', kind: 'giro', accountId: 1, sortOrder: 1, archived: false },
-  { id: 11, name: 'Tagesgeld', iban: null, institution: null, kind: 'savings', accountId: 2, sortOrder: 2, archived: false },
-  { id: 12, name: 'Zweitkonto', iban: 'DE02', institution: 'Bank B', kind: 'giro', accountId: 2, sortOrder: 3, archived: false },
-  { id: 9, name: 'Ungebunden', iban: null, institution: null, kind: 'giro', accountId: null, sortOrder: 4, archived: false },
+  { id: 10, name: 'Girokonto', iban: 'DE01', institution: 'Bank A', kind: 'giro', accountId: 1, sortOrder: 1, archived: false, rateMilli: null },
+  { id: 11, name: 'Tagesgeld', iban: null, institution: null, kind: 'savings', accountId: 2, sortOrder: 2, archived: false, rateMilli: null },
+  { id: 12, name: 'Zweitkonto', iban: 'DE02', institution: 'Bank B', kind: 'giro', accountId: 2, sortOrder: 3, archived: false, rateMilli: null },
+  { id: 9, name: 'Ungebunden', iban: null, institution: null, kind: 'giro', accountId: null, sortOrder: 4, archived: false, rateMilli: null },
 ];
 
 function fakeLedger(overrides: Partial<Record<keyof LedgerApi, unknown>> = {}) {
@@ -241,7 +241,7 @@ describe('AccountsDialog: Gruppen, Ohne Zuordnung, Reihenfolge', () => {
     const balances = fakeBalances({
       bankAccounts: vi.fn(async () => structuredClone(banks)),
       createBankAccount: vi.fn(async (input: BankAccountInput) => {
-        const created: BankAccount = { id: 13, sortOrder: 5, archived: false, iban: null, institution: null, kind: 'giro', accountId: null, ...input };
+        const created: BankAccount = { id: 13, sortOrder: 5, archived: false, iban: null, institution: null, kind: 'giro', accountId: null, rateMilli: null, ...input };
         banks = [...banks, created];
         return created;
       }),
@@ -359,5 +359,74 @@ describe('AccountsDialog: Gruppen, Ohne Zuordnung, Reihenfolge', () => {
     await user.click(screen.getByRole('option', { name: 'Bargeld' }));
     await user.click(within(group).getByRole('button', { name: 'Zusammenführen' }));
     await waitFor(() => expect(ledger.mergeAccount).toHaveBeenCalledWith(2, 3));
+  });
+});
+
+describe('AccountsDialog interest rate', () => {
+  const RATE = 'Zinssatz in % pro Jahr';
+
+  /** Die Bankkonten mit einem Zinssatz am Tagesgeld (Id 11). */
+  const withRate = (rateMilli: number | null, kind?: BankAccount['kind']) => BANKS.map((bank) => ({
+    ...bank,
+    rateMilli: bank.id === 11 ? rateMilli : bank.rateMilli,
+    ...(bank.id === 10 && kind ? { kind } : {}),
+  }));
+
+  test('the rate field shows only for savings accounts, in a group and in a pair', async () => {
+    const user = userEvent.setup();
+    renderDialog(fakeLedger(), fakeBalances());
+    const savings = await screen.findByRole('listitem', { name: 'Tagesgeld' });
+    await user.click(within(savings).getByRole('button', { name: 'Bearbeiten' }));
+    expect(within(savings).getByRole('textbox', { name: RATE })).toBeTruthy();
+    const giro = screen.getByRole('listitem', { name: 'Zweitkonto' });
+    await user.click(within(giro).getByRole('button', { name: 'Bearbeiten' }));
+    expect(within(giro).queryByRole('textbox', { name: RATE })).toBeNull();
+    const pair = screen.getByRole('listitem', { name: 'Giro' });
+    await user.click(within(pair).getByRole('button', { name: 'Bearbeiten' }));
+    expect(within(pair).queryByRole('textbox', { name: RATE })).toBeNull();
+  });
+
+  test('a savings pair shows the rate field too', async () => {
+    const user = userEvent.setup();
+    renderDialog(fakeLedger(), fakeBalances({ bankAccounts: vi.fn(async () => withRate(null, 'savings')) }));
+    const pair = await screen.findByRole('listitem', { name: 'Giro' });
+    await user.click(within(pair).getByRole('button', { name: 'Bearbeiten' }));
+    expect(within(pair).getByRole('textbox', { name: RATE })).toBeTruthy();
+  });
+
+  test('entering a rate saves it as thousandths of a percent', async () => {
+    const user = userEvent.setup();
+    const balances = fakeBalances();
+    renderDialog(fakeLedger(), balances);
+    const savings = await screen.findByRole('listitem', { name: 'Tagesgeld' });
+    await user.click(within(savings).getByRole('button', { name: 'Bearbeiten' }));
+    await user.type(within(savings).getByRole('textbox', { name: RATE }), '1,8{Enter}');
+    await waitFor(() => expect(balances.updateBankAccount).toHaveBeenCalledWith(11, { rateMilli: 1800 }));
+  });
+
+  test('clearing the rate sends null', async () => {
+    const user = userEvent.setup();
+    const balances = fakeBalances({ bankAccounts: vi.fn(async () => withRate(2750)) });
+    renderDialog(fakeLedger(), balances);
+    const savings = await screen.findByRole('listitem', { name: 'Tagesgeld' });
+    await user.click(within(savings).getByRole('button', { name: 'Bearbeiten' }));
+    const rate = within(savings).getByRole('textbox', { name: RATE });
+    expect((rate as HTMLInputElement).value).toBe('2,75');
+    await user.clear(rate);
+    await user.type(rate, '{Enter}');
+    await waitFor(() => expect(balances.updateBankAccount).toHaveBeenCalledWith(11, { rateMilli: null }));
+  });
+
+  test('an invalid rate sends nothing, shows the error and restores the saved value', async () => {
+    const user = userEvent.setup();
+    const balances = fakeBalances();
+    renderDialog(fakeLedger(), balances);
+    const savings = await screen.findByRole('listitem', { name: 'Tagesgeld' });
+    await user.click(within(savings).getByRole('button', { name: 'Bearbeiten' }));
+    const rate = within(savings).getByRole('textbox', { name: RATE });
+    await user.type(rate, 'abc{Enter}');
+    expect((await screen.findByRole('alert')).textContent).toContain('Der Zinssatz muss zwischen 0 und 100 liegen');
+    expect(balances.updateBankAccount).not.toHaveBeenCalled();
+    expect((rate as HTMLInputElement).value).toBe('');
   });
 });

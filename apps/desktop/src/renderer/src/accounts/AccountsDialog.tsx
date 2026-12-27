@@ -6,6 +6,7 @@ import { t, useLocale } from '../i18n';
 import { DialogHead } from '../balances/DialogHead';
 import { dialogErrorText } from '../balances/errorText';
 import { markSeen, pendingHints } from '../balances/bankHints';
+import { parseRateMilli } from '../deposits/format';
 import { MergeDialog } from '../balances/MergeDialog';
 import { Icon } from '../shell/icons';
 import { Modal } from '../ui/Modal';
@@ -29,6 +30,7 @@ export function accountErrorText(err: unknown, name = ''): string {
   if (code === 'duplicate_name') return t('accounts.dlg.error.duplicate_name', { name });
   if (code === 'account_in_use') return t('accounts.dlg.error.account_in_use');
   if (code === 'bank_account_in_use') return t('accounts.dlg.error.bank_account_in_use');
+  if (code === 'invalid_rate') return t('accounts.dlg.error.invalid_rate');
   return dialogErrorText(err);
 }
 
@@ -91,6 +93,14 @@ export function AccountsDialog({ bookId, ledger, balances, onClose, onChanged }:
   };
 
   /** Schreibt die vollständige Reihenfolge: Bankkonten aller Einträge, danach die ohne Zuordnung. */
+  /** Zinssatz eines Tagesgeldkontos. Leer löscht ihn; ungültiger Text wird nicht gesendet. */
+  const rate = (bankId: number, text: string) => run(async () => {
+    const clean = text.trim();
+    const rateMilli = clean === '' ? null : parseRateMilli(clean);
+    if (rateMilli === null && clean !== '') throw { code: 'invalid_rate' };
+    return balances.updateBankAccount(bankId, { rateMilli });
+  });
+
   const sendOrder = (entries: AccountItem[], loose: BankAccount[]) => run(() => balances.orderBankAccounts([
     ...entries.flatMap((entry) => entry.banks.map((bank) => bank.id)),
     ...loose.map((bank) => bank.id),
@@ -128,6 +138,7 @@ export function AccountsDialog({ bookId, ledger, balances, onClose, onChanged }:
         onChanged();
       }}
       onPatch={(patch) => run(() => balances.updateBankAccount(bank.id, patch))}
+      onRate={rate}
       onCreateAccount={() => run(() => ledger.createAccount({ name: bank.name, bankAccountId: bank.id }), bank.name)}
       onDelete={() => void run(() => balances.deleteBankAccount(bank.id))}
       {...options}
@@ -159,6 +170,7 @@ export function AccountsDialog({ bookId, ledger, balances, onClose, onChanged }:
               onArchive={() => void run(() => ledger.updateAccount(item.account.id, { archived: !item.archived }))}
               onDelete={() => void run(() => ledger.deleteAccount(item.account.id))}
               onBankPatch={(bank: BankAccount, patch: BankAccountPatch) => run(() => balances.updateBankAccount(bank.id, patch))}
+              onRate={rate}
               onAddBank={(input: BankAccountInput) => run(() => balances.createBankAccount({ ...input, accountId: item.account.id }), input.name)}
               onMerge={(targetId: number) => run(() => ledger.mergeAccount(item.account.id, targetId))}
             />

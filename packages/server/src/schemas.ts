@@ -813,7 +813,7 @@ const bankKind = { type: 'string', enum: ['giro', 'savings', 'broker_cash'] } as
 const bankAccount = {
   $id: 'BankAccount',
   type: 'object',
-  required: ['id', 'name', 'iban', 'institution', 'kind', 'accountId', 'sortOrder', 'archived'],
+  required: ['id', 'name', 'iban', 'institution', 'kind', 'accountId', 'sortOrder', 'archived', 'rateMilli'],
   additionalProperties: false,
   properties: {
     id: { type: 'integer' },
@@ -824,6 +824,7 @@ const bankAccount = {
     accountId: nullableInt,
     sortOrder: { type: 'integer' },
     archived: { type: 'boolean' },
+    rateMilli: nullableInt,
   },
 } as const;
 

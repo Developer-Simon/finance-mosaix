@@ -4,6 +4,7 @@ import type { BankAccountPatch } from '../api/balances';
 import { t } from '../i18n';
 import { Icon } from '../shell/icons';
 import { type MenuChoice, SelectMenu } from '../ui/SelectMenu';
+import { RateField } from '../deposits/RateField';
 import { KIND_ICON, kindChoices } from './bankKind';
 import type { AccountItem } from './groupAccounts';
 
@@ -26,6 +27,8 @@ export interface AccountEntryProps {
   onDelete(): void;
   /** Ändert ein Bankkonto des Paares; liefert false bei Fehler. */
   onBankPatch(bank: BankAccount, patch: BankAccountPatch): Promise<boolean>;
+  /** Ändert den Zinssatz eines Bankkontos des Paares als Text; leer löscht ihn. Liefert false bei Fehler. */
+  onRate(bankId: number, text: string): Promise<boolean>;
   /** Legt ein Bankkonto an, das diesem Buchungskonto zugeordnet wird; liefert false bei Fehler. */
   onAddBank(input: BankAccountInput): Promise<boolean>;
   /** Führt dieses Buchungskonto in das Ziel zusammen; liefert false bei Fehler. */
@@ -131,7 +134,7 @@ function AddBankForm({ presetName, onAdd }: { presetName: string; onAdd(input: B
 }
 
 /** Ein Eintrag im Dialog „Konten“: Paar, Gruppe oder Buchungskonto ohne Bankkonto. */
-export function AccountEntry({ item, index, hint, first, last, onMove, others, onSeen, onRename, onArchive, onDelete, onBankPatch, onAddBank, onMerge }: AccountEntryProps) {
+export function AccountEntry({ item, index, hint, first, last, onMove, others, onSeen, onRename, onArchive, onDelete, onBankPatch, onRate, onAddBank, onMerge }: AccountEntryProps) {
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [target, setTarget] = useState(NO_TARGET);
@@ -198,6 +201,7 @@ export function AccountEntry({ item, index, hint, first, last, onMove, others, o
                     }}
                   />
                 </div>
+                {pair.kind === 'savings' && <RateField saved={pair.rateMilli} onSave={(text) => onRate(pair.id, text)} />}
                 {pair.name !== account.name && <p className="acct-bank-note">{t('accounts.dlg.bankName', { name: pair.name })}</p>}
               </>
             )}

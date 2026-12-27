@@ -2117,7 +2117,8 @@
           "kind",
           "accountId",
           "sortOrder",
-          "archived"
+          "archived",
+          "rateMilli"
         ],
         "additionalProperties": false,
         "properties": {
@@ -2158,6 +2159,12 @@
           },
           "archived": {
             "type": "boolean"
+          },
+          "rateMilli": {
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         }
       },
@@ -7283,6 +7290,14 @@
                       "integer",
                       "null"
                     ]
+                  },
+                  "rateMilli": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 100000
                   }
                 }
               }
@@ -7515,6 +7530,14 @@
                       "integer",
                       "null"
                     ]
+                  },
+                  "rateMilli": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 100000
                   },
                   "sortOrder": {
                     "type": "integer"
