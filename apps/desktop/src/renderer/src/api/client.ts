@@ -1,6 +1,7 @@
 import type { BookInfo } from '@mosaix/core';
 import { createAssistantApi, type AssistantApi } from './assistant';
 import { createBalancesApi, type BalancesApi } from './balances';
+import { createDepositsApi, type DepositsApi } from './deposits';
 import { createExportsApi, type ExportsApi } from './exports';
 import { createImportsApi, type ImportsApi } from './imports';
 import { createLedgerApi, type LedgerApi, type Request } from './ledger';
@@ -34,6 +35,7 @@ export interface Api {
   reports(bookId: string): ReportsApi;
   exports(bookId: string): ExportsApi;
   balances(bookId: string): BalancesApi;
+  deposits(bookId: string): DepositsApi;
   statements(bookId: string): StatementsApi;
   assistant(bookId: string): AssistantApi;
 }
@@ -87,6 +89,7 @@ export function createApi(conn: Connection, fetchFn: typeof fetch = fetch): Api 
     reports: (bookId) => createReportsApi(request, bookId),
     exports: (bookId) => createExportsApi(request, requestBinary, bookId),
     balances: (bookId) => createBalancesApi(request, bookId),
+    deposits: (bookId) => createDepositsApi(request, bookId),
     statements: (bookId) => createStatementsApi(conn, request, bookId, fetchFn),
     assistant: (bookId) => createAssistantApi(request, bookId),
   };

@@ -802,6 +802,9 @@ export const de = {
   'assistant.settings.buttonHint': 'Ausgeschaltet verschwinden Knopf und Fläche, und der Agent wird getrennt.',
   'assistant.settings.keepWarm': 'Cache warm halten',
   'assistant.settings.keepWarmHint': 'Jedes Aufwecken kostet Tokens. Endet nach 4 Stunden ohne Nachricht.',
+  'deposits.savings': 'Tagesgeld',
+  'deposits.fixed': 'Festgeld',
+  'deposits.expected': 'erwartet',
 } as const;
 
 export type MessageKey = keyof typeof de;

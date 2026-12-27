@@ -9,6 +9,10 @@ export interface Palette {
   textMuted: string;
   line: string;
   series: string[];
+  /** Tagesgeld, aus --liquid. */
+  liquid: string;
+  /** Festgeld, aus --fixed. */
+  fixed: string;
 }
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
@@ -25,6 +29,8 @@ export function readPalette(get: (cssVar: string) => string): Palette {
     textMuted: read('--text-2'),
     line: read('--line'),
     series: ['--c1', '--c2', '--c3', '--c4', '--c5', '--c6'].map(read),
+    liquid: read('--liquid'),
+    fixed: read('--fixed'),
   };
 }
 
