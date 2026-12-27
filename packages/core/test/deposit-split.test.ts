@@ -108,3 +108,29 @@ test('cash does not change', () => {
   splitDeposit(db, h, 1, { month: M, parts: [A, B], keepRest: true });
   expect(balanceReport(db, M)).toEqual(before);
 });
+
+test('the preview shows a rest without keepRest and does not throw for a negative rest', () => {
+  RAISIN();
+  expect(previewSplit(db, 1, { month: M, parts: [A, B], keepRest: false }).restCents).toBe(500_000);
+  expect(previewSplit(db, 1, { month: M, parts: [A, { name: 'Bank C', terms: T(3_000_000) }], keepRest: true }).restCents).toBe(-1_000_000);
+  expect(previewSplit(db, 1, { month: M, parts: [A], keepRest: false }).restCents).toBe(2_000_000);
+});
+
+test('an interest booking before all parts start stays unlinked', () => {
+  save(1, 'Raisin');
+  h.apply([{ type: 'setDepositStand', depositId: 1, month: '2025-06', value: { cents: 2_500_000, expression: null }, source: 'manual' }]);
+  const tx = book('2025-05-01', 10_000, 'Zins');
+  linkBooking(db, h, 1, tx, 'interest');
+  const [a, b] = splitDeposit(db, h, 1, { month: '2025-06', parts: [A, B], keepRest: false });
+  expect(getDeposit(db, a!).links).toEqual([]);
+  expect(getDeposit(db, b!).links).toEqual([]);
+});
+
+test('splitting a part keeps the sibling targets of a shared Excel name', () => {
+  RAISIN();
+  const [a, b, rest] = splitDeposit(db, h, 1, { month: M, parts: [A, B], keepRest: true });
+  const before = sumStandsOf(db, 'Raisin');
+  const [a1, a2] = splitDeposit(db, h, a!, { month: M, parts: [{ name: 'Bank A1', terms: T(400_000) }, { name: 'Bank A2', terms: T(600_000) }], keepRest: false });
+  expect(depositsByExcelName(db, 'Raisin').map((d) => d.id)).toEqual([b, rest, a1, a2]);
+  expect(sumStandsOf(db, 'Raisin')).toEqual(before);
+});

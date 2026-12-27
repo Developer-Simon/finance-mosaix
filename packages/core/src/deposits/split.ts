@@ -83,12 +83,10 @@ function suggestShares(slots: Slot[], role: DepositRole, date: string, amount: n
 function planSplit(db: Db, depositId: number, input: SplitInput): Plan {
   const old = getDeposit(db, depositId);
   if (old.deposit.terms?.saving !== undefined) throw new InvalidDepositError('A savings plan cannot be split.');
-  const { keepRest } = input;
   for (const part of input.parts) {
     if (part.terms.saving !== undefined) throw new InvalidDepositError('A savings plan cannot be split.');
     assertTerms(part.terms);
   }
-  if (input.parts.length + (keepRest ? 1 : 0) < 2) throw new InvalidDepositError('A split needs at least two deposits.');
 
   // Teile erben den Schlusstag des alten Festgelds, sofern er nicht vor ihrem Beginn liegt.
   const oldClose = old.deposit.closedOn;
@@ -99,7 +97,8 @@ function planSplit(db: Db, depositId: number, input: SplitInput): Plan {
   const standCents = standAt(old, input.month).cents;
   const partsCents = sum(partData.map((d) => standAt(d, input.month).cents));
   const restCents = standCents - partsCents;
-  if (keepRest !== (restCents > 0)) throw new InvalidDepositError('The rest does not match the split.');
+  // Ein Rest entsteht nur, wenn er gewollt ist und Geld übrig bleibt; ein negativer Rest zeigt sich als Abweichung.
+  const keepRest = input.keepRest && restCents > 0;
 
   const partsAt = (month: string): number => sum(partData.map((d) => standAt(d, month).cents));
   const restAt = (month: string): number => Math.max(0, standAt(old, month).cents - partsAt(month));
@@ -150,10 +149,17 @@ export function splitDeposit(db: Db, history: LedgerHistory, depositId: number, 
   const plan = planSplit(db, depositId, input);
   const { old } = plan;
   // Alles lesen, bevor der Batch das alte Festgeld löscht; die Löschung entfernt Verknüpfungen und Aliase.
-  const names = new Map<string, string>();
-  for (const name of [old.deposit.name, ...(db.prepare('SELECT source_name FROM deposit_aliases WHERE deposit_id = ?')
+  if (input.keepRest !== (plan.restCents > 0)) throw new InvalidDepositError('The rest does not match the split.');
+  if (input.parts.length + (plan.keepRest ? 1 : 0) < 2) throw new InvalidDepositError('A split needs at least two deposits.');
+  // Je Excel-Name die Geschwister (andere Festgelder desselben Namens), ohne das alte Festgeld.
+  const names = new Map<string, { name: string; siblings: number[] }>();
+  for (const raw of [old.deposit.name, ...(db.prepare('SELECT source_name FROM deposit_aliases WHERE deposit_id = ?')
     .all(depositId) as { source_name: string }[]).map((r) => r.source_name)]) {
-    names.set(name.trim().toLowerCase(), name.trim());
+    const name = raw.trim();
+    if (names.has(name.toLowerCase())) continue;
+    const siblings = (db.prepare('SELECT deposit_id FROM deposit_aliases WHERE source_name = ? COLLATE NOCASE AND deposit_id <> ? ORDER BY deposit_id')
+      .all(name, depositId) as { deposit_id: number }[]).map((r) => r.deposit_id);
+    names.set(name.toLowerCase(), { name, siblings });
   }
   const firstId = nextDepositId(db);
   const ids = input.parts.map((_, i) => firstId + i);
@@ -168,8 +174,10 @@ export function splitDeposit(db: Db, history: LedgerHistory, depositId: number, 
   for (const [month, cents] of plan.restStands) {
     ops.push({ type: 'setDepositStand', depositId: restId, month, value: { cents, expression: null }, source: 'manual' });
   }
-  for (const name of names.values()) ops.push({ type: 'setDepositAliases', name, depositIds: ids });
-  for (const name of names.values()) {
+  for (const { name, siblings } of names.values()) ops.push({ type: 'setDepositAliases', name, depositIds: [...siblings, ...ids] });
+  // Die Summenstände gehören dem Namen; nur ein Name ohne Geschwister bekommt die Werte des alten Festgelds.
+  for (const { name, siblings } of names.values()) {
+    if (siblings.length > 0) continue;
     for (const stand of old.stands) {
       if (stand.excel) ops.push({ type: 'setDepositSumStand', name, month: stand.month, excel: stand.excel });
     }
@@ -177,7 +185,7 @@ export function splitDeposit(db: Db, history: LedgerHistory, depositId: number, 
   for (const booking of plan.bookings) {
     const proposed = suggestShares(plan.slots, booking.role, booking.date, booking.cents);
     const shares = input.shares?.[String(booking.transactionId)] ?? proposed;
-    if (shares.length !== plan.slots.length || sum(shares) !== booking.cents) throw new InvalidDepositError('The shares are invalid.');
+    if (shares.length !== plan.slots.length) throw new InvalidDepositError('The shares are invalid.');
     shares.forEach((cents, i) => {
       if (cents !== 0) ops.push({ type: 'linkDeposit', depositId: ids[i]!, transactionId: booking.transactionId, role: booking.role, cents });
     });
