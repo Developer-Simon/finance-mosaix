@@ -10,6 +10,7 @@ import { LedgerHistory } from '../src/ledger/history';
 import { createBankAccount, updateBankAccount } from '../src/balances';
 import { depositDetail, savingsDetail, searchLinkCandidates } from '../src/deposits/detail';
 import { linkBooking } from '../src/deposits/actions';
+import { shareBooking } from '../src/deposits/shares';
 import type { DepositTerms } from '../src/deposits/types';
 
 const freshDb = (): Db => {
@@ -102,4 +103,12 @@ test('savings detail names the reason when interest cannot be assigned', () => {
   expect(savingsDetail(db, savingsBank, '2026-06')).toMatchObject({ interestGap: 'shared', receivedCents: null, interest: [] });
   updateBankAccount(db, savingsBank, { accountId: null });
   expect(savingsDetail(db, savingsBank, '2026-06').interestGap).toBe('no_account');
+});
+
+test('an open rest with the wrong sign is not offered as a candidate', () => {
+  save(1, 'A', TERMS);
+  const tx = book('2025-12-29', -3_000_000, 'Anlage');
+  shareBooking(db, h, tx, [{ depositId: 1, role: 'open', cents: -2_500_000 }]);
+  h.apply([{ type: 'update', id: tx, input: { date: '2025-12-29', accountId: giroAccount, text: 'Anlage', lines: [{ categoryId: null, amountCents: -1_000_000 }] } }]);
+  expect(searchLinkCandidates(db, '15000')).toEqual([]);
 });

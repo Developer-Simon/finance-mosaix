@@ -356,3 +356,32 @@ describe('ImportScreen: Festgeld-Zuordnung', () => {
     } } } }));
   });
 });
+
+describe('ImportScreen: Festgeld-Summe', () => {
+  const sumEntry = (name: string, depositIds: number[]) => ({
+    name, target: { depositIds }, source: 'name' as const, sheet: 'Juni 2026', cents: 1000,
+  });
+
+  test('„Mehrere Festgelder …“ öffnet Häkchen; unter zwei Häkchen bleibt Weiter gesperrt', async () => {
+    const api = withDeposits([{ name: 'Zinsbrief', target: { create: { name: 'Zinsbrief' } }, source: 'new', sheet: 'Juni 2026', cents: 1000 }]);
+    const user = await openMapping(api);
+    const row = screen.getByText('Zinsbrief', { selector: 'td' }).closest('tr') as HTMLElement;
+    await user.click(within(row).getByRole('button', { name: /^Ziel:/ }));
+    await user.click(screen.getByRole('option', { name: 'Mehrere Festgelder …' }));
+    await user.click(within(row).getByRole('checkbox', { name: 'Tagesgeld 2025' }));
+    expect(screen.getByRole('button', { name: 'Weiter' })).toHaveProperty('disabled', true);
+    await user.click(within(row).getByRole('checkbox', { name: 'Festgeld Bank' }));
+    expect(screen.getByRole('button', { name: 'Weiter' })).toHaveProperty('disabled', false);
+    await user.click(screen.getByRole('button', { name: 'Weiter' }));
+    expect(api.preview).toHaveBeenCalledWith(
+      'imp-1',
+      expect.objectContaining({ deposits: expect.objectContaining({ Zinsbrief: { depositIds: [4, 5] } }) }),
+    );
+  });
+
+  test('dasselbe Festgeld in zwei Summen meldet die Dublette', async () => {
+    await openMapping(withDeposits([sumEntry('Summe A', [4, 5]), sumEntry('Summe B', [5, 6])]));
+    expect(screen.getByText('Zwei Einträge zeigen auf dasselbe Festgeld.')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Weiter' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});

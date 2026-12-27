@@ -13,12 +13,13 @@ export function depositTargetOf(proposal: DepositProposal, chosen: Record<string
   return chosen[proposal.name] ?? proposal.target;
 }
 
-/** Auswahlwert: „id:4“ (Festgeld), „savings:9“ (Tagesgeld), „new“, „newSavings“ oder „skip“. */
+/** Auswahlwert: „id:4“ (Festgeld), „several“ (Summe, Häkchen darunter), „savings:9“ (Tagesgeld), „new“, „newSavings“ oder „skip“. */
 function valueOf(target: DepositTarget): string {
   if ('skip' in target) return 'skip';
   if ('create' in target) return 'new';
   if ('createSavings' in target) return 'newSavings';
   if ('savingsAccountId' in target) return `savings:${target.savingsAccountId}`;
+  if ('depositIds' in target) return 'several';
   return `id:${target.depositId}`;
 }
 
@@ -26,6 +27,7 @@ function targetOf(value: string, name: string): DepositTarget {
   if (value === 'skip') return { skip: true };
   if (value === 'new') return { create: { name: name.trim() } };
   if (value === 'newSavings') return { createSavings: true };
+  if (value === 'several') return { depositIds: [] };
   const id = Number(value.slice(value.indexOf(':') + 1));
   return value.startsWith('savings:') ? { savingsAccountId: id } : { depositId: id };
 }
@@ -38,11 +40,19 @@ export function duplicateDepositKind(targets: DepositTarget[]): 'deposit' | 'sav
   const seen = new Set<string>();
   for (const target of targets) {
     if ('skip' in target || 'createSavings' in target) continue;
-    const key = 'create' in target ? `name:${target.create.name.trim().toLowerCase()}` : valueOf(target);
-    if (seen.has(key)) return 'savingsAccountId' in target ? 'savings' : 'deposit';
-    seen.add(key);
+    // Eine Summe belegt jedes ihrer Festgelder einzeln.
+    const keys = 'depositIds' in target
+      ? target.depositIds.map((id) => `id:${id}`)
+      : ['create' in target ? `name:${target.create.name.trim().toLowerCase()}` : valueOf(target)];
+    if (keys.some((key) => seen.has(key))) return 'savingsAccountId' in target ? 'savings' : 'deposit';
+    keys.forEach((key) => seen.add(key));
   }
   return null;
+}
+
+/** Eine Summe braucht mindestens zwei Festgelder. */
+export function hasShortDepositSum(targets: DepositTarget[]): boolean {
+  return targets.some((target) => 'depositIds' in target && target.depositIds.length < 2);
 }
 
 /** Ein neues Festgeld braucht einen Namen. */
@@ -109,6 +119,7 @@ export function DepositTargets({ proposals, chosen, options, savingsOptions, onP
   const duplicate = duplicateDepositKind(targets);
   const choices: MenuChoice<string>[] = [
     ...options.map((o) => ({ value: `id:${o.id}`, label: o.name, icon: 'ledger' as const })),
+    { value: 'several', label: t('import.deposit.several'), icon: 'ledger' },
     { value: 'new', label: t('import.deposit.create'), icon: 'plus' },
     ...savingsOptions.map((o) => ({ value: `savings:${o.id}`, label: t('import.deposit.toSavings', { name: o.name }), icon: 'bank' as const })),
     { value: 'newSavings', label: t('import.deposit.createSavings'), icon: 'bank' },
@@ -140,6 +151,26 @@ export function DepositTargets({ proposals, chosen, options, savingsOptions, onP
                       choices={choices}
                       onChange={(next) => onPick(proposal.name, targetOf(next, proposal.name))}
                     />
+                    {'depositIds' in target && (
+                      <div className="deposit-sum" role="group" aria-label={t('import.deposit.several')}>
+                        <p className="import-hint">{t('import.deposit.severalHint')}</p>
+                        {options.map((o) => (
+                          <label key={o.id} className="deposit-sum-option">
+                            <input
+                              type="checkbox"
+                              checked={target.depositIds.includes(o.id)}
+                              onChange={(event) => {
+                                const ids = event.target.checked
+                                  ? options.filter((x) => x.id === o.id || target.depositIds.includes(x.id)).map((x) => x.id)
+                                  : target.depositIds.filter((id) => id !== o.id);
+                                onPick(proposal.name, { depositIds: ids });
+                              }}
+                            />
+                            {o.name}
+                          </label>
+                        ))}
+                      </div>
+                    )}
                     {'create' in target && (
                       <input
                         type="text"

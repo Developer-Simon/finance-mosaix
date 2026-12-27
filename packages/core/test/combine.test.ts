@@ -13,6 +13,16 @@ function part(overrides: Partial<CombinePart> & { categoryId?: number | null; am
   };
 }
 
+describe('combineBlock', () => {
+  test('parts of different deposits with a share of the other sign block', () => {
+    const parts = [
+      part({ amountCents: -100, deposits: [{ depositId: 1, cents: -100 }] }),
+      part({ amountCents: 50, deposits: [{ depositId: 2, cents: 50 }] }),
+    ];
+    expect(combineBlock(parts)).toBe('deposit');
+  });
+});
+
 describe('combineParts', () => {
   test('one category becomes one amount with a formula', () => {
     const parts = [
@@ -185,5 +195,16 @@ describe('sumTerms', () => {
     expect(sumTerms('=5', 500)).toBeNull();
     expect(sumTerms(null, 500)).toBeNull();
     expect(sumTerms('=1+2', 999)).toBeNull();
+  });
+});
+
+describe('combineBlock with shares', () => {
+  test('shares that add up to more than the combined total block', () => {
+    const parts = [
+      part({ amountCents: -100, deposits: [{ depositId: 1, cents: -100 }] }),
+      part({ amountCents: -100, deposits: [{ depositId: 2, cents: -100 }] }),
+      part({ amountCents: 50 }),
+    ];
+    expect(combineBlock(parts)).toBe('deposit');
   });
 });

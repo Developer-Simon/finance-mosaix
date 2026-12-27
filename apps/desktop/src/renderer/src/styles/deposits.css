@@ -2,7 +2,8 @@
 .deposits-page { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: clip; }
 .deposits-page > .content { flex: 1; min-height: 0; }
 .dep-stack { display: flex; flex-direction: column; gap: 16px; max-width: 1080px; }
-.dep-stale { opacity: .55; pointer-events: none; transition: opacity 160ms ease; }
+/* Der alte Bericht bleibt unverändert stehen, bis der neue da ist: kein Abdunkeln, das flackert beim Blättern. */
+.dep-stale { pointer-events: none; }
 .dep-bar-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .dep-undo, .dep-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .dep-alert { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--warn-soft); color: var(--warn); }
@@ -160,6 +161,36 @@
 .dep-form .dep-pick-row > span { flex: 1; min-width: 0; }
 .dep-form .dep-pick-row > input[type='radio'] { flex: none; width: auto; margin: 0; padding: 0; border: 0; background: none; accent-color: var(--fixed); }
 .dep-form .dep-pick-row > input[type='radio']:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; box-shadow: none; }
+/* Aufteilen: je Vertrag eine Karte; Summe und Knöpfe bleiben unten stehen. */
+.dep-form .dep-split-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px; border-radius: 12px; background: var(--bg); }
+.dep-rest { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.dep-rest .segmented { max-width: 100%; }
+.dep-rest .segmented button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dep-split-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 26px; }
+.dep-split-head h3 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: -.006em; }
+.dep-form .dep-split-row .select-menu.stacked button { background: var(--surface); box-shadow: 0 0 0 1px var(--line-strong); }
+.dep-form .dep-split-row input[inputmode] { text-align: right; font-variant-numeric: tabular-nums; }
+.dep-form .dep-split-row > label { display: grid; gap: 4px; font-size: 12px; color: var(--text-2); }
+.dep-form .dep-split-row > label > input { font: inherit; font-size: 13px; color: var(--text); padding: 7px 10px; border-radius: 9px; border: 0; background: var(--surface); box-shadow: 0 0 0 1px var(--line-strong); }
+.dep-form .dep-split-row > label > input:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--accent); }
+.dep-form .dep-split-row .select-menu.stacked { flex-direction: column; align-items: stretch; gap: 5px; }
+.dep-form .dep-split-list { margin: 4px 0 0; padding-left: 18px; font-size: 12px; color: var(--text-2); }
+.dep-form .dep-split-booking { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.dep-form .dep-split-booking > .dep-sub { flex: 1 1 100%; }
+.dep-form .dep-split-booking > .dep-share { flex: 1 1 100%; margin-top: 0; }
+.dep-split-foot { position: sticky; bottom: -20px; z-index: 1; display: flex; flex-direction: column; gap: 6px; margin: 0 -20px -20px; padding: 12px 20px 20px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent); backdrop-filter: blur(20px) saturate(180%); }
+.dep-split-total { margin: 0; }
+p.dep-split-total.num { font-size: 14px; font-weight: 600; }
+/* Was erst nach dem Öffnen dazukommt, blendet ein, damit nichts springt. */
+.dep-split-row.added, .dep-split-bookings, .dep-split-total { transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out); }
+@starting-style { .dep-split-row.added, .dep-split-bookings, .dep-split-total { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) {
+  .dep-split-row.added, .dep-split-bookings, .dep-split-total { transform: none; transition: opacity 150ms ease; }
+  @starting-style { .dep-split-row.added, .dep-split-bookings, .dep-split-total { transform: none; } }
+}
+@media (prefers-reduced-transparency: reduce) { .dep-split-foot { background: var(--surface); backdrop-filter: none; } }
+@media (prefers-contrast: more) { .dep-form .dep-split-row { outline: 1px solid var(--line-strong); } }
 .dep-facts { display: grid; grid-template-columns: auto auto; gap: 7px 16px; margin: 0; }
 .dep-facts dt { color: var(--text-2); }
 .dep-facts dd { margin: 0; text-align: right; font-weight: 500; }
@@ -209,3 +240,6 @@
 @media (prefers-contrast: more) {
   .dep-card, .dep-sheet { outline: 1px solid var(--text-2); }
 }
+.dep-share { display: grid; gap: 8px; margin-top: 8px; }
+.dep-share .dep-share-field { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; color: var(--text); }
+.dep-share .dep-share-field input { width: 9em; text-align: right; }

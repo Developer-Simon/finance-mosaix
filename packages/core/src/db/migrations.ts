@@ -12,6 +12,7 @@ import { COMBINED_SOURCES_SQL } from './schema/008-combined-sources';
 import { DEPOSITS_SQL } from './schema/009-deposits';
 import { DEPOSIT_STAND_KIND_SQL } from './schema/010-deposit-stand-kind';
 import { DEPOSIT_SAVING_SQL } from './schema/011-deposit-saving';
+import { DEPOSIT_SPLIT_SQL } from './schema/012-deposit-split';
 
 export interface Migration { version: number; sql: string }
 
@@ -29,6 +30,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 9, sql: DEPOSITS_SQL },
   { version: 10, sql: DEPOSIT_STAND_KIND_SQL },
   { version: 11, sql: DEPOSIT_SAVING_SQL },
+  { version: 12, sql: DEPOSIT_SPLIT_SQL },
 ];
 
 export const LATEST_SCHEMA_VERSION = Math.max(...MIGRATIONS.map((m) => m.version));

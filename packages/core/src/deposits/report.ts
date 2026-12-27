@@ -50,10 +50,12 @@ function sinceOf(data: DepositData): string | null {
   return months.length > 0 ? `${months[0]}-01` : null;
 }
 
-/** Betrag der ersten vorgeschlagenen Rückzahlung eines Festgelds. */
+/** Betrag der ersten vorgeschlagenen Rückzahlung eines Festgelds: sein Anteil bei einem Summenvorschlag. */
 function suggestedRepayment(db: Db, depositId: number): number | null {
   const repayment = suggestLinks(db, depositId).find((s) => s.role === 'repayment');
-  return repayment?.candidates[0]?.cents ?? null;
+  if (!repayment) return null;
+  if (repayment.shares) return repayment.shares.find((s) => s.depositId === depositId)?.cents ?? null;
+  return repayment.candidates[0]?.openCents ?? null;
 }
 
 /** Auswertung eines Monats: Tagesgeld und Festgeld, dazu Stände und Zinsen des Jahres. `today` kommt vom Aufrufer. */

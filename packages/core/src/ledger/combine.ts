@@ -7,8 +7,8 @@ export interface CombinePart {
   date: string; dateIsEstimated: boolean; accountId: number; text: string; note: string;
   lines: { categoryId: number | null; amountCents: number; expression: string | null }[];
   transfer: boolean; correction: boolean; linked: boolean;
-  /** Festgeld der Buchung aus deposit_links; fehlt beim Auszug-Import. */
-  depositId?: number | null;
+  /** Festgelder der Buchung aus deposit_links mit ihrem Anteil; ganze Verknüpfung = Buchungsbetrag. Fehlt beim Auszug-Import. */
+  deposits?: { depositId: number; cents: number }[];
 }
 
 const MAX_EXPRESSION = 200;
@@ -23,8 +23,14 @@ export function combineBlock(parts: readonly CombinePart[]): CombineBlock | null
   if (parts.some((p) => p.transfer)) return 'transfer';
   if (parts.some((p) => p.correction)) return 'correction';
   if (parts.some((p) => p.linked)) return 'linked';
-  const deposits = new Set(parts.map((p) => p.depositId).filter((d) => d != null));
-  if (deposits.size > 1) return 'deposit';
+  // Mehrere Festgelder sind nur zusammen, wenn jeder Anteil das Vorzeichen der Gesamtsumme hat.
+  const deposits = parts.flatMap((p) => p.deposits ?? []);
+  const total = parts.reduce((sum, p) => sum + partTotal(p), 0);
+  if (new Set(deposits.map((d) => d.depositId)).size > 1
+    && deposits.some((d) => d.cents === 0 || Math.sign(d.cents) !== Math.sign(total))) return 'deposit';
+  // Die Anteile zusammen dürfen den Betrag der Sammelbuchung nicht übersteigen.
+  const shareMagnitude = deposits.reduce((sum, d) => sum + Math.abs(d.cents), 0);
+  if (shareMagnitude > Math.abs(total)) return 'deposit';
   return null;
 }
 

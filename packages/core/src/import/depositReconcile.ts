@@ -1,19 +1,24 @@
 import type { Db } from '../db/database';
 import { findBankAccountByExcelName } from '../balances/bankAccounts';
 import { addMonths, closeDateOf, creditsOf, monthOf, standAt } from '../deposits/calc';
-import { findDepositByExcelName, listDeposits } from '../deposits/store';
+import { findDepositByExcelName, listDeposits, sumStandsOf } from '../deposits/store';
 import type { DepositData, DepositTerms, StandKind } from '../deposits/types';
 import type { BalanceValue } from '../ledger/types';
 import { keyOf, sameValue } from './balanceReconcile';
+import { reconcileSum } from './depositSums';
 import type { DiffAction, DiffStatus } from './reconcile';
 import type { ParsedBalance, ParsedSheet } from './types';
 
 /** Ziel eines Excel-Festgelds: vorhandenes Festgeld, neues Festgeld oder überspringen. */
 export type DepositTarget =
   | { depositId: number } | { create: { name: string; terms?: DepositTerms } } | { skip: true }
+  // Summenzeile: mindestens zwei Festgelder, deren Summe der Excel-Wert ist.
+  | { depositIds: number[] }
   // Die Stände gehören zu einem Tagesgeld: vorhandenes Konto oder ein neues mit dem Excel-Namen.
   | { savingsAccountId: number } | { createSavings: true };
 export interface DepositProposal { name: string; target: DepositTarget; source: 'saved' | 'name' | 'savings' | 'new'; sheet: string; cents: number }
+/** Festgeld hinter einer Summenzeile. eligible: die Differenz darf auf diesem Festgeld landen. */
+export interface SumPart { depositId: number; name: string; cents: number; eligible: boolean }
 // key `deposit:<Monat>#<Name klein>`, bei missing_in_excel `deposit:<Monat>#gone:<Name klein>`.
 export interface DepositDiffRow {
   key: string; name: string; depositId: number | null; status: DiffStatus;
@@ -21,6 +26,10 @@ export interface DepositDiffRow {
   defaultAction: DiffAction | null; allowed: DiffAction[]; outside?: true;
   /** Veränderung zum Vormonat, die als Zins oder Ein-/Auszahlung eingeordnet werden kann, und der Vorschlag dazu. */
   diffCents?: number; suggested?: StandKind;
+  /** Summenzeile: die Festgelder dahinter. depositId ist dann null. */
+  parts?: SumPart[];
+  /** Summenzeile: das Festgeld, dem die Differenz gehört, sofern eindeutig. */
+  assign?: number | null;
 }
 
 /** Monat eines Blatts: der gewählte Monat, sonst der Blattname. */
@@ -51,7 +60,13 @@ export function proposeDeposits(db: Db, sheets: ParsedSheet[]): DepositProposal[
       if (seen.has(key)) continue;
       seen.add(key);
       const first = { sheet: sheet.name, cents: entry.cents };
-      const alias = aliases.find((a) => keyOf(a.source_name) === key);
+      const hits = aliases.filter((a) => keyOf(a.source_name) === key);
+      if (hits.length > 1) {
+        const depositIds = hits.map((a) => a.deposit_id).sort((x, y) => x - y);
+        proposals.push({ ...first, name: entry.name, target: { depositIds }, source: 'saved' });
+        continue;
+      }
+      const alias = hits[0];
       if (alias) {
         proposals.push({ ...first, name: entry.name, target: { depositId: alias.deposit_id }, source: 'saved' });
         continue;
@@ -112,6 +127,7 @@ export function reconcileDeposits(
   // Identität je Eintrag; übersprungene Namen gelten als vorhanden, wenn sie zu einem Festgeld gehören.
   const identityOf = (name: string): Identity | null => {
     const target = targetOf(name);
+    if ('depositIds' in target) return { id: `sum:${keyOf(name)}`, depositId: null, name };
     if ('depositId' in target) return { id: `id:${target.depositId}`, depositId: target.depositId, name };
     if ('create' in target) return { id: `new:${keyOf(name)}`, depositId: null, name: target.create.name };
     const deposit = findDepositByExcelName(db, name);
@@ -134,6 +150,16 @@ export function reconcileDeposits(
     const rowsOfSheet = result.get(sheet.name)!;
     for (const entry of sheet.deposits ?? []) {
       const target = targetOf(entry.name);
+      if ('depositIds' in target) {
+        // Festgelder mit eigener Zeile in diesem Blatt zählen nicht zur Summe.
+        const own = new Set([...presentAt[index]!.values()].flatMap(({ identity }) => (identity.depositId === null ? [] : [identity.depositId])));
+        const members = target.depositIds.filter((id) => !own.has(id))
+          .flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
+        const last = sumStandsOf(db, entry.name).get(month) ?? null;
+        const E: BalanceValue = { cents: entry.cents, expression: entry.expression };
+        rowsOfSheet.push(reconcileSum({ key: `deposit:${month}#${keyOf(entry.name)}`, name: entry.name, month, excel: E, members, last }));
+        continue;
+      }
       if (!('depositId' in target) && !('create' in target)) continue;
       const E: BalanceValue = { cents: entry.cents, expression: entry.expression };
       const key = `deposit:${month}#${keyOf(entry.name)}`;
@@ -145,22 +171,70 @@ export function reconcileDeposits(
       const prev = (earlier >= 0 ? presentAt[earlier]!.get(identity.id)?.entry.cents : undefined)
         ?? (data ? standAt(data, prevMonth).cents : 0);
       const terms = data ? data.deposit.terms : 'create' in target ? target.create.terms ?? null : null;
-      const row: DepositDiffRow = data === undefined
+      const single: DepositDiffRow = data === undefined
         ? {
           key, name: entry.name, depositId: null, status: 'new', excel: E, app: null, base: null,
           defaultAction: 'add', allowed: ['add', 'skip'],
         }
         : { key, name: entry.name, depositId: data.deposit.id, ...compare(data, month, E) };
+      // Ein geteilter Name, der auf ein Festgeld geschrumpft ist: der Excel-Wert der Summe ist eine Frage.
+      const row: DepositDiffRow = single.status === 'excel_changed' && sumStandsOf(db, entry.name).size > 0
+        ? { ...single, status: 'conflict', defaultAction: null, allowed: ['take_excel', 'keep_app'] }
+        : single;
       rowsOfSheet.push({ ...row, ...classify(row, prev, month, terms) });
     }
   });
 
+  // Summen, deren Name in einem Block steht: die offenen Festgelder dahinter.
+  const sums = new Map<string, { identity: Identity; members: DepositData[] }>();
+  const summedIds = new Set<number>();
+  for (const sheet of blocks) {
+    for (const entry of sheet.deposits ?? []) {
+      const target = targetOf(entry.name);
+      if (!('depositIds' in target)) continue;
+      target.depositIds.forEach((id) => summedIds.add(id));
+      const id = `sum:${keyOf(entry.name)}`;
+      if (sums.has(id)) continue;
+      const members = target.depositIds.flatMap((depositId) => {
+        const data = byId.get(depositId);
+        return data !== undefined && closeDateOf(data) === null ? [data] : [];
+      });
+      sums.set(id, { identity: { id, depositId: null, name: entry.name }, members });
+    }
+  }
+
+  // Ohne Summenzeile im Block: jede Gruppe gemeinsamer Aliase (mindestens zwei Ziele) ist trotzdem eine Summe.
+  const groups = new Map<string, { name: string; ids: number[] }>();
+  const aliasRows = db.prepare('SELECT source_name, deposit_id FROM deposit_aliases ORDER BY source_name, deposit_id')
+    .all() as { source_name: string; deposit_id: number }[];
+  for (const alias of aliasRows) {
+    const key = keyOf(alias.source_name);
+    const group = groups.get(key) ?? { name: alias.source_name, ids: [] };
+    group.ids.push(alias.deposit_id);
+    groups.set(key, group);
+  }
+  for (const [key, group] of groups) {
+    if (group.ids.length < 2) continue;
+    group.ids.forEach((id) => summedIds.add(id));
+    const id = `sum:${key}`;
+    if (sums.has(id)) continue;
+    const members = group.ids.flatMap((depositId) => {
+      const data = byId.get(depositId);
+      return data !== undefined && closeDateOf(data) === null ? [data] : [];
+    });
+    sums.set(id, { identity: { id, depositId: null, name: group.name }, members });
+  }
+
   // Fehlt in Excel: je Festgeld einmal, ab dem ersten Monat, der in allen folgenden Blöcken fehlt.
-  const candidates = new Map<string, { identity: Identity; data: DepositData | null }>();
+  // Eine Summe ist eine Frage für alle ihre Teile.
+  const candidates = new Map<string, { identity: Identity; data: DepositData | null; members?: DepositData[] }>();
   for (const data of deposits) {
-    if (closeDateOf(data) !== null) continue;
+    if (closeDateOf(data) !== null || summedIds.has(data.deposit.id)) continue;
     const id = `id:${data.deposit.id}`;
     candidates.set(id, { identity: { id, depositId: data.deposit.id, name: data.deposit.name }, data });
+  }
+  for (const sum of sums.values()) {
+    if (sum.members.length > 0) candidates.set(sum.identity.id, { identity: sum.identity, data: null, members: sum.members });
   }
   for (const sheet of blocks) {
     for (const entry of sheet.deposits ?? []) {
@@ -169,20 +243,28 @@ export function reconcileDeposits(
       candidates.set(identity.id, { identity, data: null });
     }
   }
-  for (const { identity, data } of candidates.values()) {
+  for (const { identity, data, members: allMembers } of candidates.values()) {
     const presence = presentAt.map((map) => map.has(identity.id));
     const last = presence.lastIndexOf(true);
     const gone = last + 1;
     if (gone >= blocks.length) continue;
+    // Festgelder mit eigener Zeile ab dem fehlenden Monat gehören nicht zur fehlenden Summe.
+    const members = allMembers?.filter((d) => !presentAt.slice(gone).some((map) => map.has(`id:${d.deposit.id}`)));
+    if (allMembers !== undefined && members!.length === 0) continue;
     const goneMonth = monthOfSheet(blocks[gone]!);
     const lastEntry = last >= 0 ? presentAt[last]!.get(identity.id)!.entry : null;
+    const owners = members ?? (data ? [data] : []);
     const app: BalanceValue = lastEntry !== null
       ? { cents: lastEntry.cents, expression: lastEntry.expression }
-      : { cents: data ? standAt(data, goneMonth).cents : 0, expression: null };
+      : { cents: owners.reduce((total, d) => total + standAt(d, goneMonth).cents, 0), expression: null };
     if (app.cents === 0) continue;
+    const parts = members?.map((d) => ({
+      depositId: d.deposit.id, name: d.deposit.name, cents: standAt(d, goneMonth).cents, eligible: false,
+    }));
     result.get(blocks[gone]!.name)!.push({
       key: `deposit:${goneMonth}#gone:${keyOf(identity.name)}`, name: identity.name, depositId: identity.depositId,
       status: 'missing_in_excel', excel: null, app, base: null, defaultAction: 'keep', allowed: ['keep', 'end'],
+      ...(parts ? { parts } : {}),
     });
   }
   return result;

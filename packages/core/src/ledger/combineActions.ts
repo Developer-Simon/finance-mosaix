@@ -16,7 +16,9 @@ interface SourceRow {
   id: number; booking_date: string; amount_cents: number; counterparty: string | null; operation: string;
   raw_text: string; transfer_source_id: number | null; line_id: number | null;
 }
-interface Loaded { tx: Transaction; sources: SourceRow[]; part: CombinePart; link: { depositId: number; role: DepositRole } | null }
+/** Verknüpfung einer Buchung; cents ist der Anteil, bei ganzer Verknüpfung der Buchungsbetrag. */
+interface LinkOf { depositId: number; role: DepositRole; cents: number; whole: boolean }
+interface Loaded { tx: Transaction; sources: SourceRow[]; part: CombinePart; links: LinkOf[] }
 
 const sourcesOf = (db: Db, txId: number) => db.prepare(
   `SELECT id, booking_date, amount_cents, counterparty, operation, raw_text, transfer_source_id, line_id
@@ -39,10 +41,13 @@ function load(db: Db, id: number): Loaded {
     `SELECT COUNT(*) AS n FROM transaction_lines d JOIN transaction_lines l ON d.linked_line_id = l.id
       WHERE l.transaction_id = ?`,
   ).get(id) as { n: number };
-  const link = db.prepare('SELECT deposit_id AS depositId, role FROM deposit_links WHERE transaction_id = ?')
-    .get(id) as { depositId: number; role: DepositRole } | undefined;
+  const bookingTotal = tx.lines.reduce((sum, l) => sum + l.amountCents, 0);
+  const links: LinkOf[] = (db.prepare(
+    'SELECT deposit_id AS depositId, role, amount_cents AS amountCents FROM deposit_links WHERE transaction_id = ?',
+  ).all(id) as { depositId: number; role: DepositRole; amountCents: number | null }[])
+    .map((k) => ({ depositId: k.depositId, role: k.role, cents: k.amountCents ?? bookingTotal, whole: k.amountCents === null }));
   return {
-    tx, sources, link: link ?? null,
+    tx, sources, links,
     part: {
       date: tx.date, dateIsEstimated: tx.dateIsEstimated, accountId: tx.accountId, text: tx.text, note: tx.note,
       lines: tx.lines.map(({ categoryId, amountCents, expression }) => ({ categoryId, amountCents, expression })),
@@ -50,7 +55,7 @@ function load(db: Db, id: number): Loaded {
         || (transferId !== null && tx.lines.some((l) => l.categoryId === transferId)),
       correction: c === 1,
       linked: n > 0 || tx.lines.some((l) => l.linkedLineId !== null),
-      depositId: link?.depositId ?? null,
+      deposits: links.map(({ depositId, cents }) => ({ depositId, cents })),
     },
   };
 }
@@ -115,17 +120,22 @@ export function combineTransactions(db: Db, history: LedgerHistory, ids: readonl
     const position = positionOf(l.tx, s);
     return { sourceId: s.id, booking: { id: keep.tx.id }, skipped: false, line: position === null ? null : lineOf[i]![position]! };
   }));
-  // Die bleibende Buchung übernimmt das Festgeld; die Rolle ist „repayment“, wenn ein Teil sie hat, sonst die des größten verknüpften Teils.
-  const linked = loaded.filter((l) => l.link !== null).sort((a, b) => Math.abs(total(b)) - Math.abs(total(a)));
-  const largest = linked[0]?.link;
-  const deposit: LedgerOp[] = largest
-    ? [{
+  // Die bleibende Buchung übernimmt je Festgeld die Summe der Anteile; die Rolle ist „repayment“, wenn ein Teil sie hat, sonst die des größten Teils.
+  // Gehört alles zu einem Festgeld und ist ganz, bleibt die Verknüpfung ganz (ohne Anteil).
+  const links = loaded.flatMap((l) => l.links);
+  const singleWhole = links.every((k) => k.whole) && new Set(links.map((k) => k.depositId)).size === 1;
+  const shares = [...new Set(links.map((k) => k.depositId))].map((depositId): LedgerOp => {
+    const mine = links.filter((k) => k.depositId === depositId);
+    const largest = [...mine].sort((a, b) => Math.abs(b.cents) - Math.abs(a.cents))[0]!;
+    return {
       type: 'linkDeposit',
-      depositId: largest.depositId,
+      depositId,
       transactionId: keep.tx.id,
-      role: linked.some((l) => l.link?.role === 'repayment') ? 'repayment' : largest.role,
-    }]
-    : [];
+      role: mine.some((k) => k.role === 'repayment') ? 'repayment' : largest.role,
+      ...(singleWhole ? {} : { cents: mine.reduce((sum, k) => sum + k.cents, 0) }),
+    };
+  });
+  const deposit: LedgerOp[] = shares.length > 0 ? [{ type: 'unlinkDeposit', transactionId: keep.tx.id }, ...shares] : [];
   return history.apply([
     { type: 'update', id: keep.tx.id, input, ...(donor ? { source: donor } : {}) },
     ...loaded.filter((l) => l !== keep).map((l): LedgerOp => ({ type: 'delete', id: l.tx.id })),

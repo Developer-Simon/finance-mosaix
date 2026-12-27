@@ -1,10 +1,11 @@
 import type { FastifyPluginAsync } from 'fastify';
 import {
-  bookVirtualOpening, createDeposit, depositDetail, depositToSavings, savingsToDeposit, depositReport, dueCount, enterDepositStand, linkBooking, removeDeposit, savingsDetail,
-  searchLinkCandidates, unlinkBooking, updateDeposit, type BookRegistry, type DepositRole, type DepositTerms, type VirtualOpeningInput,
+  bookVirtualOpening, createDeposit, depositDetail, depositToSavings, savingsToDeposit, depositReport, dueCount, enterDepositStand, linkBooking, previewSplit,
+  removeDeposit, savingsDetail, searchLinkCandidates, shareBooking, splitDeposit, unlinkBooking, updateDeposit,
+  type BookingShare, type BookRegistry, type DepositRole, type DepositTerms, type SplitInput, type VirtualOpeningInput,
 } from '@mosaix/core';
 import type { BookSessions } from '../sessions';
-import { depositTermsSchema, errorResponses as errors } from '../schemas';
+import { depositTermsSchema, errorResponses as errors, splitInputSchema } from '../schemas';
 
 export interface DepositRoutesOptions {
   registry: BookRegistry;
@@ -17,6 +18,15 @@ const MONTH = { type: 'string', pattern: '^\\d{4}-(0[1-9]|1[0-2])$' } as const;
 const ISO_DATE = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' } as const;
 const ROLES = ['open', 'interest', 'repayment'] as const;
 const idSchema = { type: 'integer' } as const;
+const shareBody = { type: 'object', required: ['shares'], additionalProperties: false, properties: { shares: { type: 'array', items: { $ref: 'BookingShare#' } } } } as const;
+/** Aufteilen mit optionalen Anteilen je Buchung (Buchungs-Id als Schlüssel); fehlt sie, gilt der Vorschlag. */
+const splitBody = {
+  ...splitInputSchema,
+  properties: {
+    ...splitInputSchema.properties,
+    shares: { type: 'object', additionalProperties: { type: 'array', items: { type: 'integer' } } },
+  },
+} as const;
 
 const bookParams = {
   type: 'object',
@@ -34,6 +44,12 @@ const depositMonthParams = {
   type: 'object',
   required: ['id', 'depositId', 'month'],
   properties: { id: { type: 'string' }, depositId: idSchema, month: MONTH },
+} as const;
+
+const bookingParams = {
+  type: 'object',
+  required: ['id', 'transactionId'],
+  properties: { id: { type: 'string' }, transactionId: idSchema },
 } as const;
 
 const linkParams = {
@@ -297,7 +313,7 @@ export const depositRoutes: FastifyPluginAsync<DepositRoutesOptions> = async (ap
         params: linkParams,
         body: linkBody,
         operationId: 'linkDepositBooking',
-        summary: 'Verknüpft eine Buchung mit einem Festgeld. Eine Buchung gehört zu höchstens einem Festgeld.',
+        summary: 'Verknüpft eine Buchung mit einem Festgeld.',
         tags: ['deposits'],
         response: {
           200: { description: 'Der Historienzustand', $ref: 'HistoryState#' },
@@ -353,6 +369,68 @@ export const depositRoutes: FastifyPluginAsync<DepositRoutesOptions> = async (ap
       const { id, depositId } = request.params;
       const bankAccountId = depositToSavings(db(id), sessions.history(id), depositId, request.body.month);
       return { id: bankAccountId, ...withHistory(id) };
+    },
+  );
+
+  app.post<DepositParams & { Body: SplitInput }>(
+    '/api/books/:id/deposits/:depositId/split/preview',
+    {
+      schema: {
+        params: depositParams,
+        body: splitInputSchema,
+        operationId: 'previewDepositSplit',
+        summary: 'Zeigt, wie sich ein Festgeld aufteilen ließe: Stände, Abweichungen und Vorschläge je Buchung. Schreibt nichts.',
+        tags: ['deposits'],
+        response: {
+          200: { description: 'Die Vorschau', $ref: 'SplitPreview#' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request) => previewSplit(db(request.params.id), request.params.depositId, request.body),
+  );
+
+  app.post<DepositParams & { Body: SplitInput & { shares?: Record<string, number[]> } }>(
+    '/api/books/:id/deposits/:depositId/split',
+    {
+      schema: {
+        params: depositParams,
+        body: splitBody,
+        operationId: 'splitDeposit',
+        summary: 'Teilt ein Festgeld in mehrere Festgelder, optional mit dem Rest. Ein Undo-Schritt.',
+        tags: ['deposits'],
+        response: {
+          200: { description: 'Die Ids der Teile, zuletzt die des Rests', $ref: 'DepositSplit#' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request) => {
+      const { id, depositId } = request.params;
+      const ids = splitDeposit(db(id), sessions.history(id), depositId, request.body);
+      return { ids, ...withHistory(id) };
+    },
+  );
+
+  app.put<{ Params: { id: string; transactionId: number }; Body: { shares: BookingShare[] } }>(
+    '/api/books/:id/deposits/bookings/:transactionId/shares',
+    {
+      schema: {
+        params: bookingParams,
+        body: shareBody,
+        operationId: 'shareDepositBooking',
+        summary: 'Verteilt eine Buchung auf mehrere Festgelder. Eine leere Liste löst alle Anteile.',
+        tags: ['deposits'],
+        response: {
+          200: { description: 'Der Historienzustand', $ref: 'HistoryState#' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request) => {
+      const { id, transactionId } = request.params;
+      shareBooking(db(id), sessions.history(id), transactionId, request.body.shares);
+      return withHistory(id);
     },
   );
 

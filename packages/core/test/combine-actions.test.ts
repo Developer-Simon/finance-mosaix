@@ -425,21 +425,40 @@ describe('combineTransactions', () => {
     expect(getDeposit(db, 1).links).toMatchObject([{ transactionId: small, role: 'repayment' }]);
   });
 
-  test('bookings of different deposits cannot be combined', () => {
+  test('a whole link stays whole when only one of the combined bookings is linked', () => {
+    const db = freshDb();
+    seedDefaults(db);
+    const h = new LedgerHistory(db);
+    const accountId = createAccount(db, 'Giro').id;
+    const linked = createTransaction(db, { date: '2025-03-02', accountId, text: 'Verknüpft', lines: [{ categoryId: null, amountCents: -1000 }] }).id;
+    const free = createTransaction(db, { date: '2025-03-03', accountId, text: 'Frei', lines: [{ categoryId: null, amountCents: -5000 }] }).id;
+    h.apply([{ type: 'saveDeposit', depositId: 1, name: 'A', terms: null, closedOn: null }]);
+    h.apply([{ type: 'linkDeposit', depositId: 1, transactionId: linked, role: 'open' }]);
+    combineTransactions(db, h, [linked, free]);
+    expect(getDeposit(db, 1).links).toMatchObject([{ cents: -6000, shared: false }]);
+  });
+
+  test('bookings of different deposits combine into shares', () => {
     const db = freshDb();
     seedDefaults(db);
     const h = new LedgerHistory(db);
     const accountId = createAccount(db, 'Giro').id;
     const small = createTransaction(db, { date: '2025-03-02', accountId, text: 'Klein', lines: [{ categoryId: null, amountCents: -1000 }] }).id;
     const large = createTransaction(db, { date: '2025-03-03', accountId, text: 'Groß', lines: [{ categoryId: null, amountCents: -5000 }] }).id;
-    // small gehört zu Festgeld 1, large zu Festgeld 2
+    // small gehört zu Festgeld 1, large zu Festgeld 2, beide 'open'
     h.apply([
       { type: 'saveDeposit', depositId: 1, name: 'A', terms: null, closedOn: null },
       { type: 'saveDeposit', depositId: 2, name: 'B', terms: null, closedOn: null },
     ]);
     h.apply([{ type: 'linkDeposit', depositId: 1, transactionId: small, role: 'open' }]);
     h.apply([{ type: 'linkDeposit', depositId: 2, transactionId: large, role: 'open' }]);
-    expect(combineCheck(db, [small, large]).combine).toBe('deposit');
-    expect(() => combineTransactions(db, h, [small, large])).toThrow(CannotCombineError);
+    const cents = (id: number) => getDeposit(db, id).links.map((l) => l.cents);
+    const before = [cents(1), cents(2)];
+    expect(combineCheck(db, [small, large]).combine).toBeNull();
+    combineTransactions(db, h, [small, large]);
+    expect([cents(1), cents(2)]).toEqual(before);
+    expect(getDeposit(db, 1).links[0]!.transactionId).toBe(getDeposit(db, 2).links[0]!.transactionId);
+    h.undo();
+    expect(getDeposit(db, 1).links[0]!.transactionId).toBe(small);
   });
 });

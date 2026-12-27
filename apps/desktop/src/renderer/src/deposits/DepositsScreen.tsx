@@ -245,6 +245,7 @@ export function DepositsScreen({ bookId, api, ledger, balances, month, registerA
         revision={revision}
         names={shown.names}
         accountNames={accountNames}
+        deposits={shown.deposits.map((r) => ({ id: r.deposit.id, name: r.deposit.name }))}
         accounts={accounts}
         onClose={() => setSelection((cur) => (cur?.kind === 'deposit' ? null : cur))}
         commit={commit}

@@ -75,6 +75,7 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
   const [diffs, setDiffs] = useState<SheetDiff[] | null>(null);
   const [decisions, setDecisions] = useState<Record<string, RowAction>>({});
   const [depositKinds, setDepositKinds] = useState<Record<string, DepositKind>>({});
+  const [assignments, setAssignments] = useState<Record<string, number>>({});
 
   useEffect(() => {
     let alive = true;
@@ -114,6 +115,7 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
       setDiffs(result.sheets);
       setDecisions(defaultDecisions(result.sheets));
       setDepositKinds({});
+      setAssignments({});
       setStep('review');
     } catch (err) {
       setError(errorText(err));
@@ -168,6 +170,8 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
           onDecideMany={onDecideMany}
           kinds={depositKinds}
           onKind={(key, kind) => setDepositKinds((prev) => ({ ...prev, [key]: kind }))}
+          assignments={assignments}
+          onAssign={(key, depositId) => setAssignments((prev) => ({ ...prev, [key]: depositId }))}
           onNext={() => setStep('commit')}
         />
       )}
@@ -175,7 +179,7 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
         <CommitStep
           api={api}
           session={session}
-          body={{ ...previewBody(session, mapping, rows, accounts), decisions, depositKinds }}
+          body={{ ...previewBody(session, mapping, rows, accounts), decisions, depositKinds, depositAssignments: assignments }}
           diffs={diffs}
           decisions={decisions}
           bookId={bookId}

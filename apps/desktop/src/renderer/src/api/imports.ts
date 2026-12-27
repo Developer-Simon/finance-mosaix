@@ -80,6 +80,8 @@ export interface PreviewBody {
 
 export interface CommitBody extends PreviewBody {
   decisions: Record<string, RowAction>;
+  /** Zuordnung der Summenzeilen: Zeilenschlüssel → Festgeld, dem die Differenz gehört. */
+  depositAssignments?: Record<string, number>;
   /** Einordnung geänderter Festgeld-Stände; fehlende Schlüssel nehmen den Vorschlag. */
   depositKinds?: Record<string, 'interest' | 'flow'>;
 }

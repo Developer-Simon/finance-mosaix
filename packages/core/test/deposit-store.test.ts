@@ -7,7 +7,9 @@ import { migrate } from '../src/db/migrations';
 import { seedDefaults } from '../src/ledger/defaults';
 import { LedgerHistory } from '../src/ledger/history';
 import { balanceReport } from '../src/balances/report';
-import { getDeposit, listDeposits, findDepositByExcelName } from '../src/deposits/store';
+import { getDeposit, listDeposits, findDepositByExcelName, depositsByExcelName } from '../src/deposits/store';
+import { savingsToDeposit } from '../src/deposits/convert';
+import { createBankAccount } from '../src/balances/bankAccounts';
 import type { DepositTerms } from '../src/deposits/types';
 import { BookingLinkedError, DuplicateNameError, InvalidDepositError } from '../src/errors';
 
@@ -58,7 +60,7 @@ test('undoing an unrelated change keeps the link', () => {
   h.apply([{ type: 'linkDeposit', depositId: 1, transactionId: tx, role: 'open' }]);
   h.apply([{ type: 'update', id: tx, input: { date: '2025-12-15', accountId: 1, text: 'Neu', lines: [{ categoryId: null, amountCents: -1_500_000 }] } }]);
   h.undo();
-  expect(getDeposit(db, 1).links).toEqual([{ depositId: 1, transactionId: tx, role: 'open', date: '2025-12-15', cents: -1_500_000 }]);
+  expect(getDeposit(db, 1).links).toEqual([{ depositId: 1, transactionId: tx, role: 'open', date: '2025-12-15', cents: -1_500_000, shared: false }]);
 });
 
 test('deleting a linked booking drops the link, undo brings both back', () => {
@@ -117,4 +119,24 @@ test('deposits do not change balances', () => {
   const before = JSON.stringify(balanceReport(db, '2026-03'));
   save(h, 1, 'A');
   expect(JSON.stringify(balanceReport(db, '2026-03'))).toBe(before);
+});
+
+test('undoing a rename gives the Excel name back to the deposit that had it', () => {
+  save(h, 1, 'Bank A');
+  save(h, 2, 'Raisin');
+  h.apply([{ type: 'setDepositAlias', depositId: 1, name: 'Raisin' }]);
+  save(h, 2, 'Bank B');
+  expect(depositsByExcelName(db, 'Raisin').map((d) => d.id)).toEqual([2]);
+  h.undo();
+  expect(depositsByExcelName(db, 'Raisin').map((d) => d.id)).toEqual([1]);
+});
+
+test('undoing a savings account turned into a deposit gives the alias back', () => {
+  save(h, 1, 'Bank A');
+  h.apply([{ type: 'setDepositAlias', depositId: 1, name: 'Raisin' }]);
+  const bank = createBankAccount(db, { name: 'Raisin', kind: 'savings' }).id;
+  savingsToDeposit(db, h, bank);
+  expect(depositsByExcelName(db, 'Raisin').map((d) => d.id)).toEqual([2]);
+  h.undo();
+  expect(depositsByExcelName(db, 'Raisin').map((d) => d.id)).toEqual([1]);
 });

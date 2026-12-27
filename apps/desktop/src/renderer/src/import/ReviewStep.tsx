@@ -25,10 +25,13 @@ interface Props {
   /** Einordnung geänderter Festgeld-Stände: Zins oder Ein-/Auszahlung. */
   kinds?: Record<string, 'interest' | 'flow'>;
   onKind?(key: string, kind: 'interest' | 'flow'): void;
+  /** Summenzeilen: gewähltes Festgeld für die Differenz. */
+  assignments?: Record<string, number>;
+  onAssign?(key: string, depositId: number): void;
   onNext(): void;
 }
 
-export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, onNext, kinds = {}, onKind = () => {} }: Props) {
+export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, onNext, kinds = {}, onKind = () => {}, assignments = {}, onAssign = () => {} }: Props) {
   const [selected, setSelected] = useState(0);
   const [picked, setPicked] = useState<Tab | null>(null);
   const [appOpen, setAppOpen] = useState(false);
@@ -40,7 +43,11 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
   // Offen sind Konflikte und mehrdeutige Verknüpfungen (Kandidaten ohne Vorauswahl), bis eine Wahl getroffen ist.
   const isOpen = (r: SheetDiff['rows' | 'balances' | 'deposits'][number]) => {
     const ambiguous = 'links' in r && (r.links?.length ?? 0) > 0 && r.defaultAction === null;
-    return (r.status === 'conflict' || ambiguous) && !decisions[r.key];
+    // Summenzeile: ohne Aktion oder mit Excel übernehmen ohne gewähltes Festgeld ist die Wahl offen.
+    const effective = decisions[r.key] ?? r.defaultAction;
+    const sumOpen = 'parts' in r && r.status !== 'unchanged'
+      && (effective === null || (effective === 'take_excel' && (assignments[r.key] ?? r.assign ?? null) === null));
+    return (r.status === 'conflict' || ambiguous || sumOpen) && (!decisions[r.key] || sumOpen);
   };
   const openConflicts = diffs.flatMap((d) => [...d.rows, ...d.balances, ...d.deposits]).filter(isOpen).length;
   const hidden = diffs.reduce(
@@ -268,6 +275,8 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
             isDeposit
             kinds={kinds}
             onKind={onKind}
+            assignments={assignments}
+            onAssign={onAssign}
           />
         )}
         </div>
