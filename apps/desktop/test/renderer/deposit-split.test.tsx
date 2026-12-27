@@ -30,6 +30,9 @@ const SPARPLAN: Deposit = {
   sortOrder: 0,
 };
 
+/** Nur aus Excel bekannt: eine Summe ohne Vertragsdaten. */
+const SUMME: Deposit = { ...RAISIN, terms: null };
+
 /** Eine Anlage von 10.000 €, auf Bank A verteilt; die Buchung gehört zu Raisin. */
 const ANLAGE = { transactionId: 11, role: 'open' as const, date: '2025-06-01', text: 'Anlage Raisin', cents: -1000000 };
 
@@ -122,14 +125,15 @@ function fakeBalances() {
   return { bankAccounts: vi.fn(async () => []) } as unknown as BalancesApi;
 }
 
-/** Das Dialogfeld allein, mit zwei leeren Zeilen. */
-function renderDialog(api: FakeApi, onSplit = vi.fn(async (_input: SplitInput & { shares: Record<string, number[]> }) => undefined)) {
+/** Das Dialogfeld allein: die erste Zeile ist das bisherige Festgeld, die zweite leer. */
+function renderDialog(api: FakeApi, onSplit = vi.fn(async (_input: SplitInput & { shares: Record<string, number[]> }) => undefined), deposit: Deposit = RAISIN) {
   const onClose = vi.fn();
   render(
     <SplitDialog
       api={api as unknown as DepositsApi}
-      deposit={RAISIN}
+      deposit={deposit}
       month="2026-12"
+      standCents={STAND}
       today="2026-12-27"
       names={['Raisin']}
       onSplit={onSplit}
@@ -143,6 +147,7 @@ function renderDialog(api: FakeApi, onSplit = vi.fn(async (_input: SplitInput & 
 async function fillRow(user: ReturnType<typeof userEvent.setup>, row: number, name: string, amount: string) {
   const rows = screen.getAllByRole('group').filter((g) => g.classList.contains('dep-split-row'));
   const r = within(rows[row]!);
+  for (const label of ['Bezeichnung', 'Betrag in €', 'Zinssatz in % pro Jahr']) await user.clear(r.getByLabelText(label));
   await user.type(r.getByLabelText('Bezeichnung'), name);
   await user.type(r.getByLabelText('Betrag in €'), amount);
   await user.type(r.getByLabelText('Zinssatz in % pro Jahr'), '2,75');
@@ -150,34 +155,61 @@ async function fillRow(user: ReturnType<typeof userEvent.setup>, row: number, na
   await user.type(r.getByLabelText('Laufzeit in Monaten'), '24');
 }
 
+/** Bei der Excel-Summe: zwei Verträge neben der ersten Zeile, die den Rest behält. */
+async function fillTwoNew(user: ReturnType<typeof userEvent.setup>) {
+  await fillRow(user, 1, 'Bank A', '10.000,00');
+  await user.click(screen.getByRole('button', { name: 'Vertrag hinzufügen' }));
+  await fillRow(user, 2, 'Bank B', '15.000,00');
+}
+
+const amountOfRow = (row: number) => (screen.getAllByLabelText(/Betrag in €|Startkapital/)[row] as HTMLInputElement).value;
+
 const splitButton = () => screen.getByRole('button', { name: 'Aufteilen' });
 
 describe('Dialog Aufteilen: Zeilen und Vorschau', () => {
-  test('startet mit zwei leeren Zeilen, Aufteilen ist gesperrt', () => {
+  test('die erste Zeile ist mit dem bisherigen Festgeld vorausgefüllt, die zweite leer', () => {
     renderDialog(fakeApi());
-    expect(screen.getAllByRole('group').filter((g) => g.classList.contains('dep-split-row'))).toHaveLength(2);
+    const names = screen.getAllByLabelText('Bezeichnung') as HTMLInputElement[];
+    expect(names.map((n) => n.value)).toEqual(['Raisin', '']);
+    expect(amountOfRow(0)).toBe('30.000,00');
+    expect((screen.getAllByLabelText('Zinssatz in % pro Jahr')[0] as HTMLInputElement).value).toBe('2,75');
     expect((splitButton() as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('checkbox')).toBeNull();
   });
 
-  test('nach vollständiger Eingabe stehen Verteilt und Rest da, mit Häkchen ist Aufteilen frei', async () => {
+  test('die erste Zeile bekommt, was die anderen übrig lassen, bis sie selbst getippt wird', async () => {
     const user = userEvent.setup();
-    const api = fakeApi();
-    renderDialog(api);
-    await fillRow(user, 0, 'Bank A', '10.000,00');
-    await fillRow(user, 1, 'Bank B', '15.000,00');
-    expect(await screen.findByText('Verteilt 25.000,00 € · Rest 5.000,00 €')).toBeTruthy();
-    expect((screen.getByRole('checkbox', { name: 'Rest als „Raisin“ behalten' }) as HTMLInputElement).checked).toBe(true);
+    renderDialog(fakeApi());
+    await fillRow(user, 1, 'Bank B', '10.000,00');
+    expect(amountOfRow(0)).toBe('20.000,00');
+    expect(await screen.findByText('Verteilt 30.000,00 € · Rest 0,00 €')).toBeTruthy();
     expect((splitButton() as HTMLButtonElement).disabled).toBe(false);
+    await user.clear(screen.getAllByLabelText('Betrag in €')[0]!);
+    await user.type(screen.getAllByLabelText('Betrag in €')[0]!, '5.000,00');
+    expect(await screen.findByText('15.000,00 € noch auf keinen Vertrag verteilt.')).toBeTruthy();
+    expect((splitButton() as HTMLButtonElement).disabled).toBe(true);
   });
 
-  test('ohne Häkchen beim Rest bleibt Aufteilen gesperrt', async () => {
+  test('ohne Vertragsdaten bleibt die erste Zeile als Rest, ein Vertrag genügt', async () => {
+    const user = userEvent.setup();
+    const onSplit = vi.fn(async (_input: SplitInput & { shares: Record<string, number[]> }) => undefined);
+    renderDialog(fakeApi(), onSplit, SUMME);
+    await fillRow(user, 1, 'Bank A', '10.000,00');
+    expect(amountOfRow(0)).toBe('20.000,00');
+    expect(await screen.findByText('Verteilt 10.000,00 € · Rest 20.000,00 €')).toBeTruthy();
+    await user.click(splitButton());
+    await waitFor(() => expect(onSplit).toHaveBeenCalledTimes(1));
+    expect(onSplit.mock.calls[0]![0].parts.map((part) => part.name)).toEqual(['Bank A']);
+    expect(onSplit.mock.calls[0]![0].keepRest).toBe(true);
+  });
+
+  test('eine hinzugefügte Zeile lässt sich wieder entfernen', async () => {
     const user = userEvent.setup();
     renderDialog(fakeApi());
-    await fillRow(user, 0, 'Bank A', '10.000,00');
-    await fillRow(user, 1, 'Bank B', '15.000,00');
-    await screen.findByText('Verteilt 25.000,00 € · Rest 5.000,00 €');
-    await user.click(screen.getByRole('checkbox', { name: 'Rest als „Raisin“ behalten' }));
-    expect((splitButton() as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Entfernen' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Vertrag hinzufügen' }));
+    await user.click(screen.getByRole('button', { name: 'Entfernen' }));
+    expect(screen.getAllByLabelText('Bezeichnung')).toHaveLength(2);
   });
 
   test('abweichende Monate stehen mit altem und neuem Betrag da', async () => {
@@ -187,20 +219,9 @@ describe('Dialog Aufteilen: Zeilen und Vorschau', () => {
         deviations: [{ month: '2025-12', oldCents: 3000000, newCents: 2500000 }],
       })),
     }));
-    await fillRow(user, 0, 'Bank A', '10.000,00');
-    await fillRow(user, 1, 'Bank B', '15.000,00');
+    await fillRow(user, 1, 'Bank B', '10.000,00');
     expect(await screen.findByText('In diesen Monaten weicht die Summe vom bisherigen Stand ab')).toBeTruthy();
     expect(screen.getByText(/30\.000,00 €.*25\.000,00 €/)).toBeTruthy();
-  });
-
-  test('ohne Rest braucht es kein Häkchen', async () => {
-    const user = userEvent.setup();
-    renderDialog(fakeApi());
-    await fillRow(user, 0, 'Bank A', '15.000,00');
-    await fillRow(user, 1, 'Bank B', '15.000,00');
-    await screen.findByText('Verteilt 30.000,00 € · Rest 0,00 €');
-    await user.click(screen.getByRole('checkbox', { name: 'Rest als „Raisin“ behalten' }));
-    expect((splitButton() as HTMLButtonElement).disabled).toBe(false);
   });
 
   test('späte Vorschau überschreibt keine neuere', async () => {
@@ -211,12 +232,11 @@ describe('Dialog Aufteilen: Zeilen und Vorschau', () => {
         answers.push({ input, resolve });
       })),
     });
-    renderDialog(api);
-    await fillRow(user, 0, 'Bank A', '10.000,00');
-    await fillRow(user, 1, 'Bank B', '15.000,00');
+    renderDialog(api, undefined, SUMME);
+    await fillTwoNew(user);
     await waitFor(() => expect(answers.length).toBe(1));
     // Ein weiterer Tastendruck löst eine zweite, neuere Vorschau aus.
-    await user.type(screen.getAllByLabelText('Bezeichnung')[0]!, 'x');
+    await user.type(screen.getAllByLabelText('Bezeichnung')[1]!, 'x');
     await waitFor(() => expect(answers.length).toBe(2));
     const [older, last] = answers as [typeof answers[number], typeof answers[number]];
     last.resolve(previewFor(last.input));
@@ -231,9 +251,8 @@ describe('Dialog Aufteilen: Buchungen und Absenden', () => {
   test('ein geänderter Buchungsanteil geht mit in split', async () => {
     const user = userEvent.setup();
     const onSplit = vi.fn(async (_input: SplitInput & { shares: Record<string, number[]> }) => undefined);
-    renderDialog(fakeApi(), onSplit);
-    await fillRow(user, 0, 'Bank A', '10.000,00');
-    await fillRow(user, 1, 'Bank B', '15.000,00');
+    renderDialog(fakeApi(), onSplit, SUMME);
+    await fillTwoNew(user);
     await screen.findByText('Verteilt 25.000,00 € · Rest 5.000,00 €');
     const share = await screen.findByRole('textbox', { name: 'Bank A' });
     await user.clear(share);
@@ -248,9 +267,8 @@ describe('Dialog Aufteilen: Buchungen und Absenden', () => {
 
   test('jedes Anteilsfeld trägt den Namen des Vertrags als sichtbare Beschriftung', async () => {
     const user = userEvent.setup();
-    renderDialog(fakeApi());
-    await fillRow(user, 0, 'Bank A', '10.000,00');
-    await fillRow(user, 1, 'Bank B', '15.000,00');
+    renderDialog(fakeApi(), undefined, SUMME);
+    await fillTwoNew(user);
     await screen.findByText('Verteilt 25.000,00 € · Rest 5.000,00 €');
     const fields = Array.from(document.querySelectorAll<HTMLLabelElement>('.dep-share .dep-share-field'));
     // Zwei Verträge und der behaltene Rest, je mit sichtbarem Namen direkt vor dem Eingabefeld.
@@ -263,13 +281,12 @@ describe('Dialog Aufteilen: Buchungen und Absenden', () => {
     const onSplit = vi.fn(async () => {
       throw new Error('boom');
     });
-    renderDialog(fakeApi(), onSplit);
-    await fillRow(user, 0, 'Bank A', '10.000,00');
-    await fillRow(user, 1, 'Bank B', '15.000,00');
+    renderDialog(fakeApi(), onSplit, SUMME);
+    await fillTwoNew(user);
     await screen.findByText('Verteilt 25.000,00 € · Rest 5.000,00 €');
     await user.click(splitButton());
     expect((await screen.findByRole('alert')).textContent).toContain('boom');
-    expect((screen.getAllByLabelText('Bezeichnung')[0] as HTMLInputElement).value).toBe('Bank A');
+    expect((screen.getAllByLabelText('Bezeichnung')[1] as HTMLInputElement).value).toBe('Bank A');
   });
 });
 
@@ -319,8 +336,7 @@ describe('Seitenblatt: Aufteilen', () => {
     await waitFor(() => expect(sheetEl().querySelector('.dep-sheet-stand')).not.toBeNull());
     await user.click(within(sheetEl()).getByRole('button', { name: 'Aufteilen …' }));
     const dlg = within(await screen.findByRole('dialog'));
-    await fillRow(user, 0, 'Bank A', '10.000,00');
-    await fillRow(user, 1, 'Bank B', '15.000,00');
+    await fillTwoNew(user);
     await dlg.findByText('Verteilt 25.000,00 € · Rest 5.000,00 €');
     expect(api.splitPreview).toHaveBeenCalled();
     await user.click(dlg.getByRole('button', { name: 'Aufteilen' }));
@@ -335,9 +351,8 @@ describe('Seitenblatt: Aufteilen', () => {
     await waitFor(() => expect(sheetEl().querySelector('.dep-sheet-stand')).not.toBeNull());
     await user.click(within(sheetEl()).getByRole('button', { name: 'Aufteilen …' }));
     const dlg = within(await screen.findByRole('dialog'));
-    await fillRow(user, 0, 'Bank A', '10.000,00');
-    await fillRow(user, 1, 'Bank B', '15.000,00');
-    await dlg.findByText('Verteilt 25.000,00 € · Rest 5.000,00 €');
+    await fillRow(user, 1, 'Bank B', '10.000,00');
+    await dlg.findByText('Verteilt 30.000,00 € · Rest 0,00 €');
     await user.click(dlg.getByRole('button', { name: 'Aufteilen' }));
     await waitFor(() => expect(api.split).toHaveBeenCalledTimes(1));
     expect(await screen.findByText('Festgeld aufgeteilt')).toBeTruthy();
@@ -356,7 +371,7 @@ describe('Dialog Aufteilen: Sparpläne', () => {
 
   test('ein Sparplan startet mit zwei Sparplan-Zeilen', () => {
     render(
-      <SplitDialog api={fakeApi() as unknown as DepositsApi} deposit={SPARPLAN} month="2026-12" today="2026-12-27" names={['Sparplan']} onSplit={vi.fn()} onClose={vi.fn()} />,
+      <SplitDialog api={fakeApi() as unknown as DepositsApi} deposit={SPARPLAN} month="2026-12" standCents={STAND} today="2026-12-27" names={['Sparplan']} onSplit={vi.fn()} onClose={vi.fn()} />,
     );
     expect(rowsOf()).toHaveLength(2);
     for (const row of rowsOf()) expect(within(row).getByLabelText('Rate in €')).toBeTruthy();
@@ -365,7 +380,7 @@ describe('Dialog Aufteilen: Sparpläne', () => {
   test('eine neue Zeile übernimmt die Art der vorigen', async () => {
     const user = userEvent.setup();
     render(
-      <SplitDialog api={fakeApi() as unknown as DepositsApi} deposit={SPARPLAN} month="2026-12" today="2026-12-27" names={['Sparplan']} onSplit={vi.fn()} onClose={vi.fn()} />,
+      <SplitDialog api={fakeApi() as unknown as DepositsApi} deposit={SPARPLAN} month="2026-12" standCents={STAND} today="2026-12-27" names={['Sparplan']} onSplit={vi.fn()} onClose={vi.fn()} />,
     );
     await user.click(screen.getByRole('button', { name: 'Vertrag hinzufügen' }));
     expect(rowsOf()).toHaveLength(3);
@@ -376,7 +391,6 @@ describe('Dialog Aufteilen: Sparpläne', () => {
     const user = userEvent.setup();
     const api = fakeApi();
     const { onSplit } = renderDialog(api);
-    await fillRow(user, 0, 'Bank A', '10.000,00');
     await user.click(within(rowsOf()[1]!).getByRole('button', { name: 'Sparplan' }));
     const r = within(rowsOf()[1]!);
     await user.type(r.getByLabelText('Bezeichnung'), 'Bank B');

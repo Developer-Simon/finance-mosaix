@@ -319,6 +319,7 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
           api={api}
           deposit={deposit}
           month={month}
+          standCents={d?.stand.cents ?? 0}
           today={today}
           names={names}
           onSplit={async (input) => {
