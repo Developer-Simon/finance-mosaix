@@ -13,6 +13,7 @@ import { termsOf } from './depositTerms';
 import { CommitStep } from './CommitStep';
 import { ReviewStep } from './ReviewStep';
 import { Steps } from '../ui/Steps';
+import { useScrollTop } from '../ui/useScrollTop';
 import type { ScreenId } from '../shell/nav';
 
 type Step = 'file' | 'sheets' | 'review' | 'commit';
@@ -93,6 +94,7 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
     };
   }, [ledger]);
 
+  const root = useScrollTop<HTMLDivElement>(step);
   const rows = useMemo(() => (session ? accountRows(session.accounts, accounts) : []), [session, accounts]);
 
   function onUploaded(next: ImportSession) {
@@ -139,7 +141,7 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
   }
 
   return (
-    <div className="import">
+    <div className="import" ref={root}>
       <Steps steps={STEPS} current={STEP_INDEX[step]} />
 
       {step === 'file' && <FileStep api={api} bookId={bookId} onUploaded={onUploaded} initialFile={initialFile} />}
