@@ -203,6 +203,28 @@ export function reconcileDeposits(
     }
   }
 
+  // Ohne Summenzeile im Block: jede Gruppe gemeinsamer Aliase (mindestens zwei Ziele) ist trotzdem eine Summe.
+  const groups = new Map<string, { name: string; ids: number[] }>();
+  const aliasRows = db.prepare('SELECT source_name, deposit_id FROM deposit_aliases ORDER BY source_name, deposit_id')
+    .all() as { source_name: string; deposit_id: number }[];
+  for (const alias of aliasRows) {
+    const key = keyOf(alias.source_name);
+    const group = groups.get(key) ?? { name: alias.source_name, ids: [] };
+    group.ids.push(alias.deposit_id);
+    groups.set(key, group);
+  }
+  for (const [key, group] of groups) {
+    if (group.ids.length < 2) continue;
+    group.ids.forEach((id) => summedIds.add(id));
+    const id = `sum:${key}`;
+    if (sums.has(id)) continue;
+    const members = group.ids.flatMap((depositId) => {
+      const data = byId.get(depositId);
+      return data !== undefined && closeDateOf(data) === null ? [data] : [];
+    });
+    sums.set(id, { identity: { id, depositId: null, name: group.name }, members });
+  }
+
   // Fehlt in Excel: je Festgeld einmal, ab dem ersten Monat, der in allen folgenden Blöcken fehlt.
   // Eine Summe ist eine Frage für alle ihre Teile.
   const candidates = new Map<string, { identity: Identity; data: DepositData | null; members?: DepositData[] }>();
@@ -221,11 +243,14 @@ export function reconcileDeposits(
       candidates.set(identity.id, { identity, data: null });
     }
   }
-  for (const { identity, data, members } of candidates.values()) {
+  for (const { identity, data, members: allMembers } of candidates.values()) {
     const presence = presentAt.map((map) => map.has(identity.id));
     const last = presence.lastIndexOf(true);
     const gone = last + 1;
     if (gone >= blocks.length) continue;
+    // Festgelder mit eigener Zeile ab dem fehlenden Monat gehören nicht zur fehlenden Summe.
+    const members = allMembers?.filter((d) => !presentAt.slice(gone).some((map) => map.has(`id:${d.deposit.id}`)));
+    if (allMembers !== undefined && members!.length === 0) continue;
     const goneMonth = monthOfSheet(blocks[gone]!);
     const lastEntry = last >= 0 ? presentAt[last]!.get(identity.id)!.entry : null;
     const owners = members ?? (data ? [data] : []);

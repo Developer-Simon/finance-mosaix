@@ -116,6 +116,8 @@ export function sumOpsOf(
     if (action === 'end') {
       for (const part of parts) {
         const data = existing.get(part.depositId)!;
+        // Nur Festgelder, die in diesem Monat laufen: ein später beginnender Vertrag bleibt offen.
+        if (!inTerm(data, month)) continue;
         endOps.push({
           type: 'saveDeposit', depositId: part.depositId, name: data.deposit.name,
           terms: data.deposit.terms, closedOn: lastDayOf(month),
