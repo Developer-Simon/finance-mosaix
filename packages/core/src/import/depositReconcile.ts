@@ -171,12 +171,16 @@ export function reconcileDeposits(
       const prev = (earlier >= 0 ? presentAt[earlier]!.get(identity.id)?.entry.cents : undefined)
         ?? (data ? standAt(data, prevMonth).cents : 0);
       const terms = data ? data.deposit.terms : 'create' in target ? target.create.terms ?? null : null;
-      const row: DepositDiffRow = data === undefined
+      const single: DepositDiffRow = data === undefined
         ? {
           key, name: entry.name, depositId: null, status: 'new', excel: E, app: null, base: null,
           defaultAction: 'add', allowed: ['add', 'skip'],
         }
         : { key, name: entry.name, depositId: data.deposit.id, ...compare(data, month, E) };
+      // Ein geteilter Name, der auf ein Festgeld geschrumpft ist: der Excel-Wert der Summe ist eine Frage.
+      const row: DepositDiffRow = single.status === 'excel_changed' && sumStandsOf(db, entry.name).size > 0
+        ? { ...single, status: 'conflict', defaultAction: null, allowed: ['take_excel', 'keep_app'] }
+        : single;
       rowsOfSheet.push({ ...row, ...classify(row, prev, month, terms) });
     }
   });
