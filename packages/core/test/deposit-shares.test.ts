@@ -10,7 +10,7 @@ import { LedgerHistory } from '../src/ledger/history';
 import { getDeposit, depositsByExcelName, findDepositByExcelName, sumStandsOf } from '../src/deposits/store';
 import { depositToSavings } from '../src/deposits/convert';
 import { findBankAccountByExcelName } from '../src/balances/bankAccounts';
-import { BookingLinkedError, InvalidDepositError } from '../src/errors';
+import { BookingLinkedError, InvalidDepositError, NotFoundError } from '../src/errors';
 import type { DepositTerms } from '../src/deposits/types';
 import { linkBooking } from '../src/deposits/actions';
 import { shareBooking, openCentsOf } from '../src/deposits/shares';
@@ -168,4 +168,17 @@ test('a repayment shared by two deposits is suggested with both shares', () => {
   expect(repayment).toMatchObject({ candidates: [{ transactionId: tx }] });
   expect(repayment!.shares!.map((s) => s.depositId)).toEqual([1, 2]);
   expect(repayment!.shares!.reduce((acc, s) => acc + s.cents, 0)).toBe(2_500_000 + interest);
+});
+
+test('a deposit can share a booking only once', () => {
+  save(1, 'A');
+  const tx = book('2025-12-15', -100, 'X');
+  expect(() => shareBooking(db, h, tx, [{ depositId: 1, role: 'open', cents: -50 }, { depositId: 1, role: 'interest', cents: -50 }]))
+    .toThrow(InvalidDepositError);
+});
+
+test('sharing an unknown booking throws, also with an empty list', () => {
+  save(1, 'A');
+  expect(() => shareBooking(db, h, 999, [])).toThrow(NotFoundError);
+  expect(() => shareBooking(db, h, 999, [{ depositId: 1, role: 'open', cents: -50 }])).toThrow(NotFoundError);
 });

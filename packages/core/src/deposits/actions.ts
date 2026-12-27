@@ -80,7 +80,7 @@ export function linkBooking(db: Db, history: LedgerHistory, id: number, transact
 export function unlinkBooking(db: Db, history: LedgerHistory, id: number, transactionId: number): void {
   const data = getDeposit(db, id);
   if (!data.links.some((l) => l.transactionId === transactionId)) throw new NotFoundError('The booking is not linked to this deposit.');
-  history.apply([{ type: 'unlinkDeposit', transactionId }]);
+  history.apply([{ type: 'unlinkDeposit', transactionId, depositId: id }]);
 }
 
 export interface VirtualOpeningInput {

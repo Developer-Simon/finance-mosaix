@@ -11,6 +11,7 @@ import {
   createDeposit, enterDepositStand, linkBooking, removeDeposit, unlinkBooking, updateDeposit,
 } from '../src/deposits/actions';
 import { getDeposit, listDeposits } from '../src/deposits/store';
+import { shareBooking } from '../src/deposits/shares';
 import { standAt } from '../src/deposits/calc';
 import { BookingLinkedError, InvalidAmountError, InvalidDepositError, NotFoundError } from '../src/errors';
 import type { DepositTerms } from '../src/deposits/types';
@@ -100,4 +101,14 @@ test('the same value or an empty input keeps the kind', () => {
   expect(getDeposit(db, id).stands.find((s) => s.month === '2026-01')?.kind).toBe('interest');
   enterDepositStand(db, h, id, '2026-01', ' ');
   expect(getDeposit(db, id).stands.find((s) => s.month === '2026-01')?.kind).toBe('interest');
+});
+
+test('unlinking one deposit keeps the share of the other', () => {
+  const a = createDeposit(db, h, { name: 'A', terms: TERMS });
+  const b = createDeposit(db, h, { name: 'B', terms: TERMS });
+  const tx = book('2025-12-15', -3_000_000, 'Anlage');
+  shareBooking(db, h, tx, [{ depositId: a, role: 'open', cents: -1_500_000 }, { depositId: b, role: 'open', cents: -1_500_000 }]);
+  unlinkBooking(db, h, a, tx);
+  expect(getDeposit(db, a).links).toEqual([]);
+  expect(getDeposit(db, b).links).toMatchObject([{ transactionId: tx, cents: -1_500_000 }]);
 });

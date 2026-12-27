@@ -1,4 +1,5 @@
 import type { Db } from '../db/database';
+import { InvalidDepositError, NotFoundError } from '../errors';
 import type { LedgerHistory } from '../ledger/history';
 import type { LedgerOp } from '../ledger/types';
 import type { DepositRole } from './types';
@@ -22,6 +23,9 @@ export function sharesOf(db: Db, transactionId: number): (BookingShare & { name:
 
 /** Setzt alle Verknüpfungen einer Buchung neu, ein Undo-Schritt. Leere Liste löst alle. */
 export function shareBooking(db: Db, history: LedgerHistory, transactionId: number, shares: readonly BookingShare[]): void {
+  if (!db.prepare('SELECT 1 FROM transactions WHERE id = ?').get(transactionId)) throw new NotFoundError('The booking was not found.');
+  const depositIds = shares.map((share) => share.depositId);
+  if (new Set(depositIds).size !== depositIds.length) throw new InvalidDepositError('A deposit can share a booking only once.');
   const ops: LedgerOp[] = [{ type: 'unlinkDeposit', transactionId }];
   for (const share of shares) {
     ops.push({ type: 'linkDeposit', depositId: share.depositId, transactionId, role: share.role, cents: share.cents });
