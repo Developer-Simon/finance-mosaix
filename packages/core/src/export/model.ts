@@ -103,9 +103,9 @@ export function buildYearModel(db: Db, opts: ExportOptions): YearModel {
 
   // Excel-Summe eines Monats, falls gespeichert
   const storedTotal = db.prepare('SELECT amount_cents AS cents FROM opening_totals WHERE month = ?');
-  // Kontostände je Monat: nur die erwarteten Bankkonten des Monats, ohne Stand null
   // Festgelder einmal laden, je Monat die Zeile berechnen
   const deposits = withBookings ? listDeposits(db) : [];
+  // Kontostände je Monat: nur die erwarteten Bankkonten des Monats, ohne Stand null
   const checkOf = db.prepare('SELECT amount_cents AS cents, expression FROM balance_checks WHERE bank_account_id = ? AND month = ?');
   const months: ExportMonth[] = [];
   for (let i = 0; i < 12; i++) {
