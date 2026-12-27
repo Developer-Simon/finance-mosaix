@@ -139,3 +139,9 @@ test('the report names every deposit, also a closed one that is not shown', () =
   expect(report.deposits.map((row) => row.deposit.name)).toEqual(['Festgeld END']);
   expect([...report.names].sort()).toEqual(['Altes Festgeld', 'Festgeld END']);
 });
+
+test('a deposit closed in the shown year stays listed, also when no month end has a stand', () => {
+  h.apply([{ type: 'saveDeposit', depositId: 2, name: 'Altes Festgeld', terms: TERMS_COMPOUND, closedOn: '2026-01-05' }]);
+  expect(depositReport(db, '2026-12', '2026-12-23').deposits.map((row) => row.deposit.name)).toEqual(['Altes Festgeld']);
+  expect(depositReport(db, '2027-01', '2027-01-23').deposits).toEqual([]);
+});

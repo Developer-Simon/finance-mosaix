@@ -38,8 +38,9 @@ describe('deposit timeline model', () => {
 
   test('a due contract is cut at the start and labelled behind today', () => {
     const lane = laneOf(row({ due: true }), 2026, '2026-12-23');
-    expect(lane.bar).toMatchObject({ left: 0, cutStart: true, cutEnd: false, progress: 1 });
-    expect(lane.label).toMatchObject({ kind: 'due', date: '2026-12-15', side: 'after', at: position('2026-12-23', 2026) });
+    expect(lane.bar).toMatchObject({ left: 0, cutStart: true, cutEnd: false });
+    expect(lane.bar!.width).toBeCloseTo((12 / 36) * 100, 5);
+    expect(lane.label).toMatchObject({ kind: 'due', date: '2026-12-15', side: 'after', at: (12 / 36) * 100 });
   });
 
   test('a long contract ends at the edge with its date', () => {
@@ -50,7 +51,7 @@ describe('deposit timeline model', () => {
 
   test('an early repayment shortens the bar', () => {
     const lane = laneOf(row({ closeDate: '2026-07-01' }), 2026, '2026-12-23');
-    expect(lane.bar!.left + lane.bar!.width).toBeCloseTo(position('2026-07-01', 2026), 5);
+    expect(lane.bar!.left + lane.bar!.width).toBeCloseTo((7 / 36) * 100, 5);
     expect(lane.label).toMatchObject({ kind: 'repaid', date: '2026-07-01' });
     expect(laneOf(row({ closeDate: '2026-07-01', closedOn: '2026-07-01' }), 2026, '2026-12-23').label.kind).toBe('ended');
   });
@@ -86,4 +87,13 @@ test('der Fortschritt reicht bis zum Stichtag, die Beschriftung bleibt bei heute
   expect(early.label).toEqual(late.label);
   const running = row({ terms: { start: '2026-01-01', months: 24 } });
   expect(laneOf(running, 2026, '2026-12-23', '2026-06-30').bar!.progress).toBeLessThan(laneOf(running, 2026, '2026-12-23').bar!.progress);
+});
+
+test('der Balken deckt ganze Monate: vom Startmonat bis einschließlich Endmonat', () => {
+  const ended = laneOf(row({ terms: { start: '2025-03-15', months: 24 }, closeDate: '2026-01-05', closedOn: '2026-01-05' }), 2026, '2026-12-23');
+  expect(ended.bar!.left).toBe(0);
+  expect(ended.bar!.width).toBeCloseTo(100 / 36, 5);
+  const inside = laneOf(row({ terms: { start: '2026-03-15', months: 6 } }), 2026, '2026-12-23');
+  expect(inside.bar!.left).toBeCloseTo((2 / 36) * 100, 5);
+  expect(inside.bar!.width).toBeCloseTo((7 / 36) * 100, 5);
 });

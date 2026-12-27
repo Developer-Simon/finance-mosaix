@@ -44,6 +44,12 @@ export interface Lane {
   label: { kind: 'until' | 'due' | 'repaid' | 'ended' | 'no_terms'; date: string | null; side: 'after' | 'inside'; at: number };
 }
 
+/** Anfang bzw. Ende eines Monats im Fenster in Prozent; Balken rechnen in ganzen Monaten. */
+function monthEdge(date: string, firstYear: number, edge: 'start' | 'end'): number {
+  const whole = Math.floor(monthsFrom(date, firstYear)) + (edge === 'end' ? 1 : 0);
+  return clamp((whole / WINDOW_MONTHS) * 100, 0, 100);
+}
+
 /** Balken und Beschriftung einer Festgeld-Zeile im Fenster; der Fortschritt reicht bis `asOf`. */
 export function laneOf(row: DepositRow, firstYear: number, today: string, asOf: string = today): Lane {
   const { deposit, maturity, closeDate, due } = row;
@@ -56,10 +62,9 @@ export function laneOf(row: DepositRow, firstYear: number, today: string, asOf: 
     // Bei früherer Rückzahlung endet der Balken dort, sonst zur Fälligkeit.
     const end = closeDate !== null && closeDate < maturity ? closeDate : maturity;
     const from = terms.start > windowStart ? terms.start : windowStart;
-    const to = end < windowEnd ? end : windowEnd;
-    if (to > from) {
-      const left = position(from, firstYear);
-      const width = position(to, firstYear) - left;
+    if (end >= windowStart && terms.start < windowEnd) {
+      const left = monthEdge(from, firstYear, 'start');
+      const width = (end < windowEnd ? monthEdge(end, firstYear, 'end') : 100) - left;
       const progress = width > 0 ? clamp((position(asOf, firstYear) - left) / width, 0, 1) : 0;
       bar = { left, width, progress, cutStart: terms.start < windowStart, cutEnd: end > windowEnd };
     }

@@ -88,9 +88,10 @@ export function depositReport(db: Db, month: string, today: string): DepositRepo
   const boundCents = depositRows.reduce((sum, row) => sum + row.stand.cents, 0);
   const dueCents = depositRows.filter((row) => row.due).reduce((sum, row) => sum + row.stand.cents, 0);
 
-  // Festgelder mit Stand im Jahr oder ohne Rückzahlung.
+  // Festgelder ohne Rückzahlung, im Jahr beendete und solche mit Stand im Jahr.
   const shownDeposits = depositRows
-    .filter((row) => row.closeDate === null || yearMonths.some((m) => standAt(row.data, m).cents !== 0))
+    .filter((row) => row.closeDate === null || row.closeDate.startsWith(`${year}-`)
+      || yearMonths.some((m) => standAt(row.data, m).cents !== 0))
     .sort(byMaturity)
     .map(({ deposit, maturity, closeDate, due, stand }) => ({
       deposit, maturity, closeDate, due, stand,
