@@ -13,6 +13,8 @@ import { STATEMENTS_SQL } from '../src/db/schema/005-statements';
 import { ACCOUNT_ALIASES_SQL } from '../src/db/schema/006-account-aliases';
 import { SUGGESTION_RULES_SQL } from '../src/db/schema/007-suggestion-rules';
 import { COMBINED_SOURCES_SQL } from '../src/db/schema/008-combined-sources';
+import { MIGRATIONS } from '../src/db/migrations';
+import { depositReport } from '../src/deposits/report';
 
 let db: Db;
 beforeEach(() => {
@@ -24,9 +26,9 @@ test('migrates a fresh database to the latest version', () => {
   expect(getSchemaVersion(db)).toBe(0);
   expect(needsMigration(db)).toBe(true);
   expect(migrate(db)).toEqual({ from: 0, to: LATEST_SCHEMA_VERSION });
-  expect(LATEST_SCHEMA_VERSION).toBe(11);
+  expect(LATEST_SCHEMA_VERSION).toBe(12);
   expect(tables()).toEqual(['account_aliases', 'accounts', 'balance_checks', 'bank_account_aliases', 'bank_accounts', 'categories', 'category_mappings',
-    'deposit_aliases', 'deposit_links', 'deposit_stands', 'deposits', 'import_files', 'import_sources', 'import_tombstones', 'meta', 'opening_split', 'opening_totals', 'statement_sources', 'statements', 'suggestion_rules', 'transaction_lines', 'transactions']);
+    'deposit_aliases', 'deposit_links', 'deposit_stands', 'deposit_sum_stands', 'deposits', 'import_files', 'import_sources', 'import_tombstones', 'meta', 'opening_split', 'opening_totals', 'statement_sources', 'statements', 'suggestion_rules', 'transaction_lines', 'transactions']);
   expect(migrate(db)).toEqual({ from: LATEST_SCHEMA_VERSION, to: LATEST_SCHEMA_VERSION });
   expect(needsMigration(db)).toBe(false);
 });
@@ -160,4 +162,24 @@ test('the deposit migration adds empty tables and keeps bank accounts', () => {
   }
   // Vertragsdaten nur vollständig oder gar nicht
   expect(() => db.prepare("INSERT INTO deposits (id, name, principal_cents) VALUES (1, 'A', 100)").run()).toThrow(/CHECK/);
+});
+
+test('the split migration keeps shares, aliases and sum stands of a version 11 book', () => {
+  db.exec(MIGRATIONS.filter((m) => m.version <= 11).map((m) => m.sql).join('\n'));
+  db.prepare("INSERT INTO meta (key, value) VALUES ('schema_version', '11')").run();
+  db.prepare("INSERT INTO accounts (id, name) VALUES (1, 'Giro')").run();
+  db.prepare("INSERT INTO transactions (id, date, account_id, text) VALUES (1, '2026-01-10', 1, 'Raisin')").run();
+  db.prepare('INSERT INTO transaction_lines (transaction_id, category_id, amount_cents) VALUES (1, NULL, -100000)').run();
+  db.prepare(`INSERT INTO deposits (id, name, principal_cents, rate_milli, start_date, term_months, interest_mode, closed_on, sort_order)
+    VALUES (1, 'Raisin', 100000, 2750, '2026-01-01', 12, 'end', NULL, 1)`).run();
+  db.prepare("INSERT INTO deposit_stands (deposit_id, month, amount_cents, source) VALUES (1, '2026-01', 100000, 'manual')").run();
+  db.prepare("INSERT INTO deposit_aliases (source_name, deposit_id) VALUES ('Raisin alt', 1)").run();
+  db.prepare("INSERT INTO deposit_links (transaction_id, deposit_id, role) VALUES (1, 1, 'open')").run();
+
+  expect(migrate(db)).toEqual({ from: 11, to: LATEST_SCHEMA_VERSION });
+  expect(db.prepare('SELECT source_name, deposit_id FROM deposit_aliases').all()).toEqual([{ source_name: 'Raisin alt', deposit_id: 1 }]);
+  expect(db.prepare('SELECT transaction_id, deposit_id, role, amount_cents FROM deposit_links').all())
+    .toEqual([{ transaction_id: 1, deposit_id: 1, role: 'open', amount_cents: null }]);
+  const report = depositReport(db, '2026-01', '2026-01-31');
+  expect(report.deposits.map((d) => [d.deposit.name, d.stand.cents])).toEqual([['Raisin', 100000]]);
 });

@@ -53,7 +53,11 @@ function toSavings(db: Db, depositId: number, month: string): number {
     throw new InvalidDepositError('Only a running deposit without a term can become a savings account.');
   }
   const bank = createBankAccount(db, { name: deposit.name, kind: 'savings' });
-  const aliases = db.prepare('SELECT source_name FROM deposit_aliases WHERE deposit_id = ?').all(depositId) as { source_name: string }[];
+  // Ein Excel-Name, der mehreren Festgeldern gehört, bleibt bei ihnen: nur Aliase auf genau ein Festgeld wandern.
+  const aliases = db.prepare(
+    `SELECT source_name FROM deposit_aliases WHERE deposit_id = ?
+       AND source_name NOT IN (SELECT source_name FROM deposit_aliases GROUP BY source_name HAVING COUNT(*) > 1)`,
+  ).all(depositId) as { source_name: string }[];
   for (const alias of aliases) saveBankAlias(db, alias.source_name, bank.id);
   for (const stand of stands) {
     db.prepare(

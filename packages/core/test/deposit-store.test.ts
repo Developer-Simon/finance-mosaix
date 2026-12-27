@@ -58,7 +58,7 @@ test('undoing an unrelated change keeps the link', () => {
   h.apply([{ type: 'linkDeposit', depositId: 1, transactionId: tx, role: 'open' }]);
   h.apply([{ type: 'update', id: tx, input: { date: '2025-12-15', accountId: 1, text: 'Neu', lines: [{ categoryId: null, amountCents: -1_500_000 }] } }]);
   h.undo();
-  expect(getDeposit(db, 1).links).toEqual([{ depositId: 1, transactionId: tx, role: 'open', date: '2025-12-15', cents: -1_500_000 }]);
+  expect(getDeposit(db, 1).links).toEqual([{ depositId: 1, transactionId: tx, role: 'open', date: '2025-12-15', cents: -1_500_000, shared: false }]);
 });
 
 test('deleting a linked booking drops the link, undo brings both back', () => {

@@ -9,7 +9,9 @@ import {
   applyStatementImport, clearStatements, insertStatements, restoreTransfers, snapshotStatements, statementScope,
 } from '../statements/store';
 import type { ImportStatementsOp, StatementSnapshot } from '../statements/store';
-import { applyDepositOp, depositScope, isDepositOp, restoreDeposits, snapshotDeposits } from '../deposits/store';
+import {
+  applyDepositOp, depositScope, isDepositOp, restoreDeposits, restoreSumStands, snapshotDeposits, snapshotSumStands,
+} from '../deposits/store';
 import type { DepositSnapshot } from '../deposits/store';
 import { applyConvertOp, restoreBanks, snapshotBanks } from '../deposits/convert';
 import type { BankSnapshot } from '../deposits/convert';
@@ -26,6 +28,8 @@ interface Step {
   statementsBefore: StatementSnapshot; statementsAfter: StatementSnapshot;
   depositsBefore: DepositSnapshot; depositsAfter: DepositSnapshot;
   banksBefore: BankSnapshot; banksAfter: BankSnapshot;
+  // Summenstände: ganze Tabelle, nur bei Batches mit Festgeld-Operationen (sonst null).
+  sumsBefore: Row[] | null; sumsAfter: Row[] | null;
 }
 
 const placeholders = (n: number) => Array.from({ length: n }, () => '?').join(', ');
@@ -50,7 +54,10 @@ function snapshot(db: Db, ids: readonly number[]): Snapshot {
 }
 
 /** Stellt Buchungen und Stände aus den Snapshots wieder her. IDs mit null werden gelöscht. */
-function restore(db: Db, snap: Snapshot, scope: StateScope, state: StateSnapshot, statements: StatementSnapshot, deposits: DepositSnapshot, banks: BankSnapshot): void {
+function restore(
+  db: Db, snap: Snapshot, scope: StateScope, state: StateSnapshot, statements: StatementSnapshot, deposits: DepositSnapshot, banks: BankSnapshot,
+  sums: Row[] | null,
+): void {
   db.transaction((): void => {
     // Bankkonten zuerst: Stände und Auszüge verweisen auf sie.
     restoreBanks(db, banks);
@@ -89,6 +96,7 @@ function restore(db: Db, snap: Snapshot, scope: StateScope, state: StateSnapshot
     }
     // Festgelder zuletzt: das Löschen der Buchungen hat ihre Verknüpfungen schon entfernt.
     restoreDeposits(db, deposits);
+    if (sums !== null) restoreSumStands(db, sums);
   })();
 }
 
@@ -144,6 +152,7 @@ export class LedgerHistory {
       const statementsBefore = snapshotStatements(db, statementScopeBefore.statementIds);
       const depositIds = depositScope(db, ops, affected);
       const depositsBefore = snapshotDeposits(db, depositIds);
+      const sumsBefore = ops.some(isDepositOp) ? snapshotSumStands(db) : null;
       const scope = stateScope(ops);
       const bankIds = ops.flatMap((op) => (op.type === 'savingsToDeposit' ? [op.bankAccountId] : []));
       const banksBefore = snapshotBanks(db, bankIds);
@@ -223,8 +232,10 @@ export class LedgerHistory {
       const stateAfter = snapshotState(db, scope);
       const depositsAfter = snapshotDeposits(db, depositIds);
       const banksAfter = snapshotBanks(db, bankIds);
+      const sumsAfter = sumsBefore === null ? null : snapshotSumStands(db);
       this.push({
         before, after, stateScope: scope, stateBefore, stateAfter, statementsBefore, statementsAfter, depositsBefore, depositsAfter, banksBefore, banksAfter,
+        sumsBefore, sumsAfter,
       });
       return {
         created,
@@ -241,7 +252,7 @@ export class LedgerHistory {
   undo(): BatchResult {
     const step = this.undoStack.pop();
     if (!step) throw new NothingToUndoError();
-    restore(this.db, step.before, step.stateScope, step.stateBefore, step.statementsBefore, step.depositsBefore, step.banksBefore);
+    restore(this.db, step.before, step.stateScope, step.stateBefore, step.statementsBefore, step.depositsBefore, step.banksBefore, step.sumsBefore);
     this.redoStack.push(step);
     return summarize(step.before);
   }
@@ -249,7 +260,7 @@ export class LedgerHistory {
   redo(): BatchResult {
     const step = this.redoStack.pop();
     if (!step) throw new NothingToUndoError();
-    restore(this.db, step.after, step.stateScope, step.stateAfter, step.statementsAfter, step.depositsAfter, step.banksAfter);
+    restore(this.db, step.after, step.stateScope, step.stateAfter, step.statementsAfter, step.depositsAfter, step.banksAfter, step.sumsAfter);
     this.undoStack.push(step);
     this.trim();
     return summarize(step.after);

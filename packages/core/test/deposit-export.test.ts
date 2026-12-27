@@ -22,7 +22,7 @@ const terms = (principalCents: number, rateMilli: number, start: string, months:
 const data = (t: DepositTerms | null, extra: { closedOn?: string; stands?: DepositStand[]; links?: [DepositRole, string, number][] } = {}): DepositData => ({
   deposit: { id: 1, name: 'A', terms: t, closedOn: extra.closedOn ?? null, sortOrder: 1 },
   stands: extra.stands ?? [],
-  links: (extra.links ?? []).map(([role, date, cents], i) => ({ depositId: 1, transactionId: i + 1, role, date, cents })),
+  links: (extra.links ?? []).map(([role, date, cents], i) => ({ depositId: 1, transactionId: i + 1, role, date, cents, shared: false })),
 });
 const excel = (month: string, cents: number): DepositStand => ({ month, value: { cents, expression: null }, source: 'excel', excel: { cents, expression: null } });
 

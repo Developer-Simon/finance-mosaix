@@ -17,7 +17,8 @@ export type StandKind = 'interest' | 'flow';
 /** value null: kein echter Stand, nur der gemerkte Excel-Wert. */
 export interface DepositStand { month: string; value: BalanceValue | null; source: StandSource; excel: BalanceValue | null; kind?: StandKind | null }
 export type DepositRole = 'open' | 'interest' | 'repayment';
-export interface DepositLink { depositId: number; transactionId: number; role: DepositRole; date: string; cents: number }
+/** cents ist der Anteil dieses Festgelds; shared: der Anteil ist eingetragen, sonst gilt die ganze Buchung. */
+export interface DepositLink { depositId: number; transactionId: number; role: DepositRole; date: string; cents: number; shared: boolean }
 export interface DepositData { deposit: Deposit; stands: DepositStand[]; links: DepositLink[] }
 export interface Credit { date: string; cents: number }
 export interface StandAt { cents: number; expression: string | null; kind: 'computed' | StandSource }
@@ -28,8 +29,13 @@ export type DepositOp =
   | { type: 'saveDeposit'; depositId: number; name: string; terms: DepositTerms | null; closedOn: string | null }
   | { type: 'deleteDeposit'; depositId: number }
   | { type: 'setDepositStand'; depositId: number; month: string; value: BalanceValue | null; source: StandSource; excel?: BalanceValue | null; kind?: StandKind | null }
-  | { type: 'linkDeposit'; depositId: number; transactionId: number; role: DepositRole }
-  | { type: 'unlinkDeposit'; transactionId: number }
+  // cents fehlt oder null: ganze Buchung. Sonst Anteil mit dem Vorzeichen der Buchung.
+  | { type: 'linkDeposit'; depositId: number; transactionId: number; role: DepositRole; cents?: number | null }
+  // depositId fehlt: alle Verknüpfungen der Buchung.
+  | { type: 'unlinkDeposit'; transactionId: number; depositId?: number }
+  // Ersetzt alle Ziele des Excel-Namens.
+  | { type: 'setDepositAliases'; name: string; depositIds: number[] }
+  | { type: 'setDepositSumStand'; name: string; month: string; excel: BalanceValue | null }
   | { type: 'setDepositAlias'; depositId: number; name: string }   // Excel-Name, Teil des Undo-Schritts
   // Verknüpft eine Buchung, die derselbe Batch erst anlegt: create = Index unter den create-Operationen.
   | { type: 'linkNewBooking'; depositId: number; create: number; role: DepositRole }

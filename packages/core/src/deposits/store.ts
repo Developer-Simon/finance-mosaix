@@ -13,7 +13,7 @@ interface DepositRow {
   term_months: number | null; interest_mode: InterestMode | null; saving_cents: number | null; saving_every: 1 | 3 | 12 | null; closed_on: string | null; sort_order: number;
 }
 interface StandRow { kind: DepositStand['kind']; month: string; amount_cents: number | null; expression: string | null; source: StandSource; excel_cents: number | null; excel_expression: string | null }
-interface LinkRow { deposit_id: number; transaction_id: number; role: DepositRole; date: string; cents: number }
+interface LinkRow { deposit_id: number; transaction_id: number; role: DepositRole; date: string; total: number; amount_cents: number | null }
 
 const INTEREST_MODES: readonly InterestMode[] = ['end', 'compound', 'payout'];
 const placeholders = (n: number): string => Array.from({ length: n }, () => '?').join(', ');
@@ -77,14 +77,15 @@ function loadDeposit(db: Db, row: DepositRow): DepositData {
     `SELECT month, amount_cents, expression, source, excel_cents, excel_expression, kind
        FROM deposit_stands WHERE deposit_id = ? ORDER BY month`,
   ).all(row.id) as StandRow[]).map(toStand);
-  // Betrag einer Buchung: Summe ihrer Teilzeilen.
+  // Anteil dieses Festgelds, sonst der Betrag der ganzen Buchung (Summe ihrer Teilzeilen).
   const links = (db.prepare(
-    `SELECT dl.deposit_id, dl.transaction_id, dl.role, t.date,
-            (SELECT COALESCE(SUM(l.amount_cents), 0) FROM transaction_lines l WHERE l.transaction_id = t.id) AS cents
+    `SELECT dl.deposit_id, dl.transaction_id, dl.role, t.date, dl.amount_cents,
+            (SELECT COALESCE(SUM(l.amount_cents), 0) FROM transaction_lines l WHERE l.transaction_id = t.id) AS total
        FROM deposit_links dl JOIN transactions t ON t.id = dl.transaction_id
       WHERE dl.deposit_id = ? ORDER BY t.date, t.id`,
   ).all(row.id) as LinkRow[]).map((r): DepositLink => ({
-    depositId: r.deposit_id, transactionId: r.transaction_id, role: r.role, date: r.date, cents: r.cents,
+    depositId: r.deposit_id, transactionId: r.transaction_id, role: r.role, date: r.date,
+    cents: r.amount_cents ?? r.total, shared: r.amount_cents !== null,
   }));
   return { deposit: toDeposit(row), stands, links };
 }
@@ -105,23 +106,60 @@ export function getDeposit(db: Db, id: number): DepositData {
   return loadDeposit(db, row);
 }
 
-/** Findet ein Festgeld über einen früheren Namen (Alias), danach über den aktuellen Namen. */
-export function findDepositByExcelName(db: Db, name: string): Deposit | null {
+/** Alle Festgelder zu einem Excel-Namen: die Aliase, sonst die Festgelder mit gleichem Namen. */
+export function depositsByExcelName(db: Db, name: string): Deposit[] {
   const clean = name.trim();
   const viaAlias = db.prepare(
-    `SELECT d.* FROM deposit_aliases a JOIN deposits d ON d.id = a.deposit_id WHERE a.source_name = ? COLLATE NOCASE`,
-  ).get(clean) as DepositRow | undefined;
-  const row = viaAlias ?? db.prepare('SELECT * FROM deposits WHERE name = ? COLLATE NOCASE').get(clean) as DepositRow | undefined;
-  return row ? toDeposit(row) : null;
+    `SELECT d.* FROM deposit_aliases a JOIN deposits d ON d.id = a.deposit_id WHERE a.source_name = ? COLLATE NOCASE ORDER BY d.id`,
+  ).all(clean) as DepositRow[];
+  const rows = viaAlias.length > 0
+    ? viaAlias
+    : db.prepare('SELECT * FROM deposits WHERE name = ? COLLATE NOCASE ORDER BY id').all(clean) as DepositRow[];
+  return rows.map(toDeposit);
 }
 
+/** Findet ein Festgeld über den Excel-Namen, aber nur, wenn es genau eines gibt. */
+export function findDepositByExcelName(db: Db, name: string): Deposit | null {
+  const found = depositsByExcelName(db, name);
+  return found.length === 1 ? found[0]! : null;
+}
+
+/** Anzahl der Festgelder, auf die ein Excel-Name zeigt. */
+function aliasTargetCount(db: Db, name: string): number {
+  return (db.prepare('SELECT COUNT(*) AS n FROM deposit_aliases WHERE source_name = ? COLLATE NOCASE').get(name) as { n: number }).n;
+}
+
+/** Hat der Name mindestens zwei Ziele, kommt ein weiteres dazu; sonst ersetzt das Ziel den bisherigen Alias. */
 export function saveDepositAlias(db: Db, name: string, depositId: number): void {
-  db.prepare('INSERT OR REPLACE INTO deposit_aliases (source_name, deposit_id) VALUES (?, ?)').run(name, depositId);
+  if (aliasTargetCount(db, name) >= 2) {
+    db.prepare('INSERT OR IGNORE INTO deposit_aliases (source_name, deposit_id) VALUES (?, ?)').run(name, depositId);
+    return;
+  }
+  db.prepare('DELETE FROM deposit_aliases WHERE source_name = ? COLLATE NOCASE').run(name);
+  db.prepare('INSERT INTO deposit_aliases (source_name, deposit_id) VALUES (?, ?)').run(name, depositId);
+}
+
+/** Alle Stände eines Excel-Namens, Monat → Wert. */
+export function sumStandsOf(db: Db, name: string): Map<string, BalanceValue> {
+  const rows = db.prepare('SELECT month, excel_cents, excel_expression FROM deposit_sum_stands WHERE source_name = ? COLLATE NOCASE')
+    .all(name.trim()) as { month: string; excel_cents: number; excel_expression: string | null }[];
+  return new Map(rows.map((r) => [r.month, { cents: r.excel_cents, expression: r.excel_expression }]));
+}
+
+/** Die ganze Tabelle der Summenstände, für den Undo-Schritt. */
+export function snapshotSumStands(db: Db): Row[] {
+  return db.prepare('SELECT * FROM deposit_sum_stands').all() as Row[];
+}
+
+export function restoreSumStands(db: Db, rows: readonly Row[]): void {
+  db.prepare('DELETE FROM deposit_sum_stands').run();
+  for (const row of rows) insertRow(db, 'deposit_sum_stands', row);
 }
 
 export const isDepositOp = (op: LedgerOp | DepositOp): op is DepositOp =>
   op.type === 'saveDeposit' || op.type === 'deleteDeposit' || op.type === 'setDepositStand'
   || op.type === 'linkDeposit' || op.type === 'unlinkDeposit' || op.type === 'setDepositAlias'
+  || op.type === 'setDepositAliases' || op.type === 'setDepositSumStand'
   || op.type === 'linkNewBooking' || op.type === 'depositToSavings' || op.type === 'savingsToDeposit';
 
 /**
@@ -135,12 +173,13 @@ export function depositScope(db: Db, ops: readonly (LedgerOp | DepositOp)[], tra
   for (const op of ops) {
     if (!isDepositOp(op)) continue;
     if (op.type === 'unlinkDeposit' || op.type === 'linkDeposit') txIds.add(op.transactionId);
-    if (op.type !== 'unlinkDeposit') ids.add(op.depositId);
-    if (op.type === 'saveDeposit' || op.type === 'setDepositAlias') {
-      // Das Festgeld, dessen Alias dem neuen Namen gleicht, verliert ihn.
-      const alias = db.prepare('SELECT deposit_id FROM deposit_aliases WHERE source_name = ? COLLATE NOCASE')
-        .get(op.name.trim()) as { deposit_id: number } | undefined;
-      if (alias) ids.add(alias.deposit_id);
+    if ('depositId' in op && op.depositId !== undefined) ids.add(op.depositId);
+    if (op.type === 'setDepositAliases') for (const id of op.depositIds) ids.add(id);
+    // Alle heutigen Ziele des neuen Namens verlieren oder behalten ihn gemeinsam.
+    if (op.type === 'saveDeposit' || op.type === 'setDepositAlias' || op.type === 'setDepositAliases') {
+      const targets = db.prepare('SELECT deposit_id FROM deposit_aliases WHERE source_name = ? COLLATE NOCASE')
+        .all(op.name.trim()) as { deposit_id: number }[];
+      for (const target of targets) ids.add(target.deposit_id);
     }
   }
   if (txIds.size > 0) {
@@ -217,7 +256,8 @@ function saveDeposit(db: Db, op: Extract<DepositOp, { type: 'saveDeposit' }>): v
   }
   // Ein Alias, der jetzt dem Namen entspricht, wird entfernt. Nur bei Neuanlage oder geändertem Namen,
   // sonst löscht ein Speichern (etwa das Beenden im Import) einen gerade gesetzten Alias.
-  if (!current || current.name !== name) {
+  // Hat der Name mehrere Ziele, bleiben sie gemeinsam.
+  if ((!current || current.name !== name) && aliasTargetCount(db, name) < 2) {
     db.prepare('DELETE FROM deposit_aliases WHERE source_name = ? COLLATE NOCASE').run(name);
   }
 }
@@ -247,10 +287,43 @@ function linkDeposit(db: Db, op: Extract<DepositOp, { type: 'linkDeposit' }>): v
   const deposit = db.prepare('SELECT 1 FROM deposits WHERE id = ?').get(op.depositId);
   const transaction = db.prepare('SELECT 1 FROM transactions WHERE id = ?').get(op.transactionId);
   if (!deposit || !transaction) throw new NotFoundError('The deposit or the booking was not found.');
-  const owner = db.prepare('SELECT deposit_id FROM deposit_links WHERE transaction_id = ?').get(op.transactionId) as { deposit_id: number } | undefined;
-  if (owner && owner.deposit_id !== op.depositId) throw new BookingLinkedError();
-  db.prepare('INSERT OR REPLACE INTO deposit_links (transaction_id, deposit_id, role) VALUES (?, ?, ?)')
-    .run(op.transactionId, op.depositId, op.role);
+  const total = (db.prepare('SELECT COALESCE(SUM(amount_cents), 0) AS total FROM transaction_lines WHERE transaction_id = ?')
+    .get(op.transactionId) as { total: number }).total;
+  const others = db.prepare('SELECT amount_cents FROM deposit_links WHERE transaction_id = ? AND deposit_id <> ?')
+    .all(op.transactionId, op.depositId) as { amount_cents: number | null }[];
+  const cents = op.cents ?? null;
+  // Eine ganze Buchung gehört nur einem Festgeld; Anteile brauchen selbst Anteile.
+  if (others.length > 0 && (cents === null || others.some((o) => o.amount_cents === null))) throw new BookingLinkedError();
+  let stored: number | null = null;
+  if (cents !== null) {
+    if (!Number.isInteger(cents) || cents === 0 || Math.sign(cents) !== Math.sign(total)) throw new InvalidDepositError('The share is invalid.');
+    const sum = others.reduce((acc, o) => acc + (o.amount_cents ?? 0), 0) + cents;
+    if (Math.abs(sum) > Math.abs(total)) throw new InvalidDepositError('The share is invalid.');
+    // Ein Anteil, der die ganze Buchung ist, bleibt wie eine ganze Buchung.
+    if (others.length > 0 || cents !== total) stored = cents;
+  }
+  db.prepare('INSERT OR REPLACE INTO deposit_links (transaction_id, deposit_id, role, amount_cents) VALUES (?, ?, ?, ?)')
+    .run(op.transactionId, op.depositId, op.role, stored);
+}
+
+function setDepositAliases(db: Db, op: Extract<DepositOp, { type: 'setDepositAliases' }>): void {
+  for (const id of op.depositIds) {
+    if (!db.prepare('SELECT 1 FROM deposits WHERE id = ?').get(id)) throw new NotFoundError('The deposit was not found.');
+  }
+  const name = op.name.trim();
+  db.prepare('DELETE FROM deposit_aliases WHERE source_name = ? COLLATE NOCASE').run(name);
+  for (const id of op.depositIds) db.prepare('INSERT OR IGNORE INTO deposit_aliases (source_name, deposit_id) VALUES (?, ?)').run(name, id);
+}
+
+function setDepositSumStand(db: Db, op: Extract<DepositOp, { type: 'setDepositSumStand' }>): void {
+  assertValue(op.excel);
+  const name = op.name.trim();
+  if (op.excel === null) {
+    db.prepare('DELETE FROM deposit_sum_stands WHERE source_name = ? COLLATE NOCASE AND month = ?').run(name, op.month);
+    return;
+  }
+  db.prepare('INSERT OR REPLACE INTO deposit_sum_stands (source_name, month, excel_cents, excel_expression) VALUES (?, ?, ?, ?)')
+    .run(name, op.month, op.excel.cents, op.excel.expression);
 }
 
 function setDepositAlias(db: Db, op: Extract<DepositOp, { type: 'setDepositAlias' }>): void {
@@ -269,5 +342,9 @@ export function applyDepositOp(db: Db, op: Exclude<DepositOp, { type: 'linkNewBo
   } else if (op.type === 'setDepositStand') setDepositStand(db, op);
   else if (op.type === 'linkDeposit') linkDeposit(db, op);
   else if (op.type === 'setDepositAlias') setDepositAlias(db, op);
-  else db.prepare('DELETE FROM deposit_links WHERE transaction_id = ?').run(op.transactionId);
+  else if (op.type === 'setDepositAliases') setDepositAliases(db, op);
+  else if (op.type === 'setDepositSumStand') setDepositSumStand(db, op);
+  else if (op.type === 'unlinkDeposit' && op.depositId !== undefined) {
+    db.prepare('DELETE FROM deposit_links WHERE transaction_id = ? AND deposit_id = ?').run(op.transactionId, op.depositId);
+  } else if (op.type === 'unlinkDeposit') db.prepare('DELETE FROM deposit_links WHERE transaction_id = ?').run(op.transactionId);
 }
