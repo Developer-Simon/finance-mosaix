@@ -1,5 +1,5 @@
 import type { Db } from '../db/database';
-import { createBankAccount, saveBankAlias } from '../balances/bankAccounts';
+import { createBankAccount, findBankAccountByExcelName, getBankAccount, saveBankAlias } from '../balances/bankAccounts';
 import { DuplicateNameError, InvalidDepositError, NotFoundError, UnresolvedConflictsError } from '../errors';
 import { createAccount, normalizeName } from '../ledger/accounts';
 import { MAX_ABS_CENTS } from '../money';
@@ -109,7 +109,7 @@ function checkedDepositTargets(db: Db, sheets: ParsedSheet[], requested?: Record
   const names = new Set(existing.map((d) => keyOf(d.deposit.name)));
   const owners = new Set<string>();
   for (const target of Object.values(targets)) {
-    if ('skip' in target) continue;
+    if (!('depositId' in target) && !('create' in target)) continue;
     if ('depositId' in target) {
       if (!ids.has(target.depositId)) throw new NotFoundError('Das Festgeld wurde nicht gefunden.');
       if (owners.has(`id:${target.depositId}`)) throw new DuplicateNameError('Zwei Festgeld-Namen zeigen auf dasselbe Festgeld.');
@@ -124,19 +124,65 @@ function checkedDepositTargets(db: Db, sheets: ParsedSheet[], requested?: Record
   return targets;
 }
 
+/**
+ * Festgeld-Einträge mit einem Tagesgeld als Ziel werden zu Kontoständen dieses Kontos. Steht der Name im selben
+ * Blatt schon in der Kontostandkontrolle, gilt deren Stand.
+ */
+function routeSavings(
+  db: Db, sheets: ParsedSheet[], targets: Record<string, DepositTarget>,
+): { sheets: ParsedSheet[]; banks: Record<string, BankTarget> } {
+  const byName = new Map(Object.entries(targets).map(([name, target]) => [keyOf(name), target]));
+  const banks: Record<string, BankTarget> = {};
+  const bankFor = (name: string, target: DepositTarget): BankTarget | null => {
+    if ('savingsAccountId' in target) {
+      if (getBankAccount(db, target.savingsAccountId).kind !== 'savings') {
+        throw new InvalidDepositError('The target is not a savings account.');
+      }
+      return { bankAccountId: target.savingsAccountId };
+    }
+    if (!('createSavings' in target)) return null;
+    const existing = findBankAccountByExcelName(db, name);
+    if (existing === null) return { create: { name: name.trim(), account: null, kind: 'savings' } };
+    if (existing.kind !== 'savings') throw new DuplicateNameError('A bank account with this name already exists.');
+    return { bankAccountId: existing.id };
+  };
+  const routed = sheets.map((sheet) => {
+    if (sheet.deposits === null) return sheet;
+    const known = new Set((sheet.balances ?? []).map((b) => keyOf(b.name)));
+    const moved: ParsedSheet['deposits'] = [];
+    const kept = sheet.deposits.filter((entry) => {
+      const bank = bankFor(entry.name, byName.get(keyOf(entry.name)) ?? { skip: true });
+      if (bank === null) return true;
+      if (!known.has(keyOf(entry.name))) {
+        banks[entry.name] = bank;
+        moved.push(entry);
+      }
+      return false;
+    });
+    return { ...sheet, deposits: kept, balances: moved.length === 0 ? sheet.balances : [...(sheet.balances ?? []), ...moved] };
+  });
+  return { sheets: routed, banks };
+}
+
 function planImport(
   db: Db, req: Pick<CommitRequest, 'sheets' | 'workbook' | 'columns' | 'accounts' | 'bankAccounts' | 'deposits'>,
 ): Plan {
-  const sheets = selectSheets(req.workbook, req.sheets);
+  const selected = selectSheets(req.workbook, req.sheets);
   const ctx = buildMappingContext(db, req.workbook, req);
-  const banks = resolveBankTargets(db, sheets, req.bankAccounts);
+  const deposits = checkedDepositTargets(db, selected, req.deposits);
+  const savings = routeSavings(db, selected, deposits);
+  const sheets = savings.sheets;
+  const banks = resolveBankTargets(db, sheets, { ...req.bankAccounts, ...savings.banks });
   assertDistinctBanks(banks);
-  const deposits = checkedDepositTargets(db, sheets, req.deposits);
   const depositRows = reconcileDeposits(db, sheets, deposits);
-  const diffs = sheets.map((sheet) => ({
-    ...reconcileSheet(db, sheet, sheet.month!, ctx, banks),
-    deposits: depositRows.get(sheet.name) ?? [],
-  }));
+  const diffs = sheets.map((sheet, index) => {
+    const diff = reconcileSheet(db, sheet, sheet.month!, ctx, banks);
+    // Ein Blatt ohne eigene Kontostandkontrolle sagt nichts über fehlende Konten.
+    const balances = selected[index]!.balances === null
+      ? diff.balances.filter((row) => row.status !== 'missing_in_excel')
+      : diff.balances;
+    return { ...diff, balances, deposits: depositRows.get(sheet.name) ?? [] };
+  });
   return { ctx, diffs, sheets, banks, deposits };
 }
 
@@ -353,7 +399,7 @@ function depositOpsOf(db: Db, plan: Plan, actions: DepositAction[], kinds: Recor
   // Excel-Name weicht vom Festgeld-Namen ab: Alias, damit der nächste Import dasselbe Festgeld findet.
   const aliasOps: DepositOp[] = [];
   for (const [excelName, target] of Object.entries(plan.deposits)) {
-    if ('skip' in target) continue;
+    if (!('depositId' in target) && !('create' in target)) continue;
     if ('depositId' in target) {
       const name = existing.get(target.depositId)!.deposit.name;
       if (keyOf(excelName) !== keyOf(name) && findDepositByExcelName(db, excelName)?.id !== target.depositId) {
@@ -457,7 +503,9 @@ export function commitImport(db: Db, history: LedgerHistory, backup: () => strin
       if ('bankAccountId' in target) {
         bankAccountId = target.bankAccountId;
       } else {
-        bankAccountId = createBankAccount(db, { name: target.create.name, accountId: ledgerIdOf(target.create.account) }).id;
+        bankAccountId = createBankAccount(db, {
+          name: target.create.name, accountId: ledgerIdOf(target.create.account), kind: target.create.kind,
+        }).id;
       }
       const bank = db.prepare('SELECT name FROM bank_accounts WHERE id = ?').get(bankAccountId) as { name: string } | undefined;
       if (!bank) throw new NotFoundError('Das Bankkonto wurde nicht gefunden.');

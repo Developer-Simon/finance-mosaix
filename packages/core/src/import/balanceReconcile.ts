@@ -5,7 +5,7 @@ import type { BalanceDiffRow, DiffAction, DiffStatus } from './reconcile';
 import type { ParsedSheet } from './types';
 
 /** Ziel eines Excel-Kontonamens: vorhandenes Bankkonto, neues Bankkonto oder überspringen. */
-export type BankTarget = { bankAccountId: number } | { create: { name: string; account: number | `new:${string}` | null } } | { skip: true };
+export type BankTarget = { bankAccountId: number } | { create: { name: string; account: number | `new:${string}` | null; kind?: 'savings' } } | { skip: true };
 export interface BankProposal { name: string; target: BankTarget; source: 'saved' | 'name' | 'new' }
 
 interface BalanceState { amount_cents: number | null; expression: string | null; excel_cents: number | null; excel_expression: string | null }

@@ -311,6 +311,15 @@ describe('Seitenblatt: Ende und Löschen', () => {
     renderScreen(api);
     const sheet = await openSheet(user);
     await user.click(within(sheet).getByRole('button', { name: 'Löschen' }));
+    // Erst die Rückfrage; Abbrechen ändert nichts.
+    const dialog = await screen.findByRole('dialog', { name: 'Festgeld löschen' });
+    expect(within(dialog).getByText('„Südbank“ mit Ständen und Verknüpfungen löschen? Die Buchungen bleiben erhalten.')).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.remove).not.toHaveBeenCalled();
+
+    await user.click(within(sheet).getByRole('button', { name: 'Löschen' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Festgeld löschen' })).getByRole('button', { name: 'Löschen' }));
     await waitFor(() => expect(api.remove).toHaveBeenCalledWith(1));
     await waitFor(() => expect(sheet.hasAttribute('inert')).toBe(true));
     expect(within(screen.getByRole('status')).getByText('Festgeld gelöscht')).toBeTruthy();
@@ -632,7 +641,8 @@ describe('Fix-Runde: Seitenblatt bleibt beim gewählten Festgeld', () => {
     const api = fakeApi({ remove: vi.fn(() => new Promise(() => {})) });
     renderScreen(api);
     const s = within(await openSheet(user));
-    const button = s.getByRole('button', { name: 'Löschen' });
+    await user.click(s.getByRole('button', { name: 'Löschen' }));
+    const button = within(await screen.findByRole('dialog')).getByRole('button', { name: 'Löschen' });
     await user.click(button);
     await user.click(button);
     expect(api.remove).toHaveBeenCalledTimes(1);

@@ -13,25 +13,36 @@ export function depositTargetOf(proposal: DepositProposal, chosen: Record<string
   return chosen[proposal.name] ?? proposal.target;
 }
 
-/** Auswahlwert: „id:4“ für ein vorhandenes Festgeld, sonst „new“ oder „skip“. */
+/** Auswahlwert: „id:4“ (Festgeld), „savings:9“ (Tagesgeld), „new“, „newSavings“ oder „skip“. */
 function valueOf(target: DepositTarget): string {
   if ('skip' in target) return 'skip';
   if ('create' in target) return 'new';
+  if ('createSavings' in target) return 'newSavings';
+  if ('savingsAccountId' in target) return `savings:${target.savingsAccountId}`;
   return `id:${target.depositId}`;
 }
 
-/** Zwei Einträge auf dasselbe Festgeld (Id oder gleicher neuer Name) blockieren den nächsten Schritt. */
-export function hasDuplicateDeposit(targets: DepositTarget[]): boolean {
+function targetOf(value: string, name: string): DepositTarget {
+  if (value === 'skip') return { skip: true };
+  if (value === 'new') return { create: { name: name.trim() } };
+  if (value === 'newSavings') return { createSavings: true };
+  const id = Number(value.slice(value.indexOf(':') + 1));
+  return value.startsWith('savings:') ? { savingsAccountId: id } : { depositId: id };
+}
+
+/**
+ * Zwei Einträge auf dasselbe Ziel blockieren den nächsten Schritt: dasselbe Festgeld (Id oder
+ * gleicher neuer Name) oder dasselbe vorhandene Tagesgeld. Neue Tagesgelder heißen wie ihr Eintrag.
+ */
+export function duplicateDepositKind(targets: DepositTarget[]): 'deposit' | 'savings' | null {
   const seen = new Set<string>();
   for (const target of targets) {
-    if ('skip' in target) continue;
-    const key = 'depositId' in target
-      ? `id:${target.depositId}`
-      : `name:${target.create.name.trim().toLowerCase()}`;
-    if (seen.has(key)) return true;
+    if ('skip' in target || 'createSavings' in target) continue;
+    const key = 'create' in target ? `name:${target.create.name.trim().toLowerCase()}` : valueOf(target);
+    if (seen.has(key)) return 'savingsAccountId' in target ? 'savings' : 'deposit';
     seen.add(key);
   }
-  return false;
+  return null;
 }
 
 /** Ein neues Festgeld braucht einen Namen. */
@@ -44,6 +55,8 @@ export interface DepositTargetsProps {
   /** Vom Nutzer gewählte Ziele; alles andere ist ein Vorschlag der Sitzung. */
   chosen: Record<string, DepositTarget>;
   options: DepositOption[];
+  /** Vorhandene Tagesgeldkonten. */
+  savingsOptions: DepositOption[];
   onPick(name: string, target: DepositTarget): void;
   drafts: Record<string, TermsDraft>;
   defaultsOf(proposal: DepositProposal): TermsDefaults;
@@ -90,13 +103,15 @@ function TermsFields({ draft, defaults, onChange }: { draft: TermsDraft; default
   );
 }
 
-export function DepositTargets({ proposals, chosen, options, onPick, drafts, defaultsOf, onTerms }: DepositTargetsProps) {
+export function DepositTargets({ proposals, chosen, options, savingsOptions, onPick, drafts, defaultsOf, onTerms }: DepositTargetsProps) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const targets = proposals.map((p) => depositTargetOf(p, chosen));
-  const duplicate = hasDuplicateDeposit(targets);
+  const duplicate = duplicateDepositKind(targets);
   const choices: MenuChoice<string>[] = [
     ...options.map((o) => ({ value: `id:${o.id}`, label: o.name, icon: 'ledger' as const })),
     { value: 'new', label: t('import.deposit.create'), icon: 'plus' },
+    ...savingsOptions.map((o) => ({ value: `savings:${o.id}`, label: t('import.deposit.toSavings', { name: o.name }), icon: 'bank' as const })),
+    { value: 'newSavings', label: t('import.deposit.createSavings'), icon: 'bank' },
     { value: 'skip', label: t('import.deposit.skip'), icon: 'ban' },
   ];
   return (
@@ -123,11 +138,7 @@ export function DepositTargets({ proposals, chosen, options, onPick, drafts, def
                       hideLabel
                       value={valueOf(target)}
                       choices={choices}
-                      onChange={(next) => {
-                        if (next === 'skip') onPick(proposal.name, { skip: true });
-                        else if (next === 'new') onPick(proposal.name, { create: { name: proposal.name.trim() } });
-                        else onPick(proposal.name, { depositId: Number(next.slice(3)) });
-                      }}
+                      onChange={(next) => onPick(proposal.name, targetOf(next, proposal.name))}
                     />
                     {'create' in target && (
                       <input
@@ -148,7 +159,7 @@ export function DepositTargets({ proposals, chosen, options, onPick, drafts, def
                         <Icon name="chevron" />{t('import.terms.title')}
                       </button>
                     )}
-                    {proposal.source === 'savings' && (
+                    {proposal.source === 'savings' && 'skip' in target && (
                       <span className="import-hint">{t('import.deposit.savings')}</span>
                     )}
                   </div>
@@ -174,7 +185,11 @@ export function DepositTargets({ proposals, chosen, options, onPick, drafts, def
           })}
         </tbody>
       </table>
-      {duplicate && <p className="import-error" role="alert">{t('import.deposit.duplicate')}</p>}
+      {duplicate !== null && (
+        <p className="import-error" role="alert">
+          {t(duplicate === 'savings' ? 'import.deposit.duplicateSavings' : 'import.deposit.duplicate')}
+        </p>
+      )}
     </>
   );
 }

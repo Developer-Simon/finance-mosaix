@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { DepositReport, DepositTerms } from '@mosaix/core';
 import { maturityOf } from '@mosaix/core/deposits';
-import { laneOf, position, savingsWidth, visibleDeposits } from '../../src/renderer/src/deposits/timelineModel';
+import { laneOf, position, referenceDate, savingsWidth, visibleDeposits } from '../../src/renderer/src/deposits/timelineModel';
 
 type DepositRow = DepositReport['deposits'][number];
 
@@ -71,4 +71,19 @@ describe('deposit timeline model', () => {
     expect(savingsWidth(2026, '2026-12-23')).toBeCloseTo(position('2026-12-23', 2026) + 7, 5);
     expect(savingsWidth(2026, '2028-12-31')).toBe(100);
   });
+});
+
+test('der Stichtag folgt dem gezeigten Monat, im laufenden Monat ist es heute', () => {
+  expect(referenceDate('2026-12', '2026-12-23')).toBe('2026-12-23');
+  expect(referenceDate('2026-02', '2026-12-23')).toBe('2026-02-28');
+  expect(referenceDate('2028-02', '2026-12-23')).toBe('2028-02-29');
+});
+
+test('der Fortschritt reicht bis zum Stichtag, die Beschriftung bleibt bei heute', () => {
+  const due = row({ due: true });
+  const early = laneOf(due, 2026, '2026-12-23', '2026-01-31');
+  const late = laneOf(due, 2026, '2026-12-23', '2026-12-23');
+  expect(early.label).toEqual(late.label);
+  const running = row({ terms: { start: '2026-01-01', months: 24 } });
+  expect(laneOf(running, 2026, '2026-12-23', '2026-06-30').bar!.progress).toBeLessThan(laneOf(running, 2026, '2026-12-23').bar!.progress);
 });

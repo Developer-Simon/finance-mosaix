@@ -432,6 +432,18 @@ const depositTarget = {
       additionalProperties: false,
       properties: { skip: { const: true } },
     },
+    {
+      type: 'object',
+      required: ['savingsAccountId'],
+      additionalProperties: false,
+      properties: { savingsAccountId: { type: 'integer' } },
+    },
+    {
+      type: 'object',
+      required: ['createSavings'],
+      additionalProperties: false,
+      properties: { createSavings: { const: true } },
+    },
   ],
 } as const;
 
@@ -474,7 +486,7 @@ const importSheet = {
 const importSession = {
   $id: 'ImportSession',
   type: 'object',
-  required: ['importId', 'fileName', 'sheets', 'skipped', 'columns', 'accounts', 'bankAccounts', 'deposits', 'depositOptions'],
+  required: ['importId', 'fileName', 'sheets', 'skipped', 'columns', 'accounts', 'bankAccounts', 'deposits', 'depositOptions', 'savingsOptions'],
   additionalProperties: false,
   properties: {
     importId: { type: 'string' },
@@ -494,6 +506,15 @@ const importSession = {
     bankAccounts: { type: 'array', items: { $ref: 'BankProposal#' } },
     deposits: { type: 'array', items: { $ref: 'DepositProposal#' } },
     depositOptions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['id', 'name'],
+        additionalProperties: false,
+        properties: { id: { type: 'integer' }, name: { type: 'string' } },
+      },
+    },
+    savingsOptions: {
       type: 'array',
       items: {
         type: 'object',

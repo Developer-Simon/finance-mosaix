@@ -1026,6 +1026,32 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "required": [
+              "savingsAccountId"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "savingsAccountId": {
+                "type": "integer"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "createSavings"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "createSavings": {
+                "enum": [
+                  true
+                ]
+              }
+            }
           }
         ]
       },
@@ -1348,7 +1374,8 @@
           "accounts",
           "bankAccounts",
           "deposits",
-          "depositOptions"
+          "depositOptions",
+          "savingsOptions"
         ],
         "additionalProperties": false,
         "properties": {
@@ -1412,6 +1439,25 @@
             }
           },
           "depositOptions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "savingsOptions": {
             "type": "array",
             "items": {
               "type": "object",

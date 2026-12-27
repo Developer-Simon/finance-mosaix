@@ -121,12 +121,12 @@ export function SavingsSheet({ selected, api, month, revision, onClose, onAccoun
               </section>
             )}
 
-            <section className="dep-sheet-sec dep-sheet-end">
+            <section className="dep-sheet-sec dep-sheet-manage">
               <p className="dep-sub">{t('deposits.savingsNote')}</p>
-              <button type="button" className="btn" onClick={onAccounts}>{t('deposits.accounts')}</button>
-            </section>
-            <section className="dep-sheet-sec dep-sheet-convert">
-              <button type="button" className="btn" onClick={() => void toDeposit()}>{t('deposits.toDeposit')}</button>
+              <div className="dep-actions-row">
+                <button type="button" className="btn" onClick={onAccounts}>{t('deposits.accounts')}</button>
+                <button type="button" className="btn" onClick={() => void toDeposit()}>{t('deposits.toDeposit')}</button>
+              </div>
               <p className="dep-sub">{t('deposits.toDepositNote')}</p>
             </section>
           </>

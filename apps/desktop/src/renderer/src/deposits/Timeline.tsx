@@ -2,8 +2,9 @@ import type { CSSProperties } from 'react';
 import type { DepositReport } from '@mosaix/core';
 import { t } from '../i18n';
 import { formatEuro } from '../reports/format';
+import { AnimatedNumber } from '../ui/AnimatedNumber';
 import type { Selection } from './DepositsScreen';
-import { laneOf, position, savingsWidth, visibleDeposits, type Lane } from './timelineModel';
+import { laneOf, position, referenceDate, savingsWidth, visibleDeposits, type Lane } from './timelineModel';
 import { formatDate, formatRate } from './format';
 
 const NO_VALUE = '–';
@@ -27,9 +28,11 @@ export function Timeline({ report, selection, onSelect }: {
 }) {
   const firstYear = Number(report.month.slice(0, 4));
   const { today } = report;
-  const todayInWindow = today >= `${firstYear}-01-01` && today < `${firstYear + 3}-01-01`;
+  // Der Strich und die Füllung folgen dem gezeigten Monat; er liegt immer im ersten Jahr des Fensters.
+  const asOf = referenceDate(report.month, today);
+  const marker = <span className="dep-today" style={{ transform: `translateX(${position(asOf, firstYear)}%)` }} />;
   const deposits = visibleDeposits(report.deposits, firstYear);
-  const savingsEnd = savingsWidth(firstYear, today);
+  const savingsEnd = savingsWidth(firstYear, asOf);
 
   return (
     <section className="dep-card">
@@ -59,10 +62,12 @@ export function Timeline({ report, selection, onSelect }: {
             </span>
             <span className="dep-lane">
               <span className="dep-bar dep-bar-liquid dep-bar-cut" style={{ left: '0%', width: `${savingsEnd}%` }} />
-              <span className="dep-tag" style={{ left: `${Math.max(0, savingsEnd - 2)}%` }}>{t('deposits.anytime')}</span>
-              {todayInWindow && <span className="dep-today" style={{ left: `${position(today, firstYear)}%` }} />}
+              <span className="dep-follow" style={{ transform: `translateX(${Math.max(0, savingsEnd - 2)}%)` }}>
+                <span className="dep-tag">{t('deposits.anytime')}</span>
+              </span>
+              {marker}
             </span>
-            <span className="dep-r num"><b>{account.standCents === null ? NO_VALUE : formatEuro(account.standCents)}</b></span>
+            <span className="dep-r num"><b>{account.standCents === null ? NO_VALUE : <AnimatedNumber value={account.standCents} format={formatEuro} />}</b></span>
           </button>
         );
       })}
@@ -70,7 +75,7 @@ export function Timeline({ report, selection, onSelect }: {
       {deposits.map((row) => {
         const { deposit } = row;
         const selected = selection?.kind === 'deposit' && selection.id === deposit.id;
-        const lane = laneOf(row, firstYear, today);
+        const lane = laneOf(row, firstYear, today, asOf);
         const bar = lane.bar;
         const at = lane.label.at;
         const labelStyle = lane.label.side === 'inside' ? { right: `${100 - at}%` } : { left: `${at}%` };
@@ -99,9 +104,9 @@ export function Timeline({ report, selection, onSelect }: {
                 </span>
               )}
               <span className="dep-tag" style={labelStyle}>{labelText(lane)}</span>
-              {todayInWindow && <span className="dep-today" style={{ left: `${position(today, firstYear)}%` }} />}
+              {marker}
             </span>
-            <span className="dep-r num"><b>{formatEuro(row.stand.cents)}</b></span>
+            <span className="dep-r num"><b><AnimatedNumber value={row.stand.cents} format={formatEuro} /></b></span>
           </button>
         );
       })}

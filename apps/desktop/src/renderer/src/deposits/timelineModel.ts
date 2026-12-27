@@ -22,6 +22,13 @@ export function position(date: string, firstYear: number): number {
   return clamp((monthsFrom(date, firstYear) / WINDOW_MONTHS) * 100, 0, 100);
 }
 
+/** Stichtag der Zeitleiste: heute im laufenden Monat, sonst der letzte Tag des gezeigten Monats. */
+export function referenceDate(month: string, today: string): string {
+  if (today.startsWith(month)) return today;
+  const days = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
+  return `${month}-${days}`;
+}
+
 /** Sichtbar: fällig, ohne Vertragsdaten, Stand im Monat ungleich 0 oder Laufzeit berührt das Fenster. */
 export function visibleDeposits(rows: readonly DepositRow[], firstYear: number): DepositRow[] {
   const windowStart = `${firstYear}-01-01`;
@@ -37,8 +44,8 @@ export interface Lane {
   label: { kind: 'until' | 'due' | 'repaid' | 'ended' | 'no_terms'; date: string | null; side: 'after' | 'inside'; at: number };
 }
 
-/** Balken und Beschriftung einer Festgeld-Zeile im Fenster. */
-export function laneOf(row: DepositRow, firstYear: number, today: string): Lane {
+/** Balken und Beschriftung einer Festgeld-Zeile im Fenster; der Fortschritt reicht bis `asOf`. */
+export function laneOf(row: DepositRow, firstYear: number, today: string, asOf: string = today): Lane {
   const { deposit, maturity, closeDate, due } = row;
   const { terms } = deposit;
   const windowStart = `${firstYear}-01-01`;
@@ -53,7 +60,7 @@ export function laneOf(row: DepositRow, firstYear: number, today: string): Lane 
     if (to > from) {
       const left = position(from, firstYear);
       const width = position(to, firstYear) - left;
-      const progress = width > 0 ? clamp((position(today, firstYear) - left) / width, 0, 1) : 0;
+      const progress = width > 0 ? clamp((position(asOf, firstYear) - left) / width, 0, 1) : 0;
       bar = { left, width, progress, cutStart: terms.start < windowStart, cutEnd: end > windowEnd };
     }
   }
@@ -85,7 +92,7 @@ export function laneOf(row: DepositRow, firstYear: number, today: string): Lane 
   return { bar, label: { kind, date, side: at > 74 ? 'inside' : 'after', at } };
 }
 
-/** Breite des Tagesgeld-Balkens: Lage von heute plus sieben Prozent, höchstens 100. */
-export function savingsWidth(firstYear: number, today: string): number {
-  return Math.min(100, position(today, firstYear) + 7);
+/** Breite des Tagesgeld-Balkens: Lage des Stichtags plus sieben Prozent, höchstens 100. */
+export function savingsWidth(firstYear: number, asOf: string): number {
+  return Math.min(100, position(asOf, firstYear) + 7);
 }

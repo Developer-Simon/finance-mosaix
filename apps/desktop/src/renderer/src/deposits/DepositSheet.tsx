@@ -6,6 +6,7 @@ import { errorText, t, useLocale } from '../i18n';
 import { Icon } from '../shell/icons';
 import { formatEuro } from '../reports/format';
 import { CloseDialog } from './CloseDialog';
+import { DeleteDialog } from './DeleteDialog';
 import { DepositBookings } from './DepositBookings';
 import { DepositFacts } from './DepositFacts';
 import { DepositStands } from './DepositStands';
@@ -56,6 +57,7 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
   const [ending, setEnding] = useState(false);
   const [picking, setPicking] = useState(false);
   const [virtual, setVirtual] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   // Läuft gerade ein Schritt? Dann werden weitere Klicks verworfen (kein Doppelklick).
   const busy = useRef(false);
 
@@ -118,9 +120,12 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
     });
   };
 
+  /** Aus der Rückfrage; Fehler gehen an den Dialog, der sie zeigt. */
   const remove = async () => {
-    if (deposit === undefined) return;
-    if (await run(() => api.remove(deposit.id), t('deposits.toast.deleted'))) onClose();
+    if (deposit === undefined || busy.current) return;
+    await step(() => api.remove(deposit.id), t('deposits.toast.deleted'));
+    setDeleting(false);
+    onClose();
   };
 
   const link = (candidate: LinkCandidate, role: DepositRole) => {
@@ -226,35 +231,40 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
                 />
               </section>
 
-              <section className="dep-sheet-sec dep-sheet-end">
-                {repaid && (
-                  <button type="button" className="btn with-icon" onClick={renew}>
-                    <Icon name="plus" />{t('deposits.renew')}
-                  </button>
-                )}
-                {!repaid && closedOn === null && (
-                  <button type="button" className="btn" onClick={() => setEnding(true)}>{t('deposits.markEnded')}</button>
-                )}
-                {closedOn !== null && (
-                  <button type="button" className="btn" onClick={() => update(null, t('deposits.toast.reopened'))}>{t('deposits.reopen')}</button>
-                )}
+              <section className="dep-sheet-sec dep-sheet-manage">
+                <div className="dep-actions-row">
+                  {repaid && (
+                    <button type="button" className="btn with-icon" onClick={renew}>
+                      <Icon name="plus" />{t('deposits.renew')}
+                    </button>
+                  )}
+                  {!repaid && closedOn === null && (
+                    <button type="button" className="btn" onClick={() => setEnding(true)}>{t('deposits.markEnded')}</button>
+                  )}
+                  {closedOn !== null && (
+                    <button type="button" className="btn" onClick={() => update(null, t('deposits.toast.reopened'))}>{t('deposits.reopen')}</button>
+                  )}
+                  {deposit.terms === null && closedOn === null && (
+                    <button type="button" className="btn" onClick={() => void toSavings()}>{t('deposits.toSavings')}</button>
+                  )}
+                </div>
+                {deposit.terms === null && closedOn === null && <p className="dep-sub">{t('deposits.toSavingsNote')}</p>}
               </section>
 
-              {deposit.terms === null && closedOn === null && (
-                <section className="dep-sheet-sec dep-sheet-convert">
-                  <button type="button" className="btn" onClick={() => void toSavings()}>{t('deposits.toSavings')}</button>
-                  <p className="dep-sub">{t('deposits.toSavingsNote')}</p>
-                </section>
-              )}
-
               <section className="dep-sheet-sec dep-sheet-delete">
-                <button type="button" className="btn" onClick={() => void remove()}>{t('deposits.delete')}</button>
+                <button type="button" className="btn danger dep-danger with-icon" onClick={() => setDeleting(true)}>
+                  <Icon name="trash" />{t('deposits.delete')}
+                </button>
                 <p className="dep-sub">{t('deposits.deleteNote')}</p>
               </section>
             </>
           )}
         </div>
       </aside>
+
+      {deleting && deposit !== undefined && (
+        <DeleteDialog name={deposit.name} onDelete={remove} onClose={() => setDeleting(false)} />
+      )}
 
       {virtual && deposit !== undefined && (
         <VirtualBookingDialog

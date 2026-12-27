@@ -9,7 +9,10 @@ import type { DiffAction, DiffStatus } from './reconcile';
 import type { ParsedBalance, ParsedSheet } from './types';
 
 /** Ziel eines Excel-Festgelds: vorhandenes Festgeld, neues Festgeld oder überspringen. */
-export type DepositTarget = { depositId: number } | { create: { name: string; terms?: DepositTerms } } | { skip: true };
+export type DepositTarget =
+  | { depositId: number } | { create: { name: string; terms?: DepositTerms } } | { skip: true }
+  // Die Stände gehören zu einem Tagesgeld: vorhandenes Konto oder ein neues mit dem Excel-Namen.
+  | { savingsAccountId: number } | { createSavings: true };
 export interface DepositProposal { name: string; target: DepositTarget; source: 'saved' | 'name' | 'savings' | 'new'; sheet: string; cents: number }
 // key `deposit:<Monat>#<Name klein>`, bei missing_in_excel `deposit:<Monat>#gone:<Name klein>`.
 export interface DepositDiffRow {
@@ -32,8 +35,8 @@ function pick<T>(record: Record<string, T>, name: string): T | undefined {
 
 /**
  * Schlägt je Excel-Festgeldnamen (über alle Blätter, ohne Groß/Klein) ein Ziel vor:
- * gespeicherter Alias, sonst gleicher Name, sonst ein Bankkonto der Art Sparen bzw. gleicher Name in einer
- * Kontostandkontrolle der Mappe überspringen, sonst neu anlegen.
+ * gespeicherter Alias, sonst gleicher Name, sonst bei gleichem Namen in einer Kontostandkontrolle der Mappe
+ * überspringen, sonst ein vorhandenes Tagesgeld, sonst neu anlegen.
  */
 export function proposeDeposits(db: Db, sheets: ParsedSheet[]): DepositProposal[] {
   const deposits = listDeposits(db);
@@ -59,8 +62,12 @@ export function proposeDeposits(db: Db, sheets: ParsedSheet[]): DepositProposal[
         continue;
       }
       const account = findBankAccountByExcelName(db, entry.name);
-      if ((account !== null && account.kind === 'savings') || balanceNames.has(key)) {
+      if (balanceNames.has(key)) {
         proposals.push({ ...first, name: entry.name, target: { skip: true }, source: 'savings' });
+        continue;
+      }
+      if (account !== null && account.kind === 'savings') {
+        proposals.push({ ...first, name: entry.name, target: { savingsAccountId: account.id }, source: 'savings' });
         continue;
       }
       proposals.push({ ...first, name: entry.name, target: { create: { name: entry.name.trim() } }, source: 'new' });
@@ -127,7 +134,7 @@ export function reconcileDeposits(
     const rowsOfSheet = result.get(sheet.name)!;
     for (const entry of sheet.deposits ?? []) {
       const target = targetOf(entry.name);
-      if ('skip' in target) continue;
+      if (!('depositId' in target) && !('create' in target)) continue;
       const E: BalanceValue = { cents: entry.cents, expression: entry.expression };
       const key = `deposit:${month}#${keyOf(entry.name)}`;
       const data = 'depositId' in target ? byId.get(target.depositId) : undefined;

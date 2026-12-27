@@ -63,18 +63,21 @@ export function DepositBookings({ bookings, suggestions, accountNames, onLink, o
         </div>
       ))}
       {!hasOpening && (
-        <div className="dep-li dep-li-wrap">
-          <span className="dep-sub">{t('deposits.noOpening')}</span>
+        <div className="dep-li"><span className="dep-sub">{t('deposits.noOpening')}</span></div>
+      )}
+      {/* Beide Wege zu einer Buchung stehen nebeneinander: eine vorhandene verknüpfen oder eine virtuelle anlegen. */}
+      <div className="dep-actions-row">
+        {suggestions.length === 0 && (
+          <button type="button" className="btn with-icon" onClick={onOther}>
+            <Icon name="link" />{t('deposits.pick')}
+          </button>
+        )}
+        {!hasOpening && (
           <button type="button" className="btn with-icon" onClick={onVirtual}>
             <Icon name="plus" />{t('deposits.virtual.open')}
           </button>
-        </div>
-      )}
-      {suggestions.length === 0 && (
-        <button type="button" className="btn with-icon" onClick={onOther}>
-          <Icon name="link" />{t('deposits.pick')}
-        </button>
-      )}
+        )}
+      </div>
     </>
   );
 }
