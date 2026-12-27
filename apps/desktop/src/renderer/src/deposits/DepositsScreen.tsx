@@ -1,18 +1,38 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { DepositReport } from '@mosaix/core';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import type { Deposit, DepositReport, DepositTerms } from '@mosaix/core';
 import type { BalancesApi } from '../api/balances';
 import type { DepositsApi } from '../api/deposits';
 import type { LedgerApi } from '../api/ledger';
 import { errorText, t, useLocale } from '../i18n';
 import { Icon } from '../shell/icons';
 import { DepositChart } from './DepositChart';
+import { DepositDialog } from './DepositDialog';
 import { DueHints } from './DueHints';
 import { Head } from './Head';
+import { type DepositForm, emptyForm, formOf } from './formModel';
 import { Timeline } from './Timeline';
+import { UndoToast } from './UndoToast';
 import { useDeposits } from './useDeposits';
 
 /** Die gewählte Zeile; das Seitenblatt folgt in einem späteren Schritt. */
 export type Selection = { kind: 'deposit'; id: number } | { kind: 'savings'; id: number } | null;
+
+/** Was die Seite nach außen anbietet: das Anlegen-/Bearbeiten-Fenster und die Meldung. */
+export interface DepositsScreenHandle {
+  /** Öffnet das Fenster; ohne `deposit` zum Anlegen, mit `deposit` zum Bearbeiten. */
+  openDialog(initial?: DepositForm, deposit?: Deposit): void;
+  notify(text: string): void;
+}
+
+interface DialogState {
+  mode: 'create' | 'edit';
+  initial: DepositForm;
+  deposit?: Deposit;
+  /** Zählt die Öffnungen, damit ein erneutes Öffnen die Felder neu füllt. */
+  seq: number;
+}
+
+interface Toast { id: number; text: string }
 
 export interface DepositsScreenProps {
   bookId: string;
@@ -26,31 +46,59 @@ export interface DepositsScreenProps {
   onChanged(): void;
 }
 
+/** Heute als „YYYY-MM-DD“ in der Ortszeit, für ein neues Formular ohne Bericht. */
+function localToday(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 /** Leerer Zustand: ohne Tagesgeldkonten und ohne Festgelder. */
-function Empty({ onOpenImport }: { onOpenImport(): void }) {
+function Empty({ onAdd, onOpenImport }: { onAdd(): void; onOpenImport(): void }) {
   return (
     <div className="dep-empty">
       <b>{t('deposits.empty.title')}</b>
       <p>{t('deposits.empty.text')}</p>
       <div className="dep-empty-actions">
-        <button type="button" className="btn primary with-icon"><Icon name="plus" />{t('deposits.add')}</button>
+        <button type="button" className="btn primary with-icon" onClick={onAdd}><Icon name="plus" />{t('deposits.add')}</button>
         <button type="button" className="btn with-icon" onClick={onOpenImport}><Icon name="import" />{t('deposits.import')}</button>
       </div>
     </div>
   );
 }
 
-export function DepositsScreen({ api, ledger, month, registerActions, onOpenImport, onChanged }: DepositsScreenProps) {
+export const DepositsScreen = forwardRef<DepositsScreenHandle, DepositsScreenProps>(function DepositsScreen(
+  { api, ledger, month, registerActions, onOpenImport, onChanged },
+  ref,
+) {
   useLocale();
   const { report, error, history, change } = useDeposits(api, ledger, month);
   const [selection, setSelection] = useState<Selection>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const toastSeq = useRef(0);
 
-  /** Führt einen Schritt aus; nur bei Erfolg wird der Menüpunkt neu geholt. */
-  const runChange = useCallback((step: () => Promise<unknown>) => {
+  const notify = useCallback((text: string) => {
+    toastSeq.current += 1;
+    setToast({ id: toastSeq.current, text });
+  }, []);
+
+  /**
+   * Führt einen Schritt aus. Jede Änderung räumt die Meldung weg, auch der Schritt „Rückgängig“.
+   * Fehler gehen an den Aufrufer; nur bei Erfolg wird der Menüpunkt neu geholt.
+   */
+  const commit = useCallback(async (step: () => Promise<unknown>, text?: string): Promise<void> => {
     setActionError(null);
-    change(step).then(() => onChanged(), (err: unknown) => setActionError(errorText(err)));
-  }, [change, onChanged]);
+    setToast(null);
+    await change(step);
+    if (text !== undefined) notify(text);
+    onChanged();
+  }, [change, notify, onChanged]);
+
+  const runChange = useCallback((step: () => Promise<unknown>) => {
+    commit(step).catch((err: unknown) => setActionError(errorText(err)));
+  }, [commit]);
 
   useEffect(() => {
     registerActions({
@@ -77,6 +125,32 @@ export function DepositsScreen({ api, ledger, month, registerActions, onOpenImpo
     return () => clearTimeout(timer);
   }, [everShown]);
 
+  const today = shown?.today ?? localToday();
+  const openDialog = (initial?: DepositForm, deposit?: Deposit) => {
+    setDialog((d) => ({
+      mode: deposit ? 'edit' : 'create',
+      initial: initial ?? (deposit ? formOf(deposit) : emptyForm(today)),
+      deposit,
+      seq: (d?.seq ?? 0) + 1,
+    }));
+  };
+  useImperativeHandle(ref, () => ({ openDialog, notify }));
+
+  /** Speichert das Fenster: wirft bei Ablehnung, dann bleibt es offen. */
+  const submitDialog = async (value: { name: string; terms: DepositTerms | null }) => {
+    if (dialog === null) return;
+    const { terms } = value;
+    if (dialog.mode === 'create') {
+      // Anlegen verlangt Vertragsdaten: allowNoTerms ist dann aus, der Dialog schickt also nie null.
+      if (terms === null) throw new Error('deposit terms are required for a new deposit');
+      await commit(() => api.create({ name: value.name, terms }), t('deposits.toast.created'));
+    } else if (dialog.deposit !== undefined) {
+      const { deposit } = dialog;
+      await commit(() => api.update(deposit.id, { name: value.name, terms, closedOn: deposit.closedOn }), t('deposits.toast.saved'));
+    }
+    setDialog(null);
+  };
+
   const message = actionError ?? error;
   const undoBar = (
     <div className="dep-undo">
@@ -92,9 +166,23 @@ export function DepositsScreen({ api, ledger, month, registerActions, onOpenImpo
     <div className="dep-bar-top">
       {undoBar}
       <div className="dep-actions">
-        <button type="button" className="btn primary with-icon"><Icon name="plus" />{t('deposits.add')}</button>
+        <button type="button" className="btn primary with-icon" onClick={() => openDialog()}><Icon name="plus" />{t('deposits.add')}</button>
       </div>
     </div>
+  );
+
+  const dialogNode = dialog !== null && (
+    <DepositDialog
+      key={dialog.seq}
+      mode={dialog.mode}
+      initial={dialog.initial}
+      allowNoTerms={dialog.deposit !== undefined && dialog.deposit.terms === null}
+      onSubmit={submitDialog}
+      onClose={() => setDialog(null)}
+    />
+  );
+  const toastNode = (
+    <UndoToast toast={toast} onUndo={() => runChange(() => ledger.undo())} onDismiss={() => setToast(null)} />
   );
 
   if (shown === null) {
@@ -106,6 +194,8 @@ export function DepositsScreen({ api, ledger, month, registerActions, onOpenImpo
             {message !== null && <p className="dep-alert" role="alert">{message}</p>}
           </div>
         </div>
+        {toastNode}
+        {dialogNode}
       </div>
     );
   }
@@ -118,7 +208,7 @@ export function DepositsScreen({ api, ledger, month, registerActions, onOpenImpo
           {bar}
           {message !== null && <p className="dep-alert" role="alert">{message}</p>}
           {empty ? (
-            <Empty onOpenImport={onOpenImport} />
+            <Empty onAdd={() => openDialog()} onOpenImport={onOpenImport} />
           ) : (
             <>
               <Head report={shown} />
@@ -129,6 +219,8 @@ export function DepositsScreen({ api, ledger, month, registerActions, onOpenImpo
           )}
         </div>
       </div>
+      {toastNode}
+      {dialogNode}
     </div>
   );
-}
+});

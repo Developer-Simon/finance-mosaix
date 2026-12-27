@@ -83,6 +83,27 @@
 .dep-empty p { margin: 0; max-width: 46ch; }
 .dep-empty-actions { display: flex; gap: 8px; }
 
+/* Dialog zum Anlegen und Bearbeiten */
+.dep-dialog { width: min(560px, 94vw); padding: 20px; max-height: 88vh; overflow: auto; }
+.dep-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.dep-form label { display: grid; gap: 4px; font-size: 12px; color: var(--text-2); }
+.dep-form label > input { font: inherit; font-size: 13px; color: var(--text); padding: 7px 10px; border-radius: 9px; border: 0; background: var(--bg); }
+.dep-form label > input:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--accent); }
+.dep-form .wide { grid-column: 1 / -1; }
+.dep-form .select-menu.stacked { flex-direction: column; align-items: stretch; gap: 5px; }
+.dep-form .select-menu.stacked .select-label { font-size: 12px; font-weight: 500; color: var(--text-2); }
+.dep-calc { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 14px; border-radius: 12px; background: var(--bg); }
+.dep-calc div { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--text-2); }
+.dep-calc b { font-size: 16px; font-weight: 600; letter-spacing: -.012em; color: var(--text); }
+.dep-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+/* Meldung mit Rückgängig, unten in der Mitte */
+.dep-toast-slot { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 30; pointer-events: none; }
+.dep-toast { display: flex; gap: 12px; align-items: center; padding: 8px 8px 8px 14px; border-radius: 12px; white-space: nowrap; pointer-events: auto;
+  background: light-dark(#1d1d1f, #3a3a3c); color: #fff; animation: dep-toast-in 240ms var(--ease-out, ease); }
+.dep-toast button { border: 0; border-radius: 7px; background: rgba(255, 255, 255, .16); color: #fff; padding: 4px 10px; font-weight: 600; }
+@keyframes dep-toast-in { from { opacity: 0; transform: translateY(8px); } }
+
 /* Einblenden beim ersten Laden */
 @keyframes dep-rise { from { opacity: 0; transform: translateY(6px); } }
 .dep-intro > * { animation: dep-rise 320ms var(--ease-out, ease) backwards; }
@@ -99,5 +120,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   @keyframes dep-rise { from { opacity: 0; } }
+  @keyframes dep-toast-in { from { opacity: 0; } }
   .dep-split i, .dep-seg::before, .dep-bar i, .dep-row { transition: none; }
 }
