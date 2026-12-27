@@ -94,3 +94,31 @@ test('commit accepts only link:<id> decisions, and a link outside the preview is
   expect(rejected.json().error).toBe('unresolved_conflicts');
   expect((await req(app, 'GET', `/api/books/${id}/transactions?month=2026-06`)).json()).toHaveLength(0);
 });
+
+test('fixed deposits: three new proposals in the preview and commit', async () => {
+  const app = await make();
+  const id = await book(app);
+  const session = (await upload(app, id)).json();
+  expect(session.deposits).toHaveLength(3);
+  expect(session.deposits.every((d: { source: string }) => d.source === 'new')).toBe(true);
+  const sel = { sheets: [{ name: 'Juni 2026', month: '2026-06' }], columns: {}, accounts: {} };
+  const prev = (await req(app, 'POST', `/api/books/${id}/imports/${session.importId}/preview`, sel)).json();
+  expect(prev.sheets[0].deposits).toHaveLength(3);
+  expect(prev.sheets[0].deposits.every((row: { status: string }) => row.status === 'new')).toBe(true);
+  const done = (await req(app, 'POST', `/api/books/${id}/imports/${session.importId}/commit`, { ...sel, decisions: {} })).json();
+  expect(done).toMatchObject({ deposits: 3 });
+});
+
+test('fixed deposits: skipping all three leaves no rows and writes no deposits', async () => {
+  const app = await make();
+  const id = await book(app);
+  const session = (await upload(app, id)).json();
+  const sel = {
+    sheets: [{ name: 'Juni 2026', month: '2026-06' }], columns: {}, accounts: {},
+    deposits: Object.fromEntries(session.deposits.map((d: { name: string }) => [d.name, { skip: true }])),
+  };
+  const prev = (await req(app, 'POST', `/api/books/${id}/imports/${session.importId}/preview`, sel)).json();
+  expect(prev.sheets[0].deposits).toHaveLength(0);
+  const done = (await req(app, 'POST', `/api/books/${id}/imports/${session.importId}/commit`, { ...sel, decisions: {} })).json();
+  expect(done).toMatchObject({ deposits: 0 });
+});

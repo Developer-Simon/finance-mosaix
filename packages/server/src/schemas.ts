@@ -389,6 +389,49 @@ const bankProposal = {
   },
 } as const;
 
+const depositTarget = {
+  $id: 'DepositTarget',
+  oneOf: [
+    {
+      type: 'object',
+      required: ['depositId'],
+      additionalProperties: false,
+      properties: { depositId: { type: 'integer' } },
+    },
+    {
+      type: 'object',
+      required: ['create'],
+      additionalProperties: false,
+      properties: {
+        create: {
+          type: 'object',
+          required: ['name'],
+          additionalProperties: false,
+          properties: { name: { type: 'string' } },
+        },
+      },
+    },
+    {
+      type: 'object',
+      required: ['skip'],
+      additionalProperties: false,
+      properties: { skip: { const: true } },
+    },
+  ],
+} as const;
+
+const depositProposal = {
+  $id: 'DepositProposal',
+  type: 'object',
+  required: ['name', 'target', 'source'],
+  additionalProperties: false,
+  properties: {
+    name: { type: 'string' },
+    target: { $ref: 'DepositTarget#' },
+    source: { type: 'string', enum: ['saved', 'name', 'savings', 'new'] },
+  },
+} as const;
+
 const balanceValue = {
   $id: 'BalanceValue',
   type: 'object',
@@ -414,7 +457,7 @@ const importSheet = {
 const importSession = {
   $id: 'ImportSession',
   type: 'object',
-  required: ['importId', 'fileName', 'sheets', 'skipped', 'columns', 'accounts', 'bankAccounts'],
+  required: ['importId', 'fileName', 'sheets', 'skipped', 'columns', 'accounts', 'bankAccounts', 'deposits', 'depositOptions'],
   additionalProperties: false,
   properties: {
     importId: { type: 'string' },
@@ -432,6 +475,16 @@ const importSession = {
     columns: { type: 'array', items: { $ref: 'ColumnProposal#' } },
     accounts: { type: 'array', items: { $ref: 'AccountProposal#' } },
     bankAccounts: { type: 'array', items: { $ref: 'BankProposal#' } },
+    deposits: { type: 'array', items: { $ref: 'DepositProposal#' } },
+    depositOptions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['id', 'name'],
+        additionalProperties: false,
+        properties: { id: { type: 'integer' }, name: { type: 'string' } },
+      },
+    },
   },
 } as const;
 
@@ -461,7 +514,7 @@ const canonRow = {
   },
 } as const;
 
-const diffActions = ['add', 'skip', 'ignore', 'take_excel', 'keep_app', 'keep', 'delete'] as const;
+const diffActions = ['add', 'skip', 'ignore', 'take_excel', 'keep_app', 'keep', 'delete', 'end'] as const;
 // Verknüpfung mit einer Buchung aus einem Auszug oder einer Korrektur: `link:<id>`.
 const LINK_PATTERN = '^link:\\d+$';
 const diffStatuses = ['new', 'unchanged', 'excel_changed', 'app_changed', 'conflict', 'missing_in_excel'] as const;
@@ -525,16 +578,36 @@ const balanceDiffRow = {
   },
 } as const;
 
+const depositDiffRow = {
+  $id: 'DepositDiffRow',
+  type: 'object',
+  required: ['key', 'name', 'depositId', 'status', 'excel', 'app', 'base', 'defaultAction', 'allowed'],
+  additionalProperties: false,
+  properties: {
+    key: { type: 'string' },
+    name: { type: 'string' },
+    depositId: nullableInt,
+    status: { type: 'string', enum: diffStatuses },
+    excel: { anyOf: [{ $ref: 'BalanceValue#' }, { type: 'null' }] },
+    app: { anyOf: [{ $ref: 'BalanceValue#' }, { type: 'null' }] },
+    base: { anyOf: [{ $ref: 'BalanceValue#' }, { type: 'null' }] },
+    defaultAction: { type: ['string', 'null'], enum: [...diffActions, null] },
+    allowed: { type: 'array', items: { type: 'string', enum: diffActions } },
+    outside: { const: true },
+  },
+} as const;
+
 const sheetDiff = {
   $id: 'SheetDiff',
   type: 'object',
-  required: ['sheet', 'month', 'rows', 'counts', 'balances'],
+  required: ['sheet', 'month', 'rows', 'counts', 'balances', 'deposits'],
   additionalProperties: false,
   properties: {
     sheet: { type: 'string' },
     month: { type: 'string' },
     rows: { type: 'array', items: { $ref: 'DiffRow#' } },
     balances: { type: 'array', items: { $ref: 'BalanceDiffRow#' } },
+    deposits: { type: 'array', items: { $ref: 'DepositDiffRow#' } },
     counts: {
       type: 'object',
       required: [...diffStatuses, 'ignored'],
@@ -547,7 +620,7 @@ const sheetDiff = {
 const commitResult = {
   $id: 'CommitResult',
   type: 'object',
-  required: ['created', 'updated', 'deleted', 'ignored', 'skipped', 'balances', 'backupFile', 'canUndo', 'canRedo'],
+  required: ['created', 'updated', 'deleted', 'ignored', 'skipped', 'balances', 'deposits', 'backupFile', 'canUndo', 'canRedo'],
   additionalProperties: false,
   properties: {
     created: { type: 'integer' },
@@ -556,6 +629,7 @@ const commitResult = {
     ignored: { type: 'integer' },
     skipped: { type: 'integer' },
     balances: { type: 'integer' },
+    deposits: { type: 'integer' },
     backupFile: { type: 'string' },
     canUndo: { type: 'boolean' },
     canRedo: { type: 'boolean' },
@@ -1426,7 +1500,7 @@ const assistantView = {
 export const SCHEMAS = [
   error, bookInfo, account, category, categoryNode, line, transaction, ledgerOp, batchResult, historyState,
   categoryKeySchema, accountKeySchema, sheetIssue, categoryTarget, accountTarget, columnProposal, accountProposal,
-  bankTarget, bankProposal, balanceValue, balanceDiffRow,
+  bankTarget, bankProposal, depositTarget, depositProposal, balanceValue, balanceDiffRow, depositDiffRow,
   importSheet, importSession, canonLine, canonRow, diffRow, sheetDiff, commitResult,
   totals, monthTotals, breakdownGroup, overviewReport, trendPoint, trendReport, cashFlow, dataMonths,
   exportWarning, exportSummarySchema,

@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { MosaixError, type BookRegistry } from '@mosaix/core';
+import { listDeposits, MosaixError, type BookRegistry } from '@mosaix/core';
 import {
-  commitImport, previewImport, proposeAccounts, proposeBankAccounts, proposeColumns, parseWorkbook, type CommitRequest,
+  commitImport, previewImport, proposeAccounts, proposeBankAccounts, proposeColumns, proposeDeposits, parseWorkbook, type CommitRequest,
 } from '@mosaix/core/import';
 import type { BookSessions } from '../sessions';
 import { errorResponses as errors } from '../schemas';
@@ -12,7 +12,7 @@ export interface ImportRoutesOptions {
 }
 
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
-const DIFF_ACTIONS = ['add', 'skip', 'ignore', 'take_excel', 'keep_app', 'keep', 'delete'] as const;
+const DIFF_ACTIONS = ['add', 'skip', 'ignore', 'take_excel', 'keep_app', 'keep', 'delete', 'end'] as const;
 
 const bookParams = {
   type: 'object',
@@ -47,6 +47,7 @@ const selectionProperties = {
   columns: { type: 'object', additionalProperties: { $ref: 'CategoryTarget#' } },
   accounts: { type: 'object', additionalProperties: { $ref: 'AccountTarget#' } },
   bankAccounts: { type: 'object', additionalProperties: { $ref: 'BankTarget#' } },
+  deposits: { type: 'object', additionalProperties: { $ref: 'DepositTarget#' } },
 } as const;
 
 const previewBody = {
@@ -117,6 +118,8 @@ export const importRoutes: FastifyPluginAsync<ImportRoutesOptions> = async (app,
         columns: proposeColumns(db(bookId), workbook.sheets),
         accounts: proposeAccounts(db(bookId), workbook.sheets),
         bankAccounts: proposeBankAccounts(db(bookId), workbook.sheets),
+        deposits: proposeDeposits(db(bookId), workbook.sheets),
+        depositOptions: listDeposits(db(bookId)).map((d) => ({ id: d.deposit.id, name: d.deposit.name })),
       });
     },
   );
