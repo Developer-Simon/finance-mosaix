@@ -193,18 +193,31 @@
 
 /* Vertragsfelder eines neuen Festgelds und Einordnung im Abgleich */
 .terms-toggle { all: unset; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-2); cursor: default; }
-.terms-toggle .icon { width: 12px; height: 12px; transition: transform 150ms var(--ease-out); }
+.terms-toggle .icon { width: 12px; height: 12px; transition: transform 200ms var(--ease-drawer); }
 .terms-toggle[aria-expanded="true"] .icon { transform: rotate(90deg); }
 .terms-toggle:active { transform: scale(.97); }
 .terms-toggle:focus-visible { outline: 2px solid var(--accent); }
-.terms { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; padding: 8px 0; opacity: 1; transition: opacity 150ms var(--ease-out); }
-@starting-style { .terms { opacity: 0; } }
+.import-table tbody tr.terms-row td { padding-block: 0; border-top: 0; }
+/* Aufklappen wie beim Bearbeiten eines Kontos; zugeklappt sind die Felder auch für die Tastatur unsichtbar. */
+.terms-collapse { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden;
+  transition: grid-template-rows 200ms var(--ease-drawer), opacity 140ms var(--ease-out), visibility 0s 200ms; }
+.terms-collapse.open { grid-template-rows: 1fr; opacity: 1; visibility: visible;
+  transition: grid-template-rows 240ms var(--ease-drawer), opacity 200ms var(--ease-out) 40ms, visibility 0s; }
+.terms-clip { min-height: 0; overflow: hidden; }
+/* Innenabstand im Inhalt, damit zugeklappt nichts stehen bleibt und der Fokusring Platz hat. */
+.terms { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; padding: 8px 3px 12px; }
 .terms-field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--text-2); }
-.terms-field .cat-input { width: 100%; box-sizing: border-box; border-color: var(--line-strong); box-shadow: none; }
+.terms-field input.cat-input[class] { width: 100%; box-sizing: border-box; border-color: var(--line-strong); box-shadow: none; }
 .terms-field .cat-input:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .terms-note { grid-column: 1 / -1; margin: 0; }
 .review-kind { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 4px 0; font-size: 12px; font-variant-numeric: tabular-nums; }
-@media (prefers-reduced-motion: reduce) { .terms-toggle .icon { transition: none; } .terms-toggle:active { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .terms-toggle .icon { transition: none; }
+  .terms-toggle:active { transform: none; }
+  /* Nur noch überblenden, keine Bewegung */
+  .terms-collapse { transition: opacity 140ms ease, visibility 0s 140ms; }
+  .terms-collapse.open { transition: opacity 140ms ease, visibility 0s; }
+}
 
 /* Reiter Buchungen / Konten / Festgeld */
 .review-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }

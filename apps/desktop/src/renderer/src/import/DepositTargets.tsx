@@ -149,14 +149,18 @@ export function DepositTargets({ proposals, chosen, options, onPick, drafts, def
                   </div>
                 </td>
               </tr>
-              {expanded && (
+              {'create' in target && (
                 <tr className="terms-row">
                   <td colSpan={2}>
-                    <TermsFields
-                      draft={drafts[proposal.name] ?? EMPTY_DRAFT}
-                      defaults={defaultsOf(proposal)}
-                      onChange={(draft) => onTerms(proposal.name, draft)}
-                    />
+                    <div className={expanded ? 'terms-collapse open' : 'terms-collapse'}>
+                      <div className="terms-clip">
+                        <TermsFields
+                          draft={drafts[proposal.name] ?? EMPTY_DRAFT}
+                          defaults={defaultsOf(proposal)}
+                          onChange={(draft) => onTerms(proposal.name, draft)}
+                        />
+                      </div>
+                    </div>
                   </td>
                 </tr>
               )}
