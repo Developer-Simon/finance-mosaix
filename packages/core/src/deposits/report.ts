@@ -22,6 +22,8 @@ export interface DepositReport {
   /** Festgeld, offen bis Ende des Folgejahres. */
   expectedCents: number;
   savings: { bankAccountId: number; name: string; rateMilli: number | null; standCents: number | null; receivedCents: number | null }[];
+  /** Namen aller Festgelder des Buchs, auch der beendeten ohne Stand in diesem Jahr; für „Name 2“ beim Neuanlegen. */
+  names: string[];
   deposits: { deposit: Deposit; maturity: string | null; closeDate: string | null; due: boolean; stand: StandAt; /** Betrag der ersten vorgeschlagenen Rückzahlung, nur bei due, sonst null. */ suggestedCents: number | null }[];
   /** 12 Monate des Jahres. */
   stands: { month: string; savingsCents: number; depositCents: number }[];
@@ -133,6 +135,7 @@ export function depositReport(db: Db, month: string, today: string): DepositRepo
     receivedCents,
     expectedCents,
     savings: savingsRows,
+    names: deposits.map((data) => data.deposit.name),
     deposits: shownDeposits,
     stands,
     interest,

@@ -4296,6 +4296,7 @@
           "receivedCents",
           "expectedCents",
           "savings",
+          "names",
           "deposits",
           "stands",
           "interest"
@@ -4327,6 +4328,12 @@
           },
           "expectedCents": {
             "type": "integer"
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "savings": {
             "type": "array",

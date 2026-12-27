@@ -83,3 +83,21 @@ test('only the owning deposit can release a booking', () => {
   unlinkBooking(db, h, a, tx);
   expect(getDeposit(db, a).links).toEqual([]);
 });
+
+test('a typed stand that differs from the Excel value drops its kind', () => {
+  const id = createDeposit(db, h, { name: 'A', terms: TERMS });
+  h.apply([{ type: 'setDepositStand', depositId: id, month: '2026-01', value: { cents: 1_000, expression: null }, source: 'excel', excel: { cents: 1_000, expression: null }, kind: 'interest' }]);
+  enterDepositStand(db, h, id, '2026-01', '10,01');
+  const stand = getDeposit(db, id).stands.find((s) => s.month === '2026-01');
+  expect(stand?.kind ?? null).toBeNull();
+  expect(stand?.excel).toMatchObject({ cents: 1_000 });
+});
+
+test('the same value or an empty input keeps the kind', () => {
+  const id = createDeposit(db, h, { name: 'A', terms: TERMS });
+  h.apply([{ type: 'setDepositStand', depositId: id, month: '2026-01', value: { cents: 1_000, expression: null }, source: 'excel', excel: { cents: 1_000, expression: null }, kind: 'interest' }]);
+  enterDepositStand(db, h, id, '2026-01', '10');
+  expect(getDeposit(db, id).stands.find((s) => s.month === '2026-01')?.kind).toBe('interest');
+  enterDepositStand(db, h, id, '2026-01', ' ');
+  expect(getDeposit(db, id).stands.find((s) => s.month === '2026-01')?.kind).toBe('interest');
+});

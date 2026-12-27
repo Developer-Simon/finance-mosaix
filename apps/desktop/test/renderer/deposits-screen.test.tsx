@@ -77,6 +77,7 @@ function report(over: Partial<DepositReport> = {}): DepositReport {
     ],
     stands,
     interest,
+    names: ['Südbank', 'Nordbank'],
     ...over,
   } as DepositReport;
 }
@@ -223,7 +224,7 @@ describe('Fest- & Tagesgeld: Diagramm', () => {
 describe('Fest- & Tagesgeld: leer', () => {
   test('ohne Konten und Verträge zwei Knöpfe; „Aus Excel importieren“ ruft onOpenImport auf', async () => {
     const user = userEvent.setup();
-    const { onOpenImport } = renderScreen(fakeDeposits(() => report({ savings: [], deposits: [] })));
+    const { onOpenImport } = renderScreen(fakeDeposits(() => report({ savings: [], deposits: [], names: [] })));
     expect(await screen.findByText('Noch kein Fest- oder Tagesgeld')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Aus Excel importieren' }));
     expect(onOpenImport).toHaveBeenCalledTimes(1);
@@ -369,5 +370,76 @@ describe('Fest- & Tagesgeld: Bewegung und Namen', () => {
     const names = screen.getAllByText('Festgeld mit sehr langem Namen zur Prüfung');
     expect(names.length).toBeGreaterThan(0);
     for (const name of names) expect(name.getAttribute('title')).toBe('Festgeld mit sehr langem Namen zur Prüfung');
+  });
+});
+
+describe('Fest- & Tagesgeld: Fix-Runde', () => {
+  test('ohne Tagesgeld, aber mit einem beendeten Festgeld früherer Monate, keine Leerseite', async () => {
+    renderScreen(fakeDeposits(() => report({ savings: [], deposits: [], names: ['Altes Festgeld'] })));
+    expect(await screen.findByText('Fest- und Tagesgeld, Dezember 2026')).toBeTruthy();
+    expect(screen.queryByText('Noch kein Fest- oder Tagesgeld')).toBeNull();
+  });
+
+  test('ohne Rückgängig-Schritt tun Knopf und Tastatur nichts', async () => {
+    const user = userEvent.setup();
+    const ledger = {
+      accounts: vi.fn(async () => []),
+      history: vi.fn(async () => ({ canUndo: false, canRedo: false })),
+      undo: vi.fn(async () => ({ canUndo: false, canRedo: false })),
+      redo: vi.fn(async () => ({ canUndo: false, canRedo: false })),
+    } as unknown as LedgerApi;
+    const registerActions = vi.fn();
+    render(
+      <DepositsScreen
+        bookId="book"
+        api={fakeDeposits()}
+        ledger={ledger}
+        balances={{} as BalancesApi}
+        month="2026-12"
+        registerActions={registerActions}
+        onOpenImport={vi.fn()}
+        onChanged={vi.fn()}
+      />,
+    );
+    await screen.findByText('Fest- und Tagesgeld, Dezember 2026');
+    await waitFor(() => expect(ledger.history).toHaveBeenCalled());
+    await user.click(screen.getByRole('button', { name: 'Rückgängig' }));
+    const actions = registerActions.mock.calls.find((call) => call[0] !== null)?.[0] as { undo(): void; redo(): void };
+    await act(async () => {
+      actions.undo();
+      actions.redo();
+    });
+    expect(ledger.undo).not.toHaveBeenCalled();
+    expect(ledger.redo).not.toHaveBeenCalled();
+  });
+});
+
+describe('Fest- & Tagesgeld: Meldung beim Monatswechsel', () => {
+  test('eine Fehlermeldung aus dem alten Monat ist beim Monatswechsel weg', async () => {
+    const ledger = {
+      accounts: vi.fn(async () => []),
+      history: vi.fn(async () => ({ canUndo: true, canRedo: false })),
+      undo: vi.fn(async () => { throw new Error('boom'); }),
+      redo: vi.fn(async () => ({ canUndo: true, canRedo: false })),
+    } as unknown as LedgerApi;
+    const registerActions = vi.fn();
+    const props = {
+      bookId: 'book',
+      api: fakeDeposits(),
+      ledger,
+      balances: {} as BalancesApi,
+      registerActions,
+      onOpenImport: vi.fn(),
+      onChanged: vi.fn(),
+    };
+    const view = render(<DepositsScreen {...props} month="2026-12" />);
+    await screen.findByText('Fest- und Tagesgeld, Dezember 2026');
+    const actions = registerActions.mock.calls.find((call) => call[0] !== null)?.[0] as { undo(): void };
+    await act(async () => {
+      actions.undo();
+    });
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    view.rerender(<DepositsScreen {...props} month="2027-01" />);
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 });

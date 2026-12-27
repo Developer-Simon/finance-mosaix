@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Account, Deposit, DepositDetail, DepositRole, LinkCandidate } from '@mosaix/core';
 import { formatCents } from '@mosaix/core/money';
 import type { DepositsApi } from '../api/deposits';
@@ -45,6 +45,10 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
 
   // Der Fehler gehört zu einem Festgeld; ein anderes Festgeld zeigt ihn nicht.
   const [failure, setFailure] = useState<{ id: number; text: string } | null>(null);
+  // Beim Monatswechsel und beim Schließen (auch beim erneuten Öffnen) ist eine alte Meldung hinfällig.
+  useEffect(() => {
+    setFailure(null);
+  }, [month, selected]);
   const [ending, setEnding] = useState(false);
   const [picking, setPicking] = useState(false);
   // Läuft gerade ein Schritt? Dann werden weitere Klicks verworfen (kein Doppelklick).
@@ -174,6 +178,7 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
                     </div>
                     <DepositFacts
                       terms={deposit.terms}
+                      ended={d.closeDate !== null}
                       maturity={d.maturity}
                       today={today}
                       totalInterestCents={d.totalInterestCents}

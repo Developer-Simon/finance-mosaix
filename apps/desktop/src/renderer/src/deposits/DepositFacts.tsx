@@ -16,8 +16,10 @@ function elapsed(start: string, maturity: string, today: string): number {
  * Vertrag eines Festgelds: Fortschritt über die Laufzeit mit Beginn, Restzeit und Fälligkeit,
  * darunter die Vertragsdaten und die Zinsen gesamt.
  */
-export function DepositFacts({ terms, maturity, today, totalInterestCents }: {
+export function DepositFacts({ terms, ended, maturity, today, totalInterestCents }: {
   terms: DepositTerms;
+  /** Beendet: kein Fortschritt und keine Restzeit mehr. */
+  ended: boolean;
   maturity: string | null;
   today: string;
   totalInterestCents: number | null;
@@ -27,12 +29,14 @@ export function DepositFacts({ terms, maturity, today, totalInterestCents }: {
     <>
       {maturity !== null && (
         <>
-          <div className="dep-prog" role="presentation">
-            <i style={{ transform: `scaleX(${elapsed(terms.start, maturity, today)})` }} />
-          </div>
+          {!ended && (
+            <div className="dep-prog" role="presentation">
+              <i style={{ transform: `scaleX(${elapsed(terms.start, maturity, today)})` }} />
+            </div>
+          )}
           <div className="dep-between num">
             <span>{formatDate(terms.start)}</span>
-            <span>{days > 0 ? t('deposits.daysLeft', { n: days }) : ''}</span>
+            <span>{!ended && days > 0 ? t('deposits.daysLeft', { n: days }) : ''}</span>
             <span>{formatDate(maturity)}</span>
           </div>
         </>

@@ -131,3 +131,11 @@ test('the report names today and suggests the repayment of a due deposit', () =>
   expect(depositReport(db, '2026-12', '2026-12-23').deposits[0]).toMatchObject({ suggestedCents: 1_542_000 });
   expect(dueCount(db, '2026-12-23')).toBe(1);
 });
+
+test('the report names every deposit, also a closed one that is not shown', () => {
+  saveDeposit(1, 'Festgeld END', TERMS_END);
+  h.apply([{ type: 'saveDeposit', depositId: 2, name: 'Altes Festgeld', terms: TERMS_COMPOUND, closedOn: '2025-06-30' }]);
+  const report = depositReport(db, '2026-12', '2026-12-23');
+  expect(report.deposits.map((row) => row.deposit.name)).toEqual(['Festgeld END']);
+  expect([...report.names].sort()).toEqual(['Altes Festgeld', 'Festgeld END']);
+});

@@ -1581,7 +1581,7 @@ const depositReport = {
   type: 'object',
   required: [
     'month', 'today', 'availableCents', 'availableComplete', 'boundCents', 'dueCents', 'receivedCents', 'expectedCents',
-    'savings', 'deposits', 'stands', 'interest',
+    'savings', 'names', 'deposits', 'stands', 'interest',
   ],
   additionalProperties: false,
   properties: {
@@ -1593,6 +1593,7 @@ const depositReport = {
     dueCents: cents,
     receivedCents: cents,
     expectedCents: cents,
+    names: { type: 'array', items: { type: 'string' } },
     savings: {
       type: 'array',
       items: {

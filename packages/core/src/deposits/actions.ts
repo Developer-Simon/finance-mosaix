@@ -36,7 +36,7 @@ export function removeDeposit(db: Db, history: LedgerHistory, id: number): void 
 
 /** Setzt den Stand eines Festgelds im Monat. Leere Eingabe nimmt den Stand weg, der Excel-Wert bleibt. */
 export function enterDepositStand(db: Db, history: LedgerHistory, id: number, month: string, input: string): void {
-  getDeposit(db, id);
+  const data = getDeposit(db, id);
   const text = input.trim();
   let value: { cents: number; expression: string | null } | null = null;
   if (text !== '') {
@@ -49,7 +49,13 @@ export function enterDepositStand(db: Db, history: LedgerHistory, id: number, mo
       throw err;
     }
   }
-  history.apply([{ type: 'setDepositStand', depositId: id, month, value, source: 'manual' }]);
+  // Weicht der Wert vom gemerkten Excel-Wert ab, gilt die Art (etwa „Zinsen“) nicht mehr; sonst bleibt sie.
+  const excel = data.stands.find((s) => s.month === month)?.excel ?? null;
+  const changed = value !== null && (excel === null || excel.cents !== value.cents);
+  history.apply([{
+    type: 'setDepositStand', depositId: id, month, value, source: 'manual',
+    ...(changed ? { kind: null } : {}),
+  }]);
 }
 
 export function linkBooking(db: Db, history: LedgerHistory, id: number, transactionId: number, role: DepositRole): void {

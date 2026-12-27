@@ -43,6 +43,7 @@ function report(over: Partial<DepositReport> = {}): DepositReport {
     }],
     stands: [],
     interest: [],
+    names: ['Südbank'],
     ...over,
   } as unknown as DepositReport;
 }
@@ -562,6 +563,7 @@ describe('Fix-Runde: Seitenblatt bleibt beim gewählten Festgeld', () => {
   function twoDeposits(over: Partial<DepositReport> = {}): DepositReport {
     const row = report().deposits[0]!;
     return report({
+      names: ['Südbank', 'Nordbank'],
       deposits: [row, { ...row, deposit: NORD, maturity: '2027-06-01', stand: { cents: 900000, expression: null, kind: 'computed' } }],
       ...over,
     });
@@ -655,5 +657,76 @@ describe('Fix-Runde: Seitenblatt bleibt beim gewählten Festgeld', () => {
     await waitFor(() => expect(api.detail).toHaveBeenCalledWith(2, '2026-12'));
     expect(within(sheet).queryByRole('button', { name: 'Löschen' })).toBeNull();
     expect(within(sheet).queryByText('15.200,00 €')).toBeNull();
+  });
+});
+
+describe('Fix-Runde: Namen, Meldung, beendetes Festgeld, Tagesgeld-Blatt', () => {
+  const REPAY = { transactionId: 42, date: '2026-12-16', text: 'Rückzahlung Südbank', accountId: 1, cents: 1542000 };
+  const failingLink = () => Promise.reject(Object.assign(new Error('invalid'), { code: 'invalid_amount' }));
+  const dueDetail = () => detail({
+    due: true,
+    maturity: '2026-12-16',
+    suggestions: [{ role: 'repayment', date: '2026-12-16', candidates: [REPAY] }],
+  });
+
+  test('Betrag neu anlegen übergeht einen Namen, den ein beendetes Festgeld im Bericht belegt', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({
+      report: vi.fn(async (month: string) => report({ month, names: ['Südbank', 'Südbank 2'] })),
+      detail: vi.fn(async () => detail({
+        closeDate: '2026-12-16',
+        bookings: [{ transactionId: 42, role: 'repayment', date: '2026-12-16', text: 'Rückzahlung Südbank', accountId: 2, cents: 1542000 }],
+      })),
+    });
+    renderScreen(api);
+    const s = within(await openSheet(user));
+    await user.click(s.getByRole('button', { name: 'Betrag neu anlegen …' }));
+    const dialog = within(screen.getByRole('dialog'));
+    expect((dialog.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Südbank 3');
+  });
+
+  test('ein Monatswechsel räumt die Fehlermeldung aus dem Blatt', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({ detail: vi.fn(async () => dueDetail()), link: vi.fn(failingLink) });
+    const view = renderScreen(api);
+    const s = within(await openSheet(user));
+    await user.click(s.getByRole('button', { name: 'Verknüpfen' }));
+    expect(await s.findByRole('alert')).toBeTruthy();
+    view.rerender(screenEl(api, '2027-01'));
+    await waitFor(() => expect(sheetEl().querySelector('[role="alert"]')).toBeNull());
+  });
+
+  test('Schließen räumt die Fehlermeldung; beim erneuten Öffnen steht sie nicht mehr da', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({ detail: vi.fn(async () => dueDetail()), link: vi.fn(failingLink) });
+    renderScreen(api);
+    const s = within(await openSheet(user));
+    await user.click(s.getByRole('button', { name: 'Verknüpfen' }));
+    expect(await s.findByRole('alert')).toBeTruthy();
+    await user.click(s.getByRole('button', { name: 'Schließen' }));
+    await waitFor(() => expect(sheetEl().classList.contains('on')).toBe(false));
+    await user.click(await screen.findByRole('button', { name: /Südbank/ }));
+    await waitFor(() => expect(sheetEl().querySelector('.dep-sheet-stand')).not.toBeNull());
+    expect(sheetEl().querySelector('[role="alert"]')).toBeNull();
+  });
+
+  test('ein beendetes Festgeld zeigt weder „noch N Tage“ noch einen Fortschrittsbalken', async () => {
+    const user = userEvent.setup();
+    renderScreen(fakeApi({ detail: vi.fn(async () => detail({ closeDate: '2026-12-16' })) }));
+    const sheet = await openSheet(user);
+    expect(within(sheet).queryByText(/noch \d+ Tage/)).toBeNull();
+    expect(sheet.querySelector('.dep-prog')).toBeNull();
+  });
+
+  test('ein Tagesgeld-Blatt schließt, wenn das Konto nicht mehr da ist', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({
+      savings: vi.fn(async () => Promise.reject(Object.assign(new Error('gone'), { code: 'not_found' }))),
+    });
+    renderScreen(api);
+    await user.click(await screen.findByRole('button', { name: /Tagesgeld Nordbank/ }));
+    await waitFor(() => expect(api.savings).toHaveBeenCalled());
+    await waitFor(() => expect(document.querySelectorAll('aside.dep-sheet.on').length).toBe(0));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

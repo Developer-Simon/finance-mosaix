@@ -26,7 +26,13 @@ export function SavingsSheet({ selected, api, month, revision, onClose, onAccoun
   const { id, open, asideRef, dismiss } = useSheet(selected, onClose);
 
   const detail = useDetail<SavingsDetail | null>(
-    () => (id === null ? Promise.resolve(null) : api.savings(id, month)),
+    () => (id === null
+      ? Promise.resolve(null)
+      : api.savings(id, month).catch((err: unknown) => {
+        // Das Konto gibt es nicht mehr (etwa nach einem Wechsel des Buchs): das Blatt schließt still.
+        if ((err as { code?: unknown } | null)?.code === 'not_found') onClose();
+        throw err;
+      })),
     [id, month, revision],
     id,
   );

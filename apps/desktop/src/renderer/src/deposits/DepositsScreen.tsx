@@ -65,9 +65,13 @@ function Empty({ onAdd, onOpenImport }: { onAdd(): void; onOpenImport(): void })
 
 export function DepositsScreen({ bookId, api, ledger, balances, month, registerActions, onOpenImport, onChanged }: DepositsScreenProps) {
   useLocale();
-  const { report, error, history, change, revision } = useDeposits(api, ledger, month);
+  const { report, error, history, change, revision, historyRef } = useDeposits(api, ledger, month);
   const [selection, setSelection] = useState<Selection>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // Eine Meldung gehört zum Monat, in dem sie entstand.
+  useEffect(() => {
+    setActionError(null);
+  }, [month]);
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const toastSeq = useRef(0);
@@ -103,13 +107,20 @@ export function DepositsScreen({ bookId, api, ledger, balances, month, registerA
     commit(step).catch((err: unknown) => setActionError(errorText(err)));
   }, [commit]);
 
+  // Ohne Schritt im Verlauf tun Knopf, Tastatur und Meldung nichts.
+  const undo = useCallback(() => {
+    if (!historyRef.current.canUndo) return;
+    runChange(() => ledger.undo());
+  }, [historyRef, runChange, ledger]);
+  const redo = useCallback(() => {
+    if (!historyRef.current.canRedo) return;
+    runChange(() => ledger.redo());
+  }, [historyRef, runChange, ledger]);
+
   useEffect(() => {
-    registerActions({
-      undo: () => runChange(() => ledger.undo()),
-      redo: () => runChange(() => ledger.redo()),
-    });
+    registerActions({ undo, redo });
     return () => registerActions(null);
-  }, [registerActions, runChange, ledger]);
+  }, [registerActions, undo, redo]);
 
   // Ein Bericht gilt nur für seinen Monat. Beim Monatswechsel bleibt der letzte Bericht gedimmt stehen,
   // bis der neue da ist, so entsteht kein Flackern durch Leeren und Neuaufbauen.
@@ -156,10 +167,10 @@ export function DepositsScreen({ bookId, api, ledger, balances, month, registerA
   const message = actionError ?? error;
   const undoBar = (
     <div className="dep-undo">
-      <button type="button" className="btn icon-only" aria-label={t('ledger.undo')} title={`${t('ledger.undo')} (Strg+Z)`} disabled={!history.canUndo} onClick={() => runChange(() => ledger.undo())}>
+      <button type="button" className="btn icon-only" aria-label={t('ledger.undo')} title={`${t('ledger.undo')} (Strg+Z)`} disabled={!history.canUndo} onClick={undo}>
         <Icon name="undo" />
       </button>
-      <button type="button" className="btn icon-only" aria-label={t('ledger.redo')} title={`${t('ledger.redo')} (Strg+Umschalt+Z)`} disabled={!history.canRedo} onClick={() => runChange(() => ledger.redo())}>
+      <button type="button" className="btn icon-only" aria-label={t('ledger.redo')} title={`${t('ledger.redo')} (Strg+Umschalt+Z)`} disabled={!history.canRedo} onClick={redo}>
         <Icon name="redo" />
       </button>
     </div>
@@ -184,7 +195,7 @@ export function DepositsScreen({ bookId, api, ledger, balances, month, registerA
     />
   );
   const toastNode = (
-    <UndoToast toast={toast} onUndo={() => runChange(() => ledger.undo())} onDismiss={() => setToast(null)} />
+    <UndoToast toast={toast} onUndo={undo} onDismiss={() => setToast(null)} />
   );
 
   if (shown === null) {
@@ -202,7 +213,8 @@ export function DepositsScreen({ bookId, api, ledger, balances, month, registerA
     );
   }
 
-  const empty = shown.savings.length === 0 && shown.deposits.length === 0;
+  // Leer nur ohne Tagesgeldkonto und ohne Festgeld im Buch; frühere Monate zeigen beendete Festgelder.
+  const empty = shown.savings.length === 0 && shown.names.length === 0;
   return (
     <div className="deposits-page" aria-busy={stale || undefined}>
       <div className="content">
@@ -231,7 +243,7 @@ export function DepositsScreen({ bookId, api, ledger, balances, month, registerA
         month={month}
         today={shown.today}
         revision={revision}
-        names={shown.deposits.map((row) => row.deposit.name)}
+        names={shown.names}
         accountNames={accountNames}
         accounts={accounts}
         onClose={() => setSelection(null)}

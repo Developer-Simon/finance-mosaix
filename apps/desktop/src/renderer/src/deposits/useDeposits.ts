@@ -22,6 +22,8 @@ const NO_HISTORY: HistoryState = { canUndo: false, canRedo: false };
 export function useDeposits(api: DepositsApi, ledger: LedgerApi, month: string) {
   const [state, setState] = useState<DepositsState>({ report: null, error: null, history: NO_HISTORY, revision: 0 });
   const latest = useRef(0);
+  // Der zuletzt geladene Verlauf, synchron lesbar: direkt nach einem Schritt ist der State noch nicht neu gerendert.
+  const historyRef = useRef<HistoryState>(NO_HISTORY);
   // Der Monat, der gerade angezeigt wird; ein Schritt lädt ihn neu, auch wenn er während des Schritts gewechselt hat.
   const current = useRef(month);
   useLayoutEffect(() => {
@@ -48,6 +50,7 @@ export function useDeposits(api: DepositsApi, ledger: LedgerApi, month: string) 
   const loadHistory = useCallback(async (): Promise<void> => {
     try {
       const history = await ledger.history();
+      historyRef.current = history;
       setState((s) => ({ ...s, history }));
     } catch {
       // Ohne Verlauf bleiben die Knöpfe deaktiviert.
@@ -71,5 +74,5 @@ export function useDeposits(api: DepositsApi, ledger: LedgerApi, month: string) 
     }
   }, [load, loadHistory]);
 
-  return { ...state, change };
+  return { ...state, change, historyRef };
 }
