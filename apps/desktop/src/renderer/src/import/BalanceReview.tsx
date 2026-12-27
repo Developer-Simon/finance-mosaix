@@ -91,9 +91,10 @@ export function BalanceReview({ balances, decisions, onDecide, title, nameLabel,
                 </tr>
                 {diff !== undefined && (
                   <tr className="review-sub">
-                    <td colSpan={4}>
+                    <td />
+                    <td colSpan={3}>
                       <div className="review-kind">
-                        <span>{t('import.kind.diff', { value: `${diff > 0 ? '+' : ''}${formatCents(diff)}` })}</span>
+                        <span className="review-kind-value">{t('import.kind.diff', { value: `${diff > 0 ? '+' : ''}${formatCents(diff)}` })}</span>
                         <Segmented
                           label={t('import.kind.label', { name: b.name })}
                           value={kinds[b.key] ?? suggested ?? 'flow'}

@@ -79,7 +79,12 @@ function TermsFields({ draft, defaults, onChange }: { draft: TermsDraft; default
           onChange={(mode) => onChange({ ...draft, mode })}
         />
       </div>
-      {terms === 'invalid' && <p className="terms-note import-error">{t('import.terms.incomplete')}</p>}
+      {/* Solange noch getippt wird nur ein Hinweis; rot erst, wenn beides ausgefüllt und trotzdem falsch ist. */}
+      {terms === 'invalid' && (
+        <p className={`terms-note ${draft.rate.trim() !== '' && draft.maturity !== '' ? 'import-error' : 'import-hint'}`} role="status">
+          {t('import.terms.incomplete')}
+        </p>
+      )}
       {due !== null && due !== draft.maturity && <p className="terms-note import-hint">{t('import.terms.due', { date: due })}</p>}
     </div>
   );
