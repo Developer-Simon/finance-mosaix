@@ -1,3 +1,4 @@
+import { formatCents } from '@mosaix/core/money';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
@@ -286,14 +287,32 @@ describe('ReviewStep: Festgeld', () => {
     expect(props.onDecide).toHaveBeenCalledWith('deposit:2026-06#gone:festgeld a', 'end');
   });
 
-  test('outside zeigt den Hinweis zur Zuordnung', () => {
+  test('ohne alten Wert zeigt der Festgeld-Abschnitt den App-Wert als alten Wert', () => {
+    renderReview({
+      diffs: [{
+        ...diff,
+        rows: [],
+        counts: { ...diff.counts, new: 0, unchanged: 0, excel_changed: 0, app_changed: 0, conflict: 0 },
+        deposits: [deposit({
+          key: 'deposit:2026-06#a', name: 'Festgeld A', status: 'excel_changed', excel: { cents: 150100, expression: null },
+          app: { cents: 150000, expression: null }, base: null, defaultAction: 'take_excel', allowed: ['take_excel', 'keep_app'],
+        })],
+      }],
+    });
+
+    expect(document.querySelector('.review-amount .old')?.textContent).toBe(formatCents(150000));
+  });
+
+  test('outside zeigt den Hinweis und den Excel-Wert, wie der Core es liefert', () => {
     const outside = deposit({
-      key: 'deposit:2026-06#a', name: 'Festgeld A', status: 'new', defaultAction: 'add', allowed: ['add', 'skip'], outside: true,
+      key: 'deposit:2026-06#a', name: 'Festgeld A', status: 'app_changed', excel: { cents: 150100, expression: null },
+      app: { cents: 150000, expression: null }, base: null, defaultAction: 'keep_app', allowed: ['keep_app'], outside: true,
     });
     renderReview({
       diffs: [{ ...diff, rows: [], counts: { ...diff.counts, new: 0, unchanged: 0, excel_changed: 0, app_changed: 0, conflict: 0 }, deposits: [outside] }],
     });
 
     expect(screen.getByText(/Das Festgeld ist in diesem Monat beendet oder hat noch nicht begonnen/)).toBeTruthy();
+    expect(screen.getByText(`Excel: ${formatCents(150100)}`)).toBeTruthy();
   });
 });

@@ -12,6 +12,8 @@ interface Props {
   onDecide(key: string, action: RowAction): void;
   /** Überschrift des Abschnitts. */
   title: string;
+  /** Festgeld-Abschnitt: ohne alten Stand zeigt der Abschnitt den App-Wert als alten Wert. */
+  isDeposit?: boolean;
   /** Spaltenkopf der Namensspalte. */
   nameLabel: string;
   icon: IconName;
@@ -30,7 +32,7 @@ export function changedValue(now: string, before: string | undefined) {
 const amountOf = (value: { cents: number } | null): string => (value === null ? '' : formatCents(value.cents));
 
 /** Abschnitt für Kontostände oder Festgelder: nur Stände mit Status ≠ unchanged, mit Auswahl wie bei den Buchungen. */
-export function BalanceReview({ balances, decisions, onDecide, title, nameLabel, icon }: Props) {
+export function BalanceReview({ balances, decisions, onDecide, title, nameLabel, icon, isDeposit = false }: Props) {
   const visible = balances.filter((b) => b.status !== 'unchanged');
   if (visible.length === 0) return null;
 
@@ -51,7 +53,10 @@ export function BalanceReview({ balances, decisions, onDecide, title, nameLabel,
           {visible.map((b) => {
             const status = b.status as Exclude<DiffStatus, 'unchanged'>;
             const shown = status === 'app_changed' ? b.app : (b.excel ?? b.app);
-            const old = (status === 'excel_changed' || status === 'conflict') && b.base !== null ? amountOf(b.base) : undefined;
+            let old = (status === 'excel_changed' || status === 'conflict') && b.base !== null ? amountOf(b.base) : undefined;
+            if (isDeposit && (status === 'excel_changed' || status === 'conflict') && b.base === null && b.app !== null) {
+              old = amountOf(b.app);
+            }
 
             const choices: MenuChoice<RowAction | ''>[] = [];
             if (b.defaultAction === null) choices.push({ value: '', label: t('import.action.choose') });
@@ -92,6 +97,7 @@ export function BalanceReview({ balances, decisions, onDecide, title, nameLabel,
                   <tr className="review-sub">
                     <td colSpan={4} className="cut">
                       <div>{t('import.deposit.outside')}</div>
+                      <div>{t('import.excel', { value: amountOf(b.excel) })}</div>
                     </td>
                   </tr>
                 )}

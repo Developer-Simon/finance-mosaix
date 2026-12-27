@@ -218,6 +218,7 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
           title={t('import.deposits')}
           nameLabel={t('import.deposit.excel')}
           icon="ledger"
+          isDeposit
         />
         {bulkSkipped !== null && <p className="review-hint">{t('import.bulk.skipped', { n: bulkSkipped })}</p>}
       </section>
