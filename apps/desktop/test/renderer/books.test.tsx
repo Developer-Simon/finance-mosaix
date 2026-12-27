@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { AssistantApi } from '../../src/renderer/src/api/assistant';
 import { ApiError, type Api } from '../../src/renderer/src/api/client';
 import type { BalancesApi } from '../../src/renderer/src/api/balances';
+import type { DepositsApi } from '../../src/renderer/src/api/deposits';
 import type { ExportsApi } from '../../src/renderer/src/api/exports';
 import type { ImportsApi } from '../../src/renderer/src/api/imports';
 import type { LedgerApi } from '../../src/renderer/src/api/ledger';
@@ -24,6 +25,7 @@ const fakeApi = (over: Partial<Api> = {}): Api => ({
   imports: vi.fn(() => ({}) as ImportsApi),
   exports: vi.fn(() => ({}) as ExportsApi),
   balances: vi.fn(() => ({}) as BalancesApi),
+  deposits: vi.fn(() => ({}) as DepositsApi),
   statements: vi.fn(() => ({}) as StatementsApi),
   assistant: vi.fn(() => ({}) as AssistantApi),
   reports: vi.fn(() => ({ overview: () => new Promise(() => {}) }) as unknown as ReportsApi),

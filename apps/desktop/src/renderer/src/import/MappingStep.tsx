@@ -9,7 +9,7 @@ import {
   BankTargets, followAccountRename, hasBlankBankName, hasDuplicateBank, resolveBankTargets, type BookingOption,
 } from './BankTargets';
 import {
-  DepositTargets, depositTargetOf, hasBlankDepositName, hasDuplicateDeposit,
+  DepositTargets, depositTargetOf, hasBlankDepositName, duplicateDepositKind,
 } from './DepositTargets';
 import { termsOf, type TermsDraft } from './depositTerms';
 
@@ -248,7 +248,7 @@ export function MappingStep({
     && !hasBlankBankName(bankValues)
     && !hasDuplicateBank(bankValues)
     && !hasBlankDepositName(depositValues)
-    && !hasDuplicateDeposit(depositValues)
+    && duplicateDepositKind(depositValues) === null
     && !session.deposits.some((p) => 'create' in depositTargetOf(p, mapping.deposits)
       && termsOf(mapping.terms[p.name], termsDefaults(session, mapping, p)) === 'invalid');
 
@@ -415,6 +415,7 @@ export function MappingStep({
             proposals={session.deposits}
             chosen={mapping.deposits}
             options={session.depositOptions}
+            savingsOptions={session.savingsOptions}
             onPick={(name, target) => onMapping({ ...mapping, deposits: { ...mapping.deposits, [name]: target } })}
             drafts={mapping.terms}
             defaultsOf={(proposal) => termsDefaults(session, mapping, proposal)}

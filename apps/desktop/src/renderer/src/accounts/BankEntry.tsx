@@ -6,6 +6,7 @@ import { Icon } from '../shell/icons';
 import { type MenuChoice, SelectMenu } from '../ui/SelectMenu';
 import { KIND_ICON, kindChoices } from './bankKind';
 import { TextField } from './AccountEntry';
+import { RateField } from './RateField';
 
 /** Auswahlwert „Konto wählen“ (noch nichts gewählt). Konto-Ids sind immer positiv. */
 const NO_ACCOUNT = 0;
@@ -30,6 +31,8 @@ export interface BankEntryProps {
   onSeen(): void;
   /** Ändert das Bankkonto; liefert false bei Fehler. */
   onPatch(patch: BankAccountPatch): Promise<boolean>;
+  /** Ändert den Zinssatz des Bankkontos in Prozent als Text; leer löscht ihn. Liefert false bei Fehler. */
+  onRate(bankId: number, text: string): Promise<boolean>;
   /** Legt ein Buchungskonto mit diesem Bankkonto an; liefert false bei Fehler. */
   onCreateAccount(): Promise<boolean>;
   onDelete(): void;
@@ -38,7 +41,7 @@ export interface BankEntryProps {
 
 /** Ein Bankkonto unter seinem Buchungskonto (Gruppe) oder im Abschnitt „Ohne Zuordnung“. */
 export function BankEntry({
-  bank, index, hint, mergeTargets, unassigned, accounts, first, last, onMove, onSeen, onPatch, onCreateAccount, onDelete, onMerge,
+  bank, index, hint, mergeTargets, unassigned, accounts, first, last, onMove, onSeen, onPatch, onRate, onCreateAccount, onDelete, onMerge,
 }: BankEntryProps) {
   const [editing, setEditing] = useState(false);
   const toggleLabel = bank.archived ? t('balances.accounts.restore') : t('balances.accounts.archive');
@@ -114,6 +117,7 @@ export function BankEntry({
                 }}
               />
             </div>
+            {bank.kind === 'savings' && <RateField saved={bank.rateMilli} onSave={(text) => onRate(bank.id, text)} />}
             {mergeTargets.length > 0 && (
               <div className="field">
                 <SelectMenu

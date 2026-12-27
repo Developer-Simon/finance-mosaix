@@ -4,7 +4,7 @@ import path from 'node:path';
 import { expect, test } from 'vitest';
 import { openDatabase } from '../src/db/database';
 import { migrate } from '../src/db/migrations';
-import { BankAccountInUseError, DuplicateNameError, InvalidCategoryError, InvalidIbanError } from '../src/errors';
+import { BankAccountInUseError, DuplicateNameError, InvalidCategoryError, InvalidDepositError, InvalidIbanError } from '../src/errors';
 import { createCategory } from '../src/ledger/categories';
 import { rememberedCategoryId, setTransferCategory, TRANSFER_CATEGORY } from '../src/ledger/metaCategory';
 import { seedDefaults } from '../src/ledger/defaults';
@@ -98,4 +98,30 @@ test('the transfer category must be of kind transfer', () => {
   expect(() => setTransferCategory(db, expense.id)).toThrow(InvalidCategoryError);
   setTransferCategory(db, transfer.id);
   expect(rememberedCategoryId(db, TRANSFER_CATEGORY.key)).toBe(transfer.id);
+});
+
+test('the interest rate of a bank account is optional and survives a rename', () => {
+  const db = freshDb();
+  const tagesgeld = createBankAccount(db, { name: 'Tagesgeld' });
+  expect(tagesgeld.rateMilli).toBeNull();
+  const rated = updateBankAccount(db, tagesgeld.id, { rateMilli: 1800 });
+  expect(rated.rateMilli).toBe(1800);
+  expect(updateBankAccount(db, tagesgeld.id, { name: 'Tagesgeld neu' }).rateMilli).toBe(1800);
+  expect(updateBankAccount(db, tagesgeld.id, { rateMilli: null }).rateMilli).toBeNull();
+});
+
+test('the interest rate must be between 0 and 100000 as an integer', () => {
+  const db = freshDb();
+  const tagesgeld = createBankAccount(db, { name: 'Tagesgeld' });
+  for (const rateMilli of [-1, 100_001, 1.5]) {
+    expect(() => updateBankAccount(db, tagesgeld.id, { rateMilli })).toThrow(InvalidDepositError);
+  }
+});
+
+test('findBankAccountByExcelName returns the interest rate also via an alias', () => {
+  const db = freshDb();
+  const tagesgeld = createBankAccount(db, { name: 'Tagesgeld' });
+  updateBankAccount(db, tagesgeld.id, { rateMilli: 1800 });
+  updateBankAccount(db, tagesgeld.id, { name: 'Tagesgeld neu' });
+  expect(findBankAccountByExcelName(db, 'Tagesgeld')).toMatchObject({ id: tagesgeld.id, rateMilli: 1800 });
 });

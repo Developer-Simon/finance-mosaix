@@ -66,6 +66,8 @@ export interface ImportSession {
   deposits: DepositProposal[];
   /** Alle vorhandenen Festgelder für die Auswahl. */
   depositOptions: { id: number; name: string }[];
+  /** Vorhandene Tagesgeldkonten, denen ein Festgeld-Eintrag zugeordnet werden kann. */
+  savingsOptions: { id: number; name: string }[];
 }
 
 export interface PreviewBody {

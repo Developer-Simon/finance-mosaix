@@ -4,10 +4,13 @@ import { closeDateOf, interestOf, isDue, maturityOf, standAt } from './calc';
 import { savingsAccounts } from './savings';
 import type { SavingsAccount } from './savings';
 import { listDeposits } from './store';
+import { suggestLinks } from './suggest';
 import type { Deposit, DepositData, StandAt } from './types';
 
 export interface DepositReport {
   month: string;
+  /** Der Stichtag, unverändert vom Aufrufer. */
+  today: string;
   availableCents: number;
   /** false: ein Tagesgeldstand fehlt. */
   availableComplete: boolean;
@@ -19,7 +22,9 @@ export interface DepositReport {
   /** Festgeld, offen bis Ende des Folgejahres. */
   expectedCents: number;
   savings: { bankAccountId: number; name: string; rateMilli: number | null; standCents: number | null; receivedCents: number | null }[];
-  deposits: { deposit: Deposit; maturity: string | null; closeDate: string | null; due: boolean; stand: StandAt }[];
+  /** Namen aller Festgelder des Buchs, auch der beendeten ohne Stand in diesem Jahr; für „Name 2“ beim Neuanlegen. */
+  names: string[];
+  deposits: { deposit: Deposit; maturity: string | null; closeDate: string | null; due: boolean; stand: StandAt; /** Betrag der ersten vorgeschlagenen Rückzahlung, nur bei due, sonst null. */ suggestedCents: number | null; /** Erster Tag des ersten bekannten Monats. */ since: string | null }[];
   /** 12 Monate des Jahres. */
   stands: { month: string; savingsCents: number; depositCents: number }[];
   /** 24 Monate ab Januar. */
@@ -34,6 +39,21 @@ function byMaturity(a: { maturity: string | null; deposit: Deposit }, b: { matur
   if (a.maturity === null) return 1;
   if (b.maturity === null) return -1;
   return a.maturity < b.maturity ? -1 : 1;
+}
+
+/** Erster Monat, aus dem ein Stand oder eine Buchung bekannt ist; für den Zeitstrahl ohne Vertragsdaten. */
+function sinceOf(data: DepositData): string | null {
+  const months = [
+    ...data.stands.filter((s) => s.value !== null).map((s) => s.month),
+    ...data.links.map((l) => l.date.slice(0, 7)),
+  ].sort();
+  return months.length > 0 ? `${months[0]}-01` : null;
+}
+
+/** Betrag der ersten vorgeschlagenen Rückzahlung eines Festgelds. */
+function suggestedRepayment(db: Db, depositId: number): number | null {
+  const repayment = suggestLinks(db, depositId).find((s) => s.role === 'repayment');
+  return repayment?.candidates[0]?.cents ?? null;
 }
 
 /** Auswertung eines Monats: Tagesgeld und Festgeld, dazu Stände und Zinsen des Jahres. `today` kommt vom Aufrufer. */
@@ -77,11 +97,15 @@ export function depositReport(db: Db, month: string, today: string): DepositRepo
   const boundCents = depositRows.reduce((sum, row) => sum + row.stand.cents, 0);
   const dueCents = depositRows.filter((row) => row.due).reduce((sum, row) => sum + row.stand.cents, 0);
 
-  // Festgelder mit Stand im Jahr oder ohne Rückzahlung.
+  // Festgelder ohne Rückzahlung, im Jahr beendete und solche mit Stand im Jahr.
   const shownDeposits = depositRows
-    .filter((row) => row.closeDate === null || yearMonths.some((m) => standAt(row.data, m).cents !== 0))
+    .filter((row) => row.closeDate === null || row.closeDate.startsWith(`${year}-`)
+      || yearMonths.some((m) => standAt(row.data, m).cents !== 0))
     .sort(byMaturity)
-    .map(({ deposit, maturity, closeDate, due, stand }) => ({ deposit, maturity, closeDate, due, stand }));
+    .map(({ deposit, maturity, closeDate, due, stand, data }) => ({
+      deposit, maturity, closeDate, due, stand, since: sinceOf(data),
+      suggestedCents: due ? suggestedRepayment(db, deposit.id) : null,
+    }));
 
   const entries = deposits.flatMap((data) => interestOf(data, today));
   const receivedDeposit = (m: string): number => entries
@@ -113,6 +137,7 @@ export function depositReport(db: Db, month: string, today: string): DepositRepo
 
   return {
     month,
+    today,
     availableCents,
     availableComplete,
     boundCents,
@@ -120,6 +145,7 @@ export function depositReport(db: Db, month: string, today: string): DepositRepo
     receivedCents,
     expectedCents,
     savings: savingsRows,
+    names: deposits.map((data) => data.deposit.name),
     deposits: shownDeposits,
     stands,
     interest,

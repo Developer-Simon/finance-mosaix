@@ -85,7 +85,7 @@ test('proposals by alias, name, savings account and new', () => {
   createBankAccount(db, { name: 'Tagesgeld', kind: 'savings' });
   const p = proposeDeposits(db, [sheet('2026-06', [['account 05', 1], ['SÜDBANK', 1], ['tagesgeld', 1], ['Neu', 1]])]);
   expect(p.map((x) => [x.target, x.source])).toEqual([
-    [{ depositId: 1 }, 'saved'], [{ depositId: 2 }, 'name'], [{ skip: true }, 'savings'], [{ create: { name: 'Neu' } }, 'new']]);
+    [{ depositId: 1 }, 'saved'], [{ depositId: 2 }, 'name'], [{ savingsAccountId: 1 }, 'savings'], [{ create: { name: 'Neu' } }, 'new']]);
 });
 
 test('a name that is also in the balance check is skipped', () => {
@@ -275,4 +275,36 @@ test('the chosen kind is stored, drives the month row and survives undo and redo
   expect(listDeposits(db)).toEqual([]);
   h.redo();
   expect(read()).toEqual([[0, 1_000], [0, 50_000]]);
+});
+
+test('a fixed deposit entry can be imported as a new savings account', () => {
+  const sheets = [sheet('2026-01', [['Flex', 100_000]]), sheet('2026-02', [['Flex', 110_000]])];
+  const result = commit(sheets, {
+    deposits: { Flex: { createSavings: true } },
+    decisions: { 'balance:2026-01#flex': 'add', 'balance:2026-02#flex': 'add' },
+  });
+  expect([result.balances, result.deposits]).toEqual([2, 0]);
+  expect(listDeposits(db)).toEqual([]);
+  expect(db.prepare('SELECT name, kind FROM bank_accounts').all()).toEqual([{ name: 'Flex', kind: 'savings' }]);
+  expect(db.prepare('SELECT month, amount_cents FROM balance_checks ORDER BY month').all())
+    .toEqual([{ month: '2026-01', amount_cents: 100_000 }, { month: '2026-02', amount_cents: 110_000 }]);
+});
+
+test('an existing savings account is proposed and takes the stands without flagging other accounts', () => {
+  const other = createBankAccount(db, { name: 'Giro' });
+  h.apply([{ type: 'setBalance', bankAccountId: other.id, month: '2026-01', value: { cents: 1, expression: null }, source: 'excel', excel: { cents: 1, expression: null } }]);
+  const flex = createBankAccount(db, { name: 'Flex', kind: 'savings' });
+  const sheets = [sheet('2026-01', [['Flex', 100_000]])];
+  expect(proposeDeposits(db, sheets).map((p) => p.target)).toEqual([{ savingsAccountId: flex.id }]);
+  const preview = previewImport(db, {
+    workbook: { sheets, skipped: [], sha256: 'x' }, sheets: [{ name: '2026-01', month: '2026-01' }], columns: {}, accounts: {},
+  });
+  expect(preview[0]!.balances.map((r) => [r.name, r.bankAccountId, r.status])).toEqual([['Flex', flex.id, 'new']]);
+  expect(preview[0]!.deposits).toEqual([]);
+});
+
+test('a savings target that is no savings account is rejected', () => {
+  const giro = createBankAccount(db, { name: 'Flex' });
+  expect(() => commit([sheet('2026-01', [['Flex', 1]])], { deposits: { Flex: { createSavings: true } } })).toThrow();
+  expect(() => commit([sheet('2026-01', [['Flex', 1]])], { deposits: { Flex: { savingsAccountId: giro.id } } })).toThrow();
 });

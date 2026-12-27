@@ -33,6 +33,8 @@ const palette: Palette = {
   textMuted: '#666',
   line: '#ccc',
   series: ['#1', '#2', '#3', '#4', '#5', '#6'],
+  liquid: '#l',
+  fixed: '#f',
 };
 
 const EMPTY: Totals = { incomeCents: 0, expenseCents: 0, investedCents: 0 };

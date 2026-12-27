@@ -32,6 +32,8 @@ const palette: Palette = {
   textMuted: '#666',
   line: '#ccc',
   series: ['#1', '#2', '#3', '#4', '#5', '#6'],
+  liquid: '#l',
+  fixed: '#f',
 };
 
 // Farbe je Kategorie-ID (wie der Aufrufer sie aus categoryColorVar und palette.series baut).

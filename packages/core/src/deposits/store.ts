@@ -10,7 +10,7 @@ type Row = Record<string, unknown>;
 
 interface DepositRow {
   id: number; name: string; principal_cents: number | null; rate_milli: number | null; start_date: string | null;
-  term_months: number | null; interest_mode: InterestMode | null; closed_on: string | null; sort_order: number;
+  term_months: number | null; interest_mode: InterestMode | null; saving_cents: number | null; saving_every: 1 | 3 | 12 | null; closed_on: string | null; sort_order: number;
 }
 interface StandRow { kind: DepositStand['kind']; month: string; amount_cents: number | null; expression: string | null; source: StandSource; excel_cents: number | null; excel_expression: string | null }
 interface LinkRow { deposit_id: number; transaction_id: number; role: DepositRole; date: string; cents: number }
@@ -30,11 +30,18 @@ function assertCents(cents: number): void {
 
 export function assertTerms(terms: DepositTerms): void {
   assertCents(terms.principalCents);
-  if (terms.principalCents < 1) throw new InvalidDepositError('The principal must be positive.');
+  const { saving } = terms;
+  if (saving !== undefined) {
+    assertCents(saving.cents);
+    if (saving.cents < 1) throw new InvalidDepositError('The rate must be positive.');
+    if (![1, 3, 12].includes(saving.everyMonths)) throw new InvalidDepositError('The rhythm is invalid.');
+    if (terms.mode !== 'compound') throw new InvalidDepositError('A savings plan credits its interest yearly.');
+  }
+  if (saving === undefined && terms.principalCents < 1) throw new InvalidDepositError('The principal must be positive.');
   if (!Number.isInteger(terms.rateMilli) || terms.rateMilli < 0 || terms.rateMilli > 100_000) {
     throw new InvalidDepositError('The interest rate is invalid.');
   }
-  if (!Number.isInteger(terms.months) || terms.months < 1 || terms.months > 360) throw new InvalidDepositError('The term is invalid.');
+  if (!Number.isInteger(terms.months) || terms.months < (saving === undefined ? 1 : 0) || terms.months > 360) throw new InvalidDepositError('The term is invalid.');
   if (!isIsoDate(terms.start)) throw new InvalidDepositError('The start date is invalid.');
   if (!INTEREST_MODES.includes(terms.mode)) throw new InvalidDepositError('The interest mode is invalid.');
 }
@@ -49,7 +56,10 @@ const toDeposit = (row: DepositRow): Deposit => ({
   terms: row.principal_cents === null || row.rate_milli === null || row.start_date === null
     || row.term_months === null || row.interest_mode === null
     ? null
-    : { principalCents: row.principal_cents, rateMilli: row.rate_milli, start: row.start_date, months: row.term_months, mode: row.interest_mode },
+    : {
+      principalCents: row.principal_cents, rateMilli: row.rate_milli, start: row.start_date, months: row.term_months, mode: row.interest_mode,
+      ...(row.saving_cents !== null && row.saving_every !== null ? { saving: { cents: row.saving_cents, everyMonths: row.saving_every } } : {}),
+    },
   closedOn: row.closed_on,
   sortOrder: row.sort_order,
 });
@@ -111,7 +121,8 @@ export function saveDepositAlias(db: Db, name: string, depositId: number): void 
 
 export const isDepositOp = (op: LedgerOp | DepositOp): op is DepositOp =>
   op.type === 'saveDeposit' || op.type === 'deleteDeposit' || op.type === 'setDepositStand'
-  || op.type === 'linkDeposit' || op.type === 'unlinkDeposit' || op.type === 'setDepositAlias';
+  || op.type === 'linkDeposit' || op.type === 'unlinkDeposit' || op.type === 'setDepositAlias'
+  || op.type === 'linkNewBooking' || op.type === 'depositToSavings' || op.type === 'savingsToDeposit';
 
 /**
  * Umfang der Festgelder eines Batches: Ids aus den Operationen, die Festgelder der betroffenen Buchungen
@@ -186,11 +197,12 @@ function saveDeposit(db: Db, op: Extract<DepositOp, { type: 'saveDeposit' }>): v
   const values = [
     name, terms?.principalCents ?? null, terms?.rateMilli ?? null, terms?.start ?? null,
     terms?.months ?? null, terms?.mode ?? null, op.closedOn,
+    terms?.saving?.cents ?? null, terms?.saving?.everyMonths ?? null,
   ];
   if (current) {
     db.prepare(
       `UPDATE deposits SET name = ?, principal_cents = ?, rate_milli = ?, start_date = ?, term_months = ?,
-              interest_mode = ?, closed_on = ? WHERE id = ?`,
+              interest_mode = ?, closed_on = ?, saving_cents = ?, saving_every = ? WHERE id = ?`,
     ).run(...values, op.depositId);
     if (current.name !== name) {
       // Der alte Name bleibt als Alias erhalten, damit alte Excel-Zeilen zugeordnet werden.
@@ -199,8 +211,8 @@ function saveDeposit(db: Db, op: Extract<DepositOp, { type: 'saveDeposit' }>): v
   } else {
     const sortOrder = (db.prepare('SELECT COALESCE(MAX(sort_order), 0) + 1 AS next FROM deposits').get() as { next: number }).next;
     db.prepare(
-      `INSERT INTO deposits (id, name, principal_cents, rate_milli, start_date, term_months, interest_mode, closed_on, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO deposits (id, name, principal_cents, rate_milli, start_date, term_months, interest_mode, closed_on, saving_cents, saving_every, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(op.depositId, ...values, sortOrder);
   }
   // Ein Alias, der jetzt dem Namen entspricht, wird entfernt. Nur bei Neuanlage oder geändertem Namen,
@@ -248,8 +260,8 @@ function setDepositAlias(db: Db, op: Extract<DepositOp, { type: 'setDepositAlias
   saveDepositAlias(db, op.name.trim(), op.depositId);
 }
 
-/** Schreibt eine Festgeld-Operation. Liest keine Operations-Id. */
-export function applyDepositOp(db: Db, op: DepositOp): void {
+/** Schreibt eine Festgeld-Operation. Liest keine Operations-Id. Umwandlungen laufen über convert.ts. */
+export function applyDepositOp(db: Db, op: Exclude<DepositOp, { type: 'linkNewBooking' | 'depositToSavings' | 'savingsToDeposit' }>): void {
   if (op.type === 'saveDeposit') saveDeposit(db, op);
   else if (op.type === 'deleteDeposit') {
     const result = db.prepare('DELETE FROM deposits WHERE id = ?').run(op.depositId);

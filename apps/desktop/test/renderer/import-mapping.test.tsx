@@ -32,6 +32,7 @@ const session: ImportSession = {
   bankAccounts: [],
   deposits: [],
   depositOptions: [],
+  savingsOptions: [],
 };
 
 const ledger = {
@@ -246,7 +247,7 @@ const depositOptions = [{ id: 4, name: 'Tagesgeld 2025' }, { id: 5, name: 'Festg
 /** Sitzung mit Festgeld-Vorschlägen: ein neues, ein vorhandenes und eines aus der Kontostandkontrolle. */
 function withDeposits(deposits: ImportSession['deposits']): ImportsApi {
   return fakeApi({
-    upload: vi.fn(async () => ({ ...structuredClone(session), deposits, depositOptions })),
+    upload: vi.fn(async () => ({ ...structuredClone(session), deposits, depositOptions, savingsOptions: [{ id: 9, name: 'Extra-Konto' }] })),
   });
 }
 
@@ -276,6 +277,31 @@ describe('ImportScreen: Festgeld-Zuordnung', () => {
       'imp-1',
       expect.objectContaining({ deposits: expect.objectContaining({ Zinsbrief: { depositId: 4 } }) }),
     );
+  });
+
+  test.each([
+    ['Tagesgeld: Extra-Konto', { savingsAccountId: 9 }],
+    ['Als neues Tagesgeld', { createSavings: true }],
+  ])('„%s“ wird als Tagesgeld-Ziel übergeben', async (option, target) => {
+    const api = withDeposits([{ name: 'Zinsbrief', target: { create: { name: 'Zinsbrief' } }, source: 'new', sheet: 'Juni 2026', cents: 1000 }]);
+    const user = await openMapping(api);
+    const row = screen.getByText('Zinsbrief', { selector: 'td' }).closest('tr') as HTMLElement;
+    await user.click(within(row).getByRole('button', { name: /^Ziel:/ }));
+    await user.click(screen.getByRole('option', { name: option }));
+    expect(within(row).queryByRole('textbox')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Weiter' }));
+    expect(api.preview).toHaveBeenCalledWith(
+      'imp-1',
+      expect.objectContaining({ deposits: expect.objectContaining({ Zinsbrief: target }) }),
+    );
+  });
+
+  test('zwei Einträge auf dasselbe Tagesgeld blockieren Weiter', async () => {
+    const entry = (name: string) => ({ name, target: { savingsAccountId: 9 }, source: 'savings' as const, sheet: 'Juni 2026', cents: 1000 });
+    await openMapping(withDeposits([entry('Zinsbrief'), entry('Extra')]));
+    expect(screen.getByRole('alert').textContent).toBe('Zwei Einträge zeigen auf dasselbe Tagesgeld.');
+    expect((screen.getByRole('button', { name: 'Weiter' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByText('Steht schon unter Kontostände und würde sonst doppelt zählen.')).toBeNull();
   });
 
   test('Überspringen wird als skip übergeben', async () => {

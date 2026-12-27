@@ -5,3 +5,6 @@ export * from './suggest';
 export * from './savings';
 export * from './report';
 export * from './monthRow';
+export * from './detail';
+export * from './actions';
+export * from './convert';

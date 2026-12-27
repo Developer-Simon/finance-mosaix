@@ -1026,6 +1026,32 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "required": [
+              "savingsAccountId"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "savingsAccountId": {
+                "type": "integer"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "createSavings"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "createSavings": {
+                "enum": [
+                  true
+                ]
+              }
+            }
           }
         ]
       },
@@ -1348,7 +1374,8 @@
           "accounts",
           "bankAccounts",
           "deposits",
-          "depositOptions"
+          "depositOptions",
+          "savingsOptions"
         ],
         "additionalProperties": false,
         "properties": {
@@ -1412,6 +1439,25 @@
             }
           },
           "depositOptions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "savingsOptions": {
             "type": "array",
             "items": {
               "type": "object",
@@ -2117,7 +2163,8 @@
           "kind",
           "accountId",
           "sortOrder",
-          "archived"
+          "archived",
+          "rateMilli"
         ],
         "additionalProperties": false,
         "properties": {
@@ -2158,6 +2205,12 @@
           },
           "archived": {
             "type": "boolean"
+          },
+          "rateMilli": {
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         }
       },
@@ -4140,6 +4193,610 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "DepositTerms": {
+        "type": "object",
+        "required": [
+          "principalCents",
+          "rateMilli",
+          "start",
+          "months",
+          "mode"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "principalCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000000000
+          },
+          "rateMilli": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "start": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "months": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 360
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "end",
+              "compound",
+              "payout"
+            ]
+          },
+          "saving": {
+            "type": "object",
+            "required": [
+              "cents",
+              "everyMonths"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "cents": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000000000
+              },
+              "everyMonths": {
+                "type": "integer",
+                "enum": [
+                  1,
+                  3,
+                  12
+                ]
+              }
+            }
+          }
+        }
+      },
+      "Deposit": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "terms",
+          "closedOn",
+          "sortOrder"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "terms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DepositTerms"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closedOn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sortOrder": {
+            "type": "integer"
+          }
+        }
+      },
+      "StandAt": {
+        "type": "object",
+        "required": [
+          "cents",
+          "expression",
+          "kind"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "cents": {
+            "type": "integer"
+          },
+          "expression": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "computed",
+              "manual",
+              "excel"
+            ]
+          }
+        }
+      },
+      "LinkCandidate": {
+        "type": "object",
+        "required": [
+          "transactionId",
+          "date",
+          "text",
+          "accountId",
+          "cents"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "transactionId": {
+            "type": "integer"
+          },
+          "date": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "accountId": {
+            "type": "integer"
+          },
+          "cents": {
+            "type": "integer"
+          }
+        }
+      },
+      "DepositReport": {
+        "type": "object",
+        "required": [
+          "month",
+          "today",
+          "availableCents",
+          "availableComplete",
+          "boundCents",
+          "dueCents",
+          "receivedCents",
+          "expectedCents",
+          "savings",
+          "names",
+          "deposits",
+          "stands",
+          "interest"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+          },
+          "today": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "availableCents": {
+            "type": "integer"
+          },
+          "availableComplete": {
+            "type": "boolean"
+          },
+          "boundCents": {
+            "type": "integer"
+          },
+          "dueCents": {
+            "type": "integer"
+          },
+          "receivedCents": {
+            "type": "integer"
+          },
+          "expectedCents": {
+            "type": "integer"
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "savings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "bankAccountId",
+                "name",
+                "rateMilli",
+                "standCents",
+                "receivedCents"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "bankAccountId": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "rateMilli": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "standCents": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "receivedCents": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "deposits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "deposit",
+                "maturity",
+                "closeDate",
+                "due",
+                "stand",
+                "suggestedCents",
+                "since"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "deposit": {
+                  "$ref": "#/components/schemas/Deposit"
+                },
+                "maturity": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "closeDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "due": {
+                  "type": "boolean"
+                },
+                "stand": {
+                  "$ref": "#/components/schemas/StandAt"
+                },
+                "suggestedCents": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "since": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "stands": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "month",
+                "savingsCents",
+                "depositCents"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "month": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                },
+                "savingsCents": {
+                  "type": "integer"
+                },
+                "depositCents": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "interest": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "month",
+                "savingsCents",
+                "depositCents",
+                "expectedCents"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "month": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                },
+                "savingsCents": {
+                  "type": "integer"
+                },
+                "depositCents": {
+                  "type": "integer"
+                },
+                "expectedCents": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      },
+      "DepositDetail": {
+        "type": "object",
+        "required": [
+          "deposit",
+          "month",
+          "maturity",
+          "closeDate",
+          "due",
+          "totalInterestCents",
+          "stand",
+          "months",
+          "bookings",
+          "suggestions"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "deposit": {
+            "$ref": "#/components/schemas/Deposit"
+          },
+          "month": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+          },
+          "maturity": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "closeDate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "due": {
+            "type": "boolean"
+          },
+          "totalInterestCents": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "stand": {
+            "$ref": "#/components/schemas/StandAt"
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "month",
+                "stand",
+                "editable"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "month": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                },
+                "stand": {
+                  "$ref": "#/components/schemas/StandAt"
+                },
+                "editable": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "bookings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "transactionId",
+                "role",
+                "date",
+                "text",
+                "accountId",
+                "cents"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "transactionId": {
+                  "type": "integer"
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "interest",
+                    "repayment"
+                  ]
+                },
+                "date": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "accountId": {
+                  "type": "integer"
+                },
+                "cents": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "role",
+                "date",
+                "candidates"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "interest",
+                    "repayment"
+                  ]
+                },
+                "date": {
+                  "type": "string"
+                },
+                "candidates": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LinkCandidate"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "SavingsDetail": {
+        "type": "object",
+        "required": [
+          "bankAccountId",
+          "name",
+          "month",
+          "rateMilli",
+          "standCents",
+          "receivedCents",
+          "interest",
+          "interestGap"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "bankAccountId": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "month": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+          },
+          "rateMilli": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "standCents": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "receivedCents": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "interest": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "month",
+                "cents"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "month": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                },
+                "cents": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "interestGap": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "no_account",
+              "shared",
+              null
+            ]
+          }
+        }
+      },
+      "DepositCreated": {
+        "type": "object",
+        "required": [
+          "id",
+          "canUndo",
+          "canRedo"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "canUndo": {
+            "type": "boolean"
+          },
+          "canRedo": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DepositDue": {
+        "type": "object",
+        "required": [
+          "count"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "type": "integer"
           }
         }
       }
@@ -6716,6 +7373,14 @@
                       "integer",
                       "null"
                     ]
+                  },
+                  "rateMilli": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 100000
                   }
                 }
               }
@@ -6948,6 +7613,14 @@
                       "integer",
                       "null"
                     ]
+                  },
+                  "rateMilli": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 100000
                   },
                   "sortOrder": {
                     "type": "integer"
@@ -7860,6 +8533,1512 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HistoryState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/deposits": {
+      "get": {
+        "operationId": "getDepositReport",
+        "summary": "Liefert die Auswertung eines Monats: Tagesgeld, Festgeld, Stände und Zinsen.",
+        "tags": [
+          "deposits"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            },
+            "in": "query",
+            "name": "month",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Die Festgeld-Auswertung",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepositReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createDeposit",
+        "summary": "Legt ein Festgeld mit Vertragsdaten an.",
+        "tags": [
+          "deposits"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "terms"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  "terms": {
+                    "type": "object",
+                    "required": [
+                      "principalCents",
+                      "rateMilli",
+                      "start",
+                      "months",
+                      "mode"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "principalCents": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100000000000
+                      },
+                      "rateMilli": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100000
+                      },
+                      "start": {
+                        "type": "string",
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                      },
+                      "months": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 360
+                      },
+                      "mode": {
+                        "type": "string",
+                        "enum": [
+                          "end",
+                          "compound",
+                          "payout"
+                        ]
+                      },
+                      "saving": {
+                        "type": "object",
+                        "required": [
+                          "cents",
+                          "everyMonths"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "cents": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100000000000
+                          },
+                          "everyMonths": {
+                            "type": "integer",
+                            "enum": [
+                              1,
+                              3,
+                              12
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Das angelegte Festgeld",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepositCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/deposits/due": {
+      "get": {
+        "operationId": "getDueDeposits",
+        "summary": "Zählt die fälligen Festgelder ohne Rückzahlung.",
+        "tags": [
+          "deposits"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Die Anzahl",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepositDue"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/deposits/candidates": {
+      "get": {
+        "operationId": "searchDepositBookings",
+        "summary": "Sucht unverknüpfte Buchungen nach Text, Notiz oder Betrag. Korrekturen fehlen.",
+        "tags": [
+          "deposits"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "q",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Die Treffer, neueste zuerst",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Die Treffer, neueste zuerst",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LinkCandidate"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/deposits/{depositId}": {
+      "get": {
+        "operationId": "getDeposit",
+        "summary": "Liefert ein Festgeld mit Stand, Buchungen und Vorschlägen für einen Monat.",
+        "tags": [
+          "deposits"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            },
+            "in": "query",
+            "name": "month",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "depositId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Die Einzelheiten des Festgelds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepositDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateDeposit",
+        "summary": "Ändert Name, Vertragsdaten oder Schlusstag eines Festgelds.",
+        "tags": [
+          "deposits"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "terms",
+                  "closedOn"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  "terms": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "principalCents",
+                          "rateMilli",
+                          "start",
+                          "months",
+                          "mode"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "principalCents": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 100000000000
+                          },
+                          "rateMilli": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 100000
+                          },
+                          "start": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          },
+                          "months": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 360
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "end",
+                              "compound",
+                              "payout"
+                            ]
+                          },
+                          "saving": {
+                            "type": "object",
+                            "required": [
+                              "cents",
+                              "everyMonths"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "cents": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100000000000
+                              },
+                              "everyMonths": {
+                                "type": "integer",
+                                "enum": [
+                                  1,
+                                  3,
+                                  12
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "closedOn": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "depositId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Der Historienzustand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteDeposit",
+        "summary": "Löscht ein Festgeld samt Ständen und Verknüpfungen. Die Buchungen bleiben.",
+        "tags": [
+          "deposits"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "depositId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Der Historienzustand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/deposits/{depositId}/stands/{month}": {
+      "put": {
+        "operationId": "setDepositStand",
+        "summary": "Setzt den Stand eines Festgelds im Monat. Ein leerer Betrag nimmt den Stand weg.",
+        "tags": [
+          "deposits"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "input"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "input": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "depositId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            },
+            "in": "path",
+            "name": "month",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Der Historienzustand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/deposits/{depositId}/links/{transactionId}": {
+      "put": {
+        "operationId": "linkDepositBooking",
+        "summary": "Verknüpft eine Buchung mit einem Festgeld. Eine Buchung gehört zu höchstens einem Festgeld.",
+        "tags": [
+          "deposits"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "role"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "interest",
+                      "repayment"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "depositId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "transactionId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Der Historienzustand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "unlinkDepositBooking",
+        "summary": "Löst eine Buchung von einem Festgeld. Die Buchung selbst bleibt.",
+        "tags": [
+          "deposits"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "depositId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "transactionId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Der Historienzustand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/deposits/{depositId}/virtual-opening": {
+      "post": {
+        "operationId": "bookVirtualDepositOpening",
+        "summary": "Bucht eine Anlage, die nie auf einem Konto ankommt: Einnahme und Anlage, verknüpft mit dem Festgeld.",
+        "tags": [
+          "deposits"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "date",
+                  "amount",
+                  "accountId",
+                  "text",
+                  "incomeCategoryId",
+                  "investCategoryId"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "date": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "accountId": {
+                    "type": "integer"
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "incomeCategoryId": {
+                    "type": "integer"
+                  },
+                  "investCategoryId": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "depositId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Der Historienzustand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/deposits/{depositId}/to-savings": {
+      "post": {
+        "operationId": "convertDepositToSavings",
+        "summary": "Wandelt ein Festgeld ohne Laufzeit in ein Tagesgeldkonto um. Die Id ist die des Bankkontos.",
+        "tags": [
+          "deposits"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "month"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "month": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "depositId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Das neue Tagesgeldkonto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepositCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/savings/{bankAccountId}/to-deposit": {
+      "post": {
+        "operationId": "convertSavingsToDeposit",
+        "summary": "Wandelt ein Tagesgeldkonto ohne Kontoauszüge in ein Festgeld ohne Laufzeit um.",
+        "tags": [
+          "deposits"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "bankAccountId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Das neue Festgeld",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepositCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/savings/{bankAccountId}": {
+      "get": {
+        "operationId": "getSavingsDetail",
+        "summary": "Liefert ein Tagesgeldkonto mit Stand und Zinsen von Januar bis zum Monat.",
+        "tags": [
+          "deposits"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            },
+            "in": "query",
+            "name": "month",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "bankAccountId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Die Einzelheiten des Tagesgeldkontos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavingsDetail"
                 }
               }
             }

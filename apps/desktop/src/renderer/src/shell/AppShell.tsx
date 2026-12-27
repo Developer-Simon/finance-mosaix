@@ -13,6 +13,8 @@ import { TrendScreen } from '../reports/TrendScreen';
 import { FlowScreen } from '../reports/FlowScreen';
 import { ExportScreen } from '../export/ExportScreen';
 import { BalancesScreen } from '../balances/BalancesScreen';
+import { DepositsScreen } from '../deposits/DepositsScreen';
+import { useDue } from '../deposits/useDue';
 import { MonthPicker } from './MonthPicker';
 import { SettingsModal } from './SettingsModal';
 import { Sidebar } from './Sidebar';
@@ -32,13 +34,14 @@ function ExportPage({ api, bookId }: { api: Api; bookId: string }) {
 }
 
 /** Erst auf der Kontostandsseite wird die Kontostand-API erzeugt; so bleiben Shells ohne sie lauffähig. */
-function BalancesPage({ api, bookId, month, ledger, registerActions, onOpenLedger }: {
+function BalancesPage({ api, bookId, month, ledger, registerActions, onOpenLedger, onOpenImport }: {
   api: Api;
   bookId: string;
   month: string;
   ledger: LedgerApi;
   registerActions(actions: LedgerActions | null): void;
   onOpenLedger(): void;
+  onOpenImport(): void;
 }) {
   const balancesApi = useMemo(() => api.balances(bookId), [api, bookId]);
   return (
@@ -49,6 +52,33 @@ function BalancesPage({ api, bookId, month, ledger, registerActions, onOpenLedge
       month={month}
       registerActions={registerActions}
       onOpenLedger={onOpenLedger}
+      onOpenImport={onOpenImport}
+    />
+  );
+}
+
+/** Erst auf der Festgeldseite werden die Festgeld- und Kontostand-APIs erzeugt; so bleiben Shells ohne sie lauffähig. */
+function DepositsPage({ api, bookId, month, ledger, registerActions, onOpenImport, onChanged }: {
+  api: Api;
+  bookId: string;
+  month: string;
+  ledger: LedgerApi;
+  registerActions(actions: LedgerActions | null): void;
+  onOpenImport(): void;
+  onChanged(): void;
+}) {
+  const depositsApi = useMemo(() => api.deposits(bookId), [api, bookId]);
+  const balancesApi = useMemo(() => api.balances(bookId), [api, bookId]);
+  return (
+    <DepositsScreen
+      bookId={bookId}
+      api={depositsApi}
+      ledger={ledger}
+      balances={balancesApi}
+      month={month}
+      registerActions={registerActions}
+      onOpenImport={onOpenImport}
+      onChanged={onChanged}
     />
   );
 }
@@ -74,7 +104,10 @@ type Props = {
   bookSwitcher: ReactNode;
 };
 
-const MONTH_SCREENS: ReadonlySet<ScreenId> = new Set(['overview', 'ledger', 'balances', 'trend', 'flow']);
+const MONTH_SCREENS: ReadonlySet<ScreenId> = new Set(['overview', 'ledger', 'balances', 'deposits', 'trend', 'flow']);
+
+const NO_DOTS: ReadonlySet<ScreenId> = new Set();
+const DUE_DOTS: ReadonlySet<ScreenId> = new Set(['deposits']);
 
 // Die Buchungsseite wechselt den Monat nicht selbst; ihre Meldung „Buchung nach … verschoben“ reicht.
 const keepMonth = (): void => {};
@@ -90,6 +123,7 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
     actions.current = a;
   }, []);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
+  const { due, refresh: refreshDue } = useDue(api, bookId, active);
 
   // Assistent: Text, offene Fläche und Prüfungsbezug liegen hier, damit sie Bildschirmwechsel überleben.
   const assistant = useAssistant(api, bookId);
@@ -196,6 +230,7 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
           <Sidebar
             active={active}
             onNavigate={setActive}
+            dots={due ? DUE_DOTS : NO_DOTS}
             bookSwitcher={bookSwitcher}
             bookName={bookName}
             encrypted={bookEncrypted}
@@ -240,8 +275,20 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
                   ledger={ctx.api}
                   registerActions={registerActions}
                   onOpenLedger={() => setActive('ledger')}
+                  onOpenImport={() => setActive('import')}
                 />
               </div>
+            ) : active === 'deposits' ? (
+              <DepositsPage
+                key={bookId}
+                api={api}
+                bookId={bookId}
+                month={month}
+                ledger={ctx.api}
+                registerActions={registerActions}
+                onOpenImport={() => setActive('import')}
+                onChanged={refreshDue}
+              />
             ) : active === 'categories' ? (
               <div className="content">
                 <CategoriesScreen api={ctx.api} />

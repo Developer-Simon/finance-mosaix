@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { MAX_ABS_CENTS } from '@mosaix/core/money';
 
 /** Version der API-Beschreibung. Bewusst nicht die App-Version, damit openapi.json nur bei echten API-Änderungen wechselt. */
 export const API_VERSION = '1';
@@ -431,6 +432,18 @@ const depositTarget = {
       additionalProperties: false,
       properties: { skip: { const: true } },
     },
+    {
+      type: 'object',
+      required: ['savingsAccountId'],
+      additionalProperties: false,
+      properties: { savingsAccountId: { type: 'integer' } },
+    },
+    {
+      type: 'object',
+      required: ['createSavings'],
+      additionalProperties: false,
+      properties: { createSavings: { const: true } },
+    },
   ],
 } as const;
 
@@ -473,7 +486,7 @@ const importSheet = {
 const importSession = {
   $id: 'ImportSession',
   type: 'object',
-  required: ['importId', 'fileName', 'sheets', 'skipped', 'columns', 'accounts', 'bankAccounts', 'deposits', 'depositOptions'],
+  required: ['importId', 'fileName', 'sheets', 'skipped', 'columns', 'accounts', 'bankAccounts', 'deposits', 'depositOptions', 'savingsOptions'],
   additionalProperties: false,
   properties: {
     importId: { type: 'string' },
@@ -493,6 +506,15 @@ const importSession = {
     bankAccounts: { type: 'array', items: { $ref: 'BankProposal#' } },
     deposits: { type: 'array', items: { $ref: 'DepositProposal#' } },
     depositOptions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['id', 'name'],
+        additionalProperties: false,
+        properties: { id: { type: 'integer' }, name: { type: 'string' } },
+      },
+    },
+    savingsOptions: {
       type: 'array',
       items: {
         type: 'object',
@@ -812,7 +834,7 @@ const bankKind = { type: 'string', enum: ['giro', 'savings', 'broker_cash'] } as
 const bankAccount = {
   $id: 'BankAccount',
   type: 'object',
-  required: ['id', 'name', 'iban', 'institution', 'kind', 'accountId', 'sortOrder', 'archived'],
+  required: ['id', 'name', 'iban', 'institution', 'kind', 'accountId', 'sortOrder', 'archived', 'rateMilli'],
   additionalProperties: false,
   properties: {
     id: { type: 'integer' },
@@ -823,6 +845,7 @@ const bankAccount = {
     accountId: nullableInt,
     sortOrder: { type: 'integer' },
     archived: { type: 'boolean' },
+    rateMilli: nullableInt,
   },
 } as const;
 
@@ -1515,6 +1538,241 @@ const assistantView = {
   },
 } as const;
 
+// Festgeld: Eingabe- und Antwortschemas. Grenzen wie im Kern (assertTerms, MAX_ABS_CENTS).
+const isoDate = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' } as const;
+
+/** Vertragsdaten eines Festgelds. Ohne $id, damit Routen es als Body-Schema einbinden können. */
+export const depositTermsSchema = {
+  type: 'object',
+  required: ['principalCents', 'rateMilli', 'start', 'months', 'mode'],
+  additionalProperties: false,
+  properties: {
+    // 0 nur beim Sparplan; das prüft der Core zusammen mit der Laufzeit.
+    principalCents: { type: 'integer', minimum: 0, maximum: MAX_ABS_CENTS },
+    rateMilli: { type: 'integer', minimum: 0, maximum: 100000 },
+    start: isoDate,
+    months: { type: 'integer', minimum: 0, maximum: 360 },
+    mode: { type: 'string', enum: ['end', 'compound', 'payout'] },
+    saving: {
+      type: 'object',
+      required: ['cents', 'everyMonths'],
+      additionalProperties: false,
+      properties: {
+        cents: { type: 'integer', minimum: 1, maximum: MAX_ABS_CENTS },
+        everyMonths: { type: 'integer', enum: [1, 3, 12] },
+      },
+    },
+  },
+} as const;
+
+const depositTerms = { $id: 'DepositTerms', ...depositTermsSchema } as const;
+
+const deposit = {
+  $id: 'Deposit',
+  type: 'object',
+  required: ['id', 'name', 'terms', 'closedOn', 'sortOrder'],
+  additionalProperties: false,
+  properties: {
+    id: { type: 'integer' },
+    name: { type: 'string' },
+    terms: { anyOf: [{ $ref: 'DepositTerms#' }, { type: 'null' }] },
+    closedOn: nullableString,
+    sortOrder: { type: 'integer' },
+  },
+} as const;
+
+const standAt = {
+  $id: 'StandAt',
+  type: 'object',
+  required: ['cents', 'expression', 'kind'],
+  additionalProperties: false,
+  properties: {
+    cents: cents,
+    expression: nullableString,
+    kind: { type: 'string', enum: ['computed', 'manual', 'excel'] },
+  },
+} as const;
+
+const linkCandidate = {
+  $id: 'LinkCandidate',
+  type: 'object',
+  required: ['transactionId', 'date', 'text', 'accountId', 'cents'],
+  additionalProperties: false,
+  properties: {
+    transactionId: { type: 'integer' },
+    date: { type: 'string' },
+    text: { type: 'string' },
+    accountId: { type: 'integer' },
+    cents: cents,
+  },
+} as const;
+
+const depositReport = {
+  $id: 'DepositReport',
+  type: 'object',
+  required: [
+    'month', 'today', 'availableCents', 'availableComplete', 'boundCents', 'dueCents', 'receivedCents', 'expectedCents',
+    'savings', 'names', 'deposits', 'stands', 'interest',
+  ],
+  additionalProperties: false,
+  properties: {
+    month: monthPattern,
+    today: isoDate,
+    availableCents: cents,
+    availableComplete: { type: 'boolean' },
+    boundCents: cents,
+    dueCents: cents,
+    receivedCents: cents,
+    expectedCents: cents,
+    names: { type: 'array', items: { type: 'string' } },
+    savings: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['bankAccountId', 'name', 'rateMilli', 'standCents', 'receivedCents'],
+        additionalProperties: false,
+        properties: {
+          bankAccountId: { type: 'integer' },
+          name: { type: 'string' },
+          rateMilli: nullableInt,
+          standCents: nullableInt,
+          receivedCents: nullableInt,
+        },
+      },
+    },
+    deposits: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['deposit', 'maturity', 'closeDate', 'due', 'stand', 'suggestedCents', 'since'],
+        additionalProperties: false,
+        properties: {
+          deposit: { $ref: 'Deposit#' },
+          maturity: nullableString,
+          closeDate: nullableString,
+          due: { type: 'boolean' },
+          stand: { $ref: 'StandAt#' },
+          suggestedCents: nullableInt,
+          since: nullableString,
+        },
+      },
+    },
+    stands: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['month', 'savingsCents', 'depositCents'],
+        additionalProperties: false,
+        properties: { month: monthPattern, savingsCents: cents, depositCents: cents },
+      },
+    },
+    interest: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['month', 'savingsCents', 'depositCents', 'expectedCents'],
+        additionalProperties: false,
+        properties: { month: monthPattern, savingsCents: cents, depositCents: cents, expectedCents: cents },
+      },
+    },
+  },
+} as const;
+
+const depositDetail = {
+  $id: 'DepositDetail',
+  type: 'object',
+  required: ['deposit', 'month', 'maturity', 'closeDate', 'due', 'totalInterestCents', 'stand', 'months', 'bookings', 'suggestions'],
+  additionalProperties: false,
+  properties: {
+    deposit: { $ref: 'Deposit#' },
+    month: monthPattern,
+    maturity: nullableString,
+    closeDate: nullableString,
+    due: { type: 'boolean' },
+    totalInterestCents: nullableInt,
+    stand: { $ref: 'StandAt#' },
+    months: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['month', 'stand', 'editable'],
+        additionalProperties: false,
+        properties: { month: monthPattern, stand: { $ref: 'StandAt#' }, editable: { type: 'boolean' } },
+      },
+    },
+    bookings: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['transactionId', 'role', 'date', 'text', 'accountId', 'cents'],
+        additionalProperties: false,
+        properties: {
+          transactionId: { type: 'integer' },
+          role: { type: 'string', enum: ['open', 'interest', 'repayment'] },
+          date: { type: 'string' },
+          text: { type: 'string' },
+          accountId: { type: 'integer' },
+          cents: cents,
+        },
+      },
+    },
+    suggestions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['role', 'date', 'candidates'],
+        additionalProperties: false,
+        properties: {
+          role: { type: 'string', enum: ['open', 'interest', 'repayment'] },
+          date: { type: 'string' },
+          candidates: { type: 'array', items: { $ref: 'LinkCandidate#' } },
+        },
+      },
+    },
+  },
+} as const;
+
+const savingsDetail = {
+  $id: 'SavingsDetail',
+  type: 'object',
+  required: ['bankAccountId', 'name', 'month', 'rateMilli', 'standCents', 'receivedCents', 'interest', 'interestGap'],
+  additionalProperties: false,
+  properties: {
+    bankAccountId: { type: 'integer' },
+    name: { type: 'string' },
+    month: monthPattern,
+    rateMilli: nullableInt,
+    standCents: nullableInt,
+    receivedCents: nullableInt,
+    interest: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['month', 'cents'],
+        additionalProperties: false,
+        properties: { month: monthPattern, cents: cents },
+      },
+    },
+    interestGap: { type: ['string', 'null'], enum: ['no_account', 'shared', null] },
+  },
+} as const;
+
+const depositCreated = {
+  $id: 'DepositCreated',
+  type: 'object',
+  required: ['id', 'canUndo', 'canRedo'],
+  additionalProperties: false,
+  properties: { id: { type: 'integer' }, canUndo: { type: 'boolean' }, canRedo: { type: 'boolean' } },
+} as const;
+
+const depositDue = {
+  $id: 'DepositDue',
+  type: 'object',
+  required: ['count'],
+  additionalProperties: false,
+  properties: { count: { type: 'integer' } },
+} as const;
+
 export const SCHEMAS = [
   error, bookInfo, account, category, categoryNode, line, transaction, ledgerOp, batchResult, historyState,
   categoryKeySchema, accountKeySchema, sheetIssue, categoryTarget, accountTarget, columnProposal, accountProposal,
@@ -1527,6 +1785,7 @@ export const SCHEMAS = [
   combineCheck,
   ruleInput, suggestionRule, learnedEntry, ruleOverview,
   assistantStatus, assistantView, scopeSample,
+  depositTerms, deposit, standAt, linkCandidate, depositReport, depositDetail, savingsDetail, depositCreated, depositDue,
 ] as const;
 
 export function registerSchemas(app: FastifyInstance): void {

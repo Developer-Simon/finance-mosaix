@@ -10,6 +10,7 @@ import { LedgerHistory } from '../src/ledger/history';
 import { createBankAccount, updateBankAccount } from '../src/balances';
 import { savingsAccounts } from '../src/deposits/savings';
 import { depositReport } from '../src/deposits/report';
+import { dueCount } from '../src/deposits/detail';
 import type { DepositTerms } from '../src/deposits/types';
 
 const freshDb = (): Db => {
@@ -120,4 +121,34 @@ test('an archived savings account leaves the later months', () => {
   h.apply([{ type: 'setBalance', bankAccountId: savingsBank, month: '2026-03', value: { cents: 600_000, expression: null }, source: 'manual' }]);
   updateBankAccount(db, savingsBank, { accountId: null, archived: true });
   expect(depositReport(db, '2026-06', '2026-12-23')).toMatchObject({ availableComplete: true, savings: [] });
+});
+
+test('the report names today and suggests the repayment of a due deposit', () => {
+  saveDeposit(1, 'Festgeld END', TERMS_END);
+  expect(depositReport(db, '2026-12', '2026-12-23')).toMatchObject({ today: '2026-12-23' });
+  expect(depositReport(db, '2026-12', '2026-12-23').deposits[0]).toMatchObject({ suggestedCents: null });
+  h.apply([{ type: 'create', input: { date: '2026-12-16', accountId: giroAccount, text: 'Rückzahlung', lines: [{ categoryId: null, amountCents: 1_542_000 }] } }]);
+  expect(depositReport(db, '2026-12', '2026-12-23').deposits[0]).toMatchObject({ suggestedCents: 1_542_000 });
+  expect(dueCount(db, '2026-12-23')).toBe(1);
+});
+
+test('the report names every deposit, also a closed one that is not shown', () => {
+  saveDeposit(1, 'Festgeld END', TERMS_END);
+  h.apply([{ type: 'saveDeposit', depositId: 2, name: 'Altes Festgeld', terms: TERMS_COMPOUND, closedOn: '2025-06-30' }]);
+  const report = depositReport(db, '2026-12', '2026-12-23');
+  expect(report.deposits.map((row) => row.deposit.name)).toEqual(['Festgeld END']);
+  expect([...report.names].sort()).toEqual(['Altes Festgeld', 'Festgeld END']);
+});
+
+test('a deposit closed in the shown year stays listed, also when no month end has a stand', () => {
+  h.apply([{ type: 'saveDeposit', depositId: 2, name: 'Altes Festgeld', terms: TERMS_COMPOUND, closedOn: '2026-01-05' }]);
+  expect(depositReport(db, '2026-12', '2026-12-23').deposits.map((row) => row.deposit.name)).toEqual(['Altes Festgeld']);
+  expect(depositReport(db, '2027-01', '2027-01-23').deposits).toEqual([]);
+});
+
+test('each row names the first month known from a stand or a booking', () => {
+  h.apply([{ type: 'saveDeposit', depositId: 1, name: 'Aus Excel', terms: null, closedOn: null }]);
+  expect(depositReport(db, '2026-12', '2026-12-23').deposits[0]!.since).toBeNull();
+  h.apply([{ type: 'setDepositStand', depositId: 1, month: '2026-03', value: { cents: 100, expression: null }, source: 'manual' }]);
+  expect(depositReport(db, '2026-12', '2026-12-23').deposits[0]!.since).toBe('2026-03-01');
 });

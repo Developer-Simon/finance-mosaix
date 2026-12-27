@@ -11,6 +11,8 @@ import {
 import type { ImportStatementsOp, StatementSnapshot } from '../statements/store';
 import { applyDepositOp, depositScope, isDepositOp, restoreDeposits, snapshotDeposits } from '../deposits/store';
 import type { DepositSnapshot } from '../deposits/store';
+import { applyConvertOp, restoreBanks, snapshotBanks } from '../deposits/convert';
+import type { BankSnapshot } from '../deposits/convert';
 import type { DepositOp } from '../deposits/types';
 import type { BatchResult, ImportSourceInput, LedgerOp, LinkRef } from './types';
 
@@ -23,6 +25,7 @@ interface Step {
   stateScope: StateScope; stateBefore: StateSnapshot; stateAfter: StateSnapshot;
   statementsBefore: StatementSnapshot; statementsAfter: StatementSnapshot;
   depositsBefore: DepositSnapshot; depositsAfter: DepositSnapshot;
+  banksBefore: BankSnapshot; banksAfter: BankSnapshot;
 }
 
 const placeholders = (n: number) => Array.from({ length: n }, () => '?').join(', ');
@@ -47,8 +50,10 @@ function snapshot(db: Db, ids: readonly number[]): Snapshot {
 }
 
 /** Stellt Buchungen und Stände aus den Snapshots wieder her. IDs mit null werden gelöscht. */
-function restore(db: Db, snap: Snapshot, scope: StateScope, state: StateSnapshot, statements: StatementSnapshot, deposits: DepositSnapshot): void {
+function restore(db: Db, snap: Snapshot, scope: StateScope, state: StateSnapshot, statements: StatementSnapshot, deposits: DepositSnapshot, banks: BankSnapshot): void {
   db.transaction((): void => {
+    // Bankkonten zuerst: Stände und Auszüge verweisen auf sie.
+    restoreBanks(db, banks);
     restoreState(db, scope, state);
     clearStatements(db, statements);
     const ids = [...snap.keys()];
@@ -140,6 +145,8 @@ export class LedgerHistory {
       const depositIds = depositScope(db, ops, affected);
       const depositsBefore = snapshotDeposits(db, depositIds);
       const scope = stateScope(ops);
+      const bankIds = ops.flatMap((op) => (op.type === 'savingsToDeposit' ? [op.bankAccountId] : []));
+      const banksBefore = snapshotBanks(db, bankIds);
       const stateBefore = snapshotState(db, scope);
       const created: number[] = [];
       const pendingLinks: { lineId: number; ref: LinkRef }[] = [];
@@ -191,7 +198,19 @@ export class LedgerHistory {
       for (const link of pendingLinks) linkLine(db, link.lineId, link.ref);
       const statementIds = [...statementScopeBefore.statementIds];
       for (const op of importOps) statementIds.push(...applyStatementImport(db, op, created));
-      for (const op of depositOps) applyDepositOp(db, op);
+      for (const op of depositOps) {
+        if (op.type === 'depositToSavings' || op.type === 'savingsToDeposit') {
+          const bankId = applyConvertOp(db, op);
+          if (bankId !== null) {
+            banksBefore.set(bankId, null);
+            bankIds.push(bankId);
+          }
+        } else if (op.type === 'linkNewBooking') {
+          applyDepositOp(db, { type: 'linkDeposit', depositId: op.depositId, transactionId: created[op.create]!, role: op.role });
+        } else {
+          applyDepositOp(db, op);
+        }
+      }
       const touched = unique([...affected, ...created]);
       const after = snapshot(db, closure(db, touched));
       for (const id of after.keys()) {
@@ -203,8 +222,9 @@ export class LedgerHistory {
       }
       const stateAfter = snapshotState(db, scope);
       const depositsAfter = snapshotDeposits(db, depositIds);
+      const banksAfter = snapshotBanks(db, bankIds);
       this.push({
-        before, after, stateScope: scope, stateBefore, stateAfter, statementsBefore, statementsAfter, depositsBefore, depositsAfter,
+        before, after, stateScope: scope, stateBefore, stateAfter, statementsBefore, statementsAfter, depositsBefore, depositsAfter, banksBefore, banksAfter,
       });
       return {
         created,
@@ -221,7 +241,7 @@ export class LedgerHistory {
   undo(): BatchResult {
     const step = this.undoStack.pop();
     if (!step) throw new NothingToUndoError();
-    restore(this.db, step.before, step.stateScope, step.stateBefore, step.statementsBefore, step.depositsBefore);
+    restore(this.db, step.before, step.stateScope, step.stateBefore, step.statementsBefore, step.depositsBefore, step.banksBefore);
     this.redoStack.push(step);
     return summarize(step.before);
   }
@@ -229,7 +249,7 @@ export class LedgerHistory {
   redo(): BatchResult {
     const step = this.redoStack.pop();
     if (!step) throw new NothingToUndoError();
-    restore(this.db, step.after, step.stateScope, step.stateAfter, step.statementsAfter, step.depositsAfter);
+    restore(this.db, step.after, step.stateScope, step.stateAfter, step.statementsAfter, step.depositsAfter, step.banksAfter);
     this.undoStack.push(step);
     this.trim();
     return summarize(step.after);

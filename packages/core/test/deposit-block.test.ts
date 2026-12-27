@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import ExcelJS from 'exceljs';
 import { expect, test } from 'vitest';
 import { parseWorkbook } from '../src/import';
 import { buildWorkbook } from './fixtures/build';
@@ -87,4 +88,41 @@ test('a deposit named Festgeld with a value does not end the fixed deposit block
   ]);
   const s = (await parseWorkbook(data)).sheets[0]!;
   expect(s.deposits!.map((d) => [d.name, d.cents])).toEqual([['Festgeld', 20_000], ['Zweites', 30_000]]);
+});
+
+test('formulas filled down (shared formulas) keep every row', async () => {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Februar 2026');
+  [HEAD_MAIN, HEAD, [1, 'A', 5], END].forEach((row) => ws.addRow(row));
+  ws.getCell('H6').value = 'Festgeld:';
+  ['A', 'B', 'C'].forEach((name, i) => { ws.getCell(`H${7 + i}`).value = `Festgeld ${name}`; });
+  ws.fillFormula('J7:J9', "'Januar 2026'!J7", [101, 201, 301]);
+  const s = (await parseWorkbook(new Uint8Array(await wb.xlsx.writeBuffer()))).sheets[0]!;
+  expect(s.deposits!.map((d) => [d.name, d.cents])).toEqual([['Festgeld A', 10_100], ['Festgeld B', 20_100], ['Festgeld C', 30_100]]);
+  expect(s.issues.map((i) => i.code)).toEqual(['formula_cached', 'formula_cached', 'formula_cached']);
+});
+
+test('the older heading „Sparen:“ starts the block and ends the balance check', async () => {
+  const data = await buildWorkbook([
+    HEAD_MAIN, HEAD, [1, 'A', 5], END, [],
+    at(8, 'Kontostandkontrolle:'),
+    [...at(8, 'Bank X'), null, 100],
+    at(8, 'Sparen:'),
+    [...at(8, 'Festgeld A'), null, 900],
+  ]);
+  const s = (await parseWorkbook(data)).sheets[0]!;
+  expect(s.balances!.map((b) => b.name)).toEqual(['Bank X']);
+  expect(s.deposits!.map((d) => [d.name, d.cents])).toEqual([['Festgeld A', 90_000]]);
+});
+
+test('a bank account named Sparen without a balance is no block marker', async () => {
+  const data = await buildWorkbook([
+    HEAD_MAIN, HEAD, [1, 'A', 5], END, [],
+    at(8, 'Kontostandkontrolle:'),
+    at(8, 'Sparen'),
+    [...at(8, 'Bank Y'), null, 300],
+  ]);
+  const s = (await parseWorkbook(data)).sheets[0]!;
+  expect(s.balances!.map((b) => b.name)).toEqual(['Bank Y']);
+  expect(s.deposits).toBeNull();
 });

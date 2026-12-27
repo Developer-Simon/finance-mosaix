@@ -30,6 +30,7 @@ test('bank account CRUD', async () => {
     accountId: 1,
     sortOrder: expect.any(Number),
     archived: false,
+    rateMilli: null,
   });
   const bankId = created.json().id;
   expect((await req(app, 'GET', `/api/books/${id}/bank-accounts`)).json()).toEqual([created.json()]);
@@ -38,8 +39,14 @@ test('bank account CRUD', async () => {
   expect(patched.statusCode).toBe(200);
   expect(patched.json()).toMatchObject({ id: bankId, name: 'Giro', archived: true });
 
+  const rated = await req(app, 'PATCH', `/api/books/${id}/bank-accounts/${bankId}`, { rateMilli: 1800 });
+  expect(rated.json()).toMatchObject({ rateMilli: 1800 });
+  expect((await req(app, 'GET', `/api/books/${id}/bank-accounts`)).json()[0]).toMatchObject({ rateMilli: 1800 });
+  expect((await req(app, 'PATCH', `/api/books/${id}/bank-accounts/${bankId}`, { rateMilli: -1 })).statusCode).toBe(400);
+
   expect((await req(app, 'DELETE', `/api/books/${id}/bank-accounts/${bankId}`)).statusCode).toBe(204);
   expect((await req(app, 'GET', `/api/books/${id}/bank-accounts`)).json()).toEqual([]);
+  expect((await req(app, 'POST', `/api/books/${id}/bank-accounts`, { name: 'Zins', rateMilli: 2750 })).json()).toMatchObject({ rateMilli: 2750 });
 });
 
 test('enter balances, split, correct and undo over HTTP', async () => {

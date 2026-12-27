@@ -1,6 +1,6 @@
 import type { Db } from '../db/database';
 import {
-  BankAccountInUseError, DuplicateNameError, InvalidIbanError, NotFoundError,
+  BankAccountInUseError, DuplicateNameError, InvalidDepositError, InvalidIbanError, NotFoundError,
 } from '../errors';
 import { normalizeName } from '../ledger/accounts';
 
@@ -15,6 +15,8 @@ export interface BankAccount {
   accountId: number | null;
   sortOrder: number;
   archived: boolean;
+  /** Zinssatz in Tausendstel Prozent (2750 = 2,75 %), null ohne Zinssatz. */
+  rateMilli: number | null;
 }
 
 export interface BankAccountInput {
@@ -23,6 +25,7 @@ export interface BankAccountInput {
   institution?: string | null;
   kind?: BankAccountKind;
   accountId?: number | null;
+  rateMilli?: number | null;
 }
 
 interface BankAccountRow {
@@ -34,9 +37,10 @@ interface BankAccountRow {
   account_id: number | null;
   sort_order: number;
   archived: number;
+  rate_milli: number | null;
 }
 
-const COLUMNS = 'id, name, iban, institution, kind, account_id, sort_order, archived';
+const COLUMNS = 'id, name, iban, institution, kind, account_id, sort_order, archived, rate_milli';
 
 const toBankAccount = (row: BankAccountRow): BankAccount => ({
   id: row.id,
@@ -47,7 +51,17 @@ const toBankAccount = (row: BankAccountRow): BankAccount => ({
   accountId: row.account_id,
   sortOrder: row.sort_order,
   archived: row.archived === 1,
+  rateMilli: row.rate_milli,
 });
+
+/** Zinssatz 0 bis 100 % in Tausendstel Prozent, ganzzahlig; null ist „ohne Zinssatz“. */
+function checkRate(rateMilli: number | null): number | null {
+  if (rateMilli === null) return null;
+  if (!Number.isInteger(rateMilli) || rateMilli < 0 || rateMilli > 100_000) {
+    throw new InvalidDepositError('The interest rate is invalid.');
+  }
+  return rateMilli;
+}
 
 /** Entfernt Leerzeichen, macht Großbuchstaben und prüft die IBAN mit Mod-97. Leer ergibt null. */
 export function normalizeIban(iban: string | null | undefined): string | null {
@@ -97,14 +111,15 @@ export function createBankAccount(db: Db, input: BankAccountInput): BankAccount 
   const iban = normalizeIban(input.iban);
   const institution = input.institution?.trim() || null;
   const accountId = input.accountId ?? null;
+  const rateMilli = checkRate(input.rateMilli ?? null);
   assertNameFree(db, name, null);
   assertIbanFree(db, iban, null);
   assertLedgerAccountExists(db, accountId);
   const { next } = db.prepare('SELECT COALESCE(MAX(sort_order), 0) + 1 AS next FROM bank_accounts').get() as { next: number };
   const id = Number(db.prepare(
-    `INSERT INTO bank_accounts (name, iban, institution, kind, account_id, sort_order)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-  ).run(name, iban, institution, input.kind ?? 'giro', accountId, next).lastInsertRowid);
+    `INSERT INTO bank_accounts (name, iban, institution, kind, account_id, sort_order, rate_milli)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(name, iban, institution, input.kind ?? 'giro', accountId, next, rateMilli).lastInsertRowid);
   // Ein neues Konto übernimmt den Excel-Namen, den vorher ein Alias trug.
   clearAlias(db, name);
   return toBankAccount(db.prepare(`SELECT ${COLUMNS} FROM bank_accounts WHERE id = ?`).get(id) as BankAccountRow);
@@ -131,6 +146,7 @@ export function updateBankAccount(
   const accountId = patch.accountId === undefined ? row.account_id : patch.accountId;
   const sortOrder = patch.sortOrder ?? row.sort_order;
   const archived = patch.archived === undefined ? row.archived : patch.archived ? 1 : 0;
+  const rateMilli = patch.rateMilli === undefined ? row.rate_milli : checkRate(patch.rateMilli);
   assertNameFree(db, name, id);
   assertIbanFree(db, iban, id);
   assertLedgerAccountExists(db, accountId);
@@ -140,10 +156,10 @@ export function updateBankAccount(
   }
   clearAlias(db, name);
   db.prepare(
-    `UPDATE bank_accounts SET name = ?, iban = ?, institution = ?, kind = ?, account_id = ?, sort_order = ?, archived = ?
+    `UPDATE bank_accounts SET name = ?, iban = ?, institution = ?, kind = ?, account_id = ?, sort_order = ?, archived = ?, rate_milli = ?
      WHERE id = ?`,
-  ).run(name, iban, institution, kind, accountId, sortOrder, archived, id);
-  return toBankAccount({ id, name, iban, institution, kind, account_id: accountId, sort_order: sortOrder, archived });
+  ).run(name, iban, institution, kind, accountId, sortOrder, archived, rateMilli, id);
+  return toBankAccount({ id, name, iban, institution, kind, account_id: accountId, sort_order: sortOrder, archived, rate_milli: rateMilli });
 }
 
 /** Löscht ein Bankkonto ohne Kontostände und ohne Kontoauszüge. Konten mit Daten bleiben erhalten. */
@@ -160,7 +176,7 @@ export function deleteBankAccount(db: Db, id: number): void {
 export function findBankAccountByExcelName(db: Db, name: string): BankAccount | null {
   const clean = name.trim();
   const viaAlias = db.prepare(
-    `SELECT b.id, b.name, b.iban, b.institution, b.kind, b.account_id, b.sort_order, b.archived
+    `SELECT b.id, b.name, b.iban, b.institution, b.kind, b.account_id, b.sort_order, b.archived, b.rate_milli
        FROM bank_account_aliases a JOIN bank_accounts b ON b.id = a.bank_account_id
       WHERE a.source_name = ? COLLATE NOCASE`,
   ).get(clean) as BankAccountRow | undefined;

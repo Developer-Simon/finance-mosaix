@@ -11,7 +11,8 @@
     "./months": "./src/analytics/months.ts",
     "./statements": "./src/statements/index.ts",
     "./suggestions": "./src/suggestions/index.ts",
-    "./assistant": "./src/assistant/index.ts"
+    "./assistant": "./src/assistant/index.ts",
+    "./deposits": "./src/deposits/calc.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

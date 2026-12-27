@@ -1,23 +1,24 @@
 /* ── Kontostände ───────────────────────────────────────────────────────── */
-.balances { display: flex; flex-direction: column; gap: 16px; padding: 14px 24px 28px; overflow: auto; min-height: 0; max-width: 1040px; }
+.balances { display: flex; flex-direction: column; gap: 16px; max-width: 1080px; }
 .balances-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .balances-undo, .balances-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .btn.with-icon { display: inline-flex; align-items: center; gap: 6px; }
 .btn.with-icon .icon, .balances-dialog .btn.primary .icon { width: 14px; height: 14px; }
-.balances-dialog .btn.primary, .balances-empty .btn.primary { display: inline-flex; align-items: center; gap: 6px; }
+.balances-dialog .btn.primary { display: inline-flex; align-items: center; gap: 6px; }
 .balances .btn.icon-only .icon, .balances-dialog .btn.icon-only .icon { width: 15px; height: 15px; }
 
-/* Kennzahlen */
-.balances-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.stat { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px 15px; border-radius: 14px; background: var(--surface);
+/* Kennzahlen: eine Karte mit drei Spalten */
+.balances-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-radius: 14px; overflow: hidden; background: var(--surface);
   box-shadow: 0 0 0 .5px var(--line-strong), 0 1px 2px rgba(0,0,0,.04); }
+.stat { display: flex; flex-direction: column; gap: 4px; padding: 18px 20px; }
+.stat + .stat { border-left: 1px solid var(--line); }
 .stat-label { font-size: 12px; font-weight: 500; color: var(--text-2); }
-.stat-value { display: inline-flex; align-items: center; gap: 6px; font-size: 24px; font-weight: 600; letter-spacing: -.02em; line-height: 1.15;
+.stat-value { display: inline-flex; align-items: center; gap: 6px; font-size: 30px; font-weight: 650; letter-spacing: -.028em; line-height: 1.1;
   font-variant-numeric: tabular-nums; }
 .stat-value .icon { width: 20px; height: 20px; stroke-width: 2; }
-.stat.diff.ok { background: var(--income-soft); box-shadow: none; }
+.stat.diff.ok { background: var(--income-soft); }
 .stat.diff.ok .stat-value, .stat.diff.ok .stat-label { color: var(--income); }
-.stat.diff.off { background: var(--warn-soft); box-shadow: none; }
+.stat.diff.off { background: var(--warn-soft); }
 .stat.diff.off .stat-value, .stat.diff.off .stat-label { color: var(--warn); }
 .stat-bar { display: block; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .stat-bar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); transform-origin: left center; }
@@ -32,16 +33,16 @@
 .balances-hints li.correction .icon { color: var(--warn); }
 
 /* Leerer Zustand */
-.balances-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 48px 16px; text-align: center;
+.balances-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 64px 16px; text-align: center;
   color: var(--text-2); border-radius: 14px; border: 1.5px dashed var(--line-strong); }
-.balances-empty p { margin: 0; }
-.balances-empty-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
-.balances-empty-icon .icon { width: 22px; height: 22px; }
+.balances-empty b { color: var(--text); }
+.balances-empty p { margin: 0; max-width: 46ch; }
+.balances-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 
 /* Tabelle als Karte */
 .balances-card { border-radius: 14px; background: var(--surface); overflow: hidden; box-shadow: 0 0 0 .5px var(--line-strong), 0 1px 2px rgba(0,0,0,.04); }
 .balances-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.balances-table th, .balances-table td { padding: 8px 14px; text-align: left; vertical-align: middle; }
+.balances-table th, .balances-table td { padding: 8px 18px; text-align: left; vertical-align: middle; }
 .balances-table .num { text-align: right; }
 .balances-table thead th { padding-top: 11px; padding-bottom: 9px; color: var(--text-2); font-weight: 500; font-size: 12px; border-bottom: 1px solid var(--line); }
 .balances-table tbody + tbody { border-top: 1px solid var(--line); }
@@ -51,9 +52,9 @@
 /* Bankname unter dem Kontonamen, wenn er vom Kontonamen abweicht */
 .balances-bankname { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--text-2); }
 .balances-row td { height: 38px; }
-.balances-row td:first-child { padding-left: 28px; color: var(--text-2); }
+.balances-row td:first-child { padding-left: 32px; color: var(--text-2); }
 .balances-row + .balances-row td { border-top: 1px solid var(--line); }
-.balances-none { color: var(--text-2); padding-left: 28px; font-style: italic; }
+.balances-none { color: var(--text-2); padding-left: 32px; font-style: italic; }
 .balances-table tfoot th, .balances-table tfoot td { padding-top: 12px; padding-bottom: 12px; font-weight: 600; border-top: 1px solid var(--line-strong); }
 .balances-reconcile { margin-left: 10px; font-size: 12px; padding: 2px 9px; }
 .balances-reconcile .icon { width: 13px; height: 13px; }
@@ -81,9 +82,7 @@
 
 /* Auftreten: Gruppen und Konten gestaffelt, einmal beim Laden */
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.balances.intro .balances-stats .stat { animation: rise 320ms var(--ease-out) backwards; }
-.balances.intro .balances-stats .stat:nth-child(2) { animation-delay: 40ms; }
-.balances.intro .balances-stats .stat:nth-child(3) { animation-delay: 80ms; }
+.balances.intro .balances-stats { animation: rise 320ms var(--ease-out) backwards; }
 .balances.intro .balances-card { animation: rise 340ms var(--ease-out) 60ms backwards; }
 /* Während des Monatswechsels bleibt der alte Stand unverändert sichtbar (kein Flackern), ist aber nicht bedienbar */
 .balances.stale { pointer-events: none; }
