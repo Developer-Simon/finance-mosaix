@@ -291,3 +291,43 @@ describe('Fest- & Tagesgeld: Rückgängig', () => {
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
   });
 });
+
+describe('Fest- & Tagesgeld: Schritt während des Monatswechsels', () => {
+  test('nach einem Schritt wird der aktuelle Monat geladen, nicht der aus dem Schritt-Aufruf', async () => {
+    const api = fakeDeposits();
+    let finishUndo: (state: { canUndo: boolean; canRedo: boolean }) => void = () => {};
+    const ledger = {
+      history: vi.fn(async () => ({ canUndo: true, canRedo: false })),
+      undo: vi.fn(() => new Promise<{ canUndo: boolean; canRedo: boolean }>((resolve) => {
+        finishUndo = resolve;
+      })),
+      redo: vi.fn(async () => ({ canUndo: true, canRedo: false })),
+    } as unknown as LedgerApi;
+    const registerActions = vi.fn();
+    const screenFor = (month: string) => (
+      <DepositsScreen
+        bookId="book"
+        api={api}
+        ledger={ledger}
+        balances={{} as BalancesApi}
+        month={month}
+        registerActions={registerActions}
+        onOpenImport={vi.fn()}
+        onChanged={vi.fn()}
+      />
+    );
+    const { rerender } = render(screenFor('2026-05'));
+    await screen.findByText('Konten und Verträge');
+    const actions = registerActions.mock.calls.findLast((call) => call[0] !== null)?.[0] as { undo(): void };
+    act(() => {
+      actions.undo();
+    });
+    rerender(screenFor('2026-06'));
+    await waitFor(() => expect(api.report).toHaveBeenCalledWith('2026-06'));
+    await act(async () => {
+      finishUndo({ canUndo: false, canRedo: true });
+    });
+    await waitFor(() => expect(ledger.history).toHaveBeenCalledTimes(2));
+    expect(api.report).toHaveBeenLastCalledWith('2026-06');
+  });
+});

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { DepositReport } from '@mosaix/core';
 import type { DepositsApi } from '../api/deposits';
 import type { HistoryState, LedgerApi } from '../api/ledger';
@@ -22,6 +22,11 @@ const NO_HISTORY: HistoryState = { canUndo: false, canRedo: false };
 export function useDeposits(api: DepositsApi, ledger: LedgerApi, month: string) {
   const [state, setState] = useState<DepositsState>({ report: null, error: null, history: NO_HISTORY, revision: 0 });
   const latest = useRef(0);
+  // Der Monat, der gerade angezeigt wird; ein Schritt lädt ihn neu, auch wenn er während des Schritts gewechselt hat.
+  const current = useRef(month);
+  useLayoutEffect(() => {
+    current.current = month;
+  }, [month]);
 
   const load = useCallback(async (target: string): Promise<void> => {
     const mine = ++latest.current;
@@ -62,9 +67,9 @@ export function useDeposits(api: DepositsApi, ledger: LedgerApi, month: string) 
       await step();
       setState((s) => ({ ...s, revision: s.revision + 1, error: null }));
     } finally {
-      await Promise.all([load(month), loadHistory()]);
+      await Promise.all([load(current.current), loadHistory()]);
     }
-  }, [load, loadHistory, month]);
+  }, [load, loadHistory]);
 
   return { ...state, change };
 }
