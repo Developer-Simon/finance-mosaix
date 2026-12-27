@@ -427,7 +427,14 @@ function depositOpsOf(
       continue;
     }
     if (!('depositId' in target) && !('create' in target)) continue;
+    // Ein geteilter Excel-Name (mindestens zwei Ziele) wird auf genau dieses Festgeld gesetzt, auch bei gleichem Namen.
+    const shared = (db.prepare('SELECT COUNT(*) AS n FROM deposit_aliases WHERE source_name = ? COLLATE NOCASE')
+      .get(excelName) as { n: number }).n >= 2;
     if ('depositId' in target) {
+      if (shared) {
+        aliasOps.push({ type: 'setDepositAliases', name: excelName, depositIds: [target.depositId] });
+        continue;
+      }
       const name = existing.get(target.depositId)!.deposit.name;
       if (keyOf(excelName) !== keyOf(name) && findDepositByExcelName(db, excelName)?.id !== target.depositId) {
         aliasOps.push({ type: 'setDepositAlias', depositId: target.depositId, name: excelName });
@@ -435,7 +442,9 @@ function depositOpsOf(
       continue;
     }
     const id = createdIds.get(keyOf(target.create.name));
-    if (id !== undefined && keyOf(excelName) !== keyOf(target.create.name)) {
+    if (id !== undefined && shared) {
+      aliasOps.push({ type: 'setDepositAliases', name: excelName, depositIds: [id] });
+    } else if (id !== undefined && keyOf(excelName) !== keyOf(target.create.name)) {
       aliasOps.push({ type: 'setDepositAlias', depositId: id, name: excelName });
     }
   }

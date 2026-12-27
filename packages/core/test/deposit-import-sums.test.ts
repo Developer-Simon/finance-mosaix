@@ -111,3 +111,63 @@ test('the same contract under two sums is refused', () => {
   const sheets = [withEntries('2026-01', [['X', 1], ['Y', 1]])];
   expect(() => commit(sheets, { deposits: { X: { depositIds: [1, 2] }, Y: { depositIds: [2, 1] } } })).toThrow(DuplicateNameError);
 });
+
+const addDeposit = (id: number, name: string, terms: DepositTerms | null = null) =>
+  h.apply([{ type: 'saveDeposit', depositId: id, name, terms, closedOn: null }]);
+const aliasesOf = (name: string) => (db.prepare('SELECT deposit_id AS id FROM deposit_aliases WHERE source_name = ? COLLATE NOCASE ORDER BY deposit_id')
+  .all(name) as { id: number }[]).map((r) => r.id);
+
+test('a shared Excel name mapped to one contract keeps only that contract', () => {
+  addDeposit(3, 'Bank C');
+  commit([raisin('2026-01', 2_500_000)], { deposits: { Raisin: { depositId: 3 } } });
+  expect(depositsByExcelName(db, 'Raisin').map((d) => d.id)).toEqual([3]);
+});
+
+test('a shared Excel name mapped to a new contract keeps only that contract', () => {
+  commit([raisin('2026-01', 2_500_000)], { deposits: { Raisin: { create: { name: 'Bank D' } } } });
+  const created = depositsByExcelName(db, 'Raisin');
+  expect(created.map((d) => d.name)).toEqual(['Bank D']);
+});
+
+test('a shared Excel name mapped to a contract with the same name keeps only that contract', () => {
+  addDeposit(3, 'Raisin');
+  commit([raisin('2026-01', 2_500_000)], { deposits: { Raisin: { depositId: 3 } } });
+  expect(aliasesOf('Raisin')).toEqual([3]);
+});
+
+test('a shared name that dropped to one contract takes the sum only after a decision', () => {
+  commit([raisin('2026-01', 2_500_000)]);
+  h.apply([{ type: 'deleteDeposit', depositId: 2 }]);
+  const sheets = [raisin('2026-01', 2_500_000)];
+  expect(rowsOf(sheets)).toMatchObject([{ status: 'conflict', defaultAction: null, allowed: ['take_excel', 'keep_app'] }]);
+  commit(sheets, { decisions: { [KEY]: 'take_excel' } });
+  expect(rowsOf(sheets)).toMatchObject([{ status: 'unchanged' }]);
+});
+
+test('a sum row with own rows of its parts later does not report those parts as missing', () => {
+  const sheets = [raisin('2026-01', 2_500_000), withEntries('2026-02', [['Bank A', 1_000_000], ['Bank B', 1_500_000]])];
+  expect(rowsOf(sheets).filter((r) => r.status === 'missing_in_excel')).toEqual([]);
+});
+
+test('without any sum row one missing row covers all parts of a shared name', () => {
+  const sheets = [withEntries('2026-01', [])];
+  const gone = rowsOf(sheets).filter((r) => r.status === 'missing_in_excel');
+  expect(gone).toMatchObject([{ key: 'deposit:2026-01#gone:raisin', name: 'Raisin', allowed: ['keep', 'end'] }]);
+  expect(gone[0]!.parts).toHaveLength(2);
+});
+
+test('ending a missing sum leaves a contract that starts later open', () => {
+  addDeposit(3, 'Bank C', T(500_000, '2026-03-01', 12));
+  h.apply([{ type: 'setDepositAliases', name: 'Raisin', depositIds: [1, 2, 3] }]);
+  const sheets = [withEntries('2026-01', [])];
+  const gone = rowsOf(sheets).filter((r) => r.status === 'missing_in_excel');
+  commit(sheets, { decisions: { [gone[0]!.key]: 'end' } });
+  expect([1, 2, 3].map((id) => getDeposit(db, id).deposit.closedOn)).toEqual(['2026-01-31', '2026-01-31', null]);
+});
+
+test('a second identical import reports a February row unchanged after a January sum difference', () => {
+  const sheets = [raisin('2026-01', 2_502_000), withEntries('2026-02', [['Bank B', 1_502_000]])];
+  commit(sheets, { decisions: { [KEY]: 'take_excel' }, depositAssignments: { [KEY]: 2 } });
+  expect(rowsOf(sheets).filter((r) => r.key.startsWith('deposit:2026-02')))
+    .toMatchObject([{ key: 'deposit:2026-02#bank b', status: 'unchanged' }]);
+});
