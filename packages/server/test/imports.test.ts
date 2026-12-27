@@ -136,3 +136,33 @@ test('the routes accept contract terms and the kind of a change', async () => {
   const done = await req(app, 'POST', `/api/books/${id}/imports/${session.importId}/commit`, { ...sel, decisions: {}, depositKinds: {} });
   expect(done.statusCode).toBe(200);
 });
+
+test('a sum row lists its contracts and takes an assignment, read back over HTTP', async () => {
+  const app = await make();
+  const id = await book(app);
+  const session = (await upload(app, id)).json();
+  const [first] = session.deposits;
+  const terms = { principalCents: 1_000_000, rateMilli: 2800, start: '2026-06-01', months: 12, mode: 'end' };
+  const a = (await req(app, 'POST', `/api/books/${id}/deposits`, { name: 'Summe A', terms })).json().id;
+  const b = (await req(app, 'POST', `/api/books/${id}/deposits`, { name: 'Summe B', terms })).json().id;
+  const sel = {
+    sheets: [{ name: 'Juni 2026', month: '2026-06' }], columns: {}, accounts: {},
+    deposits: { [first.name]: { depositIds: [a, b] } },
+  };
+  const prev = (await req(app, 'POST', `/api/books/${id}/imports/${session.importId}/preview`, sel)).json();
+  const row = prev.sheets[0].deposits.find((r: { name: string }) => r.name === first.name);
+  expect(row.parts).toEqual([
+    { depositId: a, name: 'Summe A', cents: 1_000_000, eligible: true },
+    { depositId: b, name: 'Summe B', cents: 1_000_000, eligible: true },
+  ]);
+  expect(row).toHaveProperty('assign');
+  expect(row.diffCents).toBe(first.cents - 2_000_000);
+
+  // Eine Zuordnung außerhalb der Summe schreibt nichts und wird abgelehnt.
+  const body = { ...sel, decisions: { [row.key]: 'take_excel' } };
+  const wrong = await req(app, 'POST', `/api/books/${id}/imports/${session.importId}/commit`, { ...body, depositAssignments: { [row.key]: 999_999 } });
+  expect(wrong.statusCode).toBe(400);
+  expect(wrong.json().error).toBe('invalid_deposit');
+  const done = await req(app, 'POST', `/api/books/${id}/imports/${session.importId}/commit`, { ...body, depositAssignments: { [row.key]: a } });
+  expect(done.statusCode).toBe(200);
+});

@@ -1042,6 +1042,22 @@
           {
             "type": "object",
             "required": [
+              "depositIds"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "depositIds": {
+                "type": "array",
+                "minItems": 2,
+                "items": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
               "createSavings"
             ],
             "additionalProperties": false,
@@ -1325,6 +1341,18 @@
             "enum": [
               "interest",
               "flow"
+            ]
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SumPart"
+            }
+          },
+          "assign": {
+            "type": [
+              "integer",
+              "null"
             ]
           }
         }
@@ -4325,6 +4353,34 @@
           }
         }
       },
+      "BookingShare": {
+        "type": "object",
+        "required": [
+          "depositId",
+          "role",
+          "cents"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "depositId": {
+            "type": "integer"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "open",
+              "interest",
+              "repayment"
+            ]
+          },
+          "cents": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "LinkCandidate": {
         "type": "object",
         "required": [
@@ -4332,7 +4388,9 @@
           "date",
           "text",
           "accountId",
-          "cents"
+          "cents",
+          "openCents",
+          "shares"
         ],
         "additionalProperties": false,
         "properties": {
@@ -4350,6 +4408,15 @@
           },
           "cents": {
             "type": "integer"
+          },
+          "openCents": {
+            "type": "integer"
+          },
+          "shares": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BookingShare"
+            }
           }
         }
       },
@@ -4630,7 +4697,9 @@
                 "date",
                 "text",
                 "accountId",
-                "cents"
+                "cents",
+                "totalCents",
+                "check"
               ],
               "additionalProperties": false,
               "properties": {
@@ -4656,6 +4725,12 @@
                 },
                 "cents": {
                   "type": "integer"
+                },
+                "totalCents": {
+                  "type": "integer"
+                },
+                "check": {
+                  "type": "boolean"
                 }
               }
             }
@@ -4686,6 +4761,12 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/LinkCandidate"
+                  }
+                },
+                "shares": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BookingShare"
                   }
                 }
               }
@@ -4797,6 +4878,142 @@
         "properties": {
           "count": {
             "type": "integer"
+          }
+        }
+      },
+      "SplitPreview": {
+        "type": "object",
+        "required": [
+          "standCents",
+          "partsCents",
+          "restCents",
+          "deviations",
+          "bookings"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "standCents": {
+            "type": "integer"
+          },
+          "partsCents": {
+            "type": "integer"
+          },
+          "restCents": {
+            "type": "integer"
+          },
+          "deviations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "month",
+                "oldCents",
+                "newCents"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "month": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                },
+                "oldCents": {
+                  "type": "integer"
+                },
+                "newCents": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "bookings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "transactionId",
+                "role",
+                "date",
+                "text",
+                "cents",
+                "shares"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "transactionId": {
+                  "type": "integer"
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "interest",
+                    "repayment"
+                  ]
+                },
+                "date": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "cents": {
+                  "type": "integer"
+                },
+                "shares": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "DepositSplit": {
+        "type": "object",
+        "required": [
+          "ids",
+          "canUndo",
+          "canRedo"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "canUndo": {
+            "type": "boolean"
+          },
+          "canRedo": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SumPart": {
+        "type": "object",
+        "required": [
+          "depositId",
+          "name",
+          "cents",
+          "eligible"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "depositId": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "cents": {
+            "type": "integer"
+          },
+          "eligible": {
+            "type": "boolean"
           }
         }
       }
@@ -9466,7 +9683,7 @@
     "/api/books/{id}/deposits/{depositId}/links/{transactionId}": {
       "put": {
         "operationId": "linkDepositBooking",
-        "summary": "Verknüpft eine Buchung mit einem Festgeld. Eine Buchung gehört zu höchstens einem Festgeld.",
+        "summary": "Verknüpft eine Buchung mit einem Festgeld.",
         "tags": [
           "deposits"
         ],
@@ -9852,6 +10069,518 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DepositCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/deposits/{depositId}/split/preview": {
+      "post": {
+        "operationId": "previewDepositSplit",
+        "summary": "Zeigt, wie sich ein Festgeld aufteilen ließe: Stände, Abweichungen und Vorschläge je Buchung. Schreibt nichts.",
+        "tags": [
+          "deposits"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "month",
+                  "parts",
+                  "keepRest"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "month": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                  },
+                  "keepRest": {
+                    "type": "boolean"
+                  },
+                  "parts": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "terms"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 60
+                        },
+                        "terms": {
+                          "type": "object",
+                          "required": [
+                            "principalCents",
+                            "rateMilli",
+                            "start",
+                            "months",
+                            "mode"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "principalCents": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 100000000000
+                            },
+                            "rateMilli": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 100000
+                            },
+                            "start": {
+                              "type": "string",
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                            },
+                            "months": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 360
+                            },
+                            "mode": {
+                              "type": "string",
+                              "enum": [
+                                "end",
+                                "compound",
+                                "payout"
+                              ]
+                            },
+                            "saving": {
+                              "type": "object",
+                              "required": [
+                                "cents",
+                                "everyMonths"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "cents": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 100000000000
+                                },
+                                "everyMonths": {
+                                  "type": "integer",
+                                  "enum": [
+                                    1,
+                                    3,
+                                    12
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "depositId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Die Vorschau",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SplitPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/deposits/{depositId}/split": {
+      "post": {
+        "operationId": "splitDeposit",
+        "summary": "Teilt ein Festgeld in mehrere Festgelder, optional mit dem Rest. Ein Undo-Schritt.",
+        "tags": [
+          "deposits"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "month",
+                  "parts",
+                  "keepRest"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "month": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                  },
+                  "keepRest": {
+                    "type": "boolean"
+                  },
+                  "parts": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "terms"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 60
+                        },
+                        "terms": {
+                          "type": "object",
+                          "required": [
+                            "principalCents",
+                            "rateMilli",
+                            "start",
+                            "months",
+                            "mode"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "principalCents": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 100000000000
+                            },
+                            "rateMilli": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 100000
+                            },
+                            "start": {
+                              "type": "string",
+                              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                            },
+                            "months": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 360
+                            },
+                            "mode": {
+                              "type": "string",
+                              "enum": [
+                                "end",
+                                "compound",
+                                "payout"
+                              ]
+                            },
+                            "saving": {
+                              "type": "object",
+                              "required": [
+                                "cents",
+                                "everyMonths"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "cents": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 100000000000
+                                },
+                                "everyMonths": {
+                                  "type": "integer",
+                                  "enum": [
+                                    1,
+                                    3,
+                                    12
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "shares": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "depositId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Die Ids der Teile, zuletzt die des Rests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepositSplit"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/deposits/bookings/{transactionId}/shares": {
+      "put": {
+        "operationId": "shareDepositBooking",
+        "summary": "Verteilt eine Buchung auf mehrere Festgelder. Eine leere Liste löst alle Anteile.",
+        "tags": [
+          "deposits"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "shares"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "shares": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/BookingShare"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "transactionId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Der Historienzustand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryState"
                 }
               }
             }
@@ -10423,6 +11152,12 @@
                         "interest",
                         "flow"
                       ]
+                    }
+                  },
+                  "depositAssignments": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer"
                     }
                   },
                   "decisions": {

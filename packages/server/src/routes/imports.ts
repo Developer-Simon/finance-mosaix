@@ -64,6 +64,7 @@ const commitBody = {
   properties: {
     ...selectionProperties,
     depositKinds: { type: 'object', additionalProperties: { type: 'string', enum: ['interest', 'flow'] } },
+    depositAssignments: { type: 'object', additionalProperties: { type: 'integer' } },
     decisions: {
       type: 'object',
       additionalProperties: { anyOf: [{ type: 'string', enum: DIFF_ACTIONS }, { type: 'string', pattern: '^link:\\d+$' }] },

@@ -440,6 +440,12 @@ const depositTarget = {
     },
     {
       type: 'object',
+      required: ['depositIds'],
+      additionalProperties: false,
+      properties: { depositIds: { type: 'array', minItems: 2, items: { type: 'integer' } } },
+    },
+    {
+      type: 'object',
       required: ['createSavings'],
       additionalProperties: false,
       properties: { createSavings: { const: true } },
@@ -634,6 +640,21 @@ const depositDiffRow = {
     outside: { const: true },
     diffCents: { type: 'integer' },
     suggested: { type: 'string', enum: ['interest', 'flow'] },
+    parts: { type: 'array', items: { $ref: 'SumPart#' } },
+    assign: nullableInt,
+  },
+} as const;
+
+const sumPart = {
+  $id: 'SumPart',
+  type: 'object',
+  required: ['depositId', 'name', 'cents', 'eligible'],
+  additionalProperties: false,
+  properties: {
+    depositId: { type: 'integer' },
+    name: { type: 'string' },
+    cents: { type: 'integer' },
+    eligible: { type: 'boolean' },
   },
 } as const;
 
@@ -1593,10 +1614,24 @@ const standAt = {
   },
 } as const;
 
+/** Anteil eines Festgelds an einer Buchung; name nur in Kandidaten. */
+const bookingShare = {
+  $id: 'BookingShare',
+  type: 'object',
+  required: ['depositId', 'role', 'cents'],
+  additionalProperties: false,
+  properties: {
+    depositId: { type: 'integer' },
+    role: { type: 'string', enum: ['open', 'interest', 'repayment'] },
+    cents: cents,
+    name: { type: 'string' },
+  },
+} as const;
+
 const linkCandidate = {
   $id: 'LinkCandidate',
   type: 'object',
-  required: ['transactionId', 'date', 'text', 'accountId', 'cents'],
+  required: ['transactionId', 'date', 'text', 'accountId', 'cents', 'openCents', 'shares'],
   additionalProperties: false,
   properties: {
     transactionId: { type: 'integer' },
@@ -1604,6 +1639,8 @@ const linkCandidate = {
     text: { type: 'string' },
     accountId: { type: 'integer' },
     cents: cents,
+    openCents: cents,
+    shares: { type: 'array', items: { $ref: 'BookingShare#' } },
   },
 } as const;
 
@@ -1704,7 +1741,7 @@ const depositDetail = {
       type: 'array',
       items: {
         type: 'object',
-        required: ['transactionId', 'role', 'date', 'text', 'accountId', 'cents'],
+        required: ['transactionId', 'role', 'date', 'text', 'accountId', 'cents', 'totalCents', 'check'],
         additionalProperties: false,
         properties: {
           transactionId: { type: 'integer' },
@@ -1713,6 +1750,8 @@ const depositDetail = {
           text: { type: 'string' },
           accountId: { type: 'integer' },
           cents: cents,
+          totalCents: cents,
+          check: { type: 'boolean' },
         },
       },
     },
@@ -1726,6 +1765,7 @@ const depositDetail = {
           role: { type: 'string', enum: ['open', 'interest', 'repayment'] },
           date: { type: 'string' },
           candidates: { type: 'array', items: { $ref: 'LinkCandidate#' } },
+          shares: { type: 'array', items: { $ref: 'BookingShare#' } },
         },
       },
     },
@@ -1757,6 +1797,72 @@ const savingsDetail = {
   },
 } as const;
 
+/** Eingabe für Vorschau und Aufteilen: Teile mit Vertragsdaten, optional der Rest. */
+export const splitInputSchema = {
+  type: 'object',
+  required: ['month', 'parts', 'keepRest'],
+  additionalProperties: false,
+  properties: {
+    month: { type: 'string', pattern: '^\\d{4}-(0[1-9]|1[0-2])$' },
+    keepRest: { type: 'boolean' },
+    parts: {
+      type: 'array',
+      maxItems: 50,
+      items: {
+        type: 'object',
+        required: ['name', 'terms'],
+        additionalProperties: false,
+        properties: { name: { type: 'string', minLength: 1, maxLength: 60 }, terms: depositTermsSchema },
+      },
+    },
+  },
+} as const;
+
+const splitPreview = {
+  $id: 'SplitPreview',
+  type: 'object',
+  required: ['standCents', 'partsCents', 'restCents', 'deviations', 'bookings'],
+  additionalProperties: false,
+  properties: {
+    standCents: cents,
+    partsCents: cents,
+    restCents: cents,
+    deviations: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['month', 'oldCents', 'newCents'],
+        additionalProperties: false,
+        properties: { month: monthPattern, oldCents: cents, newCents: cents },
+      },
+    },
+    bookings: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['transactionId', 'role', 'date', 'text', 'cents', 'shares'],
+        additionalProperties: false,
+        properties: {
+          transactionId: { type: 'integer' },
+          role: { type: 'string', enum: ['open', 'interest', 'repayment'] },
+          date: { type: 'string' },
+          text: { type: 'string' },
+          cents: cents,
+          shares: { type: 'array', items: cents },
+        },
+      },
+    },
+  },
+} as const;
+
+const depositSplit = {
+  $id: 'DepositSplit',
+  type: 'object',
+  required: ['ids', 'canUndo', 'canRedo'],
+  additionalProperties: false,
+  properties: { ids: { type: 'array', items: { type: 'integer' } }, canUndo: { type: 'boolean' }, canRedo: { type: 'boolean' } },
+} as const;
+
 const depositCreated = {
   $id: 'DepositCreated',
   type: 'object',
@@ -1785,7 +1891,7 @@ export const SCHEMAS = [
   combineCheck,
   ruleInput, suggestionRule, learnedEntry, ruleOverview,
   assistantStatus, assistantView, scopeSample,
-  depositTerms, deposit, standAt, linkCandidate, depositReport, depositDetail, savingsDetail, depositCreated, depositDue,
+  depositTerms, deposit, standAt, bookingShare, linkCandidate, depositReport, depositDetail, savingsDetail, depositCreated, depositDue, splitPreview, depositSplit, sumPart,
 ] as const;
 
 export function registerSchemas(app: FastifyInstance): void {
