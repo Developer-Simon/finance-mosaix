@@ -125,8 +125,8 @@
 .dep-sheet-sec { margin-top: 22px; }
 .dep-sheet-sec h3 { font-size: 12px; font-weight: 600; color: var(--text-2); margin: 0; }
 .dep-sheet-sechead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
-.dep-sheet-end, .dep-sheet-delete { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
-.dep-sheet-delete p { margin: 0; }
+.dep-sheet-end, .dep-sheet-delete, .dep-sheet-convert { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.dep-sheet-delete p, .dep-sheet-convert p { margin: 0; }
 .dep-suggest { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--accent-soft); }
 .dep-suggest > p { margin: 0; }
 .dep-suggest-item { display: flex; flex-direction: column; gap: 8px; }
@@ -150,6 +150,16 @@
 .dep-li > span:first-child { flex: 1; min-width: 0; }
 .dep-src { font-size: 11px; padding: 1px 7px; border-radius: 6px; color: var(--text-2); box-shadow: 0 0 0 .5px var(--line-strong); }
 
+/* Virtuelle Buchung: die beiden Buchungen, die entstehen */
+.dep-pair { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 12px; background: var(--bg); }
+.dep-pair div { display: flex; justify-content: space-between; gap: 12px; }
+.dep-pair b { font-weight: 600; white-space: nowrap; }
+.dep-pair p { margin: 2px 0 0; }
+.dep-li-wrap { flex-wrap: wrap; }
+/* Eine neu hinzugekommene Buchung blendet ein. */
+.dep-li-new { transition: opacity 220ms var(--ease-out, ease), transform 220ms var(--ease-out, ease); }
+@starting-style { .dep-li-new { opacity: 0; transform: translateY(6px); } }
+
 /* Einblenden beim ersten Laden */
 @keyframes dep-rise { from { opacity: 0; transform: translateY(6px); } }
 .dep-intro > * { animation: dep-rise 320ms var(--ease-out, ease) backwards; }
@@ -168,6 +178,8 @@
   @keyframes dep-rise { from { opacity: 0; } }
   @keyframes dep-toast-in { from { opacity: 0; } }
   .dep-split i, .dep-seg::before, .dep-bar i, .dep-row { transition: none; }
+  .dep-li-new { transition: opacity 180ms ease; transform: none; }
+  @starting-style { .dep-li-new { transform: none; } }
   .dep-sheet, .dep-sheet.on { transform: none; opacity: 0; transition: opacity 180ms ease, visibility 0s 180ms; }
   .dep-sheet.on { opacity: 1; transition: opacity 180ms ease, visibility 0s; }
 }

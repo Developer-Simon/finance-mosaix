@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import {
-  createDeposit, depositDetail, depositReport, dueCount, enterDepositStand, linkBooking, removeDeposit, savingsDetail,
-  searchLinkCandidates, unlinkBooking, updateDeposit, type BookRegistry, type DepositRole, type DepositTerms,
+  bookVirtualOpening, createDeposit, depositDetail, depositToSavings, savingsToDeposit, depositReport, dueCount, enterDepositStand, linkBooking, removeDeposit, savingsDetail,
+  searchLinkCandidates, unlinkBooking, updateDeposit, type BookRegistry, type DepositRole, type DepositTerms, type VirtualOpeningInput,
 } from '@mosaix/core';
 import type { BookSessions } from '../sessions';
 import { depositTermsSchema, errorResponses as errors } from '../schemas';
@@ -94,6 +94,20 @@ const linkBody = {
   required: ['role'],
   additionalProperties: false,
   properties: { role: { type: 'string', enum: ROLES } },
+} as const;
+
+const virtualBody = {
+  type: 'object',
+  required: ['date', 'amount', 'accountId', 'text', 'incomeCategoryId', 'investCategoryId'],
+  additionalProperties: false,
+  properties: {
+    date: ISO_DATE,
+    amount: { type: 'string', maxLength: 200 },
+    accountId: idSchema,
+    text: { type: 'string', maxLength: 500 },
+    incomeCategoryId: idSchema,
+    investCategoryId: idSchema,
+  },
 } as const;
 
 type BookParams = { Params: { id: string } };
@@ -295,6 +309,71 @@ export const depositRoutes: FastifyPluginAsync<DepositRoutesOptions> = async (ap
       const { id, depositId, transactionId } = request.params;
       linkBooking(db(id), sessions.history(id), depositId, transactionId, request.body.role);
       return withHistory(id);
+    },
+  );
+
+  app.post<DepositParams & { Body: VirtualOpeningInput }>(
+    '/api/books/:id/deposits/:depositId/virtual-opening',
+    {
+      schema: {
+        params: depositParams,
+        body: virtualBody,
+        operationId: 'bookVirtualDepositOpening',
+        summary: 'Bucht eine Anlage, die nie auf einem Konto ankommt: Einnahme und Anlage, verknüpft mit dem Festgeld.',
+        tags: ['deposits'],
+        response: {
+          200: { description: 'Der Historienzustand', $ref: 'HistoryState#' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request) => {
+      const { id, depositId } = request.params;
+      bookVirtualOpening(db(id), sessions.history(id), depositId, request.body);
+      return withHistory(id);
+    },
+  );
+
+  app.post<DepositParams & { Body: { month: string } }>(
+    '/api/books/:id/deposits/:depositId/to-savings',
+    {
+      schema: {
+        params: depositParams,
+        body: monthQuery,
+        operationId: 'convertDepositToSavings',
+        summary: 'Wandelt ein Festgeld ohne Laufzeit in ein Tagesgeldkonto um. Die Id ist die des Bankkontos.',
+        tags: ['deposits'],
+        response: {
+          200: { description: 'Das neue Tagesgeldkonto', $ref: 'DepositCreated#' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request) => {
+      const { id, depositId } = request.params;
+      const bankAccountId = depositToSavings(db(id), sessions.history(id), depositId, request.body.month);
+      return { id: bankAccountId, ...withHistory(id) };
+    },
+  );
+
+  app.post<{ Params: { id: string; bankAccountId: number } }>(
+    '/api/books/:id/savings/:bankAccountId/to-deposit',
+    {
+      schema: {
+        params: savingsParams,
+        operationId: 'convertSavingsToDeposit',
+        summary: 'Wandelt ein Tagesgeldkonto ohne Kontoauszüge in ein Festgeld ohne Laufzeit um.',
+        tags: ['deposits'],
+        response: {
+          200: { description: 'Das neue Festgeld', $ref: 'DepositCreated#' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request) => {
+      const { id, bankAccountId } = request.params;
+      const depositId = savingsToDeposit(db(id), sessions.history(id), bankAccountId);
+      return { id: depositId, ...withHistory(id) };
     },
   );
 

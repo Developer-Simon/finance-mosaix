@@ -246,8 +246,10 @@ export function DepositsScreen({ bookId, api, ledger, balances, month, registerA
         names={shown.names}
         accountNames={accountNames}
         accounts={accounts}
-        onClose={() => setSelection(null)}
+        onClose={() => setSelection((cur) => (cur?.kind === 'deposit' ? null : cur))}
         commit={commit}
+        loadCategories={() => ledger.categories()}
+        onConverted={(id) => setSelection({ kind: 'savings', id })}
         onEdit={(deposit) => openDialog(undefined, deposit)}
         onRenew={(initial) => openDialog(initial)}
       />
@@ -256,8 +258,10 @@ export function DepositsScreen({ bookId, api, ledger, balances, month, registerA
         api={api}
         month={month}
         revision={revision}
-        onClose={() => setSelection(null)}
+        onClose={() => setSelection((cur) => (cur?.kind === 'savings' ? null : cur))}
         onAccounts={() => setAccountsOpen(true)}
+        commit={commit}
+        onConverted={(id) => setSelection({ kind: 'deposit', id })}
       />
       {toastNode}
       {dialogNode}

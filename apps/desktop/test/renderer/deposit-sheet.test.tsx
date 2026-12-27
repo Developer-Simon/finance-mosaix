@@ -83,6 +83,9 @@ function fakeApi(over: Record<string, unknown> = {}) {
     remove: vi.fn(async () => OK),
     create: vi.fn(async () => ({ ...OK, id: 9 })),
     savings: vi.fn(async () => savingsDetail()),
+    virtualOpening: vi.fn(async () => OK),
+    toSavings: vi.fn(async () => ({ ...OK, id: 2 })),
+    toDeposit: vi.fn(async () => ({ ...OK, id: 1 })),
     ...over,
   };
 }
@@ -105,12 +108,19 @@ function savingsDetail(over: Partial<SavingsDetail> = {}): SavingsDetail {
 
 const ACCOUNTS = [{ id: 1, name: 'Girokonto', archived: false }, { id: 2, name: 'Sparkonto', archived: false }];
 
+const leaf = (id: number, parentId: number, name: string, kind: string) => ({ id, parentId, name, kind, sortOrder: id });
+const CATEGORIES = [
+  { ...leaf(1, 0, 'Einnahmen', 'income'), parentId: null, children: [leaf(11, 1, 'Gehalt', 'income'), leaf(12, 1, 'Einnahmen', 'income')] },
+  { ...leaf(2, 0, 'Investment', 'saving'), parentId: null, children: [leaf(21, 2, 'Costs', 'saving'), leaf(22, 2, 'Long-Pos', 'saving')] },
+];
+
 function fakeLedger() {
   return {
     history: vi.fn(async () => ({ canUndo: true, canRedo: false })),
     undo: vi.fn(async () => ({ canUndo: false, canRedo: true })),
     redo: vi.fn(async () => ({ canUndo: true, canRedo: false })),
     accounts: vi.fn(async () => ACCOUNTS),
+    categories: vi.fn(async () => CATEGORIES),
   } as unknown as LedgerApi;
 }
 
@@ -728,5 +738,60 @@ describe('Fix-Runde: Namen, Meldung, beendetes Festgeld, Tagesgeld-Blatt', () =>
     await waitFor(() => expect(api.savings).toHaveBeenCalled());
     await waitFor(() => expect(document.querySelectorAll('aside.dep-sheet.on').length).toBe(0));
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('Seitenblatt: virtuelle Buchung und Umwandeln', () => {
+  const PLAIN: Deposit = { ...SUEDBANK, terms: null };
+
+  test('die virtuelle Buchung ist mit Einnahmen und Long-Pos vorbelegt und schickt Betrag und Konto', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    renderScreen(api);
+    const sheet = await openSheet(user);
+    await user.click(within(sheet).getByRole('button', { name: 'Virtuelle Buchung …' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Virtuelle Buchung' });
+    expect(await within(dialog).findByRole('button', { name: 'Kategorie der Einnahme: Einnahmen' })).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Kategorie der Anlage: Long-Pos' })).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: 'Buchen' }));
+    await waitFor(() => expect(api.virtualOpening).toHaveBeenCalledWith(1, {
+      date: '2026-06-01', amount: '15.000,00', accountId: 1, text: 'Anlage Südbank', incomeCategoryId: 12, investCategoryId: 22,
+    }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  test('mit verknüpfter Anlage gibt es keine virtuelle Buchung', async () => {
+    const user = userEvent.setup();
+    const bookings = [{ transactionId: 7, role: 'open' as const, date: '2026-06-01', text: 'Anlage', accountId: 1, cents: -1500000 }];
+    renderScreen(fakeApi({ detail: vi.fn(async () => detail({ bookings })) }));
+    const sheet = await openSheet(user);
+    expect(within(sheet).queryByRole('button', { name: 'Virtuelle Buchung …' })).toBeNull();
+  });
+
+  test('ein Festgeld ohne Laufzeit wird zu Tagesgeld, das Blatt wechselt mit', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({ detail: vi.fn(async () => detail({ deposit: PLAIN, maturity: null })) });
+    renderScreen(api);
+    const sheet = await openSheet(user);
+    await user.click(within(sheet).getByRole('button', { name: 'In Tagesgeld umwandeln' }));
+    expect(api.toSavings).toHaveBeenCalledWith(1, '2026-12');
+    await waitFor(() => expect(api.savings).toHaveBeenCalledWith(2, '2026-12'));
+  });
+
+  test('mit Laufzeit gibt es kein Umwandeln', async () => {
+    const user = userEvent.setup();
+    renderScreen(fakeApi());
+    const sheet = await openSheet(user);
+    expect(within(sheet).queryByRole('button', { name: 'In Tagesgeld umwandeln' })).toBeNull();
+  });
+
+  test('ein Tagesgeld wird zu Festgeld', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi();
+    renderScreen(api);
+    await user.click(await screen.findByRole('button', { name: /Tagesgeld Nordbank/ }));
+    await user.click(await screen.findByRole('button', { name: 'In Festgeld umwandeln' }));
+    expect(api.toDeposit).toHaveBeenCalledWith(2);
+    await waitFor(() => expect(api.detail).toHaveBeenCalledWith(1, '2026-12'));
   });
 });

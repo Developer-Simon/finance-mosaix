@@ -1,6 +1,7 @@
+import { useEffect, useRef, useState } from 'react';
 import type { SavingsDetail } from '@mosaix/core';
 import type { DepositsApi } from '../api/deposits';
-import { t, useLocale } from '../i18n';
+import { errorText, t, useLocale } from '../i18n';
 import { Icon } from '../shell/icons';
 import { formatEuro } from '../reports/format';
 import { formatRate, monthLabel } from './format';
@@ -18,10 +19,14 @@ export interface SavingsSheetProps {
   onClose(): void;
   /** Öffnet den Dialog „Konten“. */
   onAccounts(): void;
+  /** Führt einen Schritt aus und meldet ihn; wirft bei Ablehnung. */
+  commit(step: () => Promise<unknown>, text?: string): Promise<void>;
+  /** Das Konto ist jetzt ein Festgeld; das Blatt wechselt dorthin. */
+  onConverted(depositId: number): void;
 }
 
-/** Ein Tagesgeldkonto im Seitenblatt: Stand, Zinssatz, Zinsen und Gutschriften. Nur Auswertung, keine Änderung. */
-export function SavingsSheet({ selected, api, month, revision, onClose, onAccounts }: SavingsSheetProps) {
+/** Ein Tagesgeldkonto im Seitenblatt: Stand, Zinssatz, Zinsen und Gutschriften; umwandelbar in ein Festgeld. */
+export function SavingsSheet({ selected, api, month, revision, onClose, onAccounts, commit, onConverted }: SavingsSheetProps) {
   useLocale();
   const { id, open, asideRef, dismiss } = useSheet(selected, onClose);
 
@@ -38,8 +43,30 @@ export function SavingsSheet({ selected, api, month, revision, onClose, onAccoun
   );
 
   const d = detail.data;
+  const [failure, setFailure] = useState<string | null>(null);
+  useEffect(() => {
+    setFailure(null);
+  }, [month, selected]);
+  const busy = useRef(false);
+
+  const toDeposit = async () => {
+    if (busy.current || id === null) return;
+    busy.current = true;
+    setFailure(null);
+    let depositId: number | null = null;
+    try {
+      await commit(async () => {
+        depositId = (await api.toDeposit(id)).id;
+      }, t('deposits.toast.toDeposit'));
+      if (depositId !== null) onConverted(depositId);
+    } catch (err) {
+      setFailure(errorText(err));
+    } finally {
+      busy.current = false;
+    }
+  };
   const year = month.slice(0, 4);
-  const shownError = open ? detail.error : null;
+  const shownError = open ? failure ?? detail.error : null;
 
   return (
     <aside
@@ -97,6 +124,10 @@ export function SavingsSheet({ selected, api, month, revision, onClose, onAccoun
             <section className="dep-sheet-sec dep-sheet-end">
               <p className="dep-sub">{t('deposits.savingsNote')}</p>
               <button type="button" className="btn" onClick={onAccounts}>{t('deposits.accounts')}</button>
+            </section>
+            <section className="dep-sheet-sec dep-sheet-convert">
+              <button type="button" className="btn" onClick={() => void toDeposit()}>{t('deposits.toDeposit')}</button>
+              <p className="dep-sub">{t('deposits.toDepositNote')}</p>
             </section>
           </>
         )}

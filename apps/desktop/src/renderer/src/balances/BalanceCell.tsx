@@ -86,7 +86,7 @@ export function BalanceCell({ label, cents, expression, onSave }: Props) {
           }
         }}
       >
-        {cents === null ? t('balances.empty') : formatEuro(cents)}
+        {cents === null ? '–' : formatEuro(cents)}
       </button>
     );
   }

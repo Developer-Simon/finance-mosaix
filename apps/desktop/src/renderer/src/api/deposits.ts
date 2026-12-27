@@ -5,6 +5,7 @@ import type {
   DepositTerms,
   LinkCandidate,
   SavingsDetail,
+  VirtualOpeningInput,
 } from '@mosaix/core';
 import type { HistoryState, Request } from './ledger';
 
@@ -20,6 +21,11 @@ export interface DepositsApi {
   setStand(id: number, month: string, input: string): Promise<HistoryState>;
   link(id: number, transactionId: number, role: DepositRole): Promise<HistoryState>;
   unlink(id: number, transactionId: number): Promise<HistoryState>;
+  virtualOpening(id: number, input: VirtualOpeningInput): Promise<HistoryState>;
+  /** Die Id ist die des neuen Bankkontos. */
+  toSavings(id: number, month: string): Promise<HistoryState & { id: number }>;
+  /** Die Id ist die des neuen Festgelds. */
+  toDeposit(bankAccountId: number): Promise<HistoryState & { id: number }>;
 }
 
 export function createDepositsApi(request: Request, bookId: string): DepositsApi {
@@ -39,5 +45,8 @@ export function createDepositsApi(request: Request, bookId: string): DepositsApi
     setStand: (id, month, input) => request('PUT', `${deposits}/${id}/stands/${encodeURIComponent(month)}`, { input }),
     link: (id, transactionId, role) => request('PUT', `${deposits}/${id}/links/${transactionId}`, { role }),
     unlink: (id, transactionId) => request('DELETE', `${deposits}/${id}/links/${transactionId}`),
+    virtualOpening: (id, input) => request('POST', `${deposits}/${id}/virtual-opening`, input),
+    toSavings: (id, month) => request('POST', `${deposits}/${id}/to-savings`, { month }),
+    toDeposit: (bankAccountId) => request('POST', `${base}/savings/${bankAccountId}/to-deposit`),
   };
 }

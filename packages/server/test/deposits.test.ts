@@ -87,3 +87,29 @@ test('errors map to status codes', async () => {
   expect(badStart.json().error).toBe('invalid_deposit');
   expect((await req(app, 'PUT', `${base}/deposits/1/links/${tx}`, { role: 'x' })).statusCode).toBe(400);
 });
+
+test('virtual opening and conversion both ways over HTTP', async () => {
+  const app = await make(CLOCK); const id = await book(app); const base = `/api/books/${id}`;
+  await req(app, 'POST', `${base}/deposits`, { name: 'Südbank', terms: TERMS });
+  const categories = (await req(app, 'GET', `${base}/categories`)).json();
+  const leaf = (main: string, sub: string) => categories.find((c: { name: string }) => c.name === main)
+    .children.find((c: { name: string }) => c.name === sub).id;
+  const body = {
+    date: '2025-12-15', amount: '15000', accountId: 1, text: 'Anlage Südbank',
+    incomeCategoryId: leaf('Einnahmen', 'Einnahmen'), investCategoryId: leaf('Investment', 'Long-Pos'),
+  };
+  expect((await req(app, 'POST', `${base}/deposits/1/virtual-opening`, body)).json()).toEqual({ canUndo: true, canRedo: false });
+  const detail = (await req(app, 'GET', `${base}/deposits/1?month=2026-12`)).json();
+  expect(detail.bookings).toMatchObject([{ role: 'open', cents: -1_500_000 }]);
+  expect((await req(app, 'POST', `${base}/deposits/1/virtual-opening`, body)).statusCode).toBe(400);
+  expect((await req(app, 'POST', `${base}/deposits/1/to-savings`, { month: '2026-12' })).statusCode).toBe(400);
+
+  await req(app, 'PUT', `${base}/deposits/1`, { name: 'Südbank', terms: null, closedOn: null });
+  const toSavings = await req(app, 'POST', `${base}/deposits/1/to-savings`, { month: '2026-12' });
+  expect(toSavings.statusCode).toBe(200);
+  const bankAccountId = toSavings.json().id;
+  expect((await req(app, 'GET', `${base}/savings/${bankAccountId}?month=2026-12`)).json()).toMatchObject({ name: 'Südbank' });
+  const back = await req(app, 'POST', `${base}/savings/${bankAccountId}/to-deposit`);
+  expect(back.json()).toMatchObject({ id: expect.any(Number), canUndo: true });
+  expect((await req(app, 'GET', `${base}/savings/${bankAccountId}?month=2026-12`)).statusCode).toBe(404);
+});

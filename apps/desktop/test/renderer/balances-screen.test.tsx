@@ -70,6 +70,7 @@ function renderScreen(api: BalancesApi, month = '2026-06', extra: Partial<Parame
       month={month}
       registerActions={registerActions}
       onOpenLedger={() => {}}
+      onOpenImport={() => {}}
       {...extra}
     />,
   );
@@ -141,10 +142,10 @@ describe('Kontostände', () => {
     } as unknown as BalancesApi;
     const ledger = fakeLedger();
     const view = render(
-      <BalancesScreen api={api} ledger={ledger} month="2026-05" registerActions={vi.fn()} onOpenLedger={() => {}} />,
+      <BalancesScreen api={api} ledger={ledger} month="2026-05" registerActions={vi.fn()} onOpenLedger={() => {}} onOpenImport={() => {}} />,
     );
     view.rerender(
-      <BalancesScreen api={api} ledger={ledger} month="2026-06" registerActions={vi.fn()} onOpenLedger={() => {}} />,
+      <BalancesScreen api={api} ledger={ledger} month="2026-06" registerActions={vi.fn()} onOpenLedger={() => {}} onOpenImport={() => {}} />,
     );
     await act(async () => {
       pending['2026-06']!(report('2026-06', { total: { recorded: 2, expected: 2, bankCents: 1, bookedCents: 1, diffCents: 0 } }));
@@ -166,11 +167,11 @@ describe('Kontostände', () => {
     } as unknown as BalancesApi;
     const ledger = fakeLedger();
     const view = render(
-      <BalancesScreen api={api} ledger={ledger} month="2026-05" registerActions={vi.fn()} onOpenLedger={() => {}} />,
+      <BalancesScreen api={api} ledger={ledger} month="2026-05" registerActions={vi.fn()} onOpenLedger={() => {}} onOpenImport={() => {}} />,
     );
     const table = await screen.findByRole('table');
     view.rerender(
-      <BalancesScreen api={api} ledger={ledger} month="2026-06" registerActions={vi.fn()} onOpenLedger={() => {}} />,
+      <BalancesScreen api={api} ledger={ledger} month="2026-06" registerActions={vi.fn()} onOpenLedger={() => {}} onOpenImport={() => {}} />,
     );
     // Kein Leeren und Neuaufbauen: dieselbe Tabelle bleibt stehen, bis der neue Monat da ist.
     expect(screen.getByRole('table')).toBe(table);
@@ -205,7 +206,20 @@ describe('Kontostände', () => {
 
   test('without a bank account the empty state offers to create one', async () => {
     renderScreen(fakeBalances([{ groups: [], total: { recorded: 0, expected: 0, bankCents: 0, bookedCents: 0, diffCents: null } }]));
-    expect(await screen.findByRole('button', { name: 'Bankkonto anlegen' })).toBeTruthy();
+    const create = await screen.findByRole('button', { name: 'Bankkonto anlegen' });
+    expect(create.classList.contains('primary')).toBe(true);
+  });
+
+  test('the empty state suggests an import of any file', async () => {
+    const user = userEvent.setup();
+    const onOpenImport = vi.fn();
+    renderScreen(
+      fakeBalances([{ groups: [], total: { recorded: 0, expected: 0, bankCents: 0, bookedCents: 0, diffCents: null } }]),
+      '2026-06',
+      { onOpenImport },
+    );
+    await user.click(await screen.findByRole('button', { name: 'Datei importieren' }));
+    expect(onOpenImport).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -224,7 +238,7 @@ describe('Kontostände: Konten verwalten', () => {
       createAccount: vi.fn(async (input: { name: string }) => ({ id: 9, name: input.name, archived: false })),
     }) as unknown as LedgerApi;
     render(
-      <BalancesScreen api={api} ledger={ledger} month="2026-06" registerActions={vi.fn()} onOpenLedger={() => {}} />,
+      <BalancesScreen api={api} ledger={ledger} month="2026-06" registerActions={vi.fn()} onOpenLedger={() => {}} onOpenImport={() => {}} />,
     );
 
     await user.click(await screen.findByRole('button', { name: 'Konten verwalten' }));
@@ -349,7 +363,7 @@ describe('Kontostände: Ein Bankkonto je Konto', () => {
       categories: vi.fn(async () => []),
     }) as unknown as LedgerApi;
     render(
-      <BalancesScreen api={api} ledger={ledger} month="2026-06" registerActions={vi.fn()} onOpenLedger={() => {}} />,
+      <BalancesScreen api={api} ledger={ledger} month="2026-06" registerActions={vi.fn()} onOpenLedger={() => {}} onOpenImport={() => {}} />,
     );
     await user.click(await screen.findByRole('button', { name: 'Abgleichen' }));
     expect(await screen.findByRole('dialog', { name: 'Abgleichen' })).toBeTruthy();
@@ -359,13 +373,13 @@ describe('Kontostände: Ein Bankkonto je Konto', () => {
     const api = fakeBalances([{ groups: [singleGroup({ name: 'Giro' }, 'Giro')] }, {}]);
     const ledger = fakeLedger();
     const view = render(
-      <BalancesScreen api={api} ledger={ledger} month="2026-06" registerActions={vi.fn()} onOpenLedger={() => {}} />,
+      <BalancesScreen api={api} ledger={ledger} month="2026-06" registerActions={vi.fn()} onOpenLedger={() => {}} onOpenImport={() => {}} />,
     );
     const table = await screen.findByRole('table');
     expect(table.querySelectorAll('tr.balances-single').length).toBe(1);
 
     view.rerender(
-      <BalancesScreen api={api} ledger={ledger} month="2026-07" registerActions={vi.fn()} onOpenLedger={() => {}} />,
+      <BalancesScreen api={api} ledger={ledger} month="2026-07" registerActions={vi.fn()} onOpenLedger={() => {}} onOpenImport={() => {}} />,
     );
     await waitFor(() => expect(table.querySelector('tr.balances-single')).toBeNull());
     expect(table.querySelector('tr.balances-group')?.textContent).toContain('Giro');

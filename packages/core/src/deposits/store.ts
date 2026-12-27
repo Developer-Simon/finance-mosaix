@@ -111,7 +111,8 @@ export function saveDepositAlias(db: Db, name: string, depositId: number): void 
 
 export const isDepositOp = (op: LedgerOp | DepositOp): op is DepositOp =>
   op.type === 'saveDeposit' || op.type === 'deleteDeposit' || op.type === 'setDepositStand'
-  || op.type === 'linkDeposit' || op.type === 'unlinkDeposit' || op.type === 'setDepositAlias';
+  || op.type === 'linkDeposit' || op.type === 'unlinkDeposit' || op.type === 'setDepositAlias'
+  || op.type === 'linkNewBooking' || op.type === 'depositToSavings' || op.type === 'savingsToDeposit';
 
 /**
  * Umfang der Festgelder eines Batches: Ids aus den Operationen, die Festgelder der betroffenen Buchungen
@@ -248,8 +249,8 @@ function setDepositAlias(db: Db, op: Extract<DepositOp, { type: 'setDepositAlias
   saveDepositAlias(db, op.name.trim(), op.depositId);
 }
 
-/** Schreibt eine Festgeld-Operation. Liest keine Operations-Id. */
-export function applyDepositOp(db: Db, op: DepositOp): void {
+/** Schreibt eine Festgeld-Operation. Liest keine Operations-Id. Umwandlungen laufen über convert.ts. */
+export function applyDepositOp(db: Db, op: Exclude<DepositOp, { type: 'linkNewBooking' | 'depositToSavings' | 'savingsToDeposit' }>): void {
   if (op.type === 'saveDeposit') saveDeposit(db, op);
   else if (op.type === 'deleteDeposit') {
     const result = db.prepare('DELETE FROM deposits WHERE id = ?').run(op.depositId);

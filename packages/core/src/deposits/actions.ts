@@ -1,6 +1,7 @@
 import type { Db } from '../db/database';
 import { InvalidAmountError, InvalidDepositError, NotFoundError } from '../errors';
 import type { LedgerHistory } from '../ledger/history';
+import type { LedgerOp } from '../ledger/types';
 import { AmountParseError, parseAmountInput } from '../money';
 import { getDeposit, nextDepositId } from './store';
 import type { DepositRole, DepositTerms } from './types';
@@ -68,4 +69,35 @@ export function unlinkBooking(db: Db, history: LedgerHistory, id: number, transa
   const data = getDeposit(db, id);
   if (!data.links.some((l) => l.transactionId === transactionId)) throw new NotFoundError('The booking is not linked to this deposit.');
   history.apply([{ type: 'unlinkDeposit', transactionId }]);
+}
+
+export interface VirtualOpeningInput {
+  date: string; amount: string; accountId: number; text: string; incomeCategoryId: number; investCategoryId: number;
+}
+
+/**
+ * Anlage mit Geld, das nie auf einem Konto ankommt (etwa direkt vom Gehalt): eine Einnahme und dagegen die Anlage
+ * auf demselben Konto, sein Stand bleibt gleich. Die Anlage wird als Buchung des Festgelds verknüpft.
+ */
+export function bookVirtualOpening(db: Db, history: LedgerHistory, id: number, input: VirtualOpeningInput): void {
+  if (getDeposit(db, id).links.some((l) => l.role === 'open')) {
+    throw new InvalidDepositError('The deposit already has an opening booking.');
+  }
+  let cents: number;
+  try {
+    cents = parseAmountInput(input.amount).cents;
+  } catch (err) {
+    if (err instanceof AmountParseError) throw new InvalidAmountError(err.message);
+    throw err;
+  }
+  if (cents <= 0) throw new InvalidAmountError('The amount must be positive.');
+  const booking = (categoryId: number, amountCents: number): LedgerOp => ({
+    type: 'create',
+    input: { date: input.date, accountId: input.accountId, text: input.text, lines: [{ categoryId, amountCents }] },
+  });
+  history.apply([
+    booking(input.incomeCategoryId, cents),
+    booking(input.investCategoryId, -cents),
+    { type: 'linkNewBooking', depositId: id, create: 1, role: 'open' },
+  ]);
 }

@@ -24,4 +24,9 @@ export type DepositOp =
   | { type: 'setDepositStand'; depositId: number; month: string; value: BalanceValue | null; source: StandSource; excel?: BalanceValue | null; kind?: StandKind | null }
   | { type: 'linkDeposit'; depositId: number; transactionId: number; role: DepositRole }
   | { type: 'unlinkDeposit'; transactionId: number }
-  | { type: 'setDepositAlias'; depositId: number; name: string };   // Excel-Name, Teil des Undo-Schritts
+  | { type: 'setDepositAlias'; depositId: number; name: string }   // Excel-Name, Teil des Undo-Schritts
+  // Verknüpft eine Buchung, die derselbe Batch erst anlegt: create = Index unter den create-Operationen.
+  | { type: 'linkNewBooking'; depositId: number; create: number; role: DepositRole }
+  // Umwandlung in beide Richtungen; die Stände und Excel-Namen wandern mit.
+  | { type: 'depositToSavings'; depositId: number; month: string }
+  | { type: 'savingsToDeposit'; depositId: number; bankAccountId: number };

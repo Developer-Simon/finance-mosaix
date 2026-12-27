@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Account, Deposit, DepositDetail, DepositRole, LinkCandidate } from '@mosaix/core';
+import type { Account, CategoryNode, Deposit, DepositDetail, DepositRole, LinkCandidate } from '@mosaix/core';
 import { formatCents } from '@mosaix/core/money';
 import type { DepositsApi } from '../api/deposits';
 import { errorText, t, useLocale } from '../i18n';
@@ -11,6 +11,7 @@ import { DepositFacts } from './DepositFacts';
 import { DepositStands } from './DepositStands';
 import { LinkDialog } from './LinkDialog';
 import { monthLabel } from './format';
+import { VirtualBookingDialog } from './VirtualBookingDialog';
 import { type DepositForm, emptyForm, nextName } from './formModel';
 import { useDetail } from './useDetail';
 import { useSheet } from './useSheet';
@@ -36,10 +37,13 @@ export interface DepositSheetProps {
   commit(step: () => Promise<unknown>, text?: string): Promise<void>;
   onEdit(deposit: Deposit): void;
   onRenew(initial: DepositForm): void;
+  loadCategories(): Promise<CategoryNode[]>;
+  /** Das Festgeld ist jetzt ein Tagesgeldkonto; das Blatt wechselt dorthin. */
+  onConverted(bankAccountId: number): void;
 }
 
 /** Ein Festgeld im Seitenblatt: Vertrag, Ende, Stände und Löschen. Dialoge liegen außerhalb der Leiste. */
-export function DepositSheet({ selected, api, month, today, revision, names, accountNames, accounts, onClose, commit, onEdit, onRenew }: DepositSheetProps) {
+export function DepositSheet({ selected, api, month, today, revision, names, accountNames, accounts, onClose, commit, onEdit, onRenew, loadCategories, onConverted }: DepositSheetProps) {
   useLocale();
   const { id, open, asideRef, dismiss } = useSheet(selected, onClose);
 
@@ -51,6 +55,7 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
   }, [month, selected]);
   const [ending, setEnding] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [virtual, setVirtual] = useState(false);
   // Läuft gerade ein Schritt? Dann werden weitere Klicks verworfen (kein Doppelklick).
   const busy = useRef(false);
 
@@ -134,6 +139,15 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
     void run(() => api.unlink(deposit.id, transactionId), t('deposits.toast.unlinked'));
   };
 
+  const toSavings = async () => {
+    if (deposit === undefined) return;
+    let bankAccountId: number | null = null;
+    const done = await run(async () => {
+      bankAccountId = (await api.toSavings(deposit.id, month)).id;
+    }, t('deposits.toast.toSavings'));
+    if (done && bankAccountId !== null) onConverted(bankAccountId);
+  };
+
   return (
     <>
       <aside
@@ -190,8 +204,9 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
               </section>
 
               <section className="dep-sheet-sec">
-                {/* Der Dialog für andere Buchungen kommt mit der nächsten Aufgabe; bis dahin ist der Knopf ohne Funktion. */}
                 <DepositBookings
+                  key={deposit.id}
+                  onVirtual={() => setVirtual(true)}
                   bookings={d.bookings}
                   suggestions={d.suggestions}
                   accountNames={accountNames}
@@ -225,6 +240,13 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
                 )}
               </section>
 
+              {deposit.terms === null && closedOn === null && (
+                <section className="dep-sheet-sec dep-sheet-convert">
+                  <button type="button" className="btn" onClick={() => void toSavings()}>{t('deposits.toSavings')}</button>
+                  <p className="dep-sub">{t('deposits.toSavingsNote')}</p>
+                </section>
+              )}
+
               <section className="dep-sheet-sec dep-sheet-delete">
                 <button type="button" className="btn" onClick={() => void remove()}>{t('deposits.delete')}</button>
                 <p className="dep-sub">{t('deposits.deleteNote')}</p>
@@ -233,6 +255,20 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
           )}
         </div>
       </aside>
+
+      {virtual && deposit !== undefined && (
+        <VirtualBookingDialog
+          deposit={deposit}
+          accounts={accounts}
+          today={today}
+          loadCategories={loadCategories}
+          onBook={async (input) => {
+            if (busy.current) throw new Error('a deposit step is running');
+            await step(() => api.virtualOpening(deposit.id, input), t('deposits.toast.virtual'));
+          }}
+          onClose={() => setVirtual(false)}
+        />
+      )}
 
       {picking && deposit !== undefined && (
         <LinkDialog

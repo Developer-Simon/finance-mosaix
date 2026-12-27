@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import type { DepositBooking, DepositRole, LinkCandidate, LinkSuggestion } from '@mosaix/core';
 import { t } from '../i18n';
 import { Icon } from '../shell/icons';
@@ -15,10 +16,14 @@ export interface DepositBookingsProps {
   /** Öffnet den Dialog „Buchung verknüpfen“ (ohne Vorschlag über den Knopf unten, sonst über „Andere wählen …“). */
   onOther(): void;
   onUnlink(transactionId: number): void;
+  /** Öffnet den Dialog für eine Anlage, die nie auf einem Konto ankommt. */
+  onVirtual(): void;
 }
 
 /** Buchungen eines Festgelds: Vorschläge zum Verknüpfen oben, verknüpfte Buchungen darunter. */
-export function DepositBookings({ bookings, suggestions, accountNames, onLink, onOther, onUnlink }: DepositBookingsProps) {
+export function DepositBookings({ bookings, suggestions, accountNames, onLink, onOther, onUnlink, onVirtual }: DepositBookingsProps) {
+  // Nur was nach dem Öffnen dazukommt, blendet ein; der Aufrufer setzt je Festgeld einen neuen `key`.
+  const initial = useRef(new Set(bookings.map((b) => b.transactionId)));
   const accountOf = (id: number) => accountNames.get(id) ?? '';
   const hasOpening = bookings.some((b) => b.role === 'open');
 
@@ -47,7 +52,7 @@ export function DepositBookings({ bookings, suggestions, accountNames, onLink, o
         </section>
       ))}
       {bookings.map((b) => (
-        <div key={b.transactionId} className="dep-li">
+        <div key={b.transactionId} className={`dep-li${initial.current.has(b.transactionId) ? '' : ' dep-li-new'}`}>
           <span>
             {b.text}
             <br />
@@ -58,7 +63,12 @@ export function DepositBookings({ bookings, suggestions, accountNames, onLink, o
         </div>
       ))}
       {!hasOpening && (
-        <div className="dep-li"><span className="dep-sub">{t('deposits.noOpening')}</span></div>
+        <div className="dep-li dep-li-wrap">
+          <span className="dep-sub">{t('deposits.noOpening')}</span>
+          <button type="button" className="btn with-icon" onClick={onVirtual}>
+            <Icon name="plus" />{t('deposits.virtual.open')}
+          </button>
+        </div>
       )}
       {suggestions.length === 0 && (
         <button type="button" className="btn with-icon" onClick={onOther}>

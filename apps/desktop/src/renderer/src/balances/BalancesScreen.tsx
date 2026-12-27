@@ -141,9 +141,10 @@ export interface BalancesScreenProps {
   month: string;
   registerActions(actions: { undo(): void; redo(): void } | null): void;
   onOpenLedger(): void;
+  onOpenImport(): void;
 }
 
-export function BalancesScreen({ bookId = '', api, ledger, month, registerActions, onOpenLedger }: BalancesScreenProps) {
+export function BalancesScreen({ bookId = '', api, ledger, month, registerActions, onOpenLedger, onOpenImport }: BalancesScreenProps) {
   useLocale();
   const { report, error, history, setBalance, decideStatement, undo, redo, reload } = useBalances(api, ledger, month);
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -230,8 +231,12 @@ export function BalancesScreen({ bookId = '', api, ledger, month, registerAction
 
       {shown.total.expected === 0 ? (
         <div className="balances-empty">
-          <p>{t('balances.empty')}</p>
-          <button type="button" className="btn with-icon" onClick={() => setDialog({ kind: 'accounts' })}>{t('balances.accounts.create')}</button>
+          <b>{t('balances.empty.title')}</b>
+          <p>{t('balances.empty.text')}</p>
+          <div className="balances-empty-actions">
+            <button type="button" className="btn primary with-icon" onClick={() => setDialog({ kind: 'accounts' })}><Icon name="plus" />{t('balances.accounts.create')}</button>
+            <button type="button" className="btn with-icon" onClick={onOpenImport}><Icon name="import" />{t('balances.import')}</button>
+          </div>
         </div>
       ) : (
         <div className="balances-card">

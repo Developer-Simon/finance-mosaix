@@ -34,13 +34,14 @@ function ExportPage({ api, bookId }: { api: Api; bookId: string }) {
 }
 
 /** Erst auf der Kontostandsseite wird die Kontostand-API erzeugt; so bleiben Shells ohne sie lauffähig. */
-function BalancesPage({ api, bookId, month, ledger, registerActions, onOpenLedger }: {
+function BalancesPage({ api, bookId, month, ledger, registerActions, onOpenLedger, onOpenImport }: {
   api: Api;
   bookId: string;
   month: string;
   ledger: LedgerApi;
   registerActions(actions: LedgerActions | null): void;
   onOpenLedger(): void;
+  onOpenImport(): void;
 }) {
   const balancesApi = useMemo(() => api.balances(bookId), [api, bookId]);
   return (
@@ -51,6 +52,7 @@ function BalancesPage({ api, bookId, month, ledger, registerActions, onOpenLedge
       month={month}
       registerActions={registerActions}
       onOpenLedger={onOpenLedger}
+      onOpenImport={onOpenImport}
     />
   );
 }
@@ -273,6 +275,7 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
                   ledger={ctx.api}
                   registerActions={registerActions}
                   onOpenLedger={() => setActive('ledger')}
+                  onOpenImport={() => setActive('import')}
                 />
               </div>
             ) : active === 'deposits' ? (
