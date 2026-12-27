@@ -1644,7 +1644,7 @@ const depositReport = {
       type: 'array',
       items: {
         type: 'object',
-        required: ['deposit', 'maturity', 'closeDate', 'due', 'stand', 'suggestedCents'],
+        required: ['deposit', 'maturity', 'closeDate', 'due', 'stand', 'suggestedCents', 'since'],
         additionalProperties: false,
         properties: {
           deposit: { $ref: 'Deposit#' },
@@ -1653,6 +1653,7 @@ const depositReport = {
           due: { type: 'boolean' },
           stand: { $ref: 'StandAt#' },
           suggestedCents: nullableInt,
+          since: nullableString,
         },
       },
     },

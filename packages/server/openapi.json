@@ -4454,7 +4454,8 @@
                 "closeDate",
                 "due",
                 "stand",
-                "suggestedCents"
+                "suggestedCents",
+                "since"
               ],
               "additionalProperties": false,
               "properties": {
@@ -4482,6 +4483,12 @@
                 "suggestedCents": {
                   "type": [
                     "integer",
+                    "null"
+                  ]
+                },
+                "since": {
+                  "type": [
+                    "string",
                     "null"
                   ]
                 }

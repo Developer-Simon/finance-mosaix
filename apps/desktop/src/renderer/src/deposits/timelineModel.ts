@@ -83,6 +83,19 @@ export function laneOf(row: DepositRow, firstYear: number, today: string, asOf: 
     bar = { left, width: monthEdge(closeDate, firstYear, 'end') - left, progress: 1, cutStart: terms.start < windowStart, cutEnd: false };
   }
 
+  // Ohne Vertragsdaten zählt, was bekannt ist: ab dem ersten Stand oder der ersten Buchung.
+  if (terms === null && row.since !== null && row.since < windowEnd) {
+    const left = monthEdge(row.since > windowStart ? row.since : windowStart, firstYear, 'start');
+    const cutStart = row.since < windowStart;
+    if (closeDate === null) {
+      const width = savingsWidth(firstYear, asOf) - left;
+      if (width > 0) bar = { left, width, progress: 1, cutStart, cutEnd: true, open: true };
+    } else if (closeDate >= windowStart) {
+      const width = monthEdge(closeDate, firstYear, 'end') - left;
+      if (width > 0) bar = { left, width, progress: 1, cutStart, cutEnd: false };
+    }
+  }
+
   let kind: Lane['label']['kind'];
   let date: string | null;
   if (closeDate !== null) {

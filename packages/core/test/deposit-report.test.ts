@@ -145,3 +145,10 @@ test('a deposit closed in the shown year stays listed, also when no month end ha
   expect(depositReport(db, '2026-12', '2026-12-23').deposits.map((row) => row.deposit.name)).toEqual(['Altes Festgeld']);
   expect(depositReport(db, '2027-01', '2027-01-23').deposits).toEqual([]);
 });
+
+test('each row names the first month known from a stand or a booking', () => {
+  h.apply([{ type: 'saveDeposit', depositId: 1, name: 'Aus Excel', terms: null, closedOn: null }]);
+  expect(depositReport(db, '2026-12', '2026-12-23').deposits[0]!.since).toBeNull();
+  h.apply([{ type: 'setDepositStand', depositId: 1, month: '2026-03', value: { cents: 100, expression: null }, source: 'manual' }]);
+  expect(depositReport(db, '2026-12', '2026-12-23').deposits[0]!.since).toBe('2026-03-01');
+});

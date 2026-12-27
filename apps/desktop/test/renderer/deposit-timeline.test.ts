@@ -25,6 +25,7 @@ function row(over: RowOver = {}): DepositRow {
     due: over.due ?? false,
     stand: { cents: over.stand ?? 0, expression: null, kind: 'computed' },
     suggestedCents: null,
+    since: null,
   };
 }
 
@@ -105,4 +106,15 @@ test('ohne Ende läuft der Balken bis kurz hinter den Stichtag und fadet aus', (
   expect(lane.bar!.left + lane.bar!.width).toBeCloseTo(savingsWidth(2026, '2026-06-30'), 5);
   expect(lane.label).toMatchObject({ kind: 'open_end', date: null });
   expect(visibleDeposits([open], 2026)).toHaveLength(1);
+});
+
+test('ohne Laufzeit reicht der Balken vom ersten bekannten Monat bis zum Ende', () => {
+  const ended = { ...row({ terms: null, closeDate: '2026-12-27', closedOn: '2026-12-27' }), since: '2026-03-01' };
+  const lane = laneOf(ended, 2026, '2026-12-27');
+  expect(lane.bar!.left).toBeCloseTo((2 / 36) * 100, 5);
+  expect(lane.bar!.left + lane.bar!.width).toBeCloseTo((12 / 36) * 100, 5);
+  expect(lane.label).toMatchObject({ kind: 'ended', date: '2026-12-27' });
+  const running = { ...row({ terms: null }), since: '2025-05-01' };
+  expect(laneOf(running, 2026, '2026-12-27', '2026-06-30').bar).toMatchObject({ left: 0, open: true, cutStart: true });
+  expect(laneOf(row({ terms: null }), 2026, '2026-12-27').bar).toBeNull();
 });
