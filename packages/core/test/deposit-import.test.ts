@@ -216,3 +216,9 @@ test('a name like an object property is an ordinary name', () => {
   commit([sheet('2026-03', [['constructor', 500]])]);
   expect(listDeposits(db).map((d) => d.deposit.name)).toEqual(['constructor']);
 });
+
+test('an outside row with keep app writes nothing', () => {
+  save(1, 'A', END, '2026-06-30');
+  commit([sheet('2026-07', [['A', 1_500_000]])], { decisions: { 'deposit:2026-07#a': 'keep_app' } });
+  expect(getDeposit(db, 1).stands).toEqual([]);
+});

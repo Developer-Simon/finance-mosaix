@@ -360,6 +360,8 @@ function depositOpsOf(db: Db, plan: Plan, actions: DepositAction[]): { ops: Depo
     }
     if (id === null) continue;
     if (action === 'keep_app') {
+      // Außerhalb der Laufzeit bleibt der Excel-Wert ungeschrieben, nur der Hinweis ist sichtbar.
+      if (row.outside) continue;
       const stand = existing.get(id)?.stands.find((s) => s.month === month);
       standOps.push({
         type: 'setDepositStand', depositId: id, month, value: stand?.value ?? null, source: stand?.source ?? 'manual', excel: row.excel,
