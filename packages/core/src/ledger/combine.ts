@@ -28,6 +28,9 @@ export function combineBlock(parts: readonly CombinePart[]): CombineBlock | null
   const total = parts.reduce((sum, p) => sum + partTotal(p), 0);
   if (new Set(deposits.map((d) => d.depositId)).size > 1
     && deposits.some((d) => d.cents === 0 || Math.sign(d.cents) !== Math.sign(total))) return 'deposit';
+  // Die Anteile zusammen dürfen den Betrag der Sammelbuchung nicht übersteigen.
+  const shareMagnitude = deposits.reduce((sum, d) => sum + Math.abs(d.cents), 0);
+  if (shareMagnitude > Math.abs(total)) return 'deposit';
   return null;
 }
 

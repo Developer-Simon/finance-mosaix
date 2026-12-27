@@ -8,6 +8,7 @@ import { seedDefaults } from '../src/ledger/defaults';
 import { LedgerHistory } from '../src/ledger/history';
 import { suggestLinks } from '../src/deposits/suggest';
 import type { DepositTerms } from '../src/deposits/types';
+import { shareBooking } from '../src/deposits/shares';
 import type { LinkSuggestion } from '../src/deposits/suggest';
 
 const freshDb = () => {
@@ -71,4 +72,12 @@ test('linked bookings and filled roles are left out', () => {
 
 test('a deposit without terms has no suggestions', () => {
   expect(suggestLinks(db, 3)).toEqual([]);
+});
+
+test('an open rest with the wrong sign is not suggested', () => {
+  h.apply([{ type: 'saveDeposit', depositId: 4, name: 'Zweit', terms: TERMS, closedOn: null }]);
+  const tx = book(h, '2025-12-29', 3_000_000);
+  shareBooking(db, h, tx, [{ depositId: 1, role: 'open', cents: 2_500_000 }]);
+  h.apply([{ type: 'update', id: tx, input: { date: '2025-12-29', accountId: 1, text: 'Festgeld', lines: [{ categoryId: null, amountCents: 1_000_000 }] } }]);
+  expect(roles(suggestLinks(db, 4))).toEqual([]);
 });

@@ -20,7 +20,7 @@ function openBetween(db: Db, from: string, to: string): LinkCandidate[] {
        FROM transactions t LEFT JOIN transaction_lines l ON l.transaction_id = t.id
       WHERE t.is_correction = 0 AND t.date BETWEEN ? AND ?
       GROUP BY t.id
-     HAVING open_cents <> 0`,
+     HAVING open_cents <> 0 AND open_cents * cents > 0`,
   ).all(from, to) as (BookingRow & { open_cents: number })[];
   return rows.map((r) => ({
     transactionId: r.id, date: r.date, text: r.text, accountId: r.account_id, cents: r.cents,

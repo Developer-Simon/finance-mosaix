@@ -114,7 +114,8 @@ export function searchLinkCandidates(db: Db, q: string): LinkCandidate[] {
     }
   }
   return allBookings(db)
-    .filter((r) => r.open_cents !== 0 && r.is_correction === 0)
+    // Ein offener Rest mit anderem Vorzeichen als die Buchung entsteht, wenn die Buchung kleiner wurde als ihre Anteile.
+    .filter((r) => r.open_cents !== 0 && Math.sign(r.open_cents) === Math.sign(r.cents) && r.is_correction === 0)
     .filter((r) => needle === ''
       || r.text.toLowerCase().includes(needle)
       || r.note.toLowerCase().includes(needle)
