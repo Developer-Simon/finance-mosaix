@@ -1,10 +1,9 @@
 import type { Db } from '../db/database';
 import { InvalidDepositError } from '../errors';
 import type { LedgerHistory } from '../ledger/history';
-import type { LedgerOp } from '../ledger/types';
 import { addDays, creditsOf, maturityOf, monthOf, standAt } from './calc';
 import { assertTerms, getDeposit, nextDepositId } from './store';
-import type { DepositData, DepositRole, DepositTerms } from './types';
+import type { DepositData, DepositOp, DepositRole, DepositTerms } from './types';
 
 export interface SplitPart { name: string; terms: DepositTerms }
 export interface SplitInput { month: string; parts: SplitPart[]; keepRest: boolean }
@@ -37,21 +36,24 @@ function roundShare(amount: number, weight: number, total: number): number {
   return Math.sign(amount) * Number(magnitude);
 }
 
-/** Vorschlag, wie eine Buchung auf Teile und Rest verteilt wird; 0 heißt nicht verknüpfen. */
-function suggestShares(slots: Slot[], role: DepositRole, date: string, amount: number): number[] {
+/** Vorschlag, wie eine Buchung auf Teile und Rest verteilt wird; 0 heißt nicht verknüpfen. taken: Teile mit einer Eröffnung. */
+function suggestShares(slots: Slot[], role: DepositRole, date: string, amount: number, taken: ReadonlySet<number>): number[] {
   const shares = slots.map(() => 0);
   const sign = Math.sign(amount);
   const parts = slots.filter((s) => !s.rest);
-  const started = parts.filter((s) => s.start !== null && s.start <= date);
+  // Ein Teil gilt als begonnen, wenn sein Beginn höchstens fünf Tage nach der Buchung liegt.
+  const begun = (s: Slot): boolean => s.start !== null && s.start <= addDays(date, 5);
+  const started = parts.filter(begun);
   if (role === 'open') {
+    const openable = started.filter((s) => !taken.has(s.index));
     // Passt der Betrag genau zu einem Teil, bekommt er ihn ganz.
-    const exact = started.find((s) => s.principal === Math.abs(amount));
+    const exact = openable.find((s) => s.principal === Math.abs(amount));
     if (exact) {
       shares[exact.index] = amount;
       return shares;
     }
     let left = Math.abs(amount);
-    for (const slot of started) {
+    for (const slot of openable) {
       if (slot.principal <= left) {
         shares[slot.index] = sign * slot.principal;
         left -= slot.principal;
@@ -62,7 +64,7 @@ function suggestShares(slots: Slot[], role: DepositRole, date: string, amount: n
     shares[target.index] = (shares[target.index] ?? 0) + sign * left;
     return shares;
   }
-  const generic = slots.filter((s) => s.rest || (s.start !== null && s.start <= date));
+  const generic = slots.filter((s) => s.rest || begun(s));
   let eligible = generic;
   if (role === 'repayment') {
     const due = parts.filter((s) => s.maturity !== null && s.maturity <= addDays(date, 5));
@@ -102,14 +104,16 @@ function planSplit(db: Db, depositId: number, input: SplitInput): Plan {
 
   const partsAt = (month: string): number => sum(partData.map((d) => standAt(d, month).cents));
   const restAt = (month: string): number => Math.max(0, standAt(old, month).cents - partsAt(month));
+  // Monate, in denen sich der Rest ändert: echte Stände, Vertragsbeginn des alten und der Teile, der Stichtag.
   const realMonths = old.stands.filter((s) => s.value !== null).map((s) => s.month);
-  const restMonths = new Set(realMonths);
+  const restMonths = new Set([...realMonths, input.month]);
   if (old.deposit.terms) restMonths.add(monthOf(old.deposit.terms.start));
+  for (const data of partData) if (data.deposit.terms) restMonths.add(monthOf(data.deposit.terms.start));
   const restStands = new Map<string, number>();
   if (keepRest) for (const month of [...restMonths].sort()) restStands.set(month, restAt(month));
 
   const deviations: SplitPreview['deviations'] = [];
-  for (const month of [...new Set(realMonths)].sort()) {
+  for (const month of [...restMonths].sort()) {
     const oldCents = standAt(old, month).cents;
     const newCents = partsAt(month) + (keepRest ? restAt(month) : 0);
     if (newCents !== oldCents) deviations.push({ month, oldCents, newCents });
@@ -133,19 +137,33 @@ function planSplit(db: Db, depositId: number, input: SplitInput): Plan {
   return { old, partData, closes, keepRest, standCents, partsCents, restCents, restStands, deviations, slots, bookings };
 }
 
+/** Vorschläge je Buchung, in Datumsreihenfolge: eine Eröffnung geht nur an einen Teil, der noch keine hat. */
+function proposeShares(plan: Plan): Map<number, number[]> {
+  const taken = new Set<number>();
+  const result = new Map<number, number[]>();
+  const ordered = [...plan.bookings].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.transactionId - b.transactionId));
+  for (const booking of ordered) {
+    const shares = suggestShares(plan.slots, booking.role, booking.date, booking.cents, taken);
+    if (booking.role === 'open') shares.forEach((cents, i) => { if (cents !== 0 && !plan.slots[i]!.rest) taken.add(i); });
+    result.set(booking.transactionId, shares);
+  }
+  return result;
+}
+
 export function previewSplit(db: Db, depositId: number, input: SplitInput): SplitPreview {
   const plan = planSplit(db, depositId, input);
+  const proposals = proposeShares(plan);
   return {
     standCents: plan.standCents,
     partsCents: plan.partsCents,
     restCents: plan.restCents,
     deviations: plan.deviations,
-    bookings: plan.bookings.map((b) => ({ ...b, shares: suggestShares(plan.slots, b.role, b.date, b.cents) })),
+    bookings: plan.bookings.map((b) => ({ ...b, shares: proposals.get(b.transactionId)! })),
   };
 }
 
-/** Gibt die Ids der Teile zurück, bei keepRest zuletzt die des Rests. shares: Buchungs-Id → Teilbeträge; fehlt sie, gilt der Vorschlag. */
-export function splitDeposit(db: Db, history: LedgerHistory, depositId: number, input: SplitInput & { shares?: Record<string, number[]> }): number[] {
+/** Prüft und liefert die Operationen, ohne zu schreiben; neue Ids ab nextId. splitDeposit ruft das mit nextDepositId auf. */
+export function splitOps(db: Db, depositId: number, input: SplitInput & { shares?: Record<string, number[]> }, nextId: number): { ops: DepositOp[]; ids: number[] } {
   const plan = planSplit(db, depositId, input);
   const { old } = plan;
   // Alles lesen, bevor der Batch das alte Festgeld löscht; die Löschung entfernt Verknüpfungen und Aliase.
@@ -161,12 +179,12 @@ export function splitDeposit(db: Db, history: LedgerHistory, depositId: number, 
       .all(name, depositId) as { deposit_id: number }[]).map((r) => r.deposit_id);
     names.set(name.toLowerCase(), { name, siblings });
   }
-  const firstId = nextDepositId(db);
+  const firstId = nextId;
   const ids = input.parts.map((_, i) => firstId + i);
   const restId = firstId + input.parts.length;
   if (plan.keepRest) ids.push(restId);
 
-  const ops: LedgerOp[] = [{ type: 'deleteDeposit', depositId }];
+  const ops: DepositOp[] = [{ type: 'deleteDeposit', depositId }];
   input.parts.forEach((part, i) => {
     ops.push({ type: 'saveDeposit', depositId: ids[i]!, name: part.name, terms: part.terms, closedOn: plan.closes[i]! });
   });
@@ -182,14 +200,20 @@ export function splitDeposit(db: Db, history: LedgerHistory, depositId: number, 
       if (stand.excel) ops.push({ type: 'setDepositSumStand', name, month: stand.month, excel: stand.excel });
     }
   }
+  const proposals = proposeShares(plan);
   for (const booking of plan.bookings) {
-    const proposed = suggestShares(plan.slots, booking.role, booking.date, booking.cents);
-    const shares = input.shares?.[String(booking.transactionId)] ?? proposed;
+    const shares = input.shares?.[String(booking.transactionId)] ?? proposals.get(booking.transactionId)!;
     if (shares.length !== plan.slots.length) throw new InvalidDepositError('The shares are invalid.');
     shares.forEach((cents, i) => {
       if (cents !== 0) ops.push({ type: 'linkDeposit', depositId: ids[i]!, transactionId: booking.transactionId, role: booking.role, cents });
     });
   }
+  return { ops, ids };
+}
+
+/** Gibt die Ids der Teile zurück, bei keepRest zuletzt die des Rests. shares: Buchungs-Id → Teilbeträge; fehlt sie, gilt der Vorschlag. */
+export function splitDeposit(db: Db, history: LedgerHistory, depositId: number, input: SplitInput & { shares?: Record<string, number[]> }): number[] {
+  const { ops, ids } = splitOps(db, depositId, input, nextDepositId(db));
   history.apply(ops);
   return ids;
 }

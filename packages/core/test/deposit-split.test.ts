@@ -134,3 +134,40 @@ test('splitting a part keeps the sibling targets of a shared Excel name', () => 
   expect(depositsByExcelName(db, 'Raisin').map((d) => d.id)).toEqual([b, rest, a1, a2]);
   expect(sumStandsOf(db, 'Raisin')).toEqual(before);
 });
+
+test('the parts and the rest add up to the old stand in every month', () => {
+  save(1, 'Raisin');
+  h.apply([{ type: 'setDepositStand', depositId: 1, month: '2025-06', value: { cents: 3_000_000, expression: null }, source: 'excel', excel: { cents: 3_000_000, expression: null } }]);
+  const ids = splitDeposit(db, h, 1, { month: '2026-01', parts: [{ name: 'A', terms: T(1_000_000, '2025-06-01') }, { name: 'B', terms: T(1_500_000, '2025-12-15') }], keepRest: true });
+  for (const month of ['2025-06', '2025-07', '2025-11', '2025-12', '2026-01']) {
+    expect(ids.reduce((acc, id) => acc + standAt(getDeposit(db, id), month).cents, 0)).toBe(3_000_000);
+  }
+});
+
+test('an opening booking gives each part one opening share', () => {
+  RAISIN();
+  const first = book('2025-06-01', -1_000_000, 'Anlage 1');
+  const second = book('2025-06-02', -1_000_000, 'Anlage 2');
+  linkBooking(db, h, 1, first, 'open');
+  linkBooking(db, h, 1, second, 'open');
+  const preview = previewSplit(db, 1, { month: M, parts: [A, { name: 'Bank B', terms: T(1_000_000) }], keepRest: true });
+  expect(preview.bookings.find((b) => b.transactionId === first)!.shares).toEqual([-1_000_000, 0, 0]);
+  expect(preview.bookings.find((b) => b.transactionId === second)!.shares).toEqual([0, -1_000_000, 0]);
+});
+
+test('a part counts as started up to five days after the booking', () => {
+  RAISIN();
+  const tx = book('2025-06-01', -1_000_000, 'Anlage');
+  linkBooking(db, h, 1, tx, 'open');
+  const late = [{ name: 'Bank A', terms: T(1_000_000, '2025-06-04') }, { name: 'Bank B', terms: T(1_000_000, '2025-06-07') }];
+  expect(previewSplit(db, 1, { month: M, parts: late, keepRest: false }).bookings[0]!.shares).toEqual([-1_000_000, 0]);
+});
+
+test('splitting the rest again keeps the earlier parts under the Excel name', () => {
+  RAISIN();
+  const rest = splitDeposit(db, h, 1, { month: M, parts: [A, B], keepRest: true })[2]!;
+  const sums = sumStandsOf(db, 'Raisin');
+  splitDeposit(db, h, rest, { month: M, parts: [{ name: 'Bank C', terms: T(200_000) }], keepRest: true });
+  expect(depositsByExcelName(db, 'Raisin').map((d) => d.name).sort()).toEqual(['Bank A', 'Bank B', 'Bank C', 'Raisin']);
+  expect(sumStandsOf(db, 'Raisin')).toEqual(sums);
+});
