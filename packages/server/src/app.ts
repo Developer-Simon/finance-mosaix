@@ -11,6 +11,7 @@ import { registerSchemas, API_VERSION } from './schemas';
 import { booksRoutes } from './routes/books';
 import { ledgerRoutes } from './routes/ledger';
 import { balanceRoutes } from './routes/balances';
+import { depositRoutes } from './routes/deposits';
 import { importRoutes } from './routes/imports';
 import { statementRoutes } from './routes/statements';
 import { suggestionRoutes } from './routes/suggestions';
@@ -97,6 +98,11 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
   await app.register(booksRoutes, { registry: opts.registry, sessions });
   await app.register(ledgerRoutes, { registry: opts.registry, sessions });
   await app.register(balanceRoutes, { registry: opts.registry, sessions });
+  await app.register(depositRoutes, {
+    registry: opts.registry,
+    sessions,
+    ...(opts.now === undefined ? {} : { now: opts.now }),
+  });
   await app.register(importRoutes, { registry: opts.registry, sessions });
   await app.register(statementRoutes, {
     registry: opts.registry,
