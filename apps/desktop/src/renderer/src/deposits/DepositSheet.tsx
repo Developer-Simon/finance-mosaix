@@ -12,6 +12,7 @@ import { DepositFacts } from './DepositFacts';
 import { DepositStands } from './DepositStands';
 import { LinkDialog } from './LinkDialog';
 import { monthLabel } from './format';
+import { SplitDialog } from './SplitDialog';
 import { VirtualBookingDialog } from './VirtualBookingDialog';
 import { type DepositForm, emptyForm, nextName } from './formModel';
 import { useDetail } from './useDetail';
@@ -58,6 +59,7 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
   const [picking, setPicking] = useState(false);
   const [virtual, setVirtual] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [splitting, setSplitting] = useState(false);
   // Läuft gerade ein Schritt? Dann werden weitere Klicks verworfen (kein Doppelklick).
   const busy = useRef(false);
 
@@ -247,6 +249,9 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
                   {deposit.terms === null && closedOn === null && (
                     <button type="button" className="btn" onClick={() => void toSavings()}>{t('deposits.toSavings')}</button>
                   )}
+                  {deposit.terms !== null && deposit.terms.saving === undefined && (
+                    <button type="button" className="btn" onClick={() => setSplitting(true)}>{t('deposits.split')}</button>
+                  )}
                 </div>
                 {deposit.terms === null && closedOn === null && <p className="dep-sub">{t('deposits.toSavingsNote')}</p>}
               </section>
@@ -287,6 +292,23 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
           accounts={accounts}
           onLink={linkPicked}
           onClose={() => setPicking(false)}
+        />
+      )}
+
+      {splitting && deposit !== undefined && (
+        <SplitDialog
+          api={api}
+          deposit={deposit}
+          month={month}
+          today={today}
+          names={names}
+          onSplit={async (input) => {
+            if (busy.current) throw new Error('a deposit step is running');
+            await step(() => api.split(deposit.id, input), t('deposits.toast.split'));
+            setSplitting(false);
+            onClose();
+          }}
+          onClose={() => setSplitting(false)}
         />
       )}
 

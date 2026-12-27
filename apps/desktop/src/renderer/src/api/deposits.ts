@@ -1,10 +1,13 @@
 import type {
+  BookingShare,
   DepositDetail,
   DepositReport,
   DepositRole,
   DepositTerms,
   LinkCandidate,
   SavingsDetail,
+  SplitInput,
+  SplitPreview,
   VirtualOpeningInput,
 } from '@mosaix/core';
 import type { HistoryState, Request } from './ledger';
@@ -26,6 +29,12 @@ export interface DepositsApi {
   toSavings(id: number, month: string): Promise<HistoryState & { id: number }>;
   /** Die Id ist die des neuen Festgelds. */
   toDeposit(bankAccountId: number): Promise<HistoryState & { id: number }>;
+  /** Vorschau einer Aufteilung; schreibt nichts. */
+  splitPreview(id: number, input: SplitInput): Promise<SplitPreview>;
+  /** Teilt das Festgeld auf; `shares` sind die Buchungsanteile je Buchungs-Id. */
+  split(id: number, input: SplitInput & { shares?: Record<string, number[]> }): Promise<HistoryState & { ids: number[] }>;
+  /** Verteilt eine Buchung auf mehrere Festgelder. */
+  shareBooking(transactionId: number, shares: BookingShare[]): Promise<HistoryState>;
 }
 
 export function createDepositsApi(request: Request, bookId: string): DepositsApi {
@@ -48,5 +57,8 @@ export function createDepositsApi(request: Request, bookId: string): DepositsApi
     virtualOpening: (id, input) => request('POST', `${deposits}/${id}/virtual-opening`, input),
     toSavings: (id, month) => request('POST', `${deposits}/${id}/to-savings`, { month }),
     toDeposit: (bankAccountId) => request('POST', `${base}/savings/${bankAccountId}/to-deposit`),
+    splitPreview: (id, input) => request('POST', `${deposits}/${id}/split/preview`, input),
+    split: (id, input) => request('POST', `${deposits}/${id}/split`, input),
+    shareBooking: (transactionId, shares) => request('PUT', `${deposits}/bookings/${transactionId}/shares`, { shares }),
   };
 }
