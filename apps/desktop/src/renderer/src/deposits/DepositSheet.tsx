@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Deposit, DepositDetail, DepositRole, LinkCandidate } from '@mosaix/core';
 import { formatCents } from '@mosaix/core/money';
 import type { DepositsApi } from '../api/deposits';
@@ -40,8 +40,11 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
   useLocale();
   const { id, open, asideRef, dismiss } = useSheet(selected, onClose);
 
-  const [error, setError] = useState<string | null>(null);
+  // Der Fehler gehört zu einem Festgeld; ein anderes Festgeld zeigt ihn nicht.
+  const [failure, setFailure] = useState<{ id: number; text: string } | null>(null);
   const [ending, setEnding] = useState(false);
+  // Läuft gerade ein Schritt? Dann werden weitere Klicks verworfen (kein Doppelklick).
+  const busy = useRef(false);
 
   const detail = useDetail<DepositDetail | null>(
     () => (id === null
@@ -52,17 +55,22 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
         throw err;
       })),
     [id, month, revision],
+    id,
   );
 
-  /** Führt einen Schritt aus; Fehler stehen oben im Blatt. */
+  /** Führt einen Schritt aus; Fehler stehen oben im Blatt. Solange ein Schritt läuft, wird nichts Weiteres gestartet. */
   const run = async (step: () => Promise<unknown>, text?: string): Promise<boolean> => {
-    setError(null);
+    if (busy.current || id === null) return false;
+    busy.current = true;
+    setFailure(null);
     try {
       await commit(step, text);
       return true;
     } catch (err) {
-      setError(errorText(err));
+      setFailure({ id, text: errorText(err) });
       return false;
+    } finally {
+      busy.current = false;
     }
   };
 
@@ -73,7 +81,7 @@ export function DepositSheet({ selected, api, month, today, revision, names, acc
   const repaidCents = repayments.reduce((sum, b) => sum + b.cents, 0);
   const endDate = d?.closeDate ?? repayments.reduce<string | null>((latest, b) => (latest === null || b.date > latest ? b.date : latest), null);
   const closedOn = deposit?.closedOn ?? null;
-  const shownError = error ?? (open ? detail.error : null);
+  const shownError = (failure !== null && failure.id === id ? failure.text : null) ?? (open ? detail.error : null);
 
   const update = (closedOn: string | null, text: string) => {
     if (deposit === undefined) return;

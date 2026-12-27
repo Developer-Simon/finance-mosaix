@@ -537,3 +537,107 @@ describe('Tagesgeld-Blatt', () => {
     await waitFor(() => expect(api.savings.mock.calls.length).toBeGreaterThan(savingsCalls));
   });
 });
+
+describe('Fix-Runde: Seitenblatt bleibt beim gewählten Festgeld', () => {
+  const NORD: Deposit = { id: 2, name: 'Nordbank', terms: TERMS, closedOn: null, sortOrder: 1 };
+  const REPAYMENT = { transactionId: 42, date: '2026-12-16', text: 'Rückzahlung Südbank', accountId: 1, cents: 1542000 };
+
+  /** Zwei Festgelder im Bericht: Südbank (id 1) und Nordbank (id 2). */
+  function twoDeposits(over: Partial<DepositReport> = {}): DepositReport {
+    const row = report().deposits[0]!;
+    return report({
+      deposits: [row, { ...row, deposit: NORD, maturity: '2027-06-01', stand: { cents: 900000, expression: null, kind: 'computed' } }],
+      ...over,
+    });
+  }
+
+  test('ein Fehler an Festgeld A steht nicht mehr bei Festgeld B', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({
+      report: vi.fn(async (month: string) => twoDeposits({ month })),
+      detail: vi.fn(async (id: number) => (id === 1
+        ? detail({ due: true, maturity: '2026-12-16', suggestions: [{ role: 'repayment', date: '2026-12-16', candidates: [REPAYMENT] }] })
+        : detail({ deposit: NORD }))),
+      link: vi.fn(async () => { throw Object.assign(new Error('x'), { code: 'invalid_amount' }); }),
+    });
+    renderScreen(api);
+    const sheet = await openSheet(user);
+    await user.click(within(sheet).getByRole('button', { name: 'Verknüpfen' }));
+    expect(await within(sheet).findByRole('alert')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /^Nordbank/ }));
+    await waitFor(() => expect(sheet.querySelector('.dep-sheet-head h2')?.textContent).toBe('Nordbank'));
+    expect(sheet.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  test('ein Doppelklick auf „Verknüpfen“ schickt link nur einmal', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({
+      detail: vi.fn(async () => detail({ due: true, maturity: '2026-12-16', suggestions: [{ role: 'repayment', date: '2026-12-16', candidates: [REPAYMENT] }] })),
+      link: vi.fn(() => new Promise(() => {})),
+    });
+    renderScreen(api);
+    const s = within(await openSheet(user));
+    const button = s.getByRole('button', { name: 'Verknüpfen' });
+    await user.click(button);
+    await user.click(button);
+    expect(api.link).toHaveBeenCalledTimes(1);
+  });
+
+  test('ein Doppelklick auf „Verknüpfung lösen“ schickt unlink nur einmal', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({
+      detail: vi.fn(async () => detail({
+        bookings: [{ transactionId: 42, role: 'open', date: '2026-06-02', text: 'Anlage Südbank', accountId: 1, cents: -1500000 }],
+      })),
+      unlink: vi.fn(() => new Promise(() => {})),
+    });
+    renderScreen(api);
+    const s = within(await openSheet(user));
+    const button = s.getByRole('button', { name: 'Verknüpfung lösen' });
+    await user.click(button);
+    await user.click(button);
+    expect(api.unlink).toHaveBeenCalledTimes(1);
+  });
+
+  test('ein Doppelklick auf „Löschen“ schickt remove nur einmal', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({ remove: vi.fn(() => new Promise(() => {})) });
+    renderScreen(api);
+    const s = within(await openSheet(user));
+    const button = s.getByRole('button', { name: 'Löschen' });
+    await user.click(button);
+    await user.click(button);
+    expect(api.remove).toHaveBeenCalledTimes(1);
+  });
+
+  test('ein Doppelklick auf „Ende aufheben“ schickt update nur einmal', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({
+      detail: vi.fn(async () => detail({ deposit: { ...SUEDBANK, closedOn: '2026-11-30' } })),
+      update: vi.fn(() => new Promise(() => {})),
+    });
+    renderScreen(api);
+    const s = within(await openSheet(user));
+    const button = s.getByRole('button', { name: 'Ende aufheben' });
+    await user.click(button);
+    await user.click(button);
+    expect(api.update).toHaveBeenCalledTimes(1);
+  });
+
+  test('beim Wechsel auf Festgeld B stehen die Daten von A nicht mehr da, bis B geladen ist', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({
+      report: vi.fn(async (month: string) => twoDeposits({ month })),
+      detail: vi.fn((id: number) => (id === 1
+        ? Promise.resolve(detail())
+        : new Promise<DepositDetail>(() => {}))),
+    });
+    renderScreen(api);
+    const sheet = await openSheet(user);
+    expect(within(sheet).getByRole('button', { name: 'Löschen' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /^Nordbank/ }));
+    await waitFor(() => expect(api.detail).toHaveBeenCalledWith(2, '2026-12'));
+    expect(within(sheet).queryByRole('button', { name: 'Löschen' })).toBeNull();
+    expect(within(sheet).queryByText('15.200,00 €')).toBeNull();
+  });
+});

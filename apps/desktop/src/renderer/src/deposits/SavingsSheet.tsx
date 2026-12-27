@@ -28,6 +28,7 @@ export function SavingsSheet({ selected, api, month, revision, onClose, onAccoun
   const detail = useDetail<SavingsDetail | null>(
     () => (id === null ? Promise.resolve(null) : api.savings(id, month)),
     [id, month, revision],
+    id,
   );
 
   const d = detail.data;
