@@ -1,8 +1,8 @@
 import ExcelJS from 'exceljs';
 import { colToLetter } from '../import/formula';
 import { addCharts, type ChartSpec } from './charts';
-import { LABELS } from './labels';
 import { MONEY, writeDepositTable } from './depositTable';
+import { LABELS } from './labels';
 import { euroLiteral, excelFormulaOf } from './rows';
 import type { ExportCell, ExportMonth, ExportRow, YearModel } from './types';
 

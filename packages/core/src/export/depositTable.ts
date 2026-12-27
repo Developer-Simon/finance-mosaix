@@ -14,7 +14,9 @@ const shrink = (cell: ExcelJS.Cell): void => { cell.alignment = { ...cell.alignm
 
 /**
  * Festgeld-Tabelle unter der Kontostandkontrolle. Spalten cash−6 bis cash (Name, Zins, fällig, Anfang,
- * Zu/Ab, Zinsen, Stand); reichen die Kategoriespalten nicht, nur Name und Stand ohne Kopfzeile.
+ * Zu/Ab, Zinsen, Stand). Reichen die Kategoriespalten nicht, nur Name (cash−2) und Stand (cash) ohne
+ * Kopfzeile; dann wird nur in diesen Spalten geschrieben, die Stand-Zelle ist eine Zahl oder der
+ * gespeicherte Ausdruck.
  */
 export function writeDepositTable(
   ws: ExcelJS.Worksheet,
@@ -51,40 +53,45 @@ export function writeDepositTable(
 
   rows.forEach((d, idx) => {
     const r = firstData + idx;
-    const cells = {
-      name: ws.getCell(r, nameCol),
-      rate: ws.getCell(r, cash - 5),
-      due: ws.getCell(r, cash - 4),
-      start: ws.getCell(r, cash - 3),
-      moves: ws.getCell(r, cash - 2),
-      interest: ws.getCell(r, cash - 1),
-      stand: ws.getCell(r, cash),
-    };
-    cells.name.value = d.name;
+    const name = ws.getCell(r, nameCol);
+    name.value = d.name;
+    name.fill = fill(ROW_FILL);
+    shrink(name);
+
     if (full) {
+      const rate = ws.getCell(r, cash - 5);
+      const due = ws.getCell(r, cash - 4);
       if (d.rateMilli !== null) {
-        cells.rate.value = d.rateMilli / 100000;
-        cells.rate.numFmt = '0.00# %';
+        rate.value = d.rateMilli / 100000;
+        rate.numFmt = '0.00# %';
       }
       if (d.maturity !== null) {
-        cells.due.value = new Date(`${d.maturity}T00:00:00Z`);
-        cells.due.numFmt = language === 'de' ? 'dd.mm.yyyy' : 'yyyy-mm-dd';
+        due.value = new Date(`${d.maturity}T00:00:00Z`);
+        due.numFmt = language === 'de' ? 'dd.mm.yyyy' : 'yyyy-mm-dd';
       }
-      cells.start.value = d.startCents / 100;
-      cells.moves.value = d.movesCents / 100;
-      cells.interest.value = d.interestCents / 100;
-      for (const cell of [cells.start, cells.moves, cells.interest]) cell.numFmt = MONEY;
+      const amounts = [ws.getCell(r, cash - 3), ws.getCell(r, cash - 2), ws.getCell(r, cash - 1)];
+      amounts[0]!.value = d.startCents / 100;
+      amounts[1]!.value = d.movesCents / 100;
+      amounts[2]!.value = d.interestCents / 100;
+      for (const cell of amounts) cell.numFmt = MONEY;
+      for (const cell of [rate, due, ...amounts]) {
+        cell.fill = fill(ROW_FILL);
+        shrink(cell);
+      }
     }
-    const result = d.stand.cents / 100;
-    cells.stand.value = d.stand.expression === null
-      ? { formula: `${L(cash - 3)}${r}+${L(cash - 2)}${r}+${L(cash - 1)}${r}`, result }
-      : { formula: excelFormulaOf(d.stand.expression), result };
-    cells.stand.numFmt = MONEY;
 
-    for (const cell of Object.values(cells)) {
-      cell.fill = fill(ROW_FILL);
-      shrink(cell);
+    const stand = ws.getCell(r, cash);
+    const result = d.stand.cents / 100;
+    if (d.stand.expression !== null) {
+      stand.value = { formula: excelFormulaOf(d.stand.expression), result };
+    } else if (full) {
+      stand.value = { formula: `${L(cash - 3)}${r}+${L(cash - 2)}${r}+${L(cash - 1)}${r}`, result };
+    } else {
+      stand.value = result;
     }
+    stand.numFmt = MONEY;
+    stand.fill = fill(ROW_FILL);
+    shrink(stand);
   });
 
   // Leerzeile, dann Summe des Stands

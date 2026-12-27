@@ -110,7 +110,10 @@ const rowOfText = (ws: ExcelJS.Worksheet, text: string): number => {
 const cellsUpTo = (ws: ExcelJS.Worksheet, limit: number): string[] => {
   const out: string[] = [];
   for (let r = 1; r <= limit; r++) {
-    for (let c = 1; c <= 40; c++) out.push(`${r}:${c}:${JSON.stringify(ws.getCell(r, c).value)}`);
+    for (let c = 1; c <= 40; c++) {
+      const cell = ws.getCell(r, c);
+      out.push(`${r}:${c}:${JSON.stringify([cell.value, cell.numFmt ?? null, cell.fill ?? null])}`);
+    }
   }
   return out;
 };
@@ -156,18 +159,35 @@ test('the rest of the sheet is the same with and without deposits', async () => 
     .toEqual(cellsUpTo(without.getWorksheet('Monatsübersicht')!, 1000));
 });
 
-test('too few category columns fall back to name and balance', async () => {
-  // Nur drei Hauptkategorien ohne Unterkategorien: drei Kategoriespalten
+// Mappe mit den übergebenen Hauptkategorien (ohne Standard-Kategorien), Bankstand und Festgeld A
+const narrowCase = async (names: string[]) => {
   const db = freshDb(false);
-  const ids = ['Essen', 'Wohnen', 'Hobby'].map((name) => createCategory(db, { name, parentId: null }).id);
+  const ids = names.map((name) => createCategory(db, { name, parentId: null }).id);
   storeOpening(db, 'Bank', '2026-01', 100000); ids.forEach((id) => book(db, '2026-01-10', -100, id));
   stand(db, 'Giro', '2026-03', 80000);
   addDeposit(db, 'Festgeld A', END);
   const { data: file } = await exportYear(db, { year: 2026, withBookings: true, language: 'de' });
   const ws = (await load(file)).getWorksheet('März 2026')!;
-  const mark = rowOfText(ws, 'Festgeld:');
-  const texts = ws.getRow(mark + 1).values as unknown[];
-  expect(texts).not.toContain('Zins');
+  return { file, ws, cash: 3 + names.length, mark: rowOfText(ws, 'Festgeld:') };
+};
+
+test('too few category columns fall back to name and balance', async () => {
+  // Drei Kategoriespalten: schmal, also nur Name und Stand ohne Kopfzeile
+  const { file, ws, cash, mark } = await narrowCase(['Essen', 'Wohnen', 'Hobby']);
+  expect(mark).toBe(MARK);
+  expect(ws.getRow(mark + 1).values).not.toContain('Zins');
+  const row = mark + 1;
+  expect(ws.getCell(row, cash - 2).value).toBe('Festgeld A');
+  expect(ws.getCell(row, cash).value).toBe(15000);              // Zahl, keine Formel auf fremde Zellen
+  expect(ws.getCell(mark + 3, cash - 1).value).toBe('Summe:');
+  for (let c = 1; c < cash - 2; c++) expect(ws.getCell(row, c).fill?.type === 'pattern' && (ws.getCell(row, c).fill as { pattern?: string }).pattern === 'solid').toBe(false);
+  const parsed = await parseWorkbook(file);
+  expect(parsed.sheets[2]!.deposits).toMatchObject([{ name: 'Festgeld A', cents: 1_500_000 }]);
+});
+
+test.each([['Essen'], ['Essen', 'Wohnen']])('%s as the only categories: the export still reads the balance', async (...names) => {
+  const { file, ws, cash, mark } = await narrowCase(names);
+  expect(ws.getCell(mark + 1, cash).value).toBe(15000);
   const parsed = await parseWorkbook(file);
   expect(parsed.sheets[2]!.deposits).toMatchObject([{ name: 'Festgeld A', cents: 1_500_000 }]);
 });
