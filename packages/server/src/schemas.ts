@@ -1070,7 +1070,7 @@ const statementRejection = {
   properties: {
     reason: {
       type: 'string',
-      enum: ['not_pdf', 'damaged', 'encrypted', 'no_text', 'unsupported', 'truncated', 'balance_mismatch', 'unreadable_line'],
+      enum: ['not_pdf', 'damaged', 'encrypted', 'no_text', 'unsupported', 'truncated', 'balance_mismatch', 'unreadable_line', 'term_mismatch'],
     },
     page: nullableInt,
     line: nullableInt,

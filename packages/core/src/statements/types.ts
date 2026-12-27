@@ -31,6 +31,17 @@ export interface ParsedStatement {
   omitted: string[];
 }
 
+// Einlagebestätigung eines Festgelds, Beträge in Cent, Zinssatz in Tausendstel Prozent (3,1 % = 3100).
+export interface DepositConfirmation {
+  bank: string;
+  contractRef: string;
+  principalCents: number;
+  rateMilli: number;
+  months: number;
+  start: string;
+  maturity: string; // wie gedruckt
+}
+
 export type RejectionReason =
   | 'not_pdf'
   | 'damaged'
@@ -39,7 +50,8 @@ export type RejectionReason =
   | 'unsupported'
   | 'truncated'
   | 'balance_mismatch'
-  | 'unreadable_line';
+  | 'unreadable_line'
+  | 'term_mismatch';
 
 // Ablehnung trägt nur Grund, Seite und Zeile (1-based innerhalb der Seite), nie Inhalte.
 export interface Rejection {
@@ -63,6 +75,7 @@ export interface StatementParser {
 }
 
 export type ReadResult =
-  | { ok: true; sha256: string; statement: ParsedStatement }
+  | { ok: true; kind: 'statement'; sha256: string; statement: ParsedStatement }
+  | { ok: true; kind: 'confirmation'; sha256: string; confirmation: DepositConfirmation }
   // draft: nur bei balance_mismatch aus der Summenprüfung; der Nutzer kann die Salden korrigieren.
   | { ok: false; rejection: Rejection; draft?: { sha256: string; statement: ParsedStatement } };

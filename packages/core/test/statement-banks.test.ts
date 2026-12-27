@@ -16,6 +16,7 @@ async function fixture(bank: string, name: string): Promise<StatementFile> {
   const data = new Uint8Array(fs.readFileSync(path.join(__dirname, 'fixtures', 'statements', bank, name)));
   const result = await readStatement(data);
   if (!result.ok) throw new Error(`Fixture abgelehnt: ${result.rejection.reason}`);
+  if (result.kind !== 'statement') throw new Error('Fixture ist keine Kontoauszug');
   return { fileName: name, data, sha256: result.sha256, statement: result.statement };
 }
 

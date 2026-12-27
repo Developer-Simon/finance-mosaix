@@ -40,5 +40,6 @@ export function rejectionOf(run: () => unknown): Rejection {
 export async function readOk(dir: string, name: string): Promise<ParsedStatement> {
   const result = await readStatement(pdf(dir, name));
   if (!result.ok) throw new Error(`abgelehnt: ${result.rejection.reason}`);
+  if (result.kind !== 'statement') throw new Error('keine Kontoauszug');
   return result.statement;
 }

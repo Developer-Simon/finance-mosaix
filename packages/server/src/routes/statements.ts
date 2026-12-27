@@ -303,6 +303,10 @@ export const statementRoutes: FastifyPluginAsync<StatementRoutesOptions> = async
         session.drafts.set(draft.sha256, draft);
         return { fileName, accepted: false, accounts: [], rejection: result.rejection, draft: draftResult(draft) };
       }
+      // Einlagebestätigungen kommen erst mit der Oberfläche dazu; bis dahin werden sie abgelehnt.
+      if (result.kind === 'confirmation') {
+        return { fileName, accepted: false, accounts: [], rejection: { reason: 'unsupported', page: null, line: null }, draft: null };
+      }
       // Dieselbe Datei zweimal ist eine Datei: gleiche Antwort wie beim ersten Mal.
       const known = session.files.find((f) => f.sha256 === result.sha256);
       if (known) return acceptedResult(known);

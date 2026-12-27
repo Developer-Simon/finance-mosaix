@@ -2685,7 +2685,8 @@
               "unsupported",
               "truncated",
               "balance_mismatch",
-              "unreadable_line"
+              "unreadable_line",
+              "term_mismatch"
             ]
           },
           "page": {
