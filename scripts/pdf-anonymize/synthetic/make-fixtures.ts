@@ -5,6 +5,7 @@ import { findLeaks } from '@mosaix/anonymize/check';
 import { buildComdirect } from './comdirect.ts';
 import { buildScalable } from './scalable.ts';
 import { buildTradeRepublic } from './trade-republic.ts';
+import { buildRaisin, RAISIN_12, RAISIN_60 } from './raisin.ts';
 import type { Fixture, Variant } from './core.ts';
 
 // Erzeugt alle committeten synthetischen Fixtures. Alle Daten sind erfunden.
@@ -13,7 +14,7 @@ const defaultOut = fileURLToPath(new URL('../../../packages/core/test/fixtures/s
 
 const VARIANTS: Variant[] = ['ok', 'truncated', 'balance-error'];
 
-// Alle 14 Fixtures; path ist relativ zum Ausgabeordner, ohne Endung.
+// Alle 18 Fixtures; path ist relativ zum Ausgabeordner, ohne Endung.
 /** Kompaktes JSON: je Seite ein Kopf, je Item eine Zeile (diff-freundlich, deutlich kleiner als eingerückt). */
 export function formatItems(pages: Fixture['pages']): string {
   const blocks = pages.map((page) => {
@@ -40,6 +41,10 @@ export async function allFixtures(): Promise<{ path: string; fixture: Fixture }[
   for (const v of VARIANTS) {
     out.push({ path: `scalable/tagesgeld-2025-03-${v}`, fixture: await buildScalable('tagesgeld', v) });
   }
+  out.push({ path: 'raisin/einlage-60-ok', fixture: await buildRaisin(RAISIN_60, 'ok') });
+  out.push({ path: 'raisin/einlage-60-truncated', fixture: await buildRaisin(RAISIN_60, 'truncated') });
+  out.push({ path: 'raisin/einlage-60-term-mismatch', fixture: await buildRaisin(RAISIN_60, 'term-mismatch') });
+  out.push({ path: 'raisin/einlage-12-ok', fixture: await buildRaisin(RAISIN_12, 'ok') });
   return out;
 }
 
