@@ -202,8 +202,11 @@ function saveDeposit(db: Db, op: Extract<DepositOp, { type: 'saveDeposit' }>): v
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(op.depositId, ...values, sortOrder);
   }
-  // Ein Alias, der jetzt dem Namen entspricht, wird entfernt.
-  db.prepare('DELETE FROM deposit_aliases WHERE source_name = ? COLLATE NOCASE').run(name);
+  // Ein Alias, der jetzt dem Namen entspricht, wird entfernt. Nur bei Neuanlage oder geändertem Namen,
+  // sonst löscht ein Speichern (etwa das Beenden im Import) einen gerade gesetzten Alias.
+  if (!current || current.name !== name) {
+    db.prepare('DELETE FROM deposit_aliases WHERE source_name = ? COLLATE NOCASE').run(name);
+  }
 }
 
 function setDepositStand(db: Db, op: Extract<DepositOp, { type: 'setDepositStand' }>): void {

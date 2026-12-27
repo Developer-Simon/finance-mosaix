@@ -190,3 +190,23 @@ test('duplicate targets and names are refused before the backup', () => {
   expect(() => commit(two, { deposits: { X: { create: { name: 'a' } } } })).toThrow(DuplicateNameError);
   expect(backupCalls).toBe(0);
 });
+
+const preview = (sheets: ParsedSheet[]) => previewImport(db, {
+  workbook: { sheets, skipped: [], sha256: 'x' }, sheets: sheets.map((x) => ({ name: x.name, month: x.month! })), columns: {}, accounts: {},
+});
+
+test('a rename by import keeps the alias when the old deposit ends in the same import', () => {
+  save(1, 'Festgeld A', END);
+  const s = [sheet('2026-03', [['Festgeld A', 2_000_000]]), sheet('2026-04', [['Festgeld A', 2_000_000]])];
+  commit(s, { deposits: { 'Festgeld A': { create: { name: 'Festgeld A neu' } } }, decisions: { 'deposit:2026-03#gone:festgeld a': 'end' } });
+  const neu = listDeposits(db).find((d) => d.deposit.name === 'Festgeld A neu')!;
+  expect(findDepositByExcelName(db, 'Festgeld A')?.id).toBe(neu.deposit.id);
+  expect(getDeposit(db, 1).deposit.closedOn).toBe('2026-03-31');
+  expect(preview(s).flatMap((d) => d.deposits).map((r) => [r.key, r.status])).toEqual([
+    ['deposit:2026-03#festgeld a', 'unchanged'], ['deposit:2026-04#festgeld a', 'unchanged']]);
+  h.undo();
+  expect(findDepositByExcelName(db, 'Festgeld A')?.id).toBe(1);
+  h.redo();
+  expect(findDepositByExcelName(db, 'Festgeld A')?.id).toBe(neu.deposit.id);
+  expect(preview(s).flatMap((d) => d.deposits).every((r) => r.status === 'unchanged')).toBe(true);
+});
