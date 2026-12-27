@@ -1,0 +1,91 @@
+import type { DepositReport } from '@mosaix/core';
+
+/** Eine Festgeld-Zeile des Berichts. */
+export type DepositRow = DepositReport['deposits'][number];
+
+/** Das Fenster umfasst drei Jahre, ab Januar des ersten Jahres. */
+const WINDOW_MONTHS = 36;
+
+/** Monate seit dem Fensterbeginn, Tage als Bruchteil des Monats. */
+function monthsFrom(date: string, firstYear: number): number {
+  const year = Number(date.slice(0, 4));
+  const month = Number(date.slice(5, 7));
+  const day = Number(date.slice(8, 10));
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return (year - firstYear) * 12 + (month - 1) + (day - 1) / daysInMonth;
+}
+
+const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
+
+/** Lage im Fenster aus drei Jahren in Prozent, auf 0 bis 100 begrenzt. */
+export function position(date: string, firstYear: number): number {
+  return clamp((monthsFrom(date, firstYear) / WINDOW_MONTHS) * 100, 0, 100);
+}
+
+/** Sichtbar: fällig, ohne Vertragsdaten, Stand im Monat ungleich 0 oder Laufzeit berührt das Fenster. */
+export function visibleDeposits(rows: readonly DepositRow[], firstYear: number): DepositRow[] {
+  const windowStart = `${firstYear}-01-01`;
+  const windowEnd = `${firstYear + 3}-01-01`;
+  return rows.filter((row) => {
+    if (row.due || row.deposit.terms === null || row.stand.cents !== 0) return true;
+    return row.deposit.terms.start < windowEnd && row.maturity !== null && row.maturity > windowStart;
+  });
+}
+
+export interface Lane {
+  bar: { left: number; width: number; progress: number; cutStart: boolean; cutEnd: boolean } | null;
+  label: { kind: 'until' | 'due' | 'repaid' | 'ended' | 'no_terms'; date: string | null; side: 'after' | 'inside'; at: number };
+}
+
+/** Balken und Beschriftung einer Festgeld-Zeile im Fenster. */
+export function laneOf(row: DepositRow, firstYear: number, today: string): Lane {
+  const { deposit, maturity, closeDate, due } = row;
+  const { terms } = deposit;
+  const windowStart = `${firstYear}-01-01`;
+  const windowEnd = `${firstYear + 3}-01-01`;
+
+  let bar: Lane['bar'] = null;
+  if (terms !== null && maturity !== null) {
+    // Bei früherer Rückzahlung endet der Balken dort, sonst zur Fälligkeit.
+    const end = closeDate !== null && closeDate < maturity ? closeDate : maturity;
+    const from = terms.start > windowStart ? terms.start : windowStart;
+    const to = end < windowEnd ? end : windowEnd;
+    if (to > from) {
+      const left = position(from, firstYear);
+      const width = position(to, firstYear) - left;
+      const progress = width > 0 ? clamp((position(today, firstYear) - left) / width, 0, 1) : 0;
+      bar = { left, width, progress, cutStart: terms.start < windowStart, cutEnd: end > windowEnd };
+    }
+  }
+
+  let kind: Lane['label']['kind'];
+  let date: string | null;
+  if (closeDate !== null) {
+    kind = closeDate === deposit.closedOn ? 'ended' : 'repaid';
+    date = closeDate;
+  } else if (terms === null) {
+    kind = 'no_terms';
+    date = null;
+  } else if (due) {
+    kind = 'due';
+    date = maturity;
+  } else {
+    kind = 'until';
+    date = maturity;
+  }
+
+  let at = 0;
+  if (bar !== null) {
+    const barEnd = bar.left + bar.width;
+    if (kind === 'due') at = Math.max(barEnd, position(today, firstYear));
+    else if (kind === 'repaid' || kind === 'ended') at = Math.max(barEnd, position(date!, firstYear));
+    else at = barEnd;
+  }
+
+  return { bar, label: { kind, date, side: at > 74 ? 'inside' : 'after', at } };
+}
+
+/** Breite des Tagesgeld-Balkens: Lage von heute plus sieben Prozent, höchstens 100. */
+export function savingsWidth(firstYear: number, today: string): number {
+  return Math.min(100, position(today, firstYear) + 7);
+}
