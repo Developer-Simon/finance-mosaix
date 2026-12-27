@@ -16,6 +16,7 @@ import { linkBooking } from '../src/deposits/actions';
 import { shareBooking, openCentsOf } from '../src/deposits/shares';
 import { suggestLinks } from '../src/deposits/suggest';
 import { depositDetail, searchLinkCandidates } from '../src/deposits/detail';
+import { creditsOf } from '../src/deposits/calc';
 
 const freshDb = (): Db => {
   const db = openDatabase(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mosaix-deposit-shares-')), 'b.db'), null);
@@ -146,4 +147,25 @@ test('shares that no longer fit the booking are flagged', () => {
   expect(depositDetail(db, 1, '2025-07', '2025-07-31').bookings[0]).toMatchObject({ cents: -1_000_000, totalCents: -2_500_000, check: false });
   h.apply([{ type: 'update', id: tx, input: { date: '2025-06-01', accountId: account, text: 'Raisin', lines: [{ categoryId: null, amountCents: -2_000_000 }] } }]);
   expect(depositDetail(db, 1, '2025-07', '2025-07-31').bookings[0]).toMatchObject({ cents: -1_000_000, check: true });
+});
+
+test('linking a shared booking keeps the own share of the deposit', () => {
+  save(1, 'A', T(1_000_000)); save(2, 'B', T(1_500_000));
+  const tx = book('2025-06-01', -2_500_000, 'Raisin');
+  shareBooking(db, h, tx, [{ depositId: 1, role: 'open', cents: -1_000_000 }]);
+  linkBooking(db, h, 1, tx, 'open');
+  expect(getDeposit(db, 1).links).toMatchObject([{ cents: -2_500_000, shared: false }]);
+});
+
+test('a repayment shared by two deposits is suggested with both shares', () => {
+  const terms1 = T(1_000_000, '2025-06-01', 12);
+  const terms2 = T(1_500_000, '2025-06-01', 12);
+  save(1, 'A', terms1); save(2, 'B', terms2);
+  h.apply([{ type: 'setDepositAliases', name: 'Raisin', depositIds: [1, 2] }]);
+  const interest = creditsOf(terms1).at(-1)!.cents + creditsOf(terms2).at(-1)!.cents;
+  const tx = book('2026-06-01', 2_500_000 + interest, 'Raisin');
+  const repayment = suggestLinks(db, 1).find((s) => s.role === 'repayment');
+  expect(repayment).toMatchObject({ candidates: [{ transactionId: tx }] });
+  expect(repayment!.shares!.map((s) => s.depositId)).toEqual([1, 2]);
+  expect(repayment!.shares!.reduce((acc, s) => acc + s.cents, 0)).toBe(2_500_000 + interest);
 });
