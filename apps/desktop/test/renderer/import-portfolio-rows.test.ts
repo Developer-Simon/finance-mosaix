@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { PositionReview, PriceRow, PortfolioReview, QuantityRow } from '../../src/renderer/src/api/imports';
-import { bulkPortfolio, isOpen, openCount } from '../../src/renderer/src/import/portfolioRows';
+import { bulkPortfolio, duplicateBooking, isOpen, openCount } from '../../src/renderer/src/import/portfolioRows';
 
 const evidence = (ref: number) => ({ ref, date: '2026-03-05', text: 'Kauf', cents: -10_000 });
 
@@ -148,4 +148,35 @@ test('openCount zählt offene Stückzahlen, Preiskonflikte und openingMove', () 
   ]);
   expect(openCount(r, {})).toBe(4);
   expect(openCount(r, { 'pf-open:a': 'keep', q1: 'leave', p1: 'keep_app' })).toBe(1);
+});
+
+test('duplicateBooking: dieselbe Buchung als Entscheidung in zwei Zeilen ist doppelt', () => {
+  const r = review([position('a', {
+    quantities: [
+      quantity('q1', { evidence: [evidence(7)], allowed: ['booking:7', 'leave'] }),
+      quantity('q2', { evidence: [evidence(7)], allowed: ['booking:7', 'leave'] }),
+    ],
+  })]);
+  expect(duplicateBooking(r, { q1: 'booking:7', q2: 'booking:7' })).toBe(true);
+});
+
+test('duplicateBooking: Vorgabe und Entscheidung auf derselben Buchung zählen zusammen', () => {
+  const r = review([position('a', {
+    quantities: [
+      quantity('q1', { evidence: [evidence(7)], defaultAction: 'booking:7', allowed: ['booking:7', 'leave'] }),
+      quantity('q2', { evidence: [evidence(7)], allowed: ['booking:7', 'leave'] }),
+    ],
+  })]);
+  expect(duplicateBooking(r, { q2: 'booking:7' })).toBe(true);
+});
+
+test('duplicateBooking: verschiedene Buchungen oder Schätzungen sind nicht doppelt', () => {
+  const r = review([position('a', {
+    quantities: [
+      quantity('q1', { evidence: [evidence(7), evidence(8)], allowed: ['booking:7', 'booking:8', 'estimate'] }),
+      quantity('q2', { evidence: [evidence(7), evidence(8)], allowed: ['booking:7', 'booking:8', 'estimate'] }),
+    ],
+  })]);
+  expect(duplicateBooking(r, { q1: 'booking:7', q2: 'booking:8' })).toBe(false);
+  expect(duplicateBooking(r, { q1: 'estimate', q2: 'estimate' })).toBe(false);
 });

@@ -307,3 +307,31 @@ test('a stored price that the Excel row confirms stays as it is', () => {
   const stored = getSecurity(db, 1).prices.find((x) => x.month === '2026-01')!;
   expect(stored).toMatchObject({ value: { micro: 100_000_000, expression: null }, source: 'manual', date: null, excel: { micro: 100_000_000, expression: null } });
 });
+
+test('an Excel name over 60 characters proposes, previews and commits, and a second import finds the same security', () => {
+  const long = `${'A'.repeat(40)} ${'B'.repeat(39)}`;
+  const sheets = [sheet('2026-01', [pos(long, 'LX1', 10, 100_000_000)])];
+  const [proposal] = proposePositions(db, sheets);
+  expect(proposal!.name.length).toBeLessThanOrEqual(60);
+  expect(() => preview(sheets)).not.toThrow();
+  commit(sheets);
+  const [created] = listSecurities(db);
+  expect(listSecurities(db)).toHaveLength(1);
+  expect(created!.security.name.length).toBeLessThanOrEqual(60);
+  expect(proposePositions(db, sheets)[0]).toMatchObject({ target: { securityId: created!.security.id } });
+  commit(sheets);
+  expect(listSecurities(db)).toHaveLength(1);
+});
+
+test('two long names with codes keep their codes within 60 characters and import again without duplicates', () => {
+  const long = `${'Fonds '.repeat(9)}Gesamt`;
+  const sheets = [sheet('2026-01', [pos(long, 'G1', 10, 100_000_000), pos(long, 'G2', 5, 100_000_000)])];
+  const proposals = proposePositions(db, sheets);
+  expect(proposals.map((p) => p.name)).toHaveLength(2);
+  for (const p of proposals) expect(p.name.length).toBeLessThanOrEqual(60);
+  expect(proposals[1]!.name.endsWith(' (G2)')).toBe(true);
+  commit(sheets);
+  expect(listSecurities(db)).toHaveLength(2);
+  commit(sheets);
+  expect(listSecurities(db)).toHaveLength(2);
+});

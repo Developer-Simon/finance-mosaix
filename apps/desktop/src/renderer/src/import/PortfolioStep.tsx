@@ -5,7 +5,7 @@ import { getLocale, t } from '../i18n';
 import { Icon } from '../shell/icons';
 import { SelectMenu, type MenuChoice } from '../ui/SelectMenu';
 import { actionLabel } from './labels';
-import { bulkPortfolio, decidedOf, isOpen, openCount } from './portfolioRows';
+import { bulkPortfolio, decidedOf, duplicateBooking, isOpen, openCount } from './portfolioRows';
 
 /** Stückzahlen liegen in Hundertmillionsteln vor. */
 const UNITS = 100_000_000;
@@ -199,6 +199,8 @@ export function PortfolioStep({ review, decisions, busy, error, onDecide, onDeci
   const problem = review.positions.some((p) => p.problem !== null);
   // Schlägt die letzte Anfrage fehl, zeigt die Liste eine alte Antwort: dann darf es nicht weitergehen.
   const stale = error !== null;
+  // Dieselbe Buchung in zwei Zeilen: nicht weitergehen, bis eine Zeile wechselt.
+  const bookingTwice = duplicateBooking(review, decisions);
   // Positionen mit offener Wahl oder Problem zuerst; sonst bleibt die Excel-Reihenfolge.
   const visible = review.positions.filter((p) => !isQuiet(p, decisions));
   const quiet = review.positions.length - visible.length;
@@ -234,6 +236,7 @@ export function PortfolioStep({ review, decisions, busy, error, onDecide, onDeci
       ))}
       {quiet > 0 && <p className="review-hint">{t('import.pf.unchanged', { n: quiet })}</p>}
       {error !== null && <p className="import-error" role="alert">{error}</p>}
+      {bookingTwice && <p className="import-error" role="alert">{t('import.pf.bookingTwice')}</p>}
       <footer className="review-foot">
         {open > 0 && (
           <span className="review-warn review-open"><Icon name="alert" />{t('import.conflictsOpen', { n: open })}</span>
@@ -242,7 +245,7 @@ export function PortfolioStep({ review, decisions, busy, error, onDecide, onDeci
         <button
           type="button"
           className="btn primary with-icon"
-          disabled={busy || open > 0 || problem || stale}
+          disabled={busy || open > 0 || problem || stale || bookingTwice}
           onClick={onNext}
         >
           {t('import.next')}<Icon name="chevron" />

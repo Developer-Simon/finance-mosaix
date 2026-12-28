@@ -14,7 +14,7 @@ import {
   DepositTargets, depositTargetOf, hasBlankDepositName, duplicateDepositKind, hasShortDepositSum,
 } from './DepositTargets';
 import { termsOf, type TermsDraft } from './depositTerms';
-import { PositionTargets, duplicatePosition, hasBlankPosition } from './PositionTargets';
+import { PositionTargets, duplicatePosition, hasBlankPosition, positionNameProblem } from './PositionTargets';
 
 export interface SheetChoice { selected: boolean; month: string }
 /** Vom Nutzer geänderte Zuordnung; nicht geänderte Werte kommen aus dem Vorschlag der Sitzung. */
@@ -257,6 +257,7 @@ export function MappingStep({
     && !hasShortDepositSum(depositValues)
     && !hasBlankPosition(session.positions, mapping.positions)
     && !duplicatePosition(session.positions, mapping.positions)
+    && positionNameProblem(session.positions, mapping.positions, session.securityOptions, session.depotOptions) === null
     && !session.deposits.some((p) => 'create' in depositTargetOf(p, mapping.deposits)
       && termsOf(mapping.terms[p.name], termsDefaults(session, mapping, p)) === 'invalid');
 

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import type { PortfolioAction, PortfolioReview, PositionReview, PriceRow, QuantityRow } from '../../src/renderer/src/api/imports';
 import { PortfolioStep, type PortfolioStepProps } from '../../src/renderer/src/import/PortfolioStep';
+import { PositionTargets, positionNameProblem } from '../../src/renderer/src/import/PositionTargets';
 
 const UNITS = 100_000_000;
 
@@ -226,5 +227,66 @@ describe('PortfolioStep: Vorlesenamen und Anzeige', () => {
     });
     await user.click(screen.getByRole('button', { name: /Alpha, Anfangsbestand 2026-03/ }));
     expect(screen.getByRole('option', { name: 'Bitte wählen' })).toBeTruthy();
+  });
+});
+
+describe('PortfolioStep: doppelte Buchung', () => {
+  test('dieselbe Buchung in zwei Zeilen sperrt Weiter und nennt den Grund', () => {
+    const evidence = [{ ref: 7, date: '2026-03-05', text: 'Kauf', cents: -10_000 }];
+    renderStep({
+      review: review([
+        position('p1', 'Alpha', { quantities: [quantity('q1', { evidence, allowed: ['booking:7', 'estimate', 'leave'] })] }),
+        position('p2', 'Beta', { quantities: [quantity('q2', { evidence, allowed: ['booking:7', 'estimate', 'leave'] })] }),
+      ]),
+      decisions: { q1: 'booking:7', q2: 'booking:7' },
+    });
+    expect(next().hasAttribute('disabled')).toBe(true);
+    expect(screen.getByText('Dieselbe Buchung ist in zwei Zeilen gewählt.')).toBeTruthy();
+  });
+
+  test('ohne doppelte Buchung ist Weiter frei', () => {
+    renderStep({
+      review: review([position('p1', 'Alpha', { quantities: [quantity('q1', { defaultAction: 'leave', allowed: ['leave'] })] })]),
+    });
+    expect(next().hasAttribute('disabled')).toBe(false);
+    expect(screen.queryByText('Dieselbe Buchung ist in zwei Zeilen gewählt.')).toBeNull();
+  });
+});
+
+describe('Depot-Namen: vorhandene und zu lange Namen', () => {
+  const proposal = (key: string, name: string, depot: string | null = null) => ({
+    key, name, code: null, sheets: ['2026-03'], source: 'new' as const,
+    target: { create: { name, depot: depot === null ? null : (`new:${depot}` as const) } },
+  });
+  const securities = [{ id: 1, name: 'Fonds A' }];
+  const depots = [{ id: 2, name: 'Hauptdepot' }];
+
+  test('ein neuer Wertpapiername, der ohne Groß/Klein schon existiert, ist belegt', () => {
+    expect(positionNameProblem([proposal('k1', '  fonds a ')], {}, securities, depots)).toBe('taken');
+  });
+
+  test('ein neuer Depotname, der schon existiert, ist belegt', () => {
+    expect(positionNameProblem([proposal('k1', 'Neu', 'hauptdepot')], {}, securities, depots)).toBe('taken');
+  });
+
+  test('ein Name über 60 Zeichen ist zu lang', () => {
+    expect(positionNameProblem([proposal('k1', 'A'.repeat(61))], {}, securities, depots)).toBe('long');
+    expect(positionNameProblem([proposal('k1', 'A'.repeat(60))], {}, securities, depots)).toBeNull();
+  });
+
+  test('ein vorhandenes Wertpapier als Ziel oder ein neues ohne Konflikt ist frei', () => {
+    expect(positionNameProblem([proposal('k1', 'Fonds A')], { k1: { securityId: 1 } }, securities, depots)).toBeNull();
+    expect(positionNameProblem([proposal('k1', 'Neu', 'Frisch')], {}, securities, depots)).toBeNull();
+  });
+
+  test('der Hinweis erscheint neben der Zeile', () => {
+    render(<PositionTargets
+      proposals={[proposal('k1', 'fonds a')]}
+      chosen={{}}
+      securities={securities}
+      depots={depots}
+      onPick={vi.fn()}
+    />);
+    expect(screen.getByText('Der Name eines neuen Wertpapiers oder Depots ist schon vorhanden.')).toBeTruthy();
   });
 });

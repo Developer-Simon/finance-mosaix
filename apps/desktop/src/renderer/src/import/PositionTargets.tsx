@@ -43,6 +43,32 @@ export function hasBlankPosition(proposals: PositionProposal[], chosen: Record<s
   });
 }
 
+/** Name eines neuen Wertpapiers oder Depots, der schon vorhanden ist oder zu lang ist; sonst null. Spiegelt resolvePositions im Core. */
+export function positionNameProblem(
+  proposals: PositionProposal[],
+  chosen: Record<string, PositionTarget>,
+  securities: PositionOption[],
+  depots: PositionOption[],
+): 'long' | 'taken' | null {
+  const names: string[] = [];
+  const taken = new Set<string>();
+  for (const s of securities) taken.add(s.name.trim().toLowerCase());
+  for (const d of depots) taken.add(d.name.trim().toLowerCase());
+  let clash = false;
+  for (const proposal of proposals) {
+    const target = positionTargetOf(proposal, chosen);
+    if (!('create' in target)) continue;
+    names.push(target.create.name.trim());
+    const depot = target.create.depot;
+    if (typeof depot === 'string') names.push(depot.slice('new:'.length).trim());
+  }
+  for (const name of names) {
+    if (name.length > 60) return 'long';
+    if (taken.has(name.toLowerCase())) clash = true;
+  }
+  return clash ? 'taken' : null;
+}
+
 /** Auswahlwert: „sec:4“ (vorhanden), „new“ oder „skip“. */
 function valueOf(target: PositionTarget): string {
   if ('skip' in target) return 'skip';
@@ -68,6 +94,7 @@ export interface PositionTargetsProps {
 
 export function PositionTargets({ proposals, chosen, securities, depots, onPick }: PositionTargetsProps) {
   const duplicate = duplicatePosition(proposals, chosen);
+  const nameProblem = positionNameProblem(proposals, chosen, securities, depots);
   const securityChoices: MenuChoice<string>[] = [
     ...securities.map((s) => ({ value: `sec:${s.id}`, label: s.name, icon: 'coins' as const })),
     { value: 'new', label: t('import.target.create'), icon: 'plus' },
@@ -152,6 +179,12 @@ export function PositionTargets({ proposals, chosen, securities, depots, onPick 
       </table>
       {duplicate && (
         <p className="import-error" role="alert">{t('import.position.duplicate')}</p>
+      )}
+      {nameProblem === 'taken' && (
+        <p className="import-error" role="alert">{t('import.position.nameTaken')}</p>
+      )}
+      {nameProblem === 'long' && (
+        <p className="import-error" role="alert">{t('import.position.nameLong')}</p>
       )}
     </>
   );

@@ -61,6 +61,9 @@ function decimalOf(text: string): number | null {
 
 interface NumberCell { value: number | null; invalid: boolean }
 
+/** Gerundeter Kurs: nur ein positiver Wert zählt, sonst null. */
+const positiveOrNull = (micro: number): number | null => (micro > 0 ? micro : null);
+
 /**
  * Zahl einer Zelle: Zahl, Formel mit gespeichertem Ergebnis (auch 0 über `cell.result`) oder Text.
  * Formeln ohne Zahlenergebnis sind leer und melden nichts. Unlesbarer Text ist `invalid`.
@@ -122,7 +125,9 @@ export function parsePortfolioBlock(ws: Worksheet, fromRow: number, issues: Shee
       issues.push({ code: 'not_a_number', sheetRow: r, col: quantityCol });
       continue;
     }
-    if (quantity.value === null || quantity.value <= 0) continue;
+    // Stück wird auf Hundertmillionstel gerundet; ist das Ergebnis nicht positiv, fällt die Zeile weg.
+    const quantityUnits = quantity.value === null ? 0 : Math.round(quantity.value * 1e8);
+    if (quantityUnits <= 0) continue;
 
     const code = codeCol === null ? null : textAt(ws, r, codeCol).replace(/\s+/g, ' ').trim() || null;
     const key = positionKey(name, code);
@@ -134,13 +139,14 @@ export function parsePortfolioBlock(ws: Worksheet, fromRow: number, issues: Shee
 
     const price = readNumber(ws, r, priceCol);
     if (price.invalid) issues.push({ code: 'not_a_number', sheetRow: r, col: priceCol });
-    const micro = price.value === null || price.value === 0 ? null : Math.round(price.value * 1e6);
+    // Kurs auf Millionstel gerundet; ein nicht positiver Kurs gilt als fehlend.
+    const micro = price.value === null ? null : positiveOrNull(Math.round(price.value * 1e6));
 
     let previousMicro: number | null = null;
     if (previousCol !== null) {
       const previous = readNumber(ws, r, previousCol);
       if (previous.invalid) issues.push({ code: 'not_a_number', sheetRow: r, col: previousCol });
-      if (previous.value !== null) previousMicro = Math.round(previous.value * 1e6);
+      if (previous.value !== null) previousMicro = positiveOrNull(Math.round(previous.value * 1e6));
     }
 
     // Gesamtwert ist nur dann 0 (verkauft), wenn die Zelle selbst die Zahl 0 enthält, nicht eine Formel.
@@ -150,7 +156,7 @@ export function parsePortfolioBlock(ws: Worksheet, fromRow: number, issues: Shee
       name,
       code,
       sheetRow: r,
-      quantity: Math.round(quantity.value * 1e8),
+      quantity: quantityUnits,
       previousMicro,
       micro,
       sold,

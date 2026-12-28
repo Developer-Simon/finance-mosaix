@@ -28,6 +28,21 @@ const chosenSheets = (req: Pick<CommitRequest, 'sheets' | 'workbook'>): ParsedSh
   return { ...sheet, month: selection.month };
 });
 
+/** Längste Name eines Wertpapiers; der Store weist längere Namen ab. */
+const NAME_MAX = 60;
+
+/** Excel-Name für Suche, Alias und Vorschlag: getrimmt, höchstens 60 Zeichen. */
+const fitName = (name: string): string => name.trim().slice(0, NAME_MAX).trim();
+
+/** Name mit Kennung „Name (Kennung)“ in höchstens 60 Zeichen; die Kennung bleibt erhalten, solange sie passt. */
+const fitWithCode = (name: string, code: string): string => {
+  const full = `${name.trim()} (${code.trim()})`;
+  if (full.length <= NAME_MAX) return full;
+  const suffix = ` (${code.trim()})`;
+  if (suffix.length >= NAME_MAX - 1) return full.slice(0, NAME_MAX).trim();
+  return `${name.trim().slice(0, NAME_MAX - suffix.length).trim()}${suffix}`;
+};
+
 /** Summe der Teilzeilen einer Excel-Zeile. */
 const excelCentsOf = (row: { lines: { cents: number }[] }): number => row.lines.reduce((sum, line) => sum + line.cents, 0);
 
@@ -41,7 +56,7 @@ export function proposePositions(db: Db, sheets: ParsedSheet[]): PositionProposa
   for (const sheet of sheets) {
     const entries = sheet.portfolio ?? [];
     const namesIn = new Map<string, number>();
-    for (const entry of entries) namesIn.set(keyOf(entry.name), (namesIn.get(keyOf(entry.name)) ?? 0) + 1);
+    for (const entry of entries) namesIn.set(keyOf(fitName(entry.name)), (namesIn.get(keyOf(fitName(entry.name))) ?? 0) + 1);
     // Schon vorgeschlagene Zeilen dieses Blatts belegen ihr Wertpapier vorab; neue Zeilen je Schlüssel nur einmal.
     const claimed = new Map<number, string>();   // securityId → Schlüssel der Zeile
     const fresh: ParsedPosition[] = [];
@@ -55,11 +70,11 @@ export function proposePositions(db: Db, sheets: ParsedSheet[]): PositionProposa
       }
       if (!fresh.some((f) => positionKey(f.name, f.code) === key)) fresh.push(entry);
     }
-    const hits = fresh.map((entry) => findSecurity(db, { name: entry.name, code: entry.code }));
+    const hits = fresh.map((entry) => findSecurity(db, { name: fitName(entry.name), code: entry.code }));
     // Erst Alias-Treffer: die Zeile, deren Alias passt, behält das Wertpapier.
     fresh.forEach((entry, i) => {
       const hit = hits[i];
-      if (hit && keyOf(hit.name) !== keyOf(entry.name) && !claimed.has(hit.id)) claimed.set(hit.id, positionKey(entry.name, entry.code));
+      if (hit && keyOf(hit.name) !== keyOf(fitName(entry.name)) && !claimed.has(hit.id)) claimed.set(hit.id, positionKey(entry.name, entry.code));
     });
     // Dann Namenstreffer, je Wertpapier nur eine Zeile.
     const accepted = fresh.map((entry, i) => {
@@ -73,17 +88,17 @@ export function proposePositions(db: Db, sheets: ParsedSheet[]): PositionProposa
     const firstOf = new Set<string>();
     fresh.forEach((entry, i) => {
       const key = positionKey(entry.name, entry.code);
-      const nameKey = keyOf(entry.name);
+      const nameKey = keyOf(fitName(entry.name));
       const shared = (namesIn.get(nameKey) ?? 0) > 1 && firstOf.has(nameKey) && entry.code !== null;
       firstOf.add(nameKey);
       const hit = accepted[i];
       // Ein Treffer, den eine andere Zeile hat, wird eine Neuanlage mit Kennung im Namen.
       const lost = hits[i] !== null && hit === null;
-      const name = (shared || lost) && entry.code !== null ? `${entry.name.trim()} (${entry.code.trim()})` : entry.name.trim();
+      const name = (shared || lost) && entry.code !== null ? fitWithCode(entry.name, entry.code) : fitName(entry.name);
       const proposal: PositionProposal = hit
         ? {
           key, name, code: entry.code, sheets: [sheet.name],
-          target: { securityId: hit.id }, source: keyOf(hit.name) === keyOf(entry.name) ? 'name' : 'saved',
+          target: { securityId: hit.id }, source: keyOf(hit.name) === keyOf(fitName(entry.name)) ? 'name' : 'saved',
         }
         : { key, name, code: entry.code, sheets: [sheet.name], target: { create: { name, depot: null } }, source: 'new' };
       proposals.set(key, proposal);
@@ -108,7 +123,7 @@ function resolvePositions(db: Db, sheets: ParsedSheet[], requested: Record<strin
   for (const proposal of proposePositions(db, sheets)) {
     const target = requested[proposal.key] ?? proposal.target;
     if ('skip' in target) continue;
-    const excelName = entryOf(sheets, proposal.key).name;
+    const excelName = fitName(entryOf(sheets, proposal.key).name);
     if ('securityId' in target) {
       const security = getSecurity(db, target.securityId).security;
       resolved.push({

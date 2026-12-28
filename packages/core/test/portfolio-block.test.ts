@@ -143,4 +143,32 @@ describe('Depot-Block', () => {
     expect(list!.map((p) => p.name)).toEqual(['Asset B']);
     expect(issues).toEqual([]);
   });
+
+  test('a price or previous price that is not positive after rounding to millionths is missing', () => {
+    const { list, issues } = run(block({
+      rows: [
+        pos(1, 'Negativ', 'T1', 2, -1, null, -2),
+        pos(2, 'Winzig', 'T2', 2, 0.0000004, null, 0.0000004),
+        pos(3, 'Positiv', 'T3', 2, 1.5, null, 1),
+      ],
+    }));
+    expect(issues).toEqual([]);
+    expect(list).toEqual([
+      { name: 'Negativ', code: 'T1', sheetRow: 5, quantity: 2 * S, previousMicro: null, micro: null, sold: false },
+      { name: 'Winzig', code: 'T2', sheetRow: 6, quantity: 2 * S, previousMicro: null, micro: null, sold: false },
+      { name: 'Positiv', code: 'T3', sheetRow: 7, quantity: 2 * S, previousMicro: 1_000_000, micro: 1_500_000, sold: false },
+    ]);
+  });
+
+  test('a quantity that is not positive after rounding to hundred-millionths is skipped', () => {
+    const { list, issues } = run(block({
+      rows: [
+        pos(1, 'Winzig', 'T1', 0.000000004, 10),
+        pos(2, 'Negativ', 'T2', -0.000000001, 10),
+        pos(3, 'Klein', 'T3', 0.000000005, 10),
+      ],
+    }));
+    expect(issues).toEqual([]);
+    expect(list!.map((p) => [p.name, p.quantity])).toEqual([['Klein', 1]]);
+  });
 });

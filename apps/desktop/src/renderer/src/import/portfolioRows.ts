@@ -28,6 +28,20 @@ export function openCount(review: PortfolioReview, decisions: Record<string, Por
   return open;
 }
 
+/** Dieselbe Buchung als Entscheidung oder Vorgabe in zwei Stückzahl-Zeilen blockiert den nächsten Schritt. */
+export function duplicateBooking(review: PortfolioReview, decisions: Record<string, PortfolioAction>): boolean {
+  const seen = new Set<string>();
+  for (const position of review.positions) {
+    for (const row of position.quantities) {
+      const decided = decidedOf(row, decisions);
+      if (decided === null || !decided.startsWith('booking:')) continue;
+      if (seen.has(decided)) return true;
+      seen.add(decided);
+    }
+  }
+  return false;
+}
+
 /**
  * Sammelaktion über alle Positionen. Zeilen mit Hinweis (left, bridge, maybe_sold) und Kurse bleiben unberührt.
  * estimate: ohne Beleg schätzen, bei genau einem vorausgewählten Beleg diesen nehmen, sonst unberührt.
