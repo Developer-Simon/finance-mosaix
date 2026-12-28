@@ -50,6 +50,25 @@ A rejected file shows the reason, and sometimes the page and the line, for examp
 - **Balances do not add up**: the transactions do not match the opening and closing balance. If the transactions could be read, **Correct balances** sets the balances by hand, see [Bank statements (PDF)]({{ '/using/import-statements.html#files' | relative_url }}).
 - **Line not readable**: a line of the statement has a layout that the app cannot read. Download the statement from the bank again. If the message stays, report the problem as described below.
 
+## Messages about deposits
+
+- **The name must have 1 to 60 characters.**: enter a name with 1 to 60 characters under **Name**.
+- **The name is already in use.**: choose another **Name**. Names are compared without regard to upper and lower case.
+- **The contract is already imported.**: the confirmation belongs to a deposit that is in the book. Set it to **Skip**.
+- **This deposit is no longer available.**: choose another deposit, or **New deposit**. **Part of** offers only deposits without contract data that have a balance above zero.
+- **Several confirmations use this deposit.**: only one confirmation can complete a deposit. Choose **New deposit** or another deposit for the others.
+- **The contract data differs.**: check the values of the confirmation. Tick **Overwrite the contract data** to replace the stored values, or choose **New deposit**.
+- **The amount is the entire balance. “Complete an existing one” fits here.**: choose **Complete an existing one** instead of **Part of**.
+- **The confirmations add up to more than the balance.**: check the amounts and the balance of the deposit. Set a confirmation that does not belong to it to **Skip**.
+- **The deposit details are invalid.**: check the values of the deposit and enter them again.
+- **The booking already belongs to another deposit.**: remove the link to the other deposit with **Remove link**, then link the booking again.
+- **Details for the interest calculation are missing or invalid: rate and a due date after the start.**: enter the **Interest rate (%)** and a **Due on** date after the **Start** date.
+- **Two entries point to the same deposit.**: give one of the entries another deposit, or set it to **Skip**.
+- **Two entries point to the same savings account.**: give one of the entries another target, for example **As a new savings account**, or set it to **Skip**.
+- **The deposit has ended or not started in this month. Please check the mapping.**: check the mapping of the deposit in the Excel workbook, and the start and the term of the deposit.
+- **The bank account has no ledger account assigned.**: assign a **Ledger account** to the bank account under **Manage accounts** on the **Balances** page. Until then, the interest is shown as **cannot be determined**.
+- **Several bank accounts share the ledger account.**: give each bank account its own **Ledger account** under **Manage accounts** on the **Balances** page. Until then, the interest is shown as **cannot be determined**.
+
 ## Messages on the balances page
 
 - **All bank balances of the month are needed before splitting.**: enter the balance of every bank account for that month first, see [Balances]({{ '/using/balances.html' | relative_url }}).

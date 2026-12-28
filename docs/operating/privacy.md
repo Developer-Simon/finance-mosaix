@@ -25,6 +25,8 @@ The book keeps these files and data:
 - For each Excel workbook: the last 3 versions with the same file name, as they were received.
 - The assistant's notes, its settings for the book and its consents, see [The assistant](#the-assistant).
 
+A deposit confirmation is not stored as a file. For a fixed-term deposit the book keeps the contract data (amount, rate, start, term and interest), the contract reference (`FDA_…`) and the name that was chosen. The PDF, the account holder's name, the date of birth, the IBAN and the customer number of the confirmation are not stored.
+
 These files are part of the book file, so every backup of the book contains them too. **Undo** reverts the bookings of an import. It does not remove the stored PDF.
 
 A password encrypts the whole book, including these files. Backups made before the password was set stay unencrypted.
@@ -40,6 +42,7 @@ The assistant is optional and switched off by default. When it is on, the transa
 - What the agent has received stays in its own history. Switching off, clearing the history and deleting notes do not take it back. What the agent or its provider does with it is outside the app.
 - Whether the data stays on this computer depends on the agent. It stays only if the agent runs a local model. The app cannot check which model an agent uses.
 - IBANs, card numbers and long digit strings are masked in transaction texts, earlier bookings and category names. They are not masked in the text of a message or in notes. Names of private persons are not recognized.
+- Fixed-term deposits and deposit confirmations are not sent to the agent. A booking linked to a deposit is an ordinary booking and can be released as **Earlier bookings**.
 
 See [Limits](../using/assistant.md#limits) on the assistant page for more.
 
