@@ -1,3 +1,4 @@
+import './fallback';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -7,8 +8,8 @@ import { Client, ReadBuffer, serializeMessage, type Transport } from '@modelcont
 import { createCategory, migrate, openDatabase, type Db } from '@mosaix/core';
 import { Conversation, grantConsent, TOOLS, writeScope, type AttachedRow, type DataScope } from '@mosaix/core/assistant';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { McpConnector } from '../src/assistant/connector';
-import { CHAT_PROMPT, serveMcp } from '../src/assistant/mcp';
+import { McpConnector } from '../../src/assistant/connector';
+import { CHAT_PROMPT, serveMcp } from '../../src/assistant/mcp';
 
 const TIMERS = { progressMs: 20, callMs: 50_000, idleMs: 900_000 };
 const KEY_A = 'DE89370400440532013000|a|0';
