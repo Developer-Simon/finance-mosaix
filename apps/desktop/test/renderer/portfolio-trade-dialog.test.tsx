@@ -96,6 +96,47 @@ describe('Dialog: Vorgang eintragen', () => {
     });
   });
 
+  test('ein Betrag von Hand überlebt den Artwechsel nicht', async () => {
+    const user = userEvent.setup();
+    const { onSubmit } = setup();
+    await pick(user, 'Art: Kauf', 'Dividende');
+    await user.type(await screen.findByLabelText('Betrag nach Steuern in €'), '20');
+    await pick(user, 'Art: Dividende', 'Kauf');
+    await user.type(await screen.findByLabelText('Stück'), '3');
+    await user.type(screen.getByLabelText('Kurs in €'), '33,33');
+    await user.click(screen.getByRole('button', { name: 'Eintragen' }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ kind: 'buy', amountCents: 9999 }));
+  });
+
+  test('Dividenden-Vorschau zählt einen Vorgang nach dem gezeigten Monat nicht', async () => {
+    const user = userEvent.setup();
+    const api = apiOf();
+    api.detail.mockImplementation(async () => ({
+      security: securities[0], month: '2026-11', quantity: 0, price: null, valueCents: 0, investCents: 0, performance: null,
+      dividendsByYear: [{ year: 2026, cents: 1000 }], depots: [], trades: [], prices: [], chart: [],
+    }) as never);
+    setup({ api, props: { month: '2026-11' } });
+    await pick(user, 'Art: Kauf', 'Dividende');
+    await user.type(await screen.findByLabelText('Betrag nach Steuern in €'), '12,50');
+    // Das Datum ist heute (28.12.2026), der Monat 2026-11: die 12,50 zählen nicht.
+    expect(await screen.findByText('10,00 €')).toBeTruthy();
+    expect(screen.queryByText('22,50 €')).toBeNull();
+  });
+
+  test('Verkauf ist gesperrt, solange die Vorschau fehlt', async () => {
+    const user = userEvent.setup();
+    const api = apiOf();
+    api.detail.mockImplementation(async () => { throw new Error('offline'); });
+    const { onSubmit } = setup({ api });
+    await pick(user, 'Art: Kauf', 'Verkauf');
+    await user.type(await screen.findByLabelText('Stück'), '1');
+    await user.type(screen.getByLabelText('Kurs in €'), '10');
+    await screen.findByText(/offline/);
+    expect((screen.getByRole('button', { name: 'Eintragen' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   test('Split schickt „aus … werden …“', async () => {
     const user = userEvent.setup();
     const { onSubmit } = setup();

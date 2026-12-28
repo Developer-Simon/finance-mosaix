@@ -87,10 +87,14 @@ export function formOfTrade(trade: Trade): TradeForm {
   return form;
 }
 
-/** Art wechseln. Datum und Depot bleiben; nur der Wechsel zum Anfangsbestand setzt den Stichtag. */
+/**
+ * Art wechseln. Datum und Depot bleiben; nur der Wechsel zum Anfangsbestand setzt den Stichtag.
+ * Ein anderer Art-Wechsel leert den Betrag und hebt die Handeingabe auf, sonst bliebe ein Betrag der alten Art stehen.
+ */
 export function withKindOf(form: TradeForm, kind: TradeKind, dates: { today: string; month: string }): TradeForm {
   const date = kind === 'open' && form.kind !== 'open' ? openingDate(dates) : form.date;
-  return { ...form, kind, date };
+  if (kind === form.kind) return { ...form, date };
+  return { ...form, kind, date, amount: '', amountFixed: false };
 }
 
 /** Betrag aus Stück, Kurs und Gebühr. Nur Kauf und Verkauf; sonst null. Der Verkauf rechnet nie unter null. */

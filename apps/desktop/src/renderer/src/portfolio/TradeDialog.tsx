@@ -104,7 +104,10 @@ export function TradeDialog({ api, mode, trade, securityId, month, today, onSubm
     }
   }
 
-  const blocked = entry === null || preview?.oversold != null;
+  // Beim Verkauf gehört eine Vorschau zum Wertpapier; fehlt sie (lädt oder ist fehlgeschlagen), ist Eintragen gesperrt.
+  // Ein neues Wertpapier rechnet ohne Vorgänge und braucht keine Detailangaben.
+  const previewMissing = form.kind === 'sell' && data === null;
+  const blocked = entry === null || preview?.oversold != null || previewMissing;
   const kindName = (kind: TradeKind) => t(`portfolio.kind.${kind}`);
 
   // Meldung zur Unterdeckung: mit Depot und Stück, wenn der Vorgang selbst nicht gedeckt ist, sonst mit dem Datum.
@@ -175,7 +178,9 @@ export function TradeDialog({ api, mode, trade, securityId, month, today, onSubm
       case 'dividend': {
         const year = Number(entry.date.slice(0, 4));
         const before = shown?.dividendsByYear.find((y) => y.year === year)?.cents ?? 0;
-        calc.push([t('portfolio.dlg.preview.dividendsYear'), euro(before + (entry.amountCents ?? 0))]);
+        // Gezählt wird nur bis zum gezeigten Monat; ein Vorgang danach fließt nicht ein.
+        const inMonth = entry.date.slice(0, 7) <= month;
+        calc.push([t('portfolio.dlg.preview.dividendsYear'), euro(before + (inMonth ? entry.amountCents ?? 0 : 0))]);
         break;
       }
       case 'split':

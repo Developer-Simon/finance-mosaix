@@ -86,6 +86,15 @@ describe('Form: Anfangsbestand und Split', () => {
     expect(opening.date).toBe('2026-12-01');
   });
 
+  test('Artwechsel leert einen von Hand getippten Betrag', () => {
+    const dividend = { ...buyForm({ kind: 'dividend', amount: '20', amountFixed: true }) };
+    const buy = withKindOf(dividend, 'buy', dates);
+    expect(buy.amount).toBe('');
+    expect(buy.amountFixed).toBe(false);
+    const filled = { ...buy, quantity: '3', price: '33,33', fee: '1' };
+    expect(parseTrade(filled, today)?.amountCents).toBe(10099);
+  });
+
   test('Stichtag ist höchstens heute', () => {
     const opening = withKindOf(buyForm(), 'open', { today: '2026-11-15', month: '2026-12' });
     expect(opening.date).toBe('2026-11-15');
