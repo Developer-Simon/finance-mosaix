@@ -5,11 +5,29 @@ redirect_from: /installation/
 
 # Installing and updating
 
-Finance mosaix runs on Linux as a Flatpak and on Windows from an installer.
+Finance mosaix runs on Linux as a Flatpak and on Windows from an installer. On macOS, no package is published, so the app can only be built from source.
 
-## Linux (Flatpak)
+## Linux
 
-See [Installing on Linux](installation-linux.md) for the install button, terminal commands, updates and removal.
+{% if site.flatpak.stable %}
+[Install]({{ site.url }}{{ site.baseurl }}/finance-mosaix.flatpakref){: .btn .btn--primary}
+
+The button downloads a small `finance-mosaix.flatpakref` file. Open it, and GNOME Software or KDE Discover installs the app.
+
+Install from a terminal with:
+
+```
+flatpak install --user {{ site.url }}{{ site.baseurl }}/finance-mosaix.flatpakref
+flatpak run io.github.developer_simon.finance_mosaix
+```
+
+{% else %}
+### Not published yet
+
+The Flatpak is published with the first release. Until then the app can be [run from source](../developing/setup.md).
+
+{% endif %}
+See [Flatpak details](installation-linux.md) for the requirements, updates and removal.
 
 ## Windows
 
@@ -17,6 +35,8 @@ Download the installer from the [latest release](https://github.com/Developer-Si
 
 The installer is not signed yet, so Windows SmartScreen shows a warning. Choose the option to show more information, then the option to run the installer anyway.
 
-The installer asks for an installation folder. Keep the default folder or pick another one.
+See [Windows details](installation-windows.md) for the installation folder, updates and removal.
 
-To remove the app, use Apps in the Windows Settings and select Finance mosaix.
+## macOS
+
+No package is published for macOS. To build the app from source, see [Build on macOS](../developing/setup.md#build-on-macos). This path is untested.

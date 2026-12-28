@@ -45,6 +45,17 @@ On Linux without a display, run it under a virtual X server. CI does the same on
 
 This runs `electron-vite build` and writes the output to `apps/desktop/out/`. Packaging is described in [Packaging and releases](releasing.md).
 
+## Build on macOS
+
+This path is untested. `apps/desktop/electron-builder.yml` has no `mac` target, and CI and the release do not build for macOS.
+
+Meet the requirements under **Requirements**, then run:
+
+    npm install
+    npm run dist -w @mosaix/desktop
+
+The output is written to `apps/desktop/dist/`.
+
 ## Build the documentation locally
 
     scripts/docs/build-local.sh

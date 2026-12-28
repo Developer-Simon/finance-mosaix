@@ -1,30 +1,15 @@
 ---
-title: "Installing on Linux"
+title: "Flatpak details"
 redirect_from: /install/
 ---
 
-# Installing on Linux
+# Flatpak details
 
-On Linux, Finance mosaix is installed as a Flatpak from its own repository, so updates arrive like for any other app. It needs Flatpak. If the distribution does not have it yet, see [flathub.org/setup](https://flathub.org/setup).
+On Linux, Finance mosaix is installed as a Flatpak from its own repository, so updates arrive like for any other app. It needs Flatpak. If the distribution does not have it yet, see [flathub.org/setup](https://flathub.org/setup). The install button and the terminal commands are on [Installing and updating](installation.md#linux).
 {% if site.flatpak.stable %}
-## Install
-
-[Install]({{ site.url }}{{ site.baseurl }}/finance-mosaix.flatpakref){: .btn .btn--primary}
-
-The button downloads a small `finance-mosaix.flatpakref` file. Open it, and GNOME Software or KDE Discover installs the app.
-
-Install from a terminal with:
-
-```
-flatpak install --user {{ site.url }}{{ site.baseurl }}/finance-mosaix.flatpakref
-flatpak run io.github.developer_simon.finance_mosaix
-```
+## Updating
 
 Run `flatpak update` to get the newest version.
-{% else %}
-## Not published yet
-
-The Flatpak is published with the first release. Until then the app can be [run from source](../developing/setup.md).
 {% endif %}{% if site.flatpak.beta %}
 ## Beta
 
