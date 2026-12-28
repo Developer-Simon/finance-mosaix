@@ -24,6 +24,9 @@ const palette: Palette = {
   liquid: '#l',
   cash: '#k',
   surface: '#s',
+  depot: '#d',
+  dividend: '#v',
+  compare: '#c',
   fixed: '#f',
 };
 

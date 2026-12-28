@@ -1268,6 +1268,16 @@ export const de = {
   'portfolio.link.pick': 'Buchung wählen',
   'portfolio.link.link': 'Verknüpfen',
   'portfolio.link.unlink': 'Lösen',
+  'portfolio.col.month': 'Monat',
+  'portfolio.col.value': 'Depotwert',
+  'portfolio.col.invest': 'Invest',
+  'portfolio.col.prices': 'durch Kurse',
+  'portfolio.col.flows': 'Käufe und Verkäufe',
+  'portfolio.col.priceGain': 'Kurse',
+  'portfolio.col.sales': 'Verkäufe',
+  'portfolio.col.dividends': 'Dividenden',
+  'portfolio.col.performance': 'Performance',
+  'portfolio.col.yield': 'Rendite',
 } as const;
 
 export type MessageKey = keyof typeof de;

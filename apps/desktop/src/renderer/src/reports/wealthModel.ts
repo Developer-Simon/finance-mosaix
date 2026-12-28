@@ -91,15 +91,8 @@ const ordinal = (month: string): number => {
   return year * 12 + index;
 };
 
-/** Skala mit runden Schritten; der kleinste Schritt, bei dem höchstens fünf Abschnitte entstehen. */
-export function wealthScale(points: WealthPoint[]): Scale {
-  let high = 0;
-  let low = 0;
-  for (const p of points) {
-    const layers = LAYERS.map((l) => centsOf(p, l.id));
-    high = Math.max(high, layers.filter((c) => c > 0).reduce((a, b) => a + b, 0));
-    low = Math.min(low, layers.filter((c) => c < 0).reduce((a, b) => a + b, 0));
-  }
+/** Skala mit runden Schritten für den höchsten positiven und den tiefsten negativen Stand; der kleinste Schritt, bei dem höchstens fünf Abschnitte entstehen. */
+export function scaleOf(high: number, low: number): Scale {
   if (high === 0 && low === 0) return FALLBACK_SCALE;
 
   for (let decade = MIN_STEP; ; decade *= 10) {
@@ -112,6 +105,18 @@ export function wealthScale(points: WealthPoint[]): Scale {
       }
     }
   }
+}
+
+/** Skala über alle Schichtsummen der Punkte. */
+export function wealthScale(points: WealthPoint[]): Scale {
+  let high = 0;
+  let low = 0;
+  for (const p of points) {
+    const layers = LAYERS.map((l) => centsOf(p, l.id));
+    high = Math.max(high, layers.filter((c) => c > 0).reduce((a, b) => a + b, 0));
+    low = Math.min(low, layers.filter((c) => c < 0).reduce((a, b) => a + b, 0));
+  }
+  return scaleOf(high, low);
 }
 
 /** Pixel von oben für einen Betrag. */
