@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.5.0](https://github.com/Developer-Simon/finance-mosaix/compare/v0.4.0...v0.5.0) (2026-12-28)
+
+
+### Features
+
+* combine several bookings into one ([#42](https://github.com/Developer-Simon/finance-mosaix/issues/42)) ([6572dd2](https://github.com/Developer-Simon/finance-mosaix/commit/6572dd2a61974ee6a6abb1f80f6f08844bbbfb26))
+* **core:** add fixed-term deposits (stage 1) ([#44](https://github.com/Developer-Simon/finance-mosaix/issues/44)) ([9e3a146](https://github.com/Developer-Simon/finance-mosaix/commit/9e3a146d0f8f80082174d017ef1fdcb3b3fda316))
+* **core:** add fixed-term deposits (stage 1) ([#44](https://github.com/Developer-Simon/finance-mosaix/issues/44)) ([9e3a146](https://github.com/Developer-Simon/finance-mosaix/commit/9e3a146d0f8f80082174d017ef1fdcb3b3fda316))
+* import and export fixed-term deposits (stage 2) ([#45](https://github.com/Developer-Simon/finance-mosaix/issues/45)) ([0f1fc58](https://github.com/Developer-Simon/finance-mosaix/commit/0f1fc5891b799385da119e3d23e8381c1560f85b))
+* import Raisin deposit confirmations ([#52](https://github.com/Developer-Simon/finance-mosaix/issues/52)) ([b5b37a0](https://github.com/Developer-Simon/finance-mosaix/commit/b5b37a03319523c59993fb06c2845fc2b8dcf3c4))
+* interest on current and clearing accounts ([#50](https://github.com/Developer-Simon/finance-mosaix/issues/50)) ([dfc5614](https://github.com/Developer-Simon/finance-mosaix/commit/dfc561465981f4a0a4d353780526518c2a75a575))
+* savings and deposits screen (stage 3) ([#47](https://github.com/Developer-Simon/finance-mosaix/issues/47)) ([1f1ad5d](https://github.com/Developer-Simon/finance-mosaix/commit/1f1ad5d2db4a5903f2a53457ebaa1d2cb96f67f4))
+* show net worth on its own page and on Trend ([#53](https://github.com/Developer-Simon/finance-mosaix/issues/53)) ([6419334](https://github.com/Developer-Simon/finance-mosaix/commit/64193346765a9abe01cfe2e98ed5e7bc07f8fb4a))
+* split a deposit into several contracts ([#49](https://github.com/Developer-Simon/finance-mosaix/issues/49)) ([2c87ad0](https://github.com/Developer-Simon/finance-mosaix/commit/2c87ad0ef01b1fff504ff4444bbf71e217acc0c1))
+
 ## [0.4.0](https://github.com/Developer-Simon/finance-mosaix/compare/v0.3.0...v0.4.0) (2026-12-22)
 
 
