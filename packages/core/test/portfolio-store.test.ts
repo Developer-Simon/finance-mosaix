@@ -124,3 +124,31 @@ test('a savings account that becomes a deposit drops the depot link; undo gives 
   history.undo();
   expect(listDepots(db)[0]!.bankAccountId).toBe(bank.id);
 });
+
+test('left quantities belong to the undo step and follow a merge', () => {
+  history.apply([security(1, 'Welt ETF'), security(2, 'Welt ETF alt'),
+    { type: 'setExcelMark', securityId: 2, month: '2026-02', kind: 'quantity', quantity: 14 }]);
+  expect(getSecurity(db, 2).marks).toEqual([{ month: '2026-02', kind: 'quantity', quantity: 14 }]);
+  history.apply([{ type: 'mergeSecurity', fromId: 2, intoId: 1 }]);
+  expect(getSecurity(db, 1).marks).toHaveLength(1);
+  history.undo();
+  expect(getSecurity(db, 2).marks).toHaveLength(1);
+  history.apply([{ type: 'setExcelMark', securityId: 2, month: '2026-02', kind: 'quantity', quantity: null }]);
+  expect(getSecurity(db, 2).marks).toEqual([]);
+  history.undo();
+  history.undo();
+  expect(listSecurities(db)).toEqual([]);
+});
+
+test('a trade links to a booking of the same batch, aliases are undone', () => {
+  const booking = (cents: number) => ({ type: 'create' as const, input: { date: '2026-06-01', accountId: 1, text: 'x', lines: [{ amountCents: cents, categoryId: null }] } });
+  const { created } = history.apply([booking(-1), booking(-500_00), security(1, 'Welt ETF'),
+    { type: 'setSecurityAlias', securityId: 1, name: 'World ETF', code: 'W1' },
+    ...saves(db, trade('buy', '2026-06-01', 5, 500_00)), { type: 'linkNewTrade', tradeId: 1, create: 1 }]);
+  expect(getTrade(db, 1).transactionId).toBe(created[1]);
+  expect(findSecurity(db, { name: 'World ETF', code: 'W1' })?.id).toBe(1);
+  history.undo();
+  expect(findSecurity(db, { name: 'World ETF', code: 'W1' })).toBeNull();
+  history.redo();
+  expect(getTrade(db, 1).transactionId).toBe(created[1]);
+});

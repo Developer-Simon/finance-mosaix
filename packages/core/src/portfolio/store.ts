@@ -6,7 +6,7 @@ import type { LedgerOp } from '../ledger/types';
 import { MAX_ABS_CENTS } from '../money';
 import { assertCovered, sortTrades } from './calc';
 import {
-  UNITS_PER_SHARE, type Depot, type MonthPrice, type PortfolioOp, type PriceSource, type PriceValue, type Security, type SecurityData,
+  UNITS_PER_SHARE, type Depot, type ExcelMark, type MonthPrice, type PortfolioOp, type PriceSource, type PriceValue, type Security, type SecurityData,
   type Trade, type TradeInput, type TradeKind, type TradeSource,
 } from './types';
 
@@ -27,6 +27,7 @@ const MAX_MICRO = 1_000_000_000_000_000;
 const KINDS: readonly TradeKind[] = ['open', 'buy', 'sell', 'dividend', 'split'];
 const OP_TYPES: ReadonlySet<string> = new Set<PortfolioOp['type']>([
   'saveSecurity', 'deleteSecurity', 'mergeSecurity', 'saveDepot', 'deleteDepot', 'saveTrade', 'deleteTrade', 'linkTrade', 'setPrice',
+  'setExcelMark', 'setSecurityAlias', 'linkNewTrade',
 ]);
 const placeholders = (n: number): string => Array.from({ length: n }, () => '?').join(', ');
 const clean = (value: string | null): string | null => value?.trim() || null;
@@ -51,7 +52,8 @@ const tradesOf = (db: Db, securityId: number): Trade[] =>
 
 function loadSecurity(db: Db, row: SecurityRow): SecurityData {
   const prices = db.prepare('SELECT * FROM security_prices WHERE security_id = ? ORDER BY month').all(row.id) as PriceRow[];
-  return { security: toSecurity(row), trades: tradesOf(db, row.id), prices: prices.map(toPrice) };
+  const marks = db.prepare('SELECT month, kind, quantity FROM security_excel_marks WHERE security_id = ? ORDER BY month, kind').all(row.id) as ExcelMark[];
+  return { security: toSecurity(row), trades: tradesOf(db, row.id), prices: prices.map(toPrice), marks };
 }
 
 export function nextPortfolioId(db: Db, table: 'securities' | 'depots' | 'trades'): number {
@@ -113,7 +115,14 @@ export function portfolioScope(db: Db, ops: readonly LedgerOp[], transactionIds:
     }
     if (!isPortfolioOp(op)) continue;
     if (op.type === 'mergeSecurity') { securities.add(op.fromId); securities.add(op.intoId); }
-    if (op.type === 'saveSecurity' || op.type === 'deleteSecurity' || op.type === 'setPrice') securities.add(op.securityId);
+    if (op.type === 'saveSecurity' || op.type === 'deleteSecurity' || op.type === 'setPrice' || op.type === 'setExcelMark') securities.add(op.securityId);
+    if (op.type === 'setSecurityAlias') {
+      // Der Alias wechselt vom bisherigen Besitzer; dessen Stand gehört zum Schritt.
+      securities.add(op.securityId);
+      const owner = db.prepare('SELECT security_id FROM security_aliases WHERE source_name = ? AND source_code = ?')
+        .get(normalizeName(op.name), clean(op.code) ?? '') as { security_id: number } | undefined;
+      if (owner) securities.add(owner.security_id);
+    }
     if (op.type === 'saveTrade') securities.add(op.trade.securityId);
     if (op.type === 'saveTrade' || op.type === 'deleteTrade' || op.type === 'linkTrade') ownerOf(op.tradeId);
     if (op.type === 'saveDepot' || op.type === 'deleteDepot') depots.add(op.depotId);
@@ -132,7 +141,7 @@ export function portfolioScope(db: Db, ops: readonly LedgerOp[], transactionIds:
 }
 
 export interface PortfolioSnapshot {
-  securities: Map<number, { security: Row; trades: Row[]; prices: Row[]; aliases: Row[] } | null>;
+  securities: Map<number, { security: Row; trades: Row[]; prices: Row[]; aliases: Row[]; marks: Row[] } | null>;
   depots: Map<number, Row | null>;
 }
 
@@ -142,7 +151,10 @@ export function snapshotPortfolio(db: Db, scope: PortfolioScope): PortfolioSnaps
     securities: new Map(scope.securityIds.map((id) => {
       const security = db.prepare('SELECT * FROM securities WHERE id = ?').get(id) as Row | undefined;
       return [id, security
-        ? { security, trades: rows('trades', id), prices: rows('security_prices', id), aliases: rows('security_aliases', id) }
+        ? {
+          security, trades: rows('trades', id), prices: rows('security_prices', id), aliases: rows('security_aliases', id),
+          marks: rows('security_excel_marks', id),
+        }
         : null];
     })),
     depots: new Map(scope.depotIds.map((id) => [id, (db.prepare('SELECT * FROM depots WHERE id = ?').get(id) as Row | undefined) ?? null])),
@@ -168,6 +180,7 @@ export function restorePortfolio(db: Db, snap: PortfolioSnapshot): void {
     for (const row of entry.trades) insertRow(db, 'trades', row);
     for (const row of entry.prices) insertRow(db, 'security_prices', row);
     for (const row of entry.aliases) insertRow(db, 'security_aliases', row);
+    for (const row of entry.marks) insertRow(db, 'security_excel_marks', row);
   }
 }
 
@@ -220,7 +233,7 @@ function saveSecurity(db: Db, op: Extract<PortfolioOp, { type: 'saveSecurity' }>
   db.prepare('DELETE FROM security_aliases WHERE source_name = ? AND source_code = ?').run(name, clean(op.excelCode) ?? '');
 }
 
-/** Vorgänge, Kurse und Aliase wechseln zum Ziel. Bei zwei Kursen im selben Monat bleibt der des Ziels. */
+/** Vorgänge, Kurse, Aliase und Excel-Stückzahlen wechseln zum Ziel. Bei zwei Kursen im selben Monat bleibt der des Ziels. */
 function mergeSecurity(db: Db, op: Extract<PortfolioOp, { type: 'mergeSecurity' }>): void {
   if (op.fromId === op.intoId) throw new InvalidTradeError('A security cannot be merged with itself.');
   const from = getSecurity(db, op.fromId).security;
@@ -228,6 +241,7 @@ function mergeSecurity(db: Db, op: Extract<PortfolioOp, { type: 'mergeSecurity' 
   db.prepare('UPDATE trades SET security_id = ? WHERE security_id = ?').run(into.id, from.id);
   db.prepare('UPDATE OR IGNORE security_prices SET security_id = ? WHERE security_id = ?').run(into.id, from.id);
   db.prepare('UPDATE security_aliases SET security_id = ? WHERE security_id = ?').run(into.id, from.id);
+  db.prepare('UPDATE OR IGNORE security_excel_marks SET security_id = ? WHERE security_id = ?').run(into.id, from.id);
   db.prepare('DELETE FROM securities WHERE id = ?').run(from.id);
   db.prepare('UPDATE securities SET isin = ?, symbol = ?, excel_code = ? WHERE id = ?')
     .run(into.isin ?? from.isin, into.symbol ?? from.symbol, into.excelCode ?? from.excelCode, into.id);
@@ -286,8 +300,25 @@ function setPrice(db: Db, op: Extract<PortfolioOp, { type: 'setPrice' }>): void 
     excel?.micro ?? null, excel?.expression ?? null);
 }
 
+function setExcelMark(db: Db, op: Extract<PortfolioOp, { type: 'setExcelMark' }>): void {
+  if (!isIsoDate(`${op.month}-01`)) throw new InvalidTradeError('The month is invalid.');
+  assertExists(db, 'securities', op.securityId, 'The security was not found.');
+  if (op.quantity === null) {
+    db.prepare('DELETE FROM security_excel_marks WHERE security_id = ? AND month = ? AND kind = ?').run(op.securityId, op.month, op.kind);
+    return;
+  }
+  if (!inRange(op.quantity, 1, MAX_QUANTITY)) throw new InvalidTradeError('The quantity is invalid.');
+  db.prepare('INSERT OR REPLACE INTO security_excel_marks (security_id, month, kind, quantity) VALUES (?, ?, ?, ?)')
+    .run(op.securityId, op.month, op.kind, op.quantity);
+}
+
+function setSecurityAlias(db: Db, op: Extract<PortfolioOp, { type: 'setSecurityAlias' }>): void {
+  assertExists(db, 'securities', op.securityId, 'The security was not found.');
+  saveSecurityAlias(db, op.name, op.code, op.securityId);
+}
+
 /** Schreibt eine Depot-Operation. Die Deckung der Verkäufe prüft assertPortfolio nach dem ganzen Batch. */
-export function applyPortfolioOp(db: Db, op: PortfolioOp): void {
+export function applyPortfolioOp(db: Db, op: Exclude<PortfolioOp, { type: 'linkNewTrade' }>): void {
   switch (op.type) {
     case 'saveSecurity': return saveSecurity(db, op);
     case 'deleteSecurity':
@@ -308,6 +339,8 @@ export function applyPortfolioOp(db: Db, op: PortfolioOp): void {
       db.prepare('UPDATE trades SET transaction_id = ? WHERE id = ?').run(op.transactionId, op.tradeId);
       return;
     case 'setPrice': return setPrice(db, op);
+    case 'setExcelMark': return setExcelMark(db, op);
+    case 'setSecurityAlias': return setSecurityAlias(db, op);
   }
 }
 

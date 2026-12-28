@@ -23,7 +23,10 @@ export interface PriceValue { micro: number; expression: string | null }
 /** value null: kein echter Kurs, nur der gemerkte Excel-Wert. */
 export interface MonthPrice { month: string; value: PriceValue | null; date: string | null; source: PriceSource; provider: string | null; excel: PriceValue | null }
 
-export interface SecurityData { security: Security; trades: Trade[]; prices: MonthPrice[] }
+/** Excel-Stückzahl, die beim Import bewusst gelassen wurde. kind 'sold': der Verkauf dieser Stückzahl wurde gelassen. */
+export interface ExcelMark { month: string; kind: 'quantity' | 'sold'; quantity: number }
+
+export interface SecurityData { security: Security; trades: Trade[]; prices: MonthPrice[]; marks: ExcelMark[] }
 
 /** Operationen auf das Depot. Neue Ids kommen vorab aus nextPortfolioId. */
 export type PortfolioOp =
@@ -35,4 +38,8 @@ export type PortfolioOp =
   | { type: 'saveTrade'; tradeId: number; trade: TradeInput }
   | { type: 'deleteTrade'; tradeId: number }
   | { type: 'linkTrade'; tradeId: number; transactionId: number | null }
-  | { type: 'setPrice'; securityId: number; month: string; value: PriceValue | null; date: string | null; source: PriceSource; provider: string | null; excel?: PriceValue | null };
+  | { type: 'setPrice'; securityId: number; month: string; value: PriceValue | null; date: string | null; source: PriceSource; provider: string | null; excel?: PriceValue | null }
+  | { type: 'setExcelMark'; securityId: number; month: string; kind: 'quantity' | 'sold'; quantity: number | null }
+  | { type: 'setSecurityAlias'; securityId: number; name: string; code: string | null }
+  // create = Index unter den create-Operationen des Batches, wie bei linkNewBooking.
+  | { type: 'linkNewTrade'; tradeId: number; create: number };
