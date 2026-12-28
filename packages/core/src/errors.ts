@@ -6,7 +6,7 @@ export type MosaixErrorCode =
   | 'invalid_category' | 'invalid_name' | 'invalid_link' | 'category_in_use' | 'account_in_use' | 'nothing_to_undo'
   | 'invalid_file' | 'unresolved_conflicts' | 'import_not_found' | 'invalid_period'
   | 'bank_account_in_use' | 'bank_accounts_differ' | 'invalid_iban' | 'balances_incomplete' | 'nothing_to_correct'
-  | 'invalid_rule' | 'assistant_unavailable' | 'cannot_combine' | 'invalid_deposit' | 'booking_linked'
+  | 'invalid_rule' | 'assistant_unavailable' | 'cannot_combine' | 'cannot_merge' | 'invalid_deposit' | 'booking_linked'
   | 'invalid_trade' | 'oversold';
 
 export class MosaixError extends Error {
@@ -130,6 +130,10 @@ export class UnresolvedConflictsError extends MosaixError {
 
 export class CannotCombineError extends MosaixError {
   constructor(message = 'The bookings cannot be combined or separated.') { super('cannot_combine', message); }
+}
+
+export class CannotMergeError extends MosaixError {
+  constructor(message = 'The bookings cannot be merged.') { super('cannot_merge', message); }
 }
 
 export class InvalidDepositError extends MosaixError {

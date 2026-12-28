@@ -220,6 +220,7 @@ export const en: Messages = {
   'error.book_not_open': 'The book is not open.',
   'error.duplicate_name': 'This name is already taken',
   'error.cannot_combine': 'These bookings cannot be combined or separated.',
+  'error.cannot_merge': 'These bookings cannot be merged.',
   'error.invalid_rule': 'The rule needs a search word and a text or a category.',
   'error.assistant_unavailable': 'The assistant cannot accept the message right now.',
   'error.duplicate_book': 'A book with this name already exists',

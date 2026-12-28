@@ -218,6 +218,7 @@ export const de = {
   'error.book_not_open': 'Das Buch ist nicht geöffnet.',
   'error.duplicate_name': 'Dieser Name ist schon vergeben',
   'error.cannot_combine': 'Diese Buchungen lassen sich nicht zusammenrechnen oder trennen.',
+  'error.cannot_merge': 'Diese Buchungen lassen sich nicht zusammenführen.',
   'error.invalid_rule': 'Die Regel braucht ein Suchwort und einen Text oder eine Kategorie.',
   'error.assistant_unavailable': 'Der Assistent kann die Nachricht gerade nicht annehmen.',
   'error.duplicate_book': 'Ein Buch mit diesem Namen gibt es schon',

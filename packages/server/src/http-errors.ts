@@ -33,6 +33,7 @@ const STATUS_BY_CODE: Record<MosaixErrorCode, number> = {
   invalid_rule: 400,
   assistant_unavailable: 409,
   cannot_combine: 409,
+  cannot_merge: 409,
   invalid_deposit: 400,
   booking_linked: 409,
   invalid_trade: 400,
