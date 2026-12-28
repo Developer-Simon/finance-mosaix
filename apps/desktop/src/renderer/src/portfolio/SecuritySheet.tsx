@@ -86,6 +86,15 @@ export function SecuritySheet({ selected, api, month, revision, commit, onClose,
   const [dialog, setDialog] = useState<SecurityDialog>(null);
   // Läuft gerade ein Löschen? Dann wird nichts Weiteres gestartet (kein Doppelklick).
   const busy = useRef(false);
+  // Nach dem Löschen schließt das Blatt, sobald der Dialog weg ist; erst dann geht der Fokus an den Auslöser,
+  // sonst gäbe der Dialog beim Abbau seinen eigenen Auslöser (den Menüknopf) zurück.
+  const leaving = useRef(false);
+  useEffect(() => {
+    if (dialog === null && leaving.current) {
+      leaving.current = false;
+      dismiss();
+    }
+  }, [dialog, dismiss]);
   useEffect(() => {
     setExpanded(null);
     setAllTrades(false);
@@ -367,8 +376,8 @@ export function SecuritySheet({ selected, api, month, revision, commit, onClose,
         prices={d.prices.length}
         commit={commit}
         onDone={() => {
+          leaving.current = true;
           setDialog(null);
-          onClose();
         }}
         onClose={() => setDialog(null)}
       />

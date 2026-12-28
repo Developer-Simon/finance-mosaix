@@ -278,15 +278,20 @@ export function RenameDepot({ api, depotId, name, commit }: {
     setEditing(true);
   };
 
+  // Sperre gegen Doppelklick: Speichern läuft nur einmal gleichzeitig.
+  const pending = useRef(false);
   const save = async () => {
     const next = value.trim();
-    if (next === '') return;
+    if (next === '' || pending.current) return;
+    pending.current = true;
     setError(null);
     try {
       await commit(() => api.renameDepot(depotId, next));
       setEditing(false);
     } catch (err) {
       setError(errorText(err));
+    } finally {
+      pending.current = false;
     }
   };
 

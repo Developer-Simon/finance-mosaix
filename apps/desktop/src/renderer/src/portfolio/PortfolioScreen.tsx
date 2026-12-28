@@ -75,6 +75,7 @@ export function PortfolioScreen({ api, ledger, month, setMonth, registerActions,
   useEffect(() => {
     setActionError(null);
     setNotice(null);
+    setEditing(null);
   }, [month]);
   const [adding, setAdding] = useState(false);
   // Der Wertpapierbericht des Dialogs „Invest nachtragen“, nur solange er offen ist.

@@ -115,6 +115,18 @@ describe('Seitenblatt: Inhalt', () => {
 });
 
 describe('Seitenblatt: Vorgänge', () => {
+  test('Verkauf und Split stehen mit Stückzahl und Verhältnis in der Liste', async () => {
+    setup(detailOf([
+      trade({ id: 1, kind: 'open', date: '2026-01-01', amountCents: null }),
+      trade({ id: 2, kind: 'buy', date: '2026-02-10' }),
+      trade({ id: 3, kind: 'split', date: '2026-02-20', quantity: 0, amountCents: null, split: { old: 1, new: 2 } }),
+      trade({ id: 4, kind: 'sell', date: '2026-03-05', quantity: 400_000_000, amountCents: 30_000 }),
+    ]));
+    expect(await screen.findByText('Verkauf · 4 Stück')).toBeTruthy();
+    expect(screen.getByText('Split · 1 → 2')).toBeTruthy();
+    expect(screen.getByText('300,00 €')).toBeTruthy();
+  });
+
   test('Vorgang aufklappen zeigt Bearbeiten; Bearbeiten reicht den Vorgang an die Seite weiter', async () => {
     const { props } = setup();
     const head = await screen.findByText('Kauf · 10 Stück');
@@ -267,5 +279,60 @@ describe('Seitenblatt: Wertpapier pflegen', () => {
 
     await userEvent.keyboard('{Escape}');
     expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  test('Doppelklick auf Speichern beim Umbenennen ruft einmal auf', async () => {
+    const { api } = setup();
+    let release: () => void = () => undefined;
+    api.renameDepot.mockImplementation(() => new Promise((resolve) => { release = () => resolve(DONE); }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Umbenennen' }));
+    await userEvent.clear(screen.getByLabelText('Name des Depots'));
+    await userEvent.type(screen.getByLabelText('Name des Depots'), 'Neu');
+    const save = screen.getByRole('button', { name: 'Speichern' });
+    await userEvent.click(save);
+    await userEvent.click(save);
+    expect(api.renameDepot).toHaveBeenCalledTimes(1);
+    release();
+  });
+
+  test('Escape im Menü gibt den Fokus an den Menüknopf zurück', async () => {
+    setup();
+    const button = await screen.findByRole('button', { name: 'Weitere Aktionen' });
+    await userEvent.click(button);
+    const first = await screen.findByRole('menuitem', { name: 'Bearbeiten' });
+    expect(document.activeElement).toBe(first);
+    await userEvent.keyboard('{Escape}');
+    expect(document.activeElement).toBe(button);
+  });
+
+  test('nach Löschen geht der Fokus an den Auslöser des Blatts zurück', async () => {
+    const api = {
+      detail: vi.fn(async () => detailOf(sample())),
+      removeSecurity: vi.fn(async () => DONE),
+    } as unknown as PortfolioApi;
+    const commit = vi.fn(async (step: () => Promise<unknown>) => {
+      await step();
+    });
+    const onClose = vi.fn();
+    const page = (selected: number | null) => (
+      <>
+        <button type="button">Auslöser</button>
+        <SecuritySheet
+          selected={selected} api={api} month="2026-03" revision={0} commit={commit}
+          onClose={onClose} onSelect={vi.fn()} onTrade={vi.fn()} onInvest={vi.fn()}
+        />
+      </>
+    );
+    const view = render(page(null));
+    const trigger = screen.getByRole('button', { name: 'Auslöser' });
+    trigger.focus();
+    view.rerender(page(1));
+    await screen.findByRole('heading', { name: 'Apple' });
+    await userEvent.click(screen.getByRole('button', { name: 'Weitere Aktionen' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Löschen' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Löschen' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(document.activeElement).toBe(trigger);
   });
 });

@@ -1,8 +1,9 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { LedgerApi } from '../../src/renderer/src/api/ledger';
 import type { PortfolioApi } from '../../src/renderer/src/api/portfolio';
+import type { PortfolioPosition } from '@mosaix/core';
 import { PortfolioScreen, type PortfolioScreenProps } from '../../src/renderer/src/portfolio/PortfolioScreen';
 import { setLocale } from '../../src/renderer/src/i18n';
 
@@ -17,24 +18,26 @@ function thisMonth(): string {
 }
 
 /** Bericht mit den gegebenen Monaten; die Seite liest nur `months` und `today`, das Diagramm die Zahlen. */
-function reportOf(months: string[]) {
+function reportOf(months: string[], positions: unknown[] = []) {
   const zero = { gainCents: 0, realisedCents: 0, dividendCents: 0, investCents: 0, soldInvestCents: 0 };
   return {
     months: months.map((month) => ({
       month, valueCents: 0, investCents: 0, flowCents: 0, priceChangeCents: null, dividendCents: 0,
       performance: zero, unpriced: 0, withoutInvest: 0, incomplete: 0,
     })),
-    positions: [],
+    positions,
     missingPrices: 0,
     withoutInvest: [],
     today: '2026-12-28',
   };
 }
 
-function setup(over: { months?: string[]; canUndo?: boolean; canRedo?: boolean; month?: string } = {}) {
+function setup(over: { months?: string[]; canUndo?: boolean; canRedo?: boolean; month?: string; positions?: unknown[]; detail?: unknown } = {}) {
   const portfolio = {
-    report: vi.fn(async () => reportOf(over.months ?? [])),
+    report: vi.fn(async () => reportOf(over.months ?? [], over.positions ?? [])),
     options: vi.fn(async () => ({ securities: [], depots: [] })),
+    detail: vi.fn(async () => over.detail),
+    candidates: vi.fn(async () => []),
     createTrade: vi.fn(async () => ({ canUndo: true, canRedo: false, id: 1, securityId: 1 })),
   };
   const ledger = {
@@ -104,5 +107,33 @@ describe('Depot-Seite', () => {
     expect(screen.queryByRole('dialog', { name: 'Vorgang eintragen' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Vorgang eintragen' }));
     expect(await screen.findByRole('dialog', { name: 'Vorgang eintragen' })).toBeTruthy();
+  });
+
+  test('Monatswechsel schließt den Bearbeiten-Dialog', async () => {
+    const user = userEvent.setup();
+    const UNITS = 1_000_000_000;
+    const position = {
+      security: { id: 1, name: 'Fonds 1', isin: null, symbol: null, excelCode: null, sortOrder: 1 },
+      quantity: UNITS, price: { micro: 2_000_000, month: '2026-03', kind: 'actual' }, valueCents: 20_000, investCents: 15_000,
+      performance: { gainCents: 5_000, realisedCents: 0, dividendCents: 0, investCents: 15_000, soldInvestCents: 0 },
+      dividends12Cents: 0, estimated: false, depots: [{ depotId: null, name: null, quantity: UNITS, investCents: 15_000 }],
+      history: [], lastSale: null, priceExpression: null,
+    } as unknown as PortfolioPosition;
+    const detail = {
+      security: position.security, month: '2026-03', quantity: UNITS, price: null, valueCents: 0, investCents: 15_000,
+      performance: null, dividendsByYear: [], depots: [], prices: [], chart: [],
+      trades: [{
+        id: 2, securityId: 1, depotId: null, kind: 'buy', date: '2026-02-10', quantity: UNITS, amountCents: 50_000,
+        feeCents: 0, priceMicro: null, split: null, source: 'manual', estimated: false, transactionId: null, booking: null,
+      }],
+    };
+    const view = setup({ months: ['2026-03'], positions: [position], detail });
+    await user.click(await screen.findByRole('button', { name: 'Fonds 1' }));
+    await user.click(await screen.findByText('Kauf · 10 Stück'));
+    await user.click(screen.getByRole('button', { name: 'Bearbeiten' }));
+    expect(await screen.findByRole('dialog', { name: 'Vorgang bearbeiten' })).toBeTruthy();
+
+    view.rerender(<PortfolioScreen {...view.props} month="2026-02" />);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Vorgang bearbeiten' })).toBeNull());
   });
 });

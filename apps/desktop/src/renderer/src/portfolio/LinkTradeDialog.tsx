@@ -43,6 +43,8 @@ export function LinkTradeDialog({ api, tradeId, onLink, onClose }: LinkTradeDial
         if (mine !== seq.current) return;
         setRows(found);
         setError(null);
+        // Eine Auswahl, die in den neuen Treffern fehlt, wird aufgehoben: „Verknüpfen“ bleibt dann gesperrt.
+        setPicked((p) => (p !== null && found.some((c) => c.transactionId === p) ? p : null));
       },
       (err: unknown) => {
         if (mine !== seq.current) return;
@@ -177,12 +179,18 @@ export function TradeLink({ api, tradeId, booking, onLink, onChoose }: TradeLink
     };
   }, [api, tradeId, linked]);
 
+  // Sperre gegen Doppelklick: Verknüpfen und Lösen laufen nur einmal gleichzeitig.
+  const pending = useRef(false);
   const act = async (transactionId: number | null) => {
+    if (pending.current) return;
+    pending.current = true;
     setActionError(null);
     try {
       await onLink(transactionId);
     } catch (err) {
       setActionError(errorText(err));
+    } finally {
+      pending.current = false;
     }
   };
 

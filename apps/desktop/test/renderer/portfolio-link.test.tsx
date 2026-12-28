@@ -122,4 +122,37 @@ describe('Verknüpfung am Vorgang', () => {
     expect(screen.queryByRole('button', { name: 'Buchung wählen' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Verknüpfen' })).toBeNull();
   });
+
+  test('eine Auswahl, die die neue Suche nicht mehr zeigt, ist aufgehoben und Verknüpfen gesperrt', async () => {
+    const { api } = setup([trade({})], [MIETE, SUCHT]);
+    await screen.findByRole('heading', { name: 'Apple' });
+    await expand('Kauf · 10 Stück');
+    await userEvent.click(await screen.findByRole('button', { name: 'Buchung wählen' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Buchung verknüpfen' });
+    const pick = await within(dialog).findByRole('radio', { name: /Dauerauftrag Depot/ });
+    await userEvent.click(pick);
+    expect((within(dialog).getByRole('button', { name: 'Verknüpfen' }) as HTMLButtonElement).disabled).toBe(false);
+
+    // Die neue Suche liefert die gewählte Buchung nicht mehr.
+    api.candidates.mockResolvedValueOnce([MIETE]);
+    await userEvent.type(within(dialog).getByRole('searchbox', { name: 'Text oder Betrag suchen' }), 'Miete');
+    await waitFor(() => expect(api.candidates).toHaveBeenLastCalledWith(2, 'Miete'));
+    await waitFor(() => expect((within(dialog).getByRole('button', { name: 'Verknüpfen' }) as HTMLButtonElement).disabled).toBe(true));
+    expect(api.link).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Buchung verknüpfen' })).toBeNull());
+  });
+
+  test('Doppelklick auf Verknüpfen ruft einmal auf', async () => {
+    const { api } = setup([trade({})]);
+    await screen.findByRole('heading', { name: 'Apple' });
+    await expand('Kauf · 10 Stück');
+    let release: () => void = () => undefined;
+    api.link.mockImplementation(() => new Promise((resolve) => { release = () => resolve({ canUndo: true, canRedo: false }); }));
+    const link = await screen.findByRole('button', { name: 'Verknüpfen' });
+    await userEvent.click(link);
+    await userEvent.click(link);
+    expect(api.link).toHaveBeenCalledTimes(1);
+    release();
+  });
 });
