@@ -7,6 +7,8 @@ import { rememberedCategory, TRANSFER_CATEGORY } from '../src/ledger/metaCategor
 import { createTransaction, deleteTransaction, listTransactions } from '../src/ledger/transactions.ts';
 import { UnresolvedConflictsError } from '../src/errors.ts';
 import { commitStatements, type RowDecision } from '../src/statements/commit.ts';
+import type { ConfirmationFile } from '../src/statements/confirmations.ts';
+import { depositsByContractRef, listDeposits } from '../src/deposits/store.ts';
 import { proposeStatementAccounts, type AccountChoices, type LedgerTarget, type StatementFile } from '../src/statements/accounts.ts';
 import { planStatements, type PlannedStatement } from '../src/statements/plan.ts';
 import { fingerprintOf } from '../src/statements/store.ts';
@@ -323,5 +325,61 @@ describe('Übernahme der Auszüge', () => {
       .get(bankId, '2025-03') as { amount: number; statement: number };
     expect(stand.amount).toBe(100);
     expect(stand.statement).not.toBeNull();
+  });
+});
+
+describe('Bestätigungen und Auszüge als ein Schritt', () => {
+  const confirmation = (n: number): ConfirmationFile => ({
+    sha256: `conf-sha-${n}`,
+    confirmation: { bank: 'Beispiel Bank', contractRef: `FDA_${n}`, principalCents: 1_000_000, rateMilli: 3100, months: 60, start: '2025-06-01', maturity: '2030-06-01' },
+  });
+  const newDeposit = (name: string) => ({ files: [confirmation(1)], decisions: { 'conf-sha-1': { as: 'new' as const, name, mode: 'end' as const } } });
+
+  test('one statement and one confirmation: deposits is 1, undo and redo take both back', async () => {
+    const plain = freshDb();
+    const files = [await fixtureFile(MARCH)];
+    const expected = commitStatements(plain, new LedgerHistory(plain), () => 'b', { files, accounts: choicesFor(plain, files), decisions: {} });
+
+    const db = freshDb();
+    const h = new LedgerHistory(db);
+    const spy = spyBackup();
+    const result = commitStatements(db, h, spy.backup, { files, accounts: choicesFor(db, files), decisions: {}, confirmations: newDeposit('Festgeld Test') });
+    expect(result.deposits).toBe(1);
+    expect(result.created).toBe(expected.created);
+    expect(spy.calls()).toBe(1);
+    expect(listDeposits(db).map((d) => d.deposit.name)).toEqual(['Festgeld Test']);
+
+    h.undo();
+    expect(count(db, 'SELECT COUNT(*) AS n FROM transactions')).toBe(0);
+    expect(count(db, 'SELECT COUNT(*) AS n FROM statements')).toBe(0);
+    expect(listDeposits(db)).toHaveLength(0);
+
+    h.redo();
+    expect(count(db, 'SELECT COUNT(*) AS n FROM statements')).toBeGreaterThan(0);
+    expect(listDeposits(db).map((d) => d.deposit.name)).toEqual(['Festgeld Test']);
+    expect(depositsByContractRef(db).has('FDA_1')).toBe(true);
+  });
+
+  test('only a confirmation: deposit is created, month is null, needsSplit is false, no import file is stored', () => {
+    const db = freshDb();
+    const h = new LedgerHistory(db);
+    const result = commitStatements(db, h, () => 'b', { files: [], accounts: {}, decisions: {}, confirmations: newDeposit('Festgeld Solo') });
+    expect(result).toMatchObject({ deposits: 1, month: null, needsSplit: false, created: 0 });
+    expect(listDeposits(db).map((d) => d.deposit.name)).toEqual(['Festgeld Solo']);
+    expect(count(db, 'SELECT COUNT(*) AS n FROM import_files')).toBe(0);
+  });
+
+  test('a confirmation with a problem throws before backup, bookings or bank accounts are written', async () => {
+    const db = freshDb();
+    const h = new LedgerHistory(db);
+    const files = [await fixtureFile(MARCH)];
+    const spy = spyBackup();
+    const broken = { files: [confirmation(1)], decisions: { 'conf-sha-1': { as: 'new' as const, name: '', mode: 'end' as const } } };
+    expect(() => commitStatements(db, h, spy.backup, { files, accounts: choicesFor(db, files), decisions: {}, confirmations: broken }))
+      .toThrow(UnresolvedConflictsError);
+    expect(spy.calls()).toBe(0);
+    expect(count(db, 'SELECT COUNT(*) AS n FROM transactions')).toBe(0);
+    expect(count(db, 'SELECT COUNT(*) AS n FROM bank_accounts')).toBe(0);
+    expect(listDeposits(db)).toHaveLength(0);
   });
 });
