@@ -160,7 +160,7 @@
 }
 
 /* Klassen aus dem Entwurf, nur innerhalb der Seite. */
-.wealth-page .lab { letter-spacing: 0.005em; }
+.wealth-page .lab { font-size: 12px; font-weight: 500; letter-spacing: 0.005em; color: var(--text-2); }
 .wealth-page .num { font-variant-numeric: tabular-nums; }
 .wealth-page .grow { flex: 1; }
 .wealth-page .note { margin: 0; color: var(--text-2); }
