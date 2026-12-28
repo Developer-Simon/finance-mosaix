@@ -78,7 +78,8 @@ export function usePriceQueue(
     update(job.month, (s) => ({
       month: s.month,
       pending: isLatest ? withoutEntry(s.pending, job.securityId) : s.pending,
-      errors: error === null ? s.errors : withEntry(s.errors, job.securityId, error),
+      // Ein abgelehnter älterer Versuch darf die Meldung eines neueren Eintrags nicht setzen.
+      errors: error === null || !isLatest ? s.errors : withEntry(s.errors, job.securityId, error),
     }));
   }
 

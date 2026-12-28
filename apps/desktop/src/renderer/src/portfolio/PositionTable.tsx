@@ -75,6 +75,7 @@ export function PositionTable({ report, view, filters, selected, pending, errors
     .filter((p) => p.quantity === 0)
     .sort((a, b) => (b.lastSale ?? '').localeCompare(a.lastSale ?? ''));
   const byId = new Map(active.map((p) => [p.security.id, p]));
+  const everyPosition = new Map(report.positions.map((p) => [p.security.id, p]));
   const rows = editing === null
     ? active
     : frozen.map((id) => byId.get(id)).filter((p): p is PortfolioPosition => p !== undefined);
@@ -87,7 +88,8 @@ export function PositionTable({ report, view, filters, selected, pending, errors
 
   /** Abschluss eines Feldes mit Bewegung: 1 Zeile weiter, -1 zurück, 0 nur verlassen. */
   function finish(id: number, month: string, input: string, move: 1 | -1 | 0): void {
-    const p = byId.get(id);
+    // Auch verkaufte Positionen speichern; die Navigation bleibt bei den aktiven Zeilen.
+    const p = everyPosition.get(id);
     const changed = p ? changedPrice(initialOf(p), input) : null;
     if (changed !== null) onPrice(id, changed, month);
     const at = order.indexOf(id);
@@ -192,7 +194,7 @@ export function PositionTable({ report, view, filters, selected, pending, errors
               aria-label={t('portfolio.price.change', { name })}
               onClick={() => open(id)}
             >
-              {typed ?? (p.price ? formatPrice(p.price.micro) : '–')}
+              {typed !== undefined ? (typed === '' ? '–' : typed) : p.price ? formatPrice(p.price.micro) : '–'}
             </button>
           )}
           {at === null && state !== null && <small className="w">{state}</small>}

@@ -222,6 +222,41 @@ describe('Warteschlange beim Monatswechsel', () => {
   });
 });
 
+describe('Fehler eines älteren Versuchs', () => {
+  test('a rejected older attempt does not set the error of a newer entry for the same row', async () => {
+    const rejects: Array<() => void> = [];
+    const resolves: Array<() => void> = [];
+    const save = vi.fn(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          rejects.push(() => reject(new Error('old')));
+          resolves.push(resolve);
+        }),
+    );
+    const { result } = renderHook(() => usePriceQueue(save, '2026-03'));
+
+    await act(async () => {
+      result.current.enqueue(1, '2026-03', '10');
+    });
+    await act(async () => {
+      result.current.enqueue(1, '2026-03', '20');
+    });
+    expect(result.current.pending.get(1)).toBe('20');
+
+    await act(async () => {
+      rejects[0]!();
+    });
+    expect(result.current.errors.has(1)).toBe(false);
+    expect(result.current.pending.get(1)).toBe('20');
+
+    await act(async () => {
+      resolves[1]!();
+    });
+    expect(result.current.errors.has(1)).toBe(false);
+    expect(result.current.pending.size).toBe(0);
+  });
+});
+
 describe('Kurse in englischer Oberfläche', () => {
   test('ein Kurs mit Komma wird unverändert übernommen', async () => {
     setLocale('en');

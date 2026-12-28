@@ -175,6 +175,23 @@ describe('Positionen: Tastatur im Kursfeld', () => {
   });
 });
 
+test('a price on an opened sold position is saved with its id, input and month', async () => {
+  const user = userEvent.setup();
+  const sold = pos(9, { quantity: 0, valueCents: 0, lastSale: '2026-02-10', security: { id: 9, name: 'Alt', isin: null, symbol: null, excelCode: null, sortOrder: 9 } });
+  const { props } = renderTable({ report: { ...activeReport(), positions: [...activeReport().positions, sold] } });
+  await user.click(screen.getByRole('button', { name: '1 verkaufte Position' }));
+  await user.click(screen.getByRole('button', { name: 'Kurs Alt ändern' }));
+  await user.clear(priceInput('Alt'));
+  await user.type(priceInput('Alt'), '8');
+  await user.keyboard('{Enter}');
+  expect(props.onPrice).toHaveBeenCalledWith(9, '8', '2026-03');
+});
+
+test('an emptied price shows a dash until it is saved', () => {
+  renderTable({ pending: new Map([[1, '']]) });
+  expect(priceButton('Fonds 1').textContent).toBe('–');
+});
+
 describe('Positionen: Summen und Ansichten', () => {
   const sumCell = (container: HTMLElement, index: number) => {
     const row = container.querySelector('tr.pf-sum');
