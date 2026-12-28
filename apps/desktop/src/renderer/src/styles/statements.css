@@ -259,6 +259,28 @@
 /* Übernehmen */
 .statement-commit .commit-tiles { margin: 4px 0; }
 
+/* Karten der Einlagebestätigungen (ConfirmationReview.tsx). */
+.confirmation-review { display: flex; flex-direction: column; gap: 12px; }
+.confirmation-title { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.confirmation-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.confirmation-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.confirmation-card.is-skipped { opacity: .6; }
+.confirmation-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.confirmation-head strong { font-weight: 600; }
+.confirmation-due, .confirmation-hint { color: var(--text-2); font-size: 13px; margin: 0; }
+.confirmation-known { margin: 0; color: var(--text-2); }
+.confirmation-fields { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; }
+.confirmation-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13px; color: var(--text-2); }
+.confirmation-field select, .confirmation-field input { min-width: 160px; }
+.confirmation-diff { width: 100%; border-collapse: collapse; font-size: 13px; }
+.confirmation-diff th, .confirmation-diff td { text-align: left; padding: 4px 12px 4px 0; border-top: 1px solid var(--line); font-weight: 400; }
+.confirmation-diff thead th { font-weight: 500; color: var(--text-2); border-top: 0; }
+.confirmation-check { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.confirmation-problem { margin: 0; color: var(--warn); font-size: 13px; }
+.confirmation-split { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; }
+.confirmation-split p { margin: 0; }
+.confirmation-deviations { margin: 0; padding-left: 18px; font-size: 13px; }
+
 @media (prefers-reduced-motion: reduce) {
   .statement-accounts-step, .statement-review, .statement-commit { transition: opacity 160ms ease; @starting-style { opacity: 0; transform: none; } }
   .category-trigger:active { transform: none; }
