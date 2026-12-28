@@ -1,4 +1,5 @@
 export * from './types';
+export * from './actions';
 export * from './calc';
 export * from './preview';
 export * from './store';
