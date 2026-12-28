@@ -15,8 +15,13 @@ export interface BankAccount {
   accountId: number | null;
   sortOrder: number;
   archived: boolean;
-  /** Zinssatz in Tausendstel Prozent (2750 = 2,75 %), null ohne Zinssatz. */
+  /** Zinssatz in Tausendstel Prozent (2750 = 2,75 %), null ohne Zinssatz. Jede Kontoart mit Zinssatz gilt als verzinst (siehe isInterestBearing). */
   rateMilli: number | null;
+}
+
+/** Verzinst ist ein Tagesgeldkonto oder jedes Bankkonto mit Zinssatz, etwa ein Verrechnungskonto. */
+export function isInterestBearing(bank: Pick<BankAccount, 'kind' | 'rateMilli'>): boolean {
+  return bank.kind === 'savings' || bank.rateMilli !== null;
 }
 
 export interface BankAccountInput {

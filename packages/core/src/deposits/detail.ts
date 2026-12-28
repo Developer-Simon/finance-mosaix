@@ -1,5 +1,5 @@
 import type { Db } from '../db/database';
-import { listBankAccounts } from '../balances/bankAccounts';
+import { listBankAccounts, type BankAccountKind } from '../balances/bankAccounts';
 import { NotFoundError } from '../errors';
 import { AmountParseError, parseAmountInput } from '../money';
 import { addMonths, closeDateOf, creditsOf, isDue, maturityOf, monthOf, standAt } from './calc';
@@ -32,6 +32,8 @@ export interface DepositDetail {
 export interface SavingsDetail {
   bankAccountId: number;
   name: string;
+  /** Art des Bankkontos; Tagesgeld zählt Zinsen anders als andere verzinste Konten. */
+  kind: BankAccountKind;
   month: string;
   rateMilli: number | null;
   standCents: number | null;
@@ -155,6 +157,7 @@ export function savingsDetail(db: Db, bankAccountId: number, month: string): Sav
   return {
     bankAccountId,
     name: account.name,
+    kind: bank.kind,
     month,
     rateMilli: account.rateMilli,
     standCents: account.stands.get(month) ?? null,

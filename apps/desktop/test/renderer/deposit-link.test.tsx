@@ -89,6 +89,7 @@ function fakeApi(over: Record<string, unknown> = {}) {
     savings: vi.fn(async (): Promise<SavingsDetail> => ({
       bankAccountId: 2,
       name: 'Tagesgeld Nordbank',
+      kind: 'savings',
       month: '2026-12',
       rateMilli: 1800,
       standCents: 500000,

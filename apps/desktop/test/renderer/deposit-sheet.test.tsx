@@ -96,6 +96,7 @@ function savingsDetail(over: Partial<SavingsDetail> = {}): SavingsDetail {
   return {
     bankAccountId: 2,
     name: 'Tagesgeld Nordbank',
+    kind: 'savings',
     month: '2026-12',
     rateMilli: 1800,
     standCents: 500000,

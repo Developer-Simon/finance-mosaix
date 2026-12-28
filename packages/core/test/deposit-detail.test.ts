@@ -98,7 +98,7 @@ test('search finds text, note and amount, but no linked bookings or corrections'
 
 test('savings detail names the reason when interest cannot be assigned', () => {
   bookOn(savingsAccount, '2026-03-31', 2820, salaryCategory);
-  expect(savingsDetail(db, savingsBank, '2026-06')).toMatchObject({ interestGap: null, receivedCents: 2820, interest: [{ month: '2026-03', cents: 2820 }] });
+  expect(savingsDetail(db, savingsBank, '2026-06')).toMatchObject({ kind: 'savings', interestGap: null, receivedCents: 2820, interest: [{ month: '2026-03', cents: 2820 }] });
   updateBankAccount(db, savingsBank, { accountId: giroAccount });
   expect(savingsDetail(db, savingsBank, '2026-06')).toMatchObject({ interestGap: 'shared', receivedCents: null, interest: [] });
   updateBankAccount(db, savingsBank, { accountId: null });
