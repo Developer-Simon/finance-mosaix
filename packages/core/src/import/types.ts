@@ -16,11 +16,17 @@ export interface ParsedRow {
 }
 export type ImportWarningCode =
   | 'text_number' | 'formula_flattened' | 'formula_cached' | 'link_chain'
-  | 'missing_nr' | 'duplicate_nr' | 'no_end_marker' | 'split_ambiguous' | 'balance_duplicate';
+  | 'missing_nr' | 'duplicate_nr' | 'no_end_marker' | 'split_ambiguous' | 'balance_duplicate'
+  | 'position_duplicate' | 'portfolio_header';
 export type ImportErrorCode = 'formula_no_value' | 'not_a_number';
 export interface SheetIssue { code: ImportWarningCode | ImportErrorCode; sheetRow: number | null; col: number | null; detail?: string }
 // Kontostand aus dem Block „Kontostandkontrolle:“; expression wie ParsedCell.expression (deutsch), sonst null.
 export interface ParsedBalance { name: string; sheetRow: number; cents: number; expression: string | null }
+// Position aus dem Depot-Block. quantity in Hundertmillionsteln, Kurse in Millionstel Euro, null = kein Kurs.
+export interface ParsedPosition {
+  name: string; code: string | null; sheetRow: number; quantity: number;
+  previousMicro: number | null; micro: number | null; sold: boolean;
+}
 export interface ParsedSheet {
   name: string; month: string | null; hidden: boolean;
   columns: SheetColumn[]; rows: ParsedRow[];
@@ -28,6 +34,7 @@ export interface ParsedSheet {
   issues: SheetIssue[];
   balances: ParsedBalance[] | null;                      // null = kein Block
   deposits: ParsedBalance[] | null;                      // null = kein Block „Festgeld:“
+  portfolio: ParsedPosition[] | null;                    // null = kein lesbarer Depot-Block
 }
 export interface SkippedSheet { name: string; reason: 'no_ledger' | 'empty' }
 export interface ParsedWorkbook { sheets: ParsedSheet[]; skipped: SkippedSheet[]; sha256: string }

@@ -568,6 +568,8 @@ export const en: Messages = {
   'import.issue.formula_no_value': '{cell}: formula without saved value – row not imported. Save the file once in Excel.',
   'import.issue.not_a_number': '{cell}: not an amount – cell not imported',
   'import.issue.balance_duplicate': '{cell}: account name twice, the first balance applies',
+  'import.issue.position_duplicate': '{cell}: position twice, the first row applies',
+  'import.issue.portfolio_header': 'Portfolio header incomplete, portfolio not imported',
   'import.review.placeholder': 'Reconciliation follows in a later step.',
   'import.column.excel': 'Main category / subcategory',
   'import.column.letters': 'Column',

@@ -566,6 +566,8 @@ export const de = {
   'import.issue.formula_no_value': '{cell}: Formel ohne gespeicherten Wert – Zeile nicht importiert. Datei in Excel einmal speichern.',
   'import.issue.not_a_number': '{cell}: kein Betrag – Zelle nicht importiert',
   'import.issue.balance_duplicate': '{cell}: Kontoname doppelt, der erste Stand gilt',
+  'import.issue.position_duplicate': '{cell}: Position doppelt, die erste Zeile gilt',
+  'import.issue.portfolio_header': 'Depot-Kopfzeile unvollständig, Depot nicht importiert',
   'import.review.placeholder': 'Der Abgleich folgt in einem späteren Schritt.',
   'import.column.excel': 'Hauptkategorie / Unterkategorie',
   'import.column.letters': 'Spalte',
