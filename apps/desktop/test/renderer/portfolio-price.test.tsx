@@ -1,9 +1,18 @@
-import { act, render, renderHook, screen } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { PerformanceParts, PortfolioPosition, PortfolioReport } from '@mosaix/core';
 import { describe, expect, test, vi } from 'vitest';
+import type { LedgerApi } from '../../src/renderer/src/api/ledger';
+import type { PortfolioApi } from '../../src/renderer/src/api/portfolio';
+import { PortfolioScreen, type PortfolioScreenProps } from '../../src/renderer/src/portfolio/PortfolioScreen';
+import { PositionTable, type PositionTableProps } from '../../src/renderer/src/portfolio/PositionTable';
 import { PriceField, changedPrice } from '../../src/renderer/src/portfolio/PriceField';
 import { usePriceQueue } from '../../src/renderer/src/portfolio/usePriceQueue';
 import { setLocale } from '../../src/renderer/src/i18n';
+
+vi.mock('../../src/renderer/src/reports/Chart', () => ({
+  Chart: (props: { ariaLabel: string }) => <div role="img" aria-label={props.ariaLabel} />,
+}));
 
 function field(over: Partial<{ initial: string; onCommit: () => void; onCancel: () => void }> = {}) {
   const onCommit = over.onCommit ?? vi.fn();
@@ -125,7 +134,7 @@ describe('Warteschlange für Kurse', () => {
           resolvers.push(resolve);
         }),
     );
-    const { result } = renderHook(() => usePriceQueue(save));
+    const { result } = renderHook(() => usePriceQueue(save, '2026-03'));
 
     await act(async () => {
       result.current.enqueue(1, '2026-03', '10');
@@ -159,7 +168,7 @@ describe('Warteschlange für Kurse', () => {
     const save = vi.fn(async (id: number) => {
       if (id === 2) throw new Error('Price rejected');
     });
-    const { result } = renderHook(() => usePriceQueue(save));
+    const { result } = renderHook(() => usePriceQueue(save, '2026-03'));
 
     act(() => {
       result.current.enqueue(1, '2026-03', '10');
@@ -168,12 +177,48 @@ describe('Warteschlange für Kurse', () => {
     });
     await act(async () => {});
 
-    expect(result.current.errors.get(2)).toBe('Price rejected');
+    expect(result.current.errors.get(2)).toBe('Etwas ist schiefgelaufen: Price rejected');
     expect(result.current.errors.has(1)).toBe(false);
     expect(result.current.errors.has(3)).toBe(false);
     expect(result.current.pending.has(2)).toBe(false);
     expect(save).toHaveBeenCalledTimes(3);
     expect(save).toHaveBeenLastCalledWith(3, '2026-03', '30');
+  });
+});
+
+describe('Warteschlange beim Monatswechsel', () => {
+  test('ein Monatswechsel leert Anzeige und Fehler, wartende Kurse werden trotzdem gespeichert', async () => {
+    const calls: Array<[number, string]> = [];
+    const resolvers: Array<() => void> = [];
+    const save = vi.fn(
+      (id: number, month: string) =>
+        new Promise<void>((resolve, reject) => {
+          calls.push([id, month]);
+          resolvers.push(id === 2 ? () => reject(new Error('nope')) : resolve);
+        }),
+    );
+    const { result, rerender } = renderHook(({ month }) => usePriceQueue(save, month), {
+      initialProps: { month: '2026-03' },
+    });
+
+    await act(async () => {
+      result.current.enqueue(1, '2026-03', '10');
+      result.current.enqueue(2, '2026-03', '20');
+    });
+    expect(result.current.pending.size).toBe(2);
+
+    rerender({ month: '2026-04' });
+    expect(result.current.pending.size).toBe(0);
+    expect(result.current.errors.size).toBe(0);
+
+    await act(async () => {
+      resolvers[0]!();
+    });
+    await act(async () => {
+      resolvers[1]!();
+    });
+    expect(calls).toEqual([[1, '2026-03'], [2, '2026-03']]);
+    expect(result.current.errors.size).toBe(0);
   });
 });
 
@@ -190,5 +235,132 @@ describe('Kurse in englischer Oberfläche', () => {
     } finally {
       setLocale('de');
     }
+  });
+});
+
+const zero: PerformanceParts = { gainCents: 0, realisedCents: 0, dividendCents: 0, investCents: 0, soldInvestCents: 0 };
+
+/** Position mit Bestand und Kurs im Monat; Kurse in Millionstel Euro. */
+function position(id: number, micro: number | null): PortfolioPosition {
+  return {
+    security: { id, name: `Fonds ${id}`, isin: null, symbol: null, excelCode: null, sortOrder: id },
+    quantity: 100_000_000,
+    price: micro === null ? null : { micro, month: '2026-03', kind: 'actual' },
+    valueCents: 0,
+    investCents: 0,
+    performance: { ...zero },
+    dividends12Cents: 0,
+    estimated: false,
+    depots: [],
+    history: [],
+    lastSale: null,
+    priceExpression: null,
+  };
+}
+
+function reportFor(month: string, positions: PortfolioPosition[]): PortfolioReport & { month: string } {
+  return { month, months: [], positions, missingPrices: 0, withoutInvest: [] };
+}
+
+function tableProps(over: Partial<PositionTableProps> = {}): PositionTableProps {
+  return {
+    report: reportFor('2026-03', [position(1, 1_234_500_000), position(2, 2_000_000)]),
+    view: 'value',
+    filters: { sales: false, dividends: false },
+    selected: null,
+    pending: new Map(),
+    errors: new Map(),
+    onSelect: vi.fn(),
+    onPrice: vi.fn(),
+    onInvest: vi.fn(),
+    ...over,
+  };
+}
+
+describe('Kurse in der Tabelle', () => {
+  test('editing in English round-trips the price', async () => {
+    setLocale('en');
+    try {
+      const user = userEvent.setup();
+      const props = tableProps();
+      render(<PositionTable {...props} />);
+      await user.click(screen.getByRole('button', { name: 'Change price of Fonds 1' }));
+      expect((screen.getByRole('textbox', { name: 'Price of Fonds 1' }) as HTMLInputElement).value).toBe('1234,5');
+      await user.keyboard('{Enter}');
+      expect(props.onPrice).not.toHaveBeenCalled();
+    } finally {
+      setLocale('de');
+    }
+  });
+
+  test('changing the month saves into the old month', async () => {
+    const user = userEvent.setup();
+    const props = tableProps();
+    const { rerender } = render(<PositionTable {...props} />);
+    await user.click(screen.getByRole('button', { name: 'Kurs Fonds 1 ändern' }));
+    await user.clear(screen.getByRole('textbox', { name: 'Kurs Fonds 1' }));
+    await user.type(screen.getByRole('textbox', { name: 'Kurs Fonds 1' }), '99');
+    rerender(<PositionTable {...props} report={reportFor('2026-04', [position(1, 1_234_500_000), position(2, 2_000_000)])} />);
+    expect(props.onPrice).toHaveBeenCalledTimes(1);
+    expect(props.onPrice).toHaveBeenCalledWith(1, '99', '2026-03');
+    expect(screen.queryByRole('textbox', { name: 'Kurs Fonds 1' })).toBeNull();
+  });
+});
+
+describe('Schnelle Eingabe auf der Seite', () => {
+  test('fast entry keeps every price while the server is slow', async () => {
+    const user = userEvent.setup();
+    const resolvers: Array<() => void> = [];
+    const setPrice = vi.fn(() => new Promise<unknown>((resolve) => resolvers.push(() => resolve({ canUndo: true, canRedo: false }))));
+    const portfolio = {
+      report: vi.fn(async () => ({
+        ...reportFor('2026-03', [position(1, 1_000_000), position(2, 2_000_000), position(3, 3_000_000)]),
+        months: [{ month: '2026-03', valueCents: 0, investCents: 0, flowCents: 0, priceChangeCents: null, dividendCents: 0, performance: { ...zero }, unpriced: 0, withoutInvest: 0, incomplete: 0 }],
+        today: '2026-12-28',
+      })),
+      setPrice,
+    };
+    const ledger = {
+      history: vi.fn(async () => ({ canUndo: false, canRedo: false })),
+      undo: vi.fn(),
+      redo: vi.fn(),
+    };
+    const props: PortfolioScreenProps = {
+      api: portfolio as unknown as PortfolioApi,
+      ledger: ledger as unknown as LedgerApi,
+      month: '2026-03',
+      setMonth: vi.fn(),
+      registerActions: vi.fn(),
+      onOpenImport: vi.fn(),
+      onChanged: vi.fn(),
+    };
+    render(<PortfolioScreen {...props} />);
+    const field = (name: string) => screen.getByRole('textbox', { name: `Kurs ${name}` }) as HTMLInputElement;
+
+    await user.click(await screen.findByRole('button', { name: 'Kurs Fonds 1 ändern' }));
+    await user.clear(field('Fonds 1'));
+    await user.type(field('Fonds 1'), '3');
+    await user.keyboard('{Tab}');
+    await user.clear(field('Fonds 2'));
+    await user.type(field('Fonds 2'), '4');
+    await user.keyboard('{Tab}');
+    await user.clear(field('Fonds 3'));
+    await user.type(field('Fonds 3'), '5');
+
+    // Nur der erste Kurs ist unterwegs; die anderen warten in Eingabereihenfolge.
+    await waitFor(() => expect(setPrice).toHaveBeenCalledTimes(1));
+    await act(async () => resolvers[0]!());
+    // Der neue Bericht kommt, das offene Feld behält Text und Fokus.
+    await waitFor(() => expect(setPrice).toHaveBeenCalledTimes(2));
+    expect(field('Fonds 3').value).toBe('5');
+    expect(document.activeElement).toBe(field('Fonds 3'));
+
+    await user.keyboard('{Tab}');
+    await waitFor(() => expect(setPrice).toHaveBeenCalledTimes(2));
+    await act(async () => resolvers[1]!());
+    await waitFor(() => expect(setPrice).toHaveBeenCalledTimes(3));
+    await act(async () => resolvers[2]!());
+
+    expect(setPrice.mock.calls).toEqual([[1, '2026-03', '3'], [2, '2026-03', '4'], [3, '2026-03', '5']]);
   });
 });

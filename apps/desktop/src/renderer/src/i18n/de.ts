@@ -1329,6 +1329,16 @@ export const de = {
   'portfolio.chart.dividends': 'Dividenden je Monat',
   'portfolio.chart.keys': 'Pfeiltasten wechseln den Monat.',
   'portfolio.stage': 'Monat im Diagramm',
+  'portfolio.positions.one': '1 Position',
+  'portfolio.positions.many': '{n} Positionen',
+  'portfolio.col.months12': '12 Monate',
+  'portfolio.col.shares': 'Stück',
+  'portfolio.col.price': 'Kurs',
+  'portfolio.col.amount': 'Wert',
+  'portfolio.col.dividends12': 'Dividenden, 12 Monate',
+  'portfolio.sum': 'Summe',
+  'portfolio.price.label': 'Kurs {name}',
+  'portfolio.price.change': 'Kurs {name} ändern',
 } as const;
 
 export type MessageKey = keyof typeof de;

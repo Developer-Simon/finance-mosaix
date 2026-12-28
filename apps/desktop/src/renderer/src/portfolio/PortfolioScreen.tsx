@@ -8,6 +8,8 @@ import { Icon } from '../shell/icons';
 import { useMonthReport } from '../ui/useMonthReport';
 import { ChartCard } from './ChartCard';
 import type { Filters, View } from './chartModel';
+import { PositionTable } from './PositionTable';
+import { usePriceQueue } from './usePriceQueue';
 
 /** Bericht mit dem angefragten Monat, damit ein veralteter Bericht erkannt wird. */
 export type PortfolioPageReport = PortfolioReport & { today: string; month: string };
@@ -66,6 +68,8 @@ export function PortfolioScreen({ api, ledger, month, setMonth, registerActions,
   // Ansicht und Filter gelten für die Seite, auch wenn der Monat wechselt.
   const [view, setView] = useState<View>('value');
   const [filters, setFilters] = useState<Filters>({ sales: false, dividends: false });
+  // Die gewählte Position; das Seitenblatt dazu kommt in einer späteren Etappe.
+  const [selected, setSelected] = useState<number | null>(null);
 
   /**
    * Führt einen Schritt aus. Jede Änderung räumt die Meldung weg, auch der Schritt „Rückgängig“.
@@ -103,6 +107,13 @@ export function PortfolioScreen({ api, ledger, month, setMonth, registerActions,
   if (current !== null) last.current = current;
   const shown = current ?? last.current;
   const stale = current === null && shown !== null;
+
+  // Kurse speichern nacheinander über dieselbe Aktion wie alle anderen Änderungen; Fehler stehen an der Zeile.
+  const savePrice = useCallback(
+    (id: number, target: string, input: string): Promise<void> => commit(() => api.setPrice(id, target, input)),
+    [api, commit],
+  );
+  const prices = usePriceQueue(savePrice, shown?.month ?? asked);
 
   const message = actionError ?? error;
   const bar = (
@@ -161,6 +172,19 @@ export function PortfolioScreen({ api, ledger, month, setMonth, registerActions,
               filters={filters}
               onFilters={setFilters}
               onPick={setMonth}
+            />
+          )}
+          {!empty && !before && shown !== null && (
+            <PositionTable
+              report={shown}
+              view={view}
+              filters={filters}
+              selected={selected}
+              pending={prices.pending}
+              errors={prices.errors}
+              onSelect={setSelected}
+              onPrice={(id, input, target) => prices.enqueue(id, target, input)}
+              onInvest={() => undefined}
             />
           )}
         </div>

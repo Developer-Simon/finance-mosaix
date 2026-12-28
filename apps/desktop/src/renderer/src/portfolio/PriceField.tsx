@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { parseDecimalInput } from '@mosaix/core/money';
 import { t } from '../i18n';
 
@@ -9,6 +9,8 @@ export interface PriceFieldProps {
   initial: string;
   placeholder: string;
   label: string;
+  /** Der gerade gezeigte Monat; wechselt er, speichert das Feld wie beim Klick woandershin und schließt. */
+  current?: string;
   onCommit(input: string, move: 1 | -1 | 0): void;
   onCancel(): void;
 }
@@ -35,11 +37,17 @@ export function changedPrice(initial: string, input: string): string | null {
  * Kursfeld einer Zeile. Enter und Tab bestätigen mit Bewegung (1, Umschalt+Tab mit -1), Escape verwirft,
  * Klick woandershin speichert Gültiges und verwirft Ungültiges.
  */
-export function PriceField({ initial, placeholder, label, onCommit, onCancel }: PriceFieldProps) {
+export function PriceField({ initial, placeholder, label, current, onCommit, onCancel }: PriceFieldProps) {
   const [text, setText] = useState(initial);
   const [invalid, setInvalid] = useState(false);
   const finished = useRef(false);
+  const opened = useRef(current);
   const errorId = useId();
+
+  // Der Monat wechselt, während das Feld offen ist: wie ein Klick woandershin, aber im Monat des Öffnens.
+  useEffect(() => {
+    if (current !== opened.current) close();
+  }, [current]);
 
   function commit(move: 1 | -1 | 0): void {
     finished.current = true;
@@ -69,7 +77,8 @@ export function PriceField({ initial, placeholder, label, onCommit, onCancel }: 
     }
   }
 
-  function onBlur(): void {
+  /** Klick woandershin oder Monatswechsel: Gültiges speichern, Ungültiges verwerfen. */
+  function close(): void {
     if (finished.current) return;
     if (!isValidPrice(text)) {
       finished.current = true;
@@ -83,6 +92,7 @@ export function PriceField({ initial, placeholder, label, onCommit, onCancel }: 
     <>
       <input
         className="num"
+        autoFocus
         inputMode="decimal"
         autoComplete="off"
         aria-label={label}
@@ -96,7 +106,7 @@ export function PriceField({ initial, placeholder, label, onCommit, onCancel }: 
           setInvalid(false);
         }}
         onKeyDown={onKeyDown}
-        onBlur={onBlur}
+        onBlur={close}
       />
       {invalid && (
         <span id={errorId} className="portfolio-price-error">
