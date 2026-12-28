@@ -1,9 +1,12 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { flowReport, monthsWithData, overviewReport, trendReport, type BookRegistry } from '@mosaix/core';
+import { flowReport, monthsWithData, overviewReport, trendReport, wealthReport, type BookRegistry } from '@mosaix/core';
+import { localDate } from '../localDate';
 import { errorResponses as errors } from '../schemas';
 
 export interface ReportRoutesOptions {
   registry: BookRegistry;
+  /** Uhr für „heute“; in Tests einspeisbar. */
+  now?: () => number;
 }
 
 const MONTH = { type: 'string', pattern: '^\\d{4}-(0[1-9]|1[0-2])$' } as const;
@@ -45,6 +48,7 @@ type BookParams = { Params: { id: string } };
 
 export const reportRoutes: FastifyPluginAsync<ReportRoutesOptions> = async (app, opts) => {
   const { registry } = opts;
+  const now = opts.now ?? Date.now;
 
   // Buch-Zugriff: wirft BookNotOpenError (409), wenn das Buch nicht offen ist.
   const db = (id: string) => registry.get(id).db;
@@ -121,5 +125,23 @@ export const reportRoutes: FastifyPluginAsync<ReportRoutesOptions> = async (app,
       },
     },
     async (request) => flowReport(db(request.params.id), { from: request.query.from, to: request.query.to }),
+  );
+
+  app.get<BookParams & { Querystring: { from: string; to: string } }>(
+    '/api/books/:id/reports/wealth',
+    {
+      schema: {
+        params: bookParams,
+        querystring: flowQuery,
+        operationId: 'getWealthReport',
+        summary: 'Liefert Konten, Tagesgeld und Festgeld je Monat eines Bereichs und die Zerlegung der Veränderung.',
+        tags: ['reports'],
+        response: {
+          200: { description: 'Der Vermögensbericht', $ref: 'WealthReport#' },
+          ...errors(400, 401, 403, 409),
+        },
+      },
+    },
+    async (request) => wealthReport(db(request.params.id), { from: request.query.from, to: request.query.to }, localDate(now())),
   );
 };

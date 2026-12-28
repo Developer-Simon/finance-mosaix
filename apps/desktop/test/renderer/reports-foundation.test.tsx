@@ -7,6 +7,8 @@ import { readPalette } from '../../src/renderer/src/reports/chartTheme';
 import {
   formatChange,
   formatEuro,
+  formatEuroSigned,
+  formatEuroWhole,
   formatMonthShort,
   formatPercent,
 } from '../../src/renderer/src/reports/format';
@@ -32,6 +34,7 @@ test('reports client builds the paths', async () => {
   await reports.trend({ from: '2026-01', to: '2026-06', accountId: 2, categoryId: 7 });
   await reports.trend({ from: '2026-01', to: '2026-06' });
   await reports.flow({ from: '2026-04', to: '2026-06' });
+  await reports.wealth({ from: '2026-01', to: '2026-06' });
   await createReportsApi(request, 'mein buch').flow({ from: '2026-04', to: '2026-06' });
 
   expect(calls).toEqual([
@@ -39,6 +42,7 @@ test('reports client builds the paths', async () => {
     'GET /api/books/privat/reports/trend?from=2026-01&to=2026-06&accountId=2&categoryId=7',
     'GET /api/books/privat/reports/trend?from=2026-01&to=2026-06',
     'GET /api/books/privat/reports/flow?from=2026-04&to=2026-06',
+    'GET /api/books/privat/reports/wealth?from=2026-01&to=2026-06',
     'GET /api/books/mein%20buch/reports/flow?from=2026-04&to=2026-06',
   ]);
 });
@@ -56,6 +60,13 @@ test('readPalette reads the css variables', () => {
   expect(palette.income).toBe('#123456');
   expect(palette.series).toHaveLength(6);
   expect(palette.series.every((c) => c === '#123456')).toBe(true);
+});
+
+test('wealth formats: whole euros and signed changes', () => {
+  expect(formatEuroWhole(8_000_000)).toBe('80.000 €');
+  expect(formatEuroSigned(85_300)).toBe('+853,00 €');
+  expect(formatEuroSigned(-1_820)).toBe('\u221218,20 €');
+  expect(formatEuroSigned(0)).toBe('0,00 €');
 });
 
 test('format helpers', () => {

@@ -59,3 +59,20 @@ test('springt, wenn der nächste Wert innerhalb von 300 ms kommt', () => {
   rerender(<AnimatedNumber value={300} format={format} />);
   expect(container.textContent).toBe('300');
 });
+
+test('counts up from `from` on the first render', () => {
+  const view = render(<AnimatedNumber value={100} from={0} format={format} />);
+  expect(view.container.textContent).toBe('0');
+  runFrames(0);
+  runFrames(300);
+  expect(view.container.textContent).toBe('100');
+});
+
+test('shows values at once while instant and on the way out of it', () => {
+  const view = render(<AnimatedNumber value={100} format={format} />);
+  view.rerender(<AnimatedNumber value={10} instant format={format} />);
+  expect(view.container.textContent).toBe('10');
+  clock = 1000;
+  view.rerender(<AnimatedNumber value={100} instant={false} format={format} />);
+  expect(view.container.textContent).toBe('100');
+});

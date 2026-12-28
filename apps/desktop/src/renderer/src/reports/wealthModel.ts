@@ -1,0 +1,287 @@
+import type { EChartsCoreOption } from 'echarts/core';
+import type { WealthChange, WealthPoint } from '@mosaix/core';
+import { monthsBetween } from '@mosaix/core/months';
+import { getLocale } from '../i18n';
+import type { Palette } from './chartTheme';
+import { formatEuroWhole } from './format';
+
+export type WealthKind = 'bars' | 'lines';
+export type ChangeKey = 'saved' | 'interest' | 'invested' | 'transfer' | 'new' | 'unexplained';
+
+/** Maße der Zeichenfläche in Pixel. */
+export const PLOT = { height: 250, left: 66, right: 8, top: 14, bottom: 26 } as const;
+
+export interface Scale {
+  min: number;
+  max: number;
+  step: number;
+}
+
+export interface ChangeRow {
+  key: ChangeKey;
+  cents: number;
+  /** Linker Rand des Balkens in Prozent der Spanne. */
+  left: number;
+  /** Breite des Balkens in Prozent der Spanne. */
+  width: number;
+}
+
+const STEP_FACTORS = [1, 2, 2.5, 5];
+const MIN_STEP = 1_000;
+const MAX_SECTIONS = 5;
+const FALLBACK_SCALE: Scale = { min: 0, max: 100_000, step: 20_000 };
+
+/** Schraffur für fortgeschriebene Beträge, wie in deposits/chartModel.ts. */
+const HATCH = { symbol: 'rect', dashArrayX: [1, 0], dashArrayY: [2, 4], rotation: -Math.PI / 4 };
+
+/** Schichten von unten nach oben; untere Schichten liegen mit höherem z oben. */
+const LAYERS = [
+  { id: 'cash', z: 3 },
+  { id: 'savings', z: 2 },
+  { id: 'deposit', z: 1 },
+] as const;
+type LayerId = (typeof LAYERS)[number]['id'];
+
+const CHANGE_FIELDS: [ChangeKey, keyof WealthChange][] = [
+  ['saved', 'savedCents'],
+  ['interest', 'interestCents'],
+  ['invested', 'investedCents'],
+  ['transfer', 'transferCents'],
+  ['new', 'newCents'],
+  ['unexplained', 'unexplainedCents'],
+];
+
+/** Punkt des Diagramms; `empty` steht für einen Monat ohne Stände, `future` liegt nach dem laufenden Monat und schreibt den letzten Stand fort. */
+export type ChartPoint = WealthPoint & { empty?: boolean; future?: boolean };
+
+/** Alle Monate des Zeitraums, wie in den anderen Diagrammen: vor dem ersten Stand 0, nach `today` der letzte Stand fortgeschrieben. */
+export function fillRange(points: WealthPoint[], from: string, to: string, today: string): ChartPoint[] {
+  const known = new Map(points.map((p) => [p.month, p]));
+  const first = points[0]?.month;
+  return monthsBetween(from, to).flatMap((month): ChartPoint[] => {
+    const point = known.get(month);
+    if (point) return [point];
+    // Ab dem ersten Stand liefert der Bericht jeden Monat bis heute; ergänzt wird nur davor und danach.
+    const future = month > today;
+    if (!future && first !== undefined && month > first) return [];
+    const last = points[points.length - 1];
+    if (future && last) {
+      return [{ ...last, month, cashCarried: true, savingsCarried: true, deltaCents: null, items: [], future }];
+    }
+    return [{
+      month, cashCents: 0, savingsCents: 0, depositCents: 0, cashCarried: false, savingsCarried: false,
+      deltaCents: null, averageExpenseCents: null, items: [], empty: true, future,
+    }];
+  });
+}
+
+export const wealthTotal = (p: WealthPoint): number => p.cashCents + p.savingsCents + p.depositCents;
+
+/** Betrag je Schicht eines Monats. */
+const centsOf = (p: WealthPoint, id: LayerId): number =>
+  id === 'cash' ? p.cashCents : id === 'savings' ? p.savingsCents : p.depositCents;
+
+/** Fortgeschrieben je Schicht; Festgeld wird im Monatspunkt nicht als fortgeschrieben geführt, außer in künftigen Monaten. */
+const carriedOf = (p: ChartPoint, id: LayerId): boolean =>
+  p.future === true || (id === 'cash' ? p.cashCarried : id === 'savings' ? p.savingsCarried : false);
+
+/** Ordinalzahl eines Monats, damit Abstände zwischen Monaten zählen. */
+const ordinal = (month: string): number => {
+  const [year, index] = month.split('-').map(Number) as [number, number];
+  return year * 12 + index;
+};
+
+/** Skala mit runden Schritten; der kleinste Schritt, bei dem höchstens fünf Abschnitte entstehen. */
+export function wealthScale(points: WealthPoint[]): Scale {
+  let high = 0;
+  let low = 0;
+  for (const p of points) {
+    const layers = LAYERS.map((l) => centsOf(p, l.id));
+    high = Math.max(high, layers.filter((c) => c > 0).reduce((a, b) => a + b, 0));
+    low = Math.min(low, layers.filter((c) => c < 0).reduce((a, b) => a + b, 0));
+  }
+  if (high === 0 && low === 0) return FALLBACK_SCALE;
+
+  for (let decade = MIN_STEP; ; decade *= 10) {
+    for (const factor of STEP_FACTORS) {
+      const step = decade * factor;
+      const up = Math.ceil(high / step);
+      const down = Math.ceil(-low / step);
+      if (up + down <= MAX_SECTIONS) {
+        return { min: down === 0 ? 0 : -down * step, max: up * step, step };
+      }
+    }
+  }
+}
+
+/** Pixel von oben für einen Betrag. */
+export function yOf(cents: number, scale: Scale): number {
+  const height = PLOT.height - PLOT.top - PLOT.bottom;
+  return PLOT.top + ((scale.max - cents) / (scale.max - scale.min)) * height;
+}
+
+/** Monatsindex unter dem Zeiger; null außerhalb der Zeichenfläche. */
+export function indexAt(x: number, width: number, count: number): number | null {
+  const left = PLOT.left;
+  const right = width - PLOT.right;
+  if (count <= 0 || x < left || x >= right) return null;
+  return Math.min(Math.floor(((x - left) / (right - left)) * count), count - 1);
+}
+
+/** Der Punkt des Monats; fehlt er, der nächste gezeigte. */
+export function selectedPoint<T extends WealthPoint>(points: T[], month: string): T | null {
+  if (points.length === 0) return null;
+  const exact = points.find((p) => p.month === month);
+  if (exact) return exact;
+  const target = ordinal(month);
+  return points.reduce((best, p) =>
+    Math.abs(ordinal(p.month) - target) < Math.abs(ordinal(best.month) - target) ? p : best,
+  );
+}
+
+/** Ganze Monate, die Konten und Tagesgeld bei den durchschnittlichen Ausgaben reichen; null ohne Ausgaben oder bei negativem Stand. */
+export function reachMonths(p: WealthPoint): number | null {
+  const liquid = p.cashCents + p.savingsCents;
+  const expense = p.averageExpenseCents;
+  if (liquid < 0 || expense === null || expense <= 0) return null;
+  return Math.floor(liquid / expense);
+}
+
+/** Zeilen der Veränderung als Wasserfall; leere Zeilen entfallen außer „Gespart“ und „Ungeklärt“. */
+export function changeRows(change: WealthChange): ChangeRow[] {
+  const ends = [0];
+  const steps = CHANGE_FIELDS.map(([key, field]) => {
+    const cents = change[field] as number;
+    const start = ends[ends.length - 1]!;
+    ends.push(start + cents);
+    return { key, cents, start, end: start + cents };
+  });
+  const low = Math.min(...ends);
+  const span = Math.max(...ends) - low;
+
+  return steps
+    .filter((s) => s.cents !== 0 || s.key === 'saved' || s.key === 'unexplained')
+    .map((s) => ({
+      key: s.key,
+      cents: s.cents,
+      left: span === 0 ? 0 : ((Math.min(s.start, s.end) - low) / span) * 100,
+      width: span === 0 ? 0 : (Math.abs(s.cents) / span) * 100,
+    }));
+}
+
+/** Monat als Achsenbeschriftung, z. B. „Dez. 26“ oder „Dec 26“. */
+function monthLabel(month: string): string {
+  const [year, mon] = month.split('-');
+  const locale = getLocale() === 'de' ? 'de-DE' : 'en-US';
+  return new Intl.DateTimeFormat(locale, { month: 'short', year: '2-digit' }).format(
+    new Date(Number(year), Number(mon) - 1, 1),
+  );
+}
+
+/** Monatsachse; der gewählte Monat in Fettschrift, wie in deposits/chartModel.ts. */
+function monthAxis(months: string[], selected: string, p: Palette) {
+  const current = months.indexOf(selected);
+  // Ab 13 Monaten nur jeder zweite Name, vom Ende her; der gewählte Monat bleibt immer lesbar, seine Nachbarn weichen.
+  const interval = months.length <= 12
+    ? 'auto' as const
+    : (i: number) => i === current || ((months.length - 1 - i) % 2 === 0 && (current < 0 || Math.abs(i - current) !== 1));
+  return {
+    type: 'category' as const,
+    data: months,
+    axisLabel: {
+      interval,
+      color: p.textMuted,
+      rich: { current: { fontWeight: 'bold' as const, color: p.text } },
+      formatter: (value: string) => (value === selected ? `{current|${monthLabel(value)}}` : monthLabel(value)),
+    },
+    axisLine: { lineStyle: { color: p.line } },
+  };
+}
+
+/** Diagramm des Vermögens: gestapelte Balken oder Linien je Schicht, Konten unten. */
+export function wealthOption(
+  points: ChartPoint[],
+  kind: WealthKind,
+  p: Palette,
+  selected: string,
+  scale: Scale,
+  animate = false,
+): EChartsCoreOption {
+  const colors: Record<LayerId, string> = { cash: p.cash, savings: p.liquid, deposit: p.fixed };
+  const base = {
+    // Nur beim Betreten der Seite wachsen Balken und Linien.
+    animation: animate,
+    animationDuration: 500,
+    animationEasing: 'cubicOut' as const,
+    grid: { left: PLOT.left, right: PLOT.right, top: PLOT.top, bottom: PLOT.bottom, containLabel: false },
+    xAxis: monthAxis(points.map((x) => x.month), selected, p),
+    yAxis: {
+      type: 'value' as const,
+      min: scale.min,
+      max: scale.max,
+      interval: scale.step,
+      axisLabel: { color: p.textMuted, formatter: (v: number) => formatEuroWhole(v) },
+      splitLine: { lineStyle: { color: p.line } },
+    },
+  };
+
+  if (kind === 'bars') {
+    return {
+      ...base,
+      series: LAYERS.map((layer) => ({
+        id: layer.id,
+        type: 'bar' as const,
+        stack: 'wealth',
+        z: layer.z,
+        barMaxWidth: 24,
+        barWidth: '60%',
+        itemStyle: { color: colors[layer.id], borderColor: p.surface, borderWidth: 1, borderRadius: 2.5 },
+        data: points.map((x) => ({
+          value: centsOf(x, layer.id),
+          itemStyle: carriedOf(x, layer.id) ? { decal: HATCH } : undefined,
+        })),
+      })),
+    };
+  }
+
+  // Linien: je Schicht eine Fläche für den Einzelbetrag, die aufsummierte Linie und, falls fortgeschrieben, die gestrichelte Summe.
+  const series: object[] = [];
+  LAYERS.forEach((layer, index) => {
+    const color = colors[layer.id];
+    const sums = points.map((x) => LAYERS.slice(0, index + 1).reduce((sum, l) => sum + centsOf(x, l.id), 0));
+    const carried = points.map((x) => LAYERS.slice(0, index + 1).some((l) => carriedOf(x, l.id)));
+
+    series.push({
+      id: `${layer.id}-wash`,
+      type: 'line' as const,
+      stack: 'wash',
+      stackStrategy: 'all' as const,
+      z: layer.z,
+      symbol: 'none',
+      lineStyle: { opacity: 0 },
+      areaStyle: { color, opacity: 0.12 },
+      data: points.map((x) => centsOf(x, layer.id)),
+    });
+    if (carried.some(Boolean)) {
+      series.push({
+        id: `${layer.id}-carried`,
+        type: 'line' as const,
+        z: layer.z,
+        symbol: 'none',
+        lineStyle: { color, width: 2, type: [3, 5] },
+        data: sums,
+      });
+    }
+    series.push({
+      id: layer.id,
+      type: 'line' as const,
+      z: layer.z,
+      symbol: 'none',
+      connectNulls: false,
+      lineStyle: { color, width: 2 },
+      data: sums.map((sum, i) => (carried[i] ? null : sum)),
+    });
+  });
+
+  return { ...base, series };
+}

@@ -33,6 +33,8 @@ const palette: Palette = {
   line: '#ccc',
   series: ['#1', '#2', '#3', '#4', '#5', '#6'],
   liquid: '#l',
+  cash: '#k',
+  surface: '#s',
   fixed: '#f',
 };
 

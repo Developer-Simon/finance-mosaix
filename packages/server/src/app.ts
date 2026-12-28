@@ -110,7 +110,10 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
     onRowsReset: (bookId) => assistant.active(bookId)?.releaseRows(),
   });
   await app.register(suggestionRoutes, { registry: opts.registry, sessions });
-  await app.register(reportRoutes, { registry: opts.registry });
+  await app.register(reportRoutes, {
+    registry: opts.registry,
+    ...(opts.now === undefined ? {} : { now: opts.now }),
+  });
   await app.register(exportRoutes, { registry: opts.registry });
   await app.register(assistantRoutes, { assistant });
   await app.register(assistantChatRoutes, {

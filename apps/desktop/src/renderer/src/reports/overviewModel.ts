@@ -1,6 +1,6 @@
 import type { EChartsCoreOption } from 'echarts/core';
-import type { BreakdownGroup, MonthTotals, OverviewReport, Totals } from '@mosaix/core';
-import { changePercent, savedCents, savingsRate } from '@mosaix/core/metrics';
+import type { BreakdownGroup, MonthTotals, OverviewReport } from '@mosaix/core';
+import { averageExpense, changePercent, savedCents, savingsRate } from '@mosaix/core/metrics';
 import { t } from '../i18n';
 import type { Palette } from './chartTheme';
 import { formatEuro, formatMonthShort } from './format';
@@ -33,18 +33,6 @@ export function overviewKpis(r: OverviewReport): OverviewKpis {
     savingsRate: savingsRate(current),
     averageExpenseCents: averageExpense(r.months),
   };
-}
-
-/** Mittel der Ausgaben über Monate mit mindestens einer Buchung; `null` ohne solche Monate. */
-function averageExpense(months: MonthTotals[]): number | null {
-  const active = months.filter((m) => hasBookings(m));
-  if (active.length === 0) return null;
-  const sum = active.reduce((acc, m) => acc + m.expenseCents, 0);
-  return Math.round(sum / active.length);
-}
-
-function hasBookings(totals: Totals): boolean {
-  return totals.incomeCents !== 0 || totals.expenseCents !== 0 || totals.investedCents !== 0;
 }
 
 interface TooltipParam {

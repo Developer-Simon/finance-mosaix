@@ -1,6 +1,6 @@
 import type { Db } from '../db/database';
 import { balanceMonths, pendingCorrections, sumOf } from './chain';
-import type { PendingCorrection } from './chain';
+import type { MonthBalance, PendingCorrection } from './chain';
 import { listBankAccounts } from './bankAccounts';
 import type { BankAccount, BankAccountKind } from './bankAccounts';
 import type { BalanceSource } from '../ledger/types';
@@ -85,6 +85,23 @@ function pendingUntil(db: Db, month: string): PendingCorrection[] {
   return pendingCorrections(db).filter((p) => p.date <= end);
 }
 
+/** Buchungskonten, die in einem Monat zählen: mit Bankkonto oder mit einem Betrag. */
+export function relevantAccountIds(balance: MonthBalance, assigned: ReadonlySet<number | null>): Set<number> {
+  return new Set([...balance.end.keys()].filter((id) => assigned.has(id)
+    || (balance.start.get(id) ?? 0) !== 0
+    || (balance.change.get(id) ?? 0) !== 0
+    || (balance.end.get(id) ?? 0) !== 0));
+}
+
+export function splitMonthOf(db: Db): string | null {
+  const row = db.prepare('SELECT month FROM opening_split LIMIT 1').get() as { month: string } | undefined;
+  return row?.month ?? null;
+}
+
+/** Gelten die Buchungsstände im Monat je Konto? Vor der Aufteilung nur bei höchstens einem Konto. */
+export const bookedPerAccount = (accounts: number, splitMonth: string | null, month: string): boolean =>
+  accounts <= 1 || (splitMonth !== null && month >= splitMonth);
+
 export function balanceReport(db: Db, month: string): BalanceReport {
   const checks = new Map((db.prepare(
     'SELECT bank_account_id, amount_cents, expression, source, statement_cents, statement_decided_cents FROM balance_checks WHERE month = ?',
@@ -112,13 +129,10 @@ export function balanceReport(db: Db, month: string): BalanceReport {
   // Konten ohne Bankkonto kommen nach Name (NOCASE); die Gruppen mit Bankkonto ordnet unten ihre Reihenfolge.
   const accounts = db.prepare('SELECT id, name FROM accounts ORDER BY name COLLATE NOCASE').all() as { id: number; name: string }[];
   const assigned = new Set(bankAccounts.filter((b) => b.accountId !== null).map((b) => b.accountId));
-  const relevant = accounts.filter((a) => assigned.has(a.id)
-    || (balance.start.get(a.id) ?? 0) !== 0
-    || (balance.change.get(a.id) ?? 0) !== 0
-    || (balance.end.get(a.id) ?? 0) !== 0);
+  const relevantIds = relevantAccountIds(balance, assigned);
+  const relevant = accounts.filter((a) => relevantIds.has(a.id));
 
-  const splitRow = db.prepare('SELECT month FROM opening_split LIMIT 1').get() as { month: string } | undefined;
-  const splitMonth = splitRow?.month ?? null;
+  const splitMonth = splitMonthOf(db);
   // Gruppen nach dem kleinsten sort_order ihrer Bankkonten (auch archivierte). Konten ohne Bankkonto stehen hinten.
   const rank = new Map<number, number>();
   for (const bank of bankAccounts) {
@@ -127,7 +141,7 @@ export function balanceReport(db: Db, month: string): BalanceReport {
   }
   const rankOf = (accountId: number) => rank.get(accountId) ?? Infinity;
   relevant.sort((a, b) => (rankOf(a.id) === rankOf(b.id) ? 0 : rankOf(a.id) < rankOf(b.id) ? -1 : 1));
-  const perAccount = relevant.length <= 1 || (splitMonth !== null && month >= splitMonth);
+  const perAccount = bookedPerAccount(relevantIds.size, splitMonth, month);
 
   const pending = pendingUntil(db, month);
   // Gruppen zeigen die offene Korrektur des Monats auch ohne Excel-Import; `pending` bleibt import-gated.
