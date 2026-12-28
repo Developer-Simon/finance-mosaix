@@ -31,27 +31,55 @@ const chosenSheets = (req: Pick<CommitRequest, 'sheets' | 'workbook'>): ParsedSh
 /** Summe der Teilzeilen einer Excel-Zeile. */
 const excelCentsOf = (row: { lines: { cents: number }[] }): number => row.lines.reduce((sum, line) => sum + line.cents, 0);
 
-/** Schlägt je Excel-Position ein Ziel vor. Teilen sich zwei Zeilen eines Blatts den Namen, bekommt jede die Kennung im Namen. */
+/**
+ * Schlägt je Excel-Position ein Ziel vor. Ein wiedergefundenes Wertpapier gehört im Blatt nur einer Zeile:
+ * zuerst zählen Alias-Treffer, dann Namenstreffer; die übrige Zeile wird als neu mit Kennung vorgeschlagen.
+ * Teilen sich zwei Zeilen eines Blatts den Namen, bekommt die spätere die Kennung im Namen.
+ */
 export function proposePositions(db: Db, sheets: ParsedSheet[]): PositionProposal[] {
   const proposals = new Map<string, PositionProposal>();
   for (const sheet of sheets) {
     const entries = sheet.portfolio ?? [];
     const namesIn = new Map<string, number>();
     for (const entry of entries) namesIn.set(keyOf(entry.name), (namesIn.get(keyOf(entry.name)) ?? 0) + 1);
-    const firstOf = new Set<string>();
+    // Schon vorgeschlagene Zeilen dieses Blatts belegen ihr Wertpapier vorab; neue Zeilen je Schlüssel nur einmal.
+    const claimed = new Map<number, string>();   // securityId → Schlüssel der Zeile
+    const fresh: ParsedPosition[] = [];
     for (const entry of entries) {
       const key = positionKey(entry.name, entry.code);
       const known = proposals.get(key);
       if (known) {
-        known.sheets.push(sheet.name);
+        if (!known.sheets.includes(sheet.name)) known.sheets.push(sheet.name);
+        if ('securityId' in known.target) claimed.set(known.target.securityId, key);
         continue;
       }
-      // Teilen sich mehrere Schlüssel im Blatt den Namen, behält der erste ihn; alle folgenden heißen "Name (Kennung)".
+      if (!fresh.some((f) => positionKey(f.name, f.code) === key)) fresh.push(entry);
+    }
+    const hits = fresh.map((entry) => findSecurity(db, { name: entry.name, code: entry.code }));
+    // Erst Alias-Treffer: die Zeile, deren Alias passt, behält das Wertpapier.
+    fresh.forEach((entry, i) => {
+      const hit = hits[i];
+      if (hit && keyOf(hit.name) !== keyOf(entry.name) && !claimed.has(hit.id)) claimed.set(hit.id, positionKey(entry.name, entry.code));
+    });
+    // Dann Namenstreffer, je Wertpapier nur eine Zeile.
+    const accepted = fresh.map((entry, i) => {
+      const hit = hits[i];
+      if (!hit) return null;
+      const key = positionKey(entry.name, entry.code);
+      if ((claimed.get(hit.id) ?? key) !== key) return null;
+      claimed.set(hit.id, key);
+      return hit;
+    });
+    const firstOf = new Set<string>();
+    fresh.forEach((entry, i) => {
+      const key = positionKey(entry.name, entry.code);
       const nameKey = keyOf(entry.name);
       const shared = (namesIn.get(nameKey) ?? 0) > 1 && firstOf.has(nameKey) && entry.code !== null;
       firstOf.add(nameKey);
-      const name = shared ? `${entry.name.trim()} (${entry.code!.trim()})` : entry.name.trim();
-      const hit = findSecurity(db, { name: entry.name, code: entry.code });
+      const hit = accepted[i];
+      // Ein Treffer, den eine andere Zeile hat, wird eine Neuanlage mit Kennung im Namen.
+      const lost = hits[i] !== null && hit === null;
+      const name = (shared || lost) && entry.code !== null ? `${entry.name.trim()} (${entry.code.trim()})` : entry.name.trim();
       const proposal: PositionProposal = hit
         ? {
           key, name, code: entry.code, sheets: [sheet.name],
@@ -59,7 +87,7 @@ export function proposePositions(db: Db, sheets: ParsedSheet[]): PositionProposa
         }
         : { key, name, code: entry.code, sheets: [sheet.name], target: { create: { name, depot: null } }, source: 'new' };
       proposals.set(key, proposal);
-    }
+    });
   }
   return [...proposals.values()];
 }
@@ -249,7 +277,7 @@ export function previewPortfolio(db: Db, req: Omit<CommitRequest, 'data' | 'file
       id, name, opening, openingMove, quantities, prices, problem,
     })),
     trades: plans.reduce((n, plan) => n + plan.trades.length, 0),
-    prices: plans.reduce((n, plan) => n + plan.priceWrites.length, 0),
+    prices: plans.reduce((n, plan) => n + plan.priceWrites.filter((w) => w.value !== null).length, 0),
   };
 }
 

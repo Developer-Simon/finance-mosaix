@@ -10,10 +10,11 @@ import { listDeposits } from '../src/deposits/store';
 import { holdingAt } from '../src/portfolio/calc';
 import { getSecurity, listDepots, listSecurities } from '../src/portfolio/store';
 import { portfolioReport } from '../src/portfolio/report';
-import { commitImport, parseWorkbook } from '../src/import';
+import { commitImport, parseWorkbook, previewImport } from '../src/import';
 import { previewPortfolio, proposePositions } from '../src/import/portfolioImport';
 import type { PositionTarget } from '../src/import/portfolioImport';
 import type { CommitRequest } from '../src/import/commit';
+import type { PortfolioAction } from '../src/import/portfolioReconcile';
 import type { ParsedPosition, ParsedSheet } from '../src/import/types';
 import { saves, security, setup, trade, S } from './portfolio-helpers';
 
@@ -112,19 +113,25 @@ test('an existing booking of the same month is evidence for a buy', () => {
 });
 
 test('a booking linked to a trade is no evidence, even when a kept diff row points at it', () => {
-  history.apply([security(1, 'Fonds A'), security(2, 'Fonds B')]);
-  const id = booking(-20100, '2026-02-10');
-  // Die Buchung stammt aus einer früheren Excel-Datei, daher hat sie eine Zeile im Abgleich (Vorgabe: behalten).
-  db.prepare("INSERT INTO import_sources (transaction_id, file_name, sheet_name, month, excel_nr, last_imported, imported_at) VALUES (?, 'f.xlsx', '2026-02', '2026-02', 1, ?, 'x')")
-    .run(id, JSON.stringify({ text: 'Wertpapier', account: 1, totalCents: -20100, lines: [{ category: null, cents: -20100, expression: null, link: null }] }));
-  history.apply(saves(db, trade('buy', '2026-02-10', 2, 20100, { securityId: 2, transactionId: id })));
-  const sheets = [
-    sheet('2026-01', [pos('Fonds A', null, 10, 100_000_000)]),
-    sheet('2026-02', [pos('Fonds A', null, 12, 100_000_000)]),
-  ];
-  const review = preview(sheets, { decisions: { [`tx:${id}`]: 'keep' } });
-  const buy = review.positions[0]!.quantities.find((row) => row.side === 'buy')!;
+  // Die Buchung kommt aus einer früheren Excel-Datei; ihre Zeile im Abgleich zeigt auf sie.
+  commit([sheet('2026-02', null, [{ nr: 1, text: 'Wertpapier', cents: -20100 }])]);
+  const bookingId = (db.prepare("SELECT id FROM transactions WHERE text = 'Wertpapier'").get() as { id: number }).id;
+  history.apply([security(2, 'Fonds B'), ...saves(db, trade('buy', '2026-02-10', 2, 20100, { securityId: 2, transactionId: bookingId }))]);
+  const workbook = {
+    sheets: [
+      sheet('2026-01', [pos('Fonds A', null, 10, 100_000_000)]),
+      sheet('2026-02', [pos('Fonds A', null, 12, 100_000_000)], [{ nr: 1, text: 'Wertpapier', cents: -20100 }]),
+    ],
+    skipped: [], sha256: 'x',
+  };
+  const request = { workbook, sheets: workbook.sheets.map((s) => ({ name: s.name, month: s.month! })), columns: {}, accounts: {}, decisions: {} };
+  // Der Abgleich hat für die Zeile wirklich einen Eintrag mit der verknüpften Buchung.
+  const diffRow = previewImport(db, request).find((d) => d.sheet === '2026-02')!.rows.find((r) => r.key === '2026-02#1');
+  expect(diffRow).toBeDefined();
+  expect(diffRow!.transactionId).toBe(bookingId);
+  const buy = buyOf(previewPortfolio(db, request));
   expect(buy.evidence).toEqual([]);
+  expect(buy.defaultAction).toBeNull();
 });
 
 test('the sample opens 19 positions', async () => {
@@ -178,6 +185,12 @@ test('a skipped booking is no evidence', () => {
   expect(() => commit(sheets, { decisions: { '2026-02#1': 'skip' }, portfolioDecisions }))
     .toThrow(UnresolvedConflictsError);
   expect(backupCalls).toBe(0);
+  // Dieselbe Depot-Entscheidung ohne skip: die Buchung ist Beleg, der Import gelingt.
+  commit(sheets, { portfolioDecisions });
+  expect(backupCalls).toBe(1);
+  const bookingId = (db.prepare("SELECT id FROM transactions WHERE text = 'Wertpapier'").get() as { id: number }).id;
+  const buy = listSecurities(db).flatMap((s) => s.trades).find((t) => t.kind === 'buy')!;
+  expect(buy).toMatchObject({ amountCents: 201_00, estimated: false, transactionId: bookingId });
 });
 
 test('a booking already in the book counts, a linked one does not', () => {
@@ -203,12 +216,17 @@ test('a booking already in the book counts, a linked one does not', () => {
 test('the older file moves the opening', () => {
   commit([sheet('2026-01', [pos('Fonds A', null, 10, 100_000_000)])]);
   const securityId = listSecurities(db)[0]!.security.id;
-  commit([sheet('2025-01', [pos('Fonds A', null, 5, 90_000_000)])]);
+  // Der fehlende Teil bis zum Bestand 2026 ist eine Schätzung.
+  commit([sheet('2025-01', [pos('Fonds A', null, 5, 90_000_000)])], {
+    portfolioDecisions: { [`pf:id:${securityId}#2026-01#bridge`]: 'estimate' },
+  });
   const data = getSecurity(db, securityId);
   const opens = data.trades.filter((t) => t.kind === 'open');
   expect(opens).toHaveLength(1);
   expect(opens[0]!.date).toBe('2025-01-01');
   expect(holdingAt(data.trades, data.prices, '2026-01').quantity).toBe(10 * S);
+  const bridge = data.trades.find((t) => t.kind === 'buy')!;
+  expect(bridge).toMatchObject({ date: '2026-01-01', quantity: 5 * S, estimated: true, transactionId: null });
 });
 
 test('same name with two codes creates two securities', () => {
@@ -247,4 +265,35 @@ test('bookings, balances and deposits do not depend on the block', async () => {
     return { balances: balanceReport(env.db, '2026-06'), deposits: listDeposits(env.db), transactions: listTransactions(env.db, {}) };
   };
   expect(run(true)).toEqual(run(false));
+});
+
+test('a name hit already taken by an earlier row of the sheet is proposed as new', () => {
+  history.apply([security(1, 'Gold')]);
+  const sheets = [sheet('2026-01', [pos('Gold', 'G1', 10), pos('Gold', 'G2', 5)])];
+  expect(proposePositions(db, sheets).map((p) => p.target)).toEqual([
+    { securityId: 1 }, { create: { name: 'Gold (G2)', depot: null } },
+  ]);
+  expect(() => preview(sheets)).not.toThrow();
+});
+
+test('an alias hit keeps its security before a name hit', () => {
+  history.apply([security(1, 'Gold'), security(2, 'Gold Alt'), { type: 'setSecurityAlias', securityId: 2, name: 'Gold', code: 'G2' }]);
+  const sheets = [sheet('2026-01', [pos('Gold', 'G1', 10), pos('Gold', 'G2', 5)])];
+  expect(proposePositions(db, sheets).map((p) => p.target)).toEqual([{ securityId: 1 }, { securityId: 2 }]);
+  expect(() => preview(sheets)).not.toThrow();
+});
+
+test('only priced writes count in the preview', () => {
+  history.apply([
+    security(1, 'Fonds A'),
+    { type: 'setPrice', securityId: 1, month: '2026-01', value: { micro: 90_000_000, expression: null }, date: null, source: 'manual', provider: null, excel: { micro: 95_000_000, expression: null } },
+  ]);
+  const sheets = [sheet('2026-01', [pos('Fonds A', null, 10, 100_000_000)])];
+  const request = (portfolioDecisions: Record<string, PortfolioAction>) => ({
+    workbook: { sheets, skipped: [], sha256: 'x' }, sheets: [{ name: '2026-01', month: '2026-01' }],
+    columns: {}, accounts: {}, decisions: {}, portfolioDecisions,
+  });
+  // keep_app schreibt nur den Excel-Stand ohne Wert; das zählt nicht.
+  expect(previewPortfolio(db, request({ 'pf-price:id:1#2026-01': 'keep_app' })).prices).toBe(0);
+  expect(previewPortfolio(db, request({ 'pf-price:id:1#2026-01': 'take_excel' })).prices).toBe(1);
 });
