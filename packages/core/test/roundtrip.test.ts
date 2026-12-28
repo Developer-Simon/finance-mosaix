@@ -392,6 +392,25 @@ test.each(['de', 'en'] as const)('the portfolio survives export and import (%s)'
   expect(priceAt(welt.trades, welt.prices, '2026-03')).toMatchObject({ micro: 102_000_000, kind: 'carried' });
 });
 
+test('a price that only appears later survives export and import', async () => {
+  const built = freshBook();
+  built.history.apply([
+    security(1, 'Welt ETF', { isin: 'IE00B4L5Y983' }),
+    excelPrice(1, '2026-03', 90),
+    ...saves(built.db, trade('open', '2026-01-01', 10, null)),
+  ]);
+  const { data } = await exportYear(built.db, { year: 2026, withBookings: true, language: 'de' });
+  const workbook = await parseWorkbook(data);
+  const review = previewPortfolio(built.db, allSheets(workbook, data));
+  const rows = review.positions.flatMap((p) => [...p.quantities, ...p.prices]);
+  expect(rows.filter((row) => row.defaultAction === null)).toEqual([]);
+  expect(review.trades).toBe(0);
+  expect(review.prices).toBe(0);
+  // Der Januarkurs bleibt ein späterer Kurs.
+  const welt = byName(built.db)[0]!;
+  expect(priceAt(welt.trades, welt.prices, '2026-01')).toMatchObject({ micro: 90_000_000, month: '2026-03', kind: 'later' });
+});
+
 test('an exported year opens an empty book with the same holdings', async () => {
   const source = portfolioBook();
   const { data } = await exportYear(source.db, { year: 2026, withBookings: true, language: 'de' });

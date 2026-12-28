@@ -83,20 +83,22 @@ function evaluateExpression(src: string): Fraction {
   return result;
 }
 
-function toParsedAmount(value: Fraction, expression: string | null): ParsedAmount {
-  const cents = value.toCentsRounded();
-  const abs = cents < 0n ? -cents : cents;
-  if (abs > BigInt(MAX_ABS_CENTS)) fail('too_large');
-  return { cents: Number(cents), expression };
+/** Kaufmännisch auf `digits` Nachkommastellen gerundet, als Ganzzahl. Hälfte weg von null. */
+function roundScaled(value: Fraction, digits: number): bigint {
+  const scaled = value.num * 10n ** BigInt(digits);
+  const abs = scaled < 0n ? -scaled : scaled;
+  let q = abs / value.den;
+  if (2n * (abs % value.den) >= value.den) q += 1n;
+  return scaled < 0n ? -q : q;
 }
 
 /**
- * Parst eine Betragseingabe. Ohne `=` eine einzelne Zahl, mit `=` ein
- * Rechenausdruck, der exakt gerechnet und erst am Ende auf Cent gerundet wird.
+ * Liest eine Eingabe ohne Rundung. Ohne `=` eine einzelne Zahl, mit `=` ein
+ * Rechenausdruck, der exakt gerechnet wird.
  */
 const MAX_INPUT_LENGTH = 200;
 
-export function parseAmountInput(input: string): ParsedAmount {
+function readInput(input: string): { value: Fraction; expression: string | null } {
   const cleaned = input.replace(/[\s€]/g, '');
   if (cleaned === '') fail('empty');
   if (cleaned.length > MAX_INPUT_LENGTH) fail('syntax');
@@ -104,7 +106,7 @@ export function parseAmountInput(input: string): ParsedAmount {
   if (cleaned.startsWith('=')) {
     const body = cleaned.slice(1);
     const expression = '=' + body.replace(/\./g, ',');
-    return toParsedAmount(evaluateExpression(body), expression);
+    return { value: evaluateExpression(body), expression };
   }
 
   const signMatch = /^([+-]?)(.*)$/.exec(cleaned);
@@ -134,7 +136,33 @@ export function parseAmountInput(input: string): ParsedAmount {
   }
 
   const value = Fraction.parse(decimal);
-  return toParsedAmount(sign === '-' ? value.neg() : value, null);
+  return { value: sign === '-' ? value.neg() : value, expression: null };
+}
+
+/**
+ * Parst eine Betragseingabe und rundet auf Cent. Mit `=` wird erst am Ende gerundet.
+ */
+export function parseAmountInput(input: string): ParsedAmount {
+  const { value, expression } = readInput(input);
+  const cents = value.toCentsRounded();
+  const abs = cents < 0n ? -cents : cents;
+  if (abs > BigInt(MAX_ABS_CENTS)) fail('too_large');
+  return { cents: Number(cents), expression };
+}
+
+export interface ParsedDecimal {
+  value: number;
+  expression: string | null;
+}
+
+/**
+ * Wie parseAmountInput, aber auf `digits` Nachkommastellen gerundet. `value` ist die Ganzzahl in dieser Einheit.
+ */
+export function parseDecimalInput(input: string, digits: number): ParsedDecimal {
+  const { value, expression } = readInput(input);
+  const scaled = roundScaled(value, digits);
+  if (scaled > BigInt(Number.MAX_SAFE_INTEGER) || scaled < -BigInt(Number.MAX_SAFE_INTEGER)) fail('too_large');
+  return { value: Number(scaled), expression };
 }
 
 /** -123456 → "-1.234,56" */
