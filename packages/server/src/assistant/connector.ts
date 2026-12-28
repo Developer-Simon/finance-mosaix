@@ -8,7 +8,7 @@ export interface ToolHost {
 }
 
 export type WaitResult =
-  | { type: 'message'; text: string; transactionCount: number }
+  | { type: 'message'; text: string; transactionCount: number; balanceCase?: true }
   | { type: 'empty' }        // Zeit je Aufruf abgelaufen, erneut warten
   | { type: 'waiting' }      // ein wait derselben Sitzung läuft bereits, nicht erneut aufrufen
   | { type: 'closed' }       // Sitzung beendet, nicht erneut warten
@@ -25,7 +25,7 @@ export interface WaitTimers {
   staleBusyMs: number;   // dasselbe, solange eine Nachricht unbeantwortet ist
 }
 
-interface Message { id: string; text: string; transactionCount: number }
+interface Message { id: string; text: string; transactionCount: number; balanceCase?: true }
 
 /** Ein offenes wait. settle löst es einmal auf; delivered: das Ergebnis erreicht das Modell. */
 interface Waiter { settle(result: WaitResult, delivered?: boolean): void }
@@ -222,7 +222,10 @@ export class McpConnector implements AssistantConnector {
   private hand(conn: Connected, message: Message): WaitResult {
     conn.delivered = message.id;
     this.armIdle(conn);
-    return { type: 'message', text: message.text, transactionCount: message.transactionCount };
+    return {
+      type: 'message', text: message.text, transactionCount: message.transactionCount,
+      ...(message.balanceCase ? { balanceCase: true as const } : {}),
+    };
   }
 
   /** Merkt eine Anfrage an das Modell, stellt den Aufweck-Zeitgeber neu und meldet die Änderung. */

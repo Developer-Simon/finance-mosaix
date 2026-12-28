@@ -201,6 +201,8 @@ The routes of the assistant, see [Assistant]({{ '/using/assistant.html' | relati
 | `PUT` | `/api/books/{id}/assistant/scope` | `setAssistantScope` | Save the released fields of the assistant, per transaction field |
 | `DELETE` | `/api/books/{id}/assistant/memory/{noteId}` | `forgetAssistantNote` | Remove a remembered note. The history stays unchanged |
 | `POST` | `/api/books/{id}/assistant/sample` | `getAssistantSample` | Show what would be sent with these releases from the attachment. Changes nothing |
+| `POST` | `/api/books/{id}/assistant/balance-preview` | `previewAssistantBalance` | Show what a balance difference would send to the assistant with this text. Writes no log entry |
+| `PUT` | `/api/books/{id}/assistant/obscure` | `setAssistantObscure` | Save whether amounts are obscured for the assistant |
 
 ### Suggestion rules
 

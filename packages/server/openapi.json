@@ -4572,7 +4572,8 @@
           "suggestions",
           "scope",
           "consent",
-          "memory"
+          "memory",
+          "balance"
         ],
         "additionalProperties": false,
         "properties": {
@@ -4608,6 +4609,9 @@
                       "type": "string"
                     },
                     "text": {
+                      "type": "string"
+                    },
+                    "sentText": {
                       "type": "string"
                     }
                   }
@@ -4667,6 +4671,10 @@
                     },
                     "discarded": {
                       "type": "boolean"
+                    },
+                    "values": {
+                      "type": "object",
+                      "additionalProperties": true
                     }
                   }
                 },
@@ -4709,6 +4717,38 @@
                     },
                     "text": {
                       "type": "string"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "messageId",
+                    "id",
+                    "fix",
+                    "stale"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "fix"
+                      ]
+                    },
+                    "messageId": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "fix": {
+                      "type": "object",
+                      "additionalProperties": true
+                    },
+                    "stale": {
+                      "type": "boolean"
                     }
                   }
                 }
@@ -4822,7 +4862,8 @@
             "type": "object",
             "required": [
               "message",
-              "rows"
+              "rows",
+              "balances"
             ],
             "additionalProperties": false,
             "properties": {
@@ -4830,6 +4871,9 @@
                 "type": "boolean"
               },
               "rows": {
+                "type": "boolean"
+              },
+              "balances": {
                 "type": "boolean"
               }
             }
@@ -4854,6 +4898,29 @@
                 "created": {
                   "type": "string"
                 }
+              }
+            }
+          },
+          "balance": {
+            "type": "object",
+            "required": [
+              "obscure",
+              "active",
+              "namesSent"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "obscure": {
+                "type": "boolean"
+              },
+              "active": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "namesSent": {
+                "type": "boolean"
               }
             }
           }
@@ -4914,6 +4981,63 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "BalancePreview": {
+        "type": "object",
+        "required": [
+          "from",
+          "count",
+          "limit",
+          "tooLarge",
+          "starts",
+          "payload",
+          "outgoingText"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "tooLarge": {
+            "type": "boolean"
+          },
+          "starts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "month",
+                "count"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "month": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                },
+                "count": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "payload": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outgoingText": {
+            "type": "string"
           }
         }
       },
@@ -16424,6 +16548,45 @@
                   },
                   "consent": {
                     "type": "boolean"
+                  },
+                  "balance": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "month",
+                          "accountId",
+                          "from"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "month": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                          },
+                          "accountId": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "from": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 }
               }
@@ -16950,6 +17113,242 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AssistantView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/assistant/balance-preview": {
+      "post": {
+        "operationId": "previewAssistantBalance",
+        "summary": "Zeigt, was ein Differenzfall mit diesem Text an den Assistenten ginge. Ändert das Protokoll nicht.",
+        "tags": [
+          "assistant"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "balance",
+                  "text"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "balance": {
+                    "type": "object",
+                    "required": [
+                      "month",
+                      "accountId",
+                      "from"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "month": {
+                        "type": "string",
+                        "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                      },
+                      "accountId": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "from": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000,
+                    "pattern": "\\S"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Die Vorschau des Differenzfalls",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BalancePreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/assistant/obscure": {
+      "put": {
+        "operationId": "setAssistantObscure",
+        "summary": "Speichert, ob Beträge für den Assistenten verschleiert werden.",
+        "tags": [
+          "assistant"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "on"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "on": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Die Ansicht mit der neuen Betragsart",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }

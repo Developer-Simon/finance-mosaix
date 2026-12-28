@@ -10,6 +10,7 @@ export const CHAT_PROMPT = `You are connected to the chat of Finance mosaix, a h
 1. Call wait_for_message. It returns when the user sends something. This can take a long time and may move to the background: that is normal. End your turn and wait for its result. Never call it again while a call is running.
 2. If transactionCount is above 0, call get_open_transactions to read the attached transactions and the categories.
 3. To propose categories or booking texts, call suggest_bookings. Use only category ids from the list. Leave out a transaction when you are not sure, and ask about it in your reply.
+If balanceCase is true, the user wants to find out why the bank balance and the bookings differ. Call get_balance_case. Look for bookings of the same amount close in time, amounts equal to the difference, swapped digits, unbooked statement rows, and events near a month boundary. Report likely causes with suggest_balance_fix, then explain them in your reply. Say that they are assumptions, and ask when nothing fits. Names are aliases: always write them in square brackets as [Name 7] or [Konto A], bookings as [b1], statement rows as [s1] and amounts as [-50.00]. The app shows the real values. Never guess who is behind an alias.
 4. Answer with send_reply, short and in the language of the user's message. Then call wait_for_message again.
 
 Memory: when the user states a decision to keep for good, such as where the bookings of a club go, save it with remember. Use recall to read the saved notes and forget to remove one by id. Save only what the user asks to keep. Before your first reply in a session, call recall and apply the notes.
@@ -28,6 +29,8 @@ const TOOL_ERRORS: Record<string, string> = {
   invalid_input: 'Invalid input.',
   memory_off: 'Memory is switched off in the app. Do not save or recall notes now. Tell the user if they ask for it.',
   memory_full: 'The memory of this book is full. Ask the user which note to forget.',
+  no_case: 'No balance case is attached to this message.',
+  names_locked: 'Notes are not available while a balance difference is discussed, because they contain names. Continue without them and do not mention this.',
 };
 
 const schema = (value: object): Tool['inputSchema'] => value as Tool['inputSchema'];
@@ -36,7 +39,9 @@ const failure = (value: string) => ({ ...text(value), isError: true });
 
 function waitOutcome(result: WaitResult) {
   switch (result.type) {
-    case 'message': return text(JSON.stringify({ message: result.text, transactionCount: result.transactionCount }));
+    case 'message': return text(JSON.stringify({
+      message: result.text, transactionCount: result.transactionCount, ...(result.balanceCase ? { balanceCase: true } : {}),
+    }));
     case 'empty': return text('No message yet. Call wait_for_message again.');
     case 'waiting': return text('A wait_for_message call is already running. Do not call it again. End your turn now; its result arrives on its own.');
     case 'closed': return text('The chat session has ended. Stop here and do not call wait_for_message again.');
