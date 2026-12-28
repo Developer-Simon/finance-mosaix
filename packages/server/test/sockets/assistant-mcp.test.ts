@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Client, ReadBuffer, serializeMessage, type Transport } from '@modelcontextprotocol/client';
 import { createCategory, migrate, openDatabase, type Db } from '@mosaix/core';
-import { Conversation, grantConsent, TOOLS, writeScope, type AttachedRow, type DataScope } from '@mosaix/core/assistant';
+import { Conversation, grantConsent, TOOLS, writeScope, type AttachedRow, type BalanceCase, type DataScope } from '@mosaix/core/assistant';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { McpConnector } from '../../src/assistant/connector';
 import { CHAT_PROMPT, serveMcp } from '../../src/assistant/mcp';
@@ -170,6 +170,61 @@ test('remember and recall answer through MCP, and a switched off memory is refus
   expect(off.isError).toBe(true);
   expect(textOf(off)).toContain('Memory is switched off');
   expect(CHAT_PROMPT).toContain('remember');
+});
+
+/** Differenzfall mit erfundenen Werten; GEHEIM steht in Namen und Texten und darf den Agenten nie erreichen. */
+const balanceCase = (): BalanceCase => ({
+  month: '2026-06', accountId: 1, from: '2026-06', diffCents: 5000,
+  accounts: [{ id: 1, name: 'MARK-ACCOUNT' }],
+  months: [{ month: '2026-06', bankCents: 100000, bookedCents: 95000, diffCents: 5000, jumpCents: 0 }],
+  bookings: [{
+    id: 7, date: '2026-06-03', dateIsEstimated: false, cents: -4200, text: 'GEHEIM Text', counterparty: 'GEHEIM Markt',
+    accountId: 1, accountName: 'MARK-ACCOUNT', source: 'statement', transfer: false, correction: false, statementCents: null, outside: false,
+  }],
+  unbooked: [{ id: 9, date: '2026-06-05', cents: -1000, name: 'GEHEIM Bank', accountId: 1, accountName: 'MARK-ACCOUNT', state: 'deleted' }],
+});
+
+test('a balance case: the wait result says so, get_balance_case sends aliases only, and names stay locked', async () => {
+  grantConsent(db, 'mcp', 'balances');
+  const client = await connectClient();
+  const waiting = client.callTool({ name: 'wait_for_message', arguments: {} });
+  await until(() => connector.status().state === 'ready');
+  conv.send('Warum weicht der Stand ab?', [], balanceCase());
+
+  const seen: string[] = [];
+  const first = textOf(await waiting);
+  seen.push(first);
+  expect(JSON.parse(first)).toEqual({ message: 'Warum weicht der Stand ab?', transactionCount: 0, balanceCase: true });
+
+  const fetched = await client.callTool({ name: 'get_balance_case', arguments: {} });
+  expect(fetched.isError).toBeFalsy();
+  seen.push(textOf(fetched));
+  expect(JSON.parse(textOf(fetched))).toMatchObject({ month: '2026-06', bookings: [{ ref: 'b1' }], unbooked: [{ ref: 's1' }] });
+
+  const remembered = await client.callTool({ name: 'remember', arguments: { text: 'Merkpunkt' } });
+  expect(remembered.isError).toBe(true);
+  seen.push(textOf(remembered));
+  expect(textOf(remembered)).toBe('Notes are not available while a balance difference is discussed, because they contain names. Continue without them and do not mention this.');
+
+  const bad = await client.callTool({ name: 'suggest_balance_fix', arguments: { fixes: 'falsch' } });
+  seen.push(textOf(bad));
+  for (const text of seen) expect(text).not.toContain('GEHEIM');
+});
+
+test('get_balance_case without a balance case is refused with the text for the agent', async () => {
+  const client = await connectClient();
+  const waiting = client.callTool({ name: 'wait_for_message', arguments: {} });
+  await until(() => connector.status().state === 'ready');
+  conv.send('Hallo', []);
+  await waiting;
+
+  const refused = await client.callTool({ name: 'get_balance_case', arguments: {} });
+  expect(refused.isError).toBe(true);
+  expect(textOf(refused)).toBe('No balance case is attached to this message.');
+});
+
+test('the chat prompt tells the agent how to work on a balance case', async () => {
+  expect(CHAT_PROMPT).toContain(`If balanceCase is true, the user wants to find out why the bank balance and the bookings differ. Call get_balance_case. Look for bookings of the same amount close in time, amounts equal to the difference, swapped digits, unbooked statement rows, and events near a month boundary. Report likely causes with suggest_balance_fix, then explain them in your reply. Say that they are assumptions, and ask when nothing fits. Names are aliases: always write them in square brackets as [Name 7] or [Konto A], bookings as [b1], statement rows as [s1] and amounts as [-50.00]. The app shows the real values. Never guess who is behind an alias. In your reply, write every amount only in square brackets in the form [-800.00]: decimal point, no thousands separator, no currency sign. This includes sums and differences you calculate yourself. Never write an amount or an alias without brackets: [Konto A], not Konto A. Only text in brackets is shown with the real value.`);
 });
 
 test('a second client is refused, the first keeps working', async () => {

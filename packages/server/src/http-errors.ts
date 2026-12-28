@@ -38,6 +38,8 @@ const STATUS_BY_CODE: Record<MosaixErrorCode, number> = {
   booking_linked: 409,
   invalid_trade: 400,
   oversold: 409,
+  no_balance_difference: 409,
+  balance_case_too_large: 409,
 };
 
 export function statusForCode(code: MosaixErrorCode): number {

@@ -7,7 +7,7 @@ export type MosaixErrorCode =
   | 'invalid_file' | 'unresolved_conflicts' | 'import_not_found' | 'invalid_period'
   | 'bank_account_in_use' | 'bank_accounts_differ' | 'invalid_iban' | 'balances_incomplete' | 'nothing_to_correct'
   | 'invalid_rule' | 'assistant_unavailable' | 'cannot_combine' | 'cannot_merge' | 'invalid_deposit' | 'booking_linked'
-  | 'invalid_trade' | 'oversold';
+  | 'invalid_trade' | 'oversold' | 'no_balance_difference' | 'balance_case_too_large';
 
 export class MosaixError extends Error {
   constructor(readonly code: MosaixErrorCode, message: string) {
@@ -146,6 +146,14 @@ export class BookingLinkedError extends MosaixError {
 
 export class InvalidTradeError extends MosaixError {
   constructor(message = 'The trade is invalid.') { super('invalid_trade', message); }
+}
+
+export class NoBalanceDifferenceError extends MosaixError {
+  constructor(message = 'There is no balance difference in this month.') { super('no_balance_difference', message); }
+}
+
+export class BalanceCaseTooLargeError extends MosaixError {
+  constructor(message = 'The period contains too many bookings.') { super('balance_case_too_large', message); }
 }
 
 /** date: Datum des Verkaufs, für den die Stücke fehlen. */

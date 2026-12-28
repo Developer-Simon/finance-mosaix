@@ -1,44 +1,14 @@
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { expect, test } from 'vitest';
-import { openDatabase, type Db } from '../src/db/database';
-import { migrate } from '../src/db/migrations';
-import { seedDefaults } from '../src/ledger/defaults';
 import { createAccount } from '../src/ledger/accounts';
 import { createBankAccount, updateBankAccount } from '../src/balances';
 import { orderBankAccounts } from '../src/balances/accountPairs';
 import { balanceReport, balanceSummary, expectedBankAccounts } from '../src/balances/report';
 import { applySplit } from '../src/balances/actions';
 import { LedgerHistory } from '../src/ledger/history';
-
-const freshDb = (): Db => {
-  const db = openDatabase(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mosaix-report-')), 'b.db'), null);
-  migrate(db);
-  seedDefaults(db);
-  return db;
-};
+import { book, freshDb, stand, total } from './balance-helpers';
 
 // Konto 1 ist das Standardkonto „Bank“ im Buch.
 const BANK = 1;
-
-const total = (db: Db, month: string, cents: number, account: number) => {
-  db.prepare('INSERT INTO opening_totals (month, amount_cents, account_id) VALUES (?, ?, ?)').run(month, cents, account);
-};
-
-const book = (db: Db, date: string, account: number, cents: number) => {
-  const id = Number(db.prepare(
-    'INSERT INTO transactions (date, account_id, text, is_correction) VALUES (?, ?, ?, 0)',
-  ).run(date, account, 'Test').lastInsertRowid);
-  db.prepare('INSERT INTO transaction_lines (transaction_id, position, amount_cents) VALUES (?, 0, ?)').run(id, cents);
-};
-
-const stand = (db: Db, bankAccountId: number, month: string, cents: number) => {
-  db.prepare(
-    `INSERT OR REPLACE INTO balance_checks (bank_account_id, month, amount_cents, expression, source, excel_cents, excel_expression)
-     VALUES (?, ?, ?, NULL, 'manual', NULL, NULL)`,
-  ).run(bankAccountId, month, cents);
-};
 
 /** Juni-Beispiel: drei Bankkonten am Bank-Konto, ein Broker-Konto mit eigenem Buchungskonto. */
 const juneExample = () => {

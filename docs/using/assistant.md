@@ -13,7 +13,7 @@ The assistant suggests categories and short booking texts for the transactions o
 
 The app includes an MCP server. A chat agent that is already installed connects to it. The agent works with its own subscription, its free quota or a local model. The app needs no API key and no subscription of its own. Each message counts against the quota of the agent.
 
-The panel sends a message to the agent when **Send** is pressed. The agent answers in the panel. Suggestions appear only in the review of an import. Nothing is booked without **Apply**.
+The panel sends a message to the agent when **Send** is pressed. The agent answers in the panel. Category suggestions appear only in the review of an import. Nothing is booked without **Apply**. A balance difference has its own suggestions, see [Clarifying a balance difference](#clarifying-a-balance-difference).
 
 ## Switching on and connecting
 
@@ -45,7 +45,7 @@ With Claude Code, the line also shows **Cache: {n} min left**. See [Keep cache w
 
 In the review step of an import, the button **Suggestions for {n} transactions** opens the panel and fills in the message. It does not send the message. Press **Send** to send it. The button shows **Suggestion for 1 transaction** when only one transaction is left.
 
-Outside the review, the panel only chats. The selection area shows **No special integration on this page**, and no transaction is attached.
+Outside the review and a balance difference, the panel only chats. The selection area shows **No special integration on this page**, and no transaction is attached.
 
 Transactions attached to a message:
 
@@ -54,6 +54,16 @@ Transactions attached to a message:
 - Counterparties in the group **Turned off** under **Rules** are never attached.
 - With **All**, rows whose category was chosen by hand are attached too.
 - The agent may propose only categories that can be booked. A main category with subcategories is not offered.
+
+## Clarifying a balance difference
+
+On the **Balances** page, **Clarify with assistant** next to a difference opens the panel with a prepared message. Nothing is sent until **Send** is pressed.
+
+The message holds the difference and the bookings of the account, from the month after the last month with a difference of 0 up to the chosen month, plus seven days before and after, marked as outside. Names and texts become codes such as `Name 1`, accounts `Konto A`. Notes, purposes, IBANs, categories and file names are not sent. Above **Send**, a line lists what leaves, and **All transmitted details** shows the exact lines. Above 300 bookings and rows, the app asks for a later start.
+
+With **Obscure amounts**, all amounts and balances are multiplied by a random whole factor chosen per conversation. Sums still match, but this is **not protection against recalculation**: the factor follows from the common divisor of the amounts. The switch takes effect in the next conversation once amounts have been sent.
+
+Suggestions carry the source **Assistant** and the word **Probably**. **Merge as duplicate …** opens the comparison, and **Show booking** opens the bookings, where **Split …** separates a booking. A probable missing booking has no button, only a hint to import the statement again. The effect is calculated by the app, not taken from the agent. A booking changed since the message shows a note and no button.
 
 ## Choosing what is sent
 
@@ -83,6 +93,8 @@ IBANs and card numbers in transaction texts, earlier bookings and category names
 ## Consent
 
 Before the first message, the app asks for consent. The first consent covers messages without transactions. Sending transactions needs a consent of its own, so the app asks again before the first message with transactions. The second consent applies to the transactions of an import only. Earlier bookings and notes need no consent of their own: when their switch is on, the agent can read them after the first consent. The consent is kept per book. Choose **Cancel** to stop, or **Release and send** to send.
+
+A balance difference needs a consent of its own, the third one. Amounts, dates and balances leave the app with it, so the earlier consents do not cover it.
 
 ## Seeing what was sent
 
@@ -125,3 +137,7 @@ The chat and its log disappear when the book is closed, when its password is set
 - Notes are not masked. A note that contains an IBAN or a card number keeps it.
 - An agent with file or terminal access can read the book file directly. A password encrypts the book, see [Passwords, backups and data](../operating/passwords-backups.md).
 - Agents other than Claude Code are disconnected after 15 minutes without a message from the app.
+- Amounts and dates can reveal people and merchants, for example a salary or a rent. Codes are pseudonyms, not full anonymization.
+- If the agent has already read names in the same session, it knows them. The app warns about this and explains how to start again with **Clear history** and **Disconnect agent**.
+- **Wocheneinkauf** from Excel and **REWE** from a statement get different codes. Duplicates then match only by amount and date.
+- The other half of a duplicate on a different account is not in the message.

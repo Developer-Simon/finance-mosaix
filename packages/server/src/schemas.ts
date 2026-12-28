@@ -1675,7 +1675,7 @@ const scopeSample = {
 const assistantView = {
   $id: 'AssistantView',
   type: 'object',
-  required: ['revision', 'status', 'busy', 'entries', 'discardable', 'suggestions', 'scope', 'consent', 'memory'],
+  required: ['revision', 'status', 'busy', 'entries', 'discardable', 'suggestions', 'scope', 'consent', 'memory', 'balance'],
   additionalProperties: false,
   properties: {
     revision: { type: 'integer' },
@@ -1685,11 +1685,41 @@ const assistantView = {
       type: 'array',
       items: {
         anyOf: [
-          entry('user', { id: text, text }),
+          {
+            type: 'object',
+            required: ['type', 'id', 'text'],
+            additionalProperties: false,
+            // Der gesendete Text steht nur dort, wo Kürzel ersetzt wurden.
+            properties: { type: { type: 'string', const: 'user' }, id: text, text, sentText: text },
+          },
           entry('sent', { messageId: text, tool: text, payload: text }),
-          entry('reply', { messageId: text, text, suggestionCount: { type: 'integer' }, discarded: flag }),
+          {
+            type: 'object',
+            required: ['type', 'messageId', 'text', 'suggestionCount', 'discarded'],
+            additionalProperties: false,
+            properties: {
+              type: { type: 'string', const: 'reply' },
+              messageId: text,
+              text,
+              suggestionCount: { type: 'integer' },
+              discarded: flag,
+              values: { type: 'object', additionalProperties: true },
+            },
+          },
           entry('cancelled', { messageId: text }),
           entry('remembered', { noteId: { type: 'integer' }, text }),
+          {
+            type: 'object',
+            required: ['type', 'messageId', 'id', 'fix', 'stale'],
+            additionalProperties: false,
+            properties: {
+              type: { type: 'string', const: 'fix' },
+              messageId: text,
+              id: text,
+              fix: { type: 'object', additionalProperties: true },
+              stale: flag,
+            },
+          },
         ],
       },
     },
@@ -1706,9 +1736,9 @@ const assistantView = {
     scope: dataScope,
     consent: {
       type: 'object',
-      required: ['message', 'rows'],
+      required: ['message', 'rows', 'balances'],
       additionalProperties: false,
-      properties: { message: flag, rows: flag },
+      properties: { message: flag, rows: flag, balances: flag },
     },
     memory: {
       type: 'array',
@@ -1719,6 +1749,48 @@ const assistantView = {
         properties: { id: { type: 'integer' }, text, created: text },
       },
     },
+    balance: {
+      type: 'object',
+      required: ['obscure', 'active', 'namesSent'],
+      additionalProperties: false,
+      properties: { obscure: flag, active: { type: ['boolean', 'null'] }, namesSent: flag },
+    },
+  },
+} as const;
+
+// Ziel eines Differenzfalls: Monat, Konto (null: alle Bankkonten) und Beginn (null: automatisch).
+export const balanceTargetSchema = {
+  type: 'object',
+  required: ['month', 'accountId', 'from'],
+  additionalProperties: false,
+  properties: {
+    month: monthPattern,
+    accountId: nullableInt,
+    from: { anyOf: [monthPattern, { type: 'null' }] },
+  },
+} as const;
+
+const balancePreview = {
+  $id: 'BalancePreview',
+  type: 'object',
+  required: ['from', 'count', 'limit', 'tooLarge', 'starts', 'payload', 'outgoingText'],
+  additionalProperties: false,
+  properties: {
+    from: monthPattern,
+    count: { type: 'integer' },
+    limit: { type: 'integer' },
+    tooLarge: flag,
+    starts: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['month', 'count'],
+        additionalProperties: false,
+        properties: { month: monthPattern, count: { type: 'integer' } },
+      },
+    },
+    payload: { type: ['string', 'null'] },
+    outgoingText: text,
   },
 } as const;
 
@@ -2176,7 +2248,7 @@ export const SCHEMAS = [
   confirmationPlan, confirmationCheck,
   combineCheck, duplicatePreview,
   ruleInput, suggestionRule, learnedEntry, ruleOverview,
-  assistantStatus, assistantView, scopeSample,
+  assistantStatus, assistantView, scopeSample, balancePreview,
   depositTerms, deposit, standAt, bookingShare, linkCandidate, depositReport, depositDetail, interestBooking, interestChoice, savingsDetail, depositCreated, depositDue, splitPreview, depositSplit, sumPart,
 ] as const;
 

@@ -1,7 +1,9 @@
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
+import type { BalanceFix } from '@mosaix/core/assistant';
 import type { ConversationEntry } from '../api/assistant';
 import { t } from '../i18n';
 import { counted } from './fields';
+import { FixCard } from './FixCard';
 import { ReplyText } from './replyText';
 import { SentEntry } from './SentEntry';
 import { SetupGuide } from './SetupGuide';
@@ -45,9 +47,9 @@ function EndState({ control, enableRef }: { control: AssistantControl; enableRef
   return entries.length === 0 ? <p className="hint as-state">{t('assistant.ready')}</p> : null;
 }
 
-function Entry({ entry, control }: { entry: ConversationEntry; control: AssistantControl }): ReactNode {
+function Entry({ entry, control, onFix }: { entry: ConversationEntry; control: AssistantControl; onFix?(fix: BalanceFix, id: string): void }): ReactNode {
   if (entry.type === 'user') return <div className="as-msg-me">{entry.text}</div>;
-  if (entry.type === 'sent') return <SentEntry payload={entry.payload} />;
+  if (entry.type === 'sent') return <SentEntry payload={entry.payload} tool={entry.tool} />;
   if (entry.type === 'cancelled') return <div className="hint">{t('assistant.cancelled')}</div>;
   if (entry.type === 'remembered') {
     const kept = control.view?.memory.some((note) => note.id === entry.noteId);
@@ -64,9 +66,12 @@ function Entry({ entry, control }: { entry: ConversationEntry; control: Assistan
       </div>
     );
   }
+  if (entry.type === 'fix') {
+    return <FixCard entry={entry} busy={control.view?.busy ?? false} onOpen={() => onFix?.(entry.fix, entry.id)} />;
+  }
   return (
     <div className="as-msg-ai">
-      <ReplyText text={entry.text} />
+      <ReplyText text={entry.text} values={entry.values} />
       {entry.discarded && <p className="hint">{t('assistant.discarded')}</p>}
       {!entry.discarded && entry.suggestionCount > 0 && (
         <p className="hint">{counted('assistant.suggested', entry.suggestionCount)}</p>
@@ -80,7 +85,11 @@ function Entry({ entry, control }: { entry: ConversationEntry; control: Assistan
   );
 }
 
-export function ChatLog({ control, enableRef }: { control: AssistantControl; enableRef: RefObject<HTMLButtonElement> }) {
+export function ChatLog({ control, enableRef, onFix }: {
+  control: AssistantControl;
+  enableRef: RefObject<HTMLButtonElement>;
+  onFix?(fix: BalanceFix, id: string): void;
+}) {
   const entries = control.view?.entries ?? [];
   const log = useRef<HTMLDivElement>(null);
   // Stand vor der Änderung: wachsender Inhalt löst kein scroll-Ereignis aus.
@@ -108,7 +117,7 @@ export function ChatLog({ control, enableRef }: { control: AssistantControl; ena
         nearEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_END;
       }}
     >
-      {entries.map((entry, i) => <Entry key={`${entry.type}-${i}`} entry={entry} control={control} />)}
+      {entries.map((entry, i) => <Entry key={`${entry.type}-${i}`} entry={entry} control={control} onFix={onFix} />)}
       <EndState control={control} enableRef={enableRef} />
     </div>
   );

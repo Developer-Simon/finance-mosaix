@@ -125,12 +125,14 @@ test('the last valid suggestion for a ref wins', () => {
   db.close();
 });
 
-test('TOOLS names the read, memory and suggest tools', () => {
+test('TOOLS names the read, memory, suggest and balance tools', () => {
   expect(TOOLS.map((t) => [t.name, t.kind])).toEqual([
     ['get_open_transactions', 'read'],
     ['remember', 'change'],
     ['recall', 'read'],
     ['forget', 'change'],
+    ['get_balance_case', 'read'],
+    ['suggest_balance_fix', 'suggest'],
     ['suggest_bookings', 'suggest'],
   ]);
 });

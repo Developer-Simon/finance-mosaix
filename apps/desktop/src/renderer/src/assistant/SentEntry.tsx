@@ -50,11 +50,18 @@ function title(data: Payload): string {
   return data.memory?.length ? `${sent} · ${counted('assistant.sent.withNotes', data.memory.length)}` : sent;
 }
 
+/** Anzahl der Buchungen im Differenzfall; null bei allem anderen. */
+function balanceCount(value: unknown): number | null {
+  if (!isObject(value) || !Array.isArray(value.bookings)) return null;
+  return value.bookings.length;
+}
+
 /** Protokoll dessen, was hinausging. Der unveränderte Text steht immer dabei. */
-export function SentEntry({ payload }: { payload: string }) {
+export function SentEntry({ payload, tool }: { payload: string; tool?: string }) {
   const value = parseJson(payload);
   const data = asTransactions(value);
-  const note = data ? null : memoryTitle(value);
+  const balance = tool === 'get_balance_case' ? balanceCount(value) : null;
+  const note = data || balance !== null ? null : memoryTitle(value);
   const raw = (
     <details>
       <summary><span>{t('assistant.sent.raw')}</span><Icon name="chevron" className="icon as-chev" /></summary>
@@ -66,10 +73,11 @@ export function SentEntry({ payload }: { payload: string }) {
     <details className="as-sent">
       <summary>
         <Icon name="lock" />
-        <span>{data ? title(data) : note ?? t('assistant.sent.raw')}</span>
+        <span>{data ? title(data) : balance !== null ? counted('assistant.balance.sent', balance) : note ?? t('assistant.sent.raw')}</span>
         <Icon name="chevron" className="icon as-chev" />
       </summary>
-      {!data && (note ? raw : <pre>{payload}</pre>)}
+      {!data && balance !== null && raw}
+      {!data && balance === null && (note ? raw : <pre>{payload}</pre>)}
       {data && (
         <>
           {columns.length > 0 && (

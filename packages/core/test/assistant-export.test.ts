@@ -12,6 +12,14 @@ test('der Einstieg liefert den Kern und keine Zuschneide-Helfer', () => {
   expect(assistant.grantConsent).toBeTypeOf('function');
   expect(assistant.attachRows).toBeTypeOf('function');
   expect(assistant.withheldCount).toBeTypeOf('function');
+  expect(assistant.loadBalanceCase).toBeTypeOf('function');
+  expect(assistant.caseStarts).toBeTypeOf('function');
+  expect(assistant.balanceCasePayload).toBeTypeOf('function');
+  expect(assistant.CASE_LIMIT).toBeTypeOf('number');
+  expect(assistant.fixIsStale).toBeTypeOf('function');
+  expect(assistant.readObscure).toBeTypeOf('function');
+  expect(assistant.writeObscure).toBeTypeOf('function');
+  expect(assistant).not.toHaveProperty('Anonymizer');
   expect(assistant).not.toHaveProperty('projectRows');
   expect(assistant).not.toHaveProperty('maskText');
 });

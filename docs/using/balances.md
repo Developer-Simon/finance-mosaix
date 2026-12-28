@@ -66,7 +66,7 @@ When the difference of a booking account is not zero, the row shows **Reconcile*
 
 If the account already has an open correction in this month, the dialog is titled **Adjust correction** and changes the amount of that correction by the difference. A correction that reaches zero is deleted.
 
-Look for a missing or wrong booking first. The correction is the last step.
+Look for a missing or wrong booking first. The correction is the last step. To find the cause with the assistant, use **Clarify with assistant** next to the difference, see [Clarifying a balance difference](assistant.md#clarifying-a-balance-difference).
 
 ## Hints
 

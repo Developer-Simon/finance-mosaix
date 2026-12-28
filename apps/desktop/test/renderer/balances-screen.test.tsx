@@ -6,6 +6,7 @@ import type { BalancesApi } from '../../src/renderer/src/api/balances';
 import { ApiError } from '../../src/renderer/src/api/client';
 import type { LedgerApi } from '../../src/renderer/src/api/ledger';
 import { BalancesScreen } from '../../src/renderer/src/balances/BalancesScreen';
+import { AssistantContext, type AssistantLink } from '../../src/renderer/src/assistant/AssistantContext';
 
 const GIRO_ROWS = [
   { bankAccountId: 1, name: 'Girokonto', kind: 'giro' as const, cents: 123456, expression: null, source: 'excel' as const },
@@ -60,22 +61,30 @@ function fakeLedger(): LedgerApi {
   } as unknown as LedgerApi;
 }
 
-function renderScreen(api: BalancesApi, month = '2026-06', extra: Partial<Parameters<typeof BalancesScreen>[0]> = {}) {
+function renderScreen(api: BalancesApi, month = '2026-06', extra: Partial<Parameters<typeof BalancesScreen>[0]> = {}, assistant: AssistantLink | null = null) {
   const registerActions = vi.fn();
   const ledger = fakeLedger();
   const view = render(
-    <BalancesScreen
-      api={api}
-      ledger={ledger}
-      month={month}
-      registerActions={registerActions}
-      onOpenLedger={() => {}}
-      onOpenImport={() => {}}
-      {...extra}
-    />,
+    <AssistantContext.Provider value={assistant}>
+      <BalancesScreen
+        api={api}
+        ledger={ledger}
+        month={month}
+        registerActions={registerActions}
+        onOpenLedger={() => {}}
+        onOpenImport={() => {}}
+        {...extra}
+      />
+    </AssistantContext.Provider>,
   );
   return { ...view, registerActions, ledger };
 }
+
+function assistantLink(over: Partial<AssistantLink> = {}): AssistantLink {
+  return { suggestions: new Map(), rows: 'all', replaceRules: false, setStep: vi.fn(), setReview: vi.fn(), askBalance: vi.fn(), ...over };
+}
+
+const ASK = 'Mit Assistent klären';
 
 describe('Kontostände', () => {
   test('shows groups, sources, difference and total', async () => {
@@ -386,3 +395,91 @@ describe('Kontostände: Ein Bankkonto je Konto', () => {
     expect(within(table).getByText('Tagesgeld')).toBeTruthy();
   });
 });
+
+describe('Kontostände: Mit Assistent klären', () => {
+  const zeroGroup = { ...report('2026-06').groups[0]!, diffCents: 0 };
+
+  test('der Knopf steht bei einer Differenz und öffnet den Assistenten mit dem Konto', async () => {
+    const assistant = assistantLink();
+    renderScreen(fakeBalances(), '2026-06', {}, assistant);
+    const table = await screen.findByRole('table');
+    await user().click(within(table).getByRole('button', { name: ASK }));
+    expect(assistant.askBalance).toHaveBeenCalledWith({ month: '2026-06', accountId: 1, from: null, accountName: 'Giro' }, false);
+  });
+
+  test('ohne Differenz fehlt er', async () => {
+    renderScreen(fakeBalances([{ groups: [zeroGroup], total: { ...report('2026-06').total, diffCents: 0 } }]), '2026-06', {}, assistantLink());
+    await screen.findByRole('table');
+    expect(screen.queryByRole('button', { name: ASK })).toBeNull();
+  });
+
+  test('bei unvollständiger Erfassung fehlt er', async () => {
+    const incomplete = { groups: [{ ...report('2026-06').groups[0]!, recorded: 1, expected: 2, diffCents: null }], total: { recorded: 1, expected: 2, bankCents: 173456, bookedCents: 170000, diffCents: null } };
+    renderScreen(fakeBalances([incomplete]), '2026-06', {}, assistantLink());
+    await screen.findByRole('table');
+    expect(screen.queryByRole('button', { name: ASK })).toBeNull();
+  });
+
+  test('ohne Assistenten-Kontext fehlt er', async () => {
+    renderScreen(fakeBalances());
+    await screen.findByRole('table');
+    expect(screen.queryByRole('button', { name: ASK })).toBeNull();
+  });
+
+  test('ist der Assistent ausgeblendet, fehlt er ebenfalls', async () => {
+    renderScreen(fakeBalances(), '2026-06', {}, assistantLink({ askBalance: undefined }));
+    await screen.findByRole('table');
+    expect(screen.queryByRole('button', { name: ASK })).toBeNull();
+  });
+
+  test('die Summenzeile bietet ihn ohne Kontentrennung mit allen Konten an', async () => {
+    const assistant = assistantLink();
+    renderScreen(fakeBalances([{ groups: [zeroGroup], perAccount: false }]), '2026-06', {}, assistant);
+    const table = await screen.findByRole('table');
+    await user().click(within(table).getByRole('button', { name: ASK }));
+    expect(assistant.askBalance).toHaveBeenCalledWith({ month: '2026-06', accountId: null, from: null, accountName: null }, false);
+  });
+
+  test('bei Kontentrennung steht in der Summenzeile kein Knopf', async () => {
+    renderScreen(fakeBalances([{ groups: [zeroGroup], perAccount: true }]), '2026-06', {}, assistantLink());
+    const table = await screen.findByRole('table');
+    expect(within(table).queryByRole('button', { name: ASK })).toBeNull();
+  });
+
+  test('die Kachel der Gesamtdifferenz bietet den Knopf für den gesamten Kontostand', async () => {
+    const assistant = assistantLink();
+    renderScreen(fakeBalances(), '2026-06', {}, assistant);
+    const stat = await summaryDiff();
+    await user().click(within(stat).getByRole('button', { name: ASK }));
+    expect(assistant.askBalance).toHaveBeenCalledWith({ month: '2026-06', accountId: null, from: null, accountName: null }, false);
+  });
+
+  test('die Kachel zeigt den Knopf nicht bei Differenz 0', async () => {
+    renderScreen(fakeBalances([{ groups: [zeroGroup], total: { ...report('2026-06').total, diffCents: 0 } }]), '2026-06', {}, assistantLink());
+    const stat = await summaryDiff();
+    expect(within(stat).queryByRole('button', { name: ASK })).toBeNull();
+  });
+
+  test('die Kachel zeigt den Knopf nicht bei unvollständiger Erfassung', async () => {
+    const incomplete = { groups: [{ ...report('2026-06').groups[0]!, recorded: 1, expected: 2, diffCents: null }], total: { recorded: 1, expected: 2, bankCents: 173456, bookedCents: 170000, diffCents: null } };
+    renderScreen(fakeBalances([incomplete]), '2026-06', {}, assistantLink());
+    const stat = await summaryDiff();
+    expect(within(stat).queryByRole('button', { name: ASK })).toBeNull();
+  });
+
+  test('die Kachel zeigt den Knopf nicht ohne Assistenten', async () => {
+    renderScreen(fakeBalances());
+    const stat = await summaryDiff();
+    expect(within(stat).queryByRole('button', { name: ASK })).toBeNull();
+  });
+});
+
+/** Die Kachel „Differenz“ über der Tabelle. */
+async function summaryDiff(): Promise<HTMLElement> {
+  await screen.findByRole('table');
+  return document.querySelector('.balances-stats .stat.diff') as HTMLElement;
+}
+
+function user() {
+  return userEvent.setup();
+}

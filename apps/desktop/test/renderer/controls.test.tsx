@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { ReportsApi } from '../../src/renderer/src/api/reports';
@@ -56,6 +56,22 @@ test('the select menu opens, moves and picks by keyboard and closes on escape', 
   await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
   expect(onChange).toHaveBeenCalledWith('b');
   await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+});
+
+test('the menu list is placed in window coordinates even inside a filtered panel', async () => {
+  // Eine Fläche mit backdrop-filter ist der Ursprung von position: fixed: sie ist hier um 828 px nach rechts verschoben.
+  const panelLeft = 828;
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const rect = (left: number, width: number, height: number) => ({ left, top: 0, right: left + width, bottom: height, width, height, x: left, y: 0, toJSON() {} });
+    if (this.classList.contains('select-list')) return rect(panelLeft + (parseFloat(this.style.left) || 0), 212, 100) as DOMRect;
+    if (this.classList.contains('select-trigger')) return rect(1089, 100, 30) as DOMRect;
+    return rect(0, 0, 0) as DOMRect;
+  });
+  Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1200 });
+  render(<SelectMenu label="Buchungen ab" value="a" choices={[{ value: 'a', label: 'April 2026' }]} onChange={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Buchungen ab: April 2026' }));
+  // Rechte Kante 1200 - 212 - 8 = 980 im Fenster, also 980 - 828 relativ zur Fläche.
+  await waitFor(() => expect((document.querySelector('.select-list') as HTMLElement).style.left).toBe(`${980 - panelLeft}px`));
 });
 
 test('numbers count from the shown value to the new one', () => {

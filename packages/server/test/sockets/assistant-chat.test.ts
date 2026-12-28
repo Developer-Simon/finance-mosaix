@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { BookRegistry } from '@mosaix/core';
+import { BookRegistry, createBankAccount, type Db } from '@mosaix/core';
 import { DEFAULT_SCOPE, grantConsent } from '@mosaix/core/assistant';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { buildServer } from '../../src/app';
@@ -67,7 +67,8 @@ test('the first view is empty', async () => {
   expect(res.json()).toEqual({
     revision: hub.revision,
     status: { available: true, enabled: false, connection: { state: 'disconnected', name: null }, startCommand: null, desktop: null, model: 'haiku', cacheExpiresAt: null, keepCacheWarm: false },
-    busy: false, entries: [], discardable: [], suggestions: [], scope: DEFAULT_SCOPE, consent: { message: false, rows: false }, memory: [],
+    busy: false, entries: [], discardable: [], suggestions: [], scope: DEFAULT_SCOPE,
+    consent: { message: false, rows: false, balances: false }, memory: [], balance: { obscure: false, active: null, namesSent: false },
   });
 });
 
@@ -312,7 +313,7 @@ test('without consent the send answers 409 and does not deliver', async () => {
 
   const granted = await post(`/api/books/${id}/assistant/messages`, { text: 'Hallo', attachment: null, consent: true });
   expect(granted.statusCode).toBe(200);
-  expect(granted.json()).toMatchObject({ consent: { message: true, rows: false }, busy: true });
+  expect(granted.json()).toMatchObject({ consent: { message: true, rows: false, balances: false }, busy: true });
   expect(deliver).toHaveBeenCalledTimes(1);
 
   hub.active(id)!.reply('m1', 'Antwort');
@@ -455,11 +456,11 @@ test('a message with rows asks for row consent of its own, and nothing is delive
   const refused = await post(`/api/books/${id}/assistant/messages`, { text: 'Mit Umsätzen', attachment: attachment(f, f.keys.slice(0, 1)), consent: false });
   expect(refused.statusCode).toBe(409);
   expect(deliver).toHaveBeenCalledTimes(1);
-  expect((await view(id)).json().consent).toEqual({ message: true, rows: false });
+  expect((await view(id)).json().consent).toEqual({ message: true, rows: false, balances: false });
 
   const granted = await post(`/api/books/${id}/assistant/messages`, { text: 'Mit Umsätzen', attachment: attachment(f, f.keys.slice(0, 1)), consent: true });
   expect(granted.statusCode).toBe(200);
-  expect(granted.json().consent).toEqual({ message: true, rows: true });
+  expect(granted.json().consent).toEqual({ message: true, rows: true, balances: false });
   expect(deliver).toHaveBeenCalledTimes(2);
 });
 
@@ -517,4 +518,129 @@ test('cancel ends the running message', async () => {
   expect(cancelled.statusCode).toBe(200);
   expect(cancelled.json()).toMatchObject({ busy: false });
   expect(cancelled.json().entries).toContainEqual({ type: 'cancelled', messageId: 'm1' });
+});
+
+const balance = { month: '2026-06', accountId: null, from: null };
+const postTo = (id: string, url: string, payload: object) =>
+  app!.inject({ method: 'POST', url: `/api/books/${id}/assistant${url}`, headers: auth, payload });
+
+/** Eine Buchung mit erfundenem Text; Konto 1 ist das Standardkonto. */
+function booking(db: Db, date: string, cents: number, text: string): number {
+  const id = Number(db.prepare('INSERT INTO transactions (date, account_id, text, is_correction) VALUES (?, 1, ?, 0)').run(date, text).lastInsertRowid);
+  db.prepare('INSERT INTO transaction_lines (transaction_id, position, amount_cents) VALUES (?, 0, ?)').run(id, cents);
+  return id;
+}
+
+/** Buch mit Differenz im Juni: Stand Mai 0, Buchung -42,00, Stand Juni 8,00, also Differenz 50,00. Namen sind GEHEIM. */
+function balanceBook(): string {
+  // Nur die Zustimmung zur Nachricht; Umsätze und Differenzfälle gibt der Test selbst frei.
+  const id = registry.create({ name: 'Privat', password: null }).id;
+  const { db } = registry.get(id);
+  grantConsent(db, 'mcp', 'message');
+  const bank = createBankAccount(db, { name: 'Giro', accountId: 1 }).id;
+  const stand = (month: string, cents: number) => db.prepare(
+    `INSERT OR REPLACE INTO balance_checks (bank_account_id, month, amount_cents, expression, source, excel_cents, excel_expression)
+     VALUES (?, ?, ?, NULL, 'manual', NULL, NULL)`,
+  ).run(bank, month, cents);
+  stand('2026-05', 0);
+  stand('2026-06', 800);
+  booking(db, '2026-06-10', -4200, 'GEHEIM Laden');
+  return id;
+}
+
+test('a balance preview with an empty text is answered, so the form can show it before anything is typed', async () => {
+  await make();
+  const id = balanceBook();
+  connect();
+  const res = await postTo(id, '/balance-preview', { balance, text: '' });
+  expect(res.statusCode).toBe(200);
+  expect(res.json()).toMatchObject({ count: 1, outgoingText: '' });
+});
+
+test('a balance difference: the preview matches what the agent reads, and nothing is logged by the preview', async () => {
+  await make();
+  const id = balanceBook();
+  connect();
+  const preview = (await postTo(id, '/balance-preview', { balance, text: 'Warum?' })).json();
+  expect(preview).toMatchObject({ from: '2026-06', count: 1, limit: 300, tooLarge: false, starts: [{ month: '2026-06', count: 1 }], outgoingText: 'Warum?' });
+  expect(preview.payload).toEqual(expect.any(String));
+  expect((await view(id)).json().entries).toEqual([]);
+
+  const sent = await postTo(id, '/messages', { text: 'Warum?', attachment: null, consent: true, balance });
+  expect(sent.statusCode).toBe(200);
+  const body = sent.json();
+  expect(body.consent).toEqual({ message: true, rows: false, balances: true });
+  const messageId = body.entries[0].id;
+  const conversation = hub.conversation(id);
+  expect(conversation.callTool(messageId, 'get_balance_case', {})).toEqual({ ok: true, payload: preview.payload });
+
+  conversation.reply(messageId, 'Die Buchung [b1] ist zu prüfen.');
+  const shown = (await view(id)).json();
+  expect(shown.entries.at(-1)).toMatchObject({ type: 'reply', messageId, text: 'Die Buchung [b1] ist zu prüfen.' });
+  expect(shown.entries.at(-1).values).toHaveProperty('[b1]');
+  expect(shown.balance).toEqual({ obscure: false, active: false, namesSent: false });
+  // Die Oberfläche zeigt die echten Werte der Antwort; an den Agenten geht nur die Vorschau.
+  expect(JSON.stringify([preview, body])).not.toContain('GEHEIM');
+  expect(conversation.entries.filter((e) => e.type === 'sent').map((e) => e.payload).join()).not.toContain('GEHEIM');
+});
+
+test('a fix shows in the view and turns stale when its booking changes', async () => {
+  await make();
+  const id = balanceBook();
+  connect();
+  const messageId = (await postTo(id, '/messages', { text: 'Warum?', attachment: null, consent: true, balance })).json().entries[0].id;
+  const conversation = hub.conversation(id);
+  const fix = { kind: 'edit', refs: ['b1'], field: 'amount', reason: 'Betrag' };
+  expect(conversation.callTool(messageId, 'suggest_balance_fix', { fixes: [fix] })).toMatchObject({ ok: true });
+  conversation.reply(messageId, 'Ein Betrag ist vermutlich falsch.');
+
+  expect((await view(id)).json().entries).toContainEqual(expect.objectContaining({ type: 'fix', messageId, stale: false }));
+  registry.get(id).db.prepare('UPDATE transaction_lines SET amount_cents = -4300').run();
+  expect((await view(id)).json().entries).toContainEqual(expect.objectContaining({ type: 'fix', messageId, stale: true }));
+});
+
+test('a balance case is refused without a difference, when too large, with an attachment, and for an unknown account', async () => {
+  await make();
+  const id = balanceBook();
+  connect();
+  const { db } = registry.get(id);
+
+  db.prepare("UPDATE balance_checks SET amount_cents = -4200 WHERE month = '2026-06'").run();
+  const none = await postTo(id, '/balance-preview', { balance, text: 'Warum?' });
+  expect(none.statusCode).toBe(409);
+  expect(none.json().error).toBe('no_balance_difference');
+  const noneSent = await postTo(id, '/messages', { text: 'Warum?', attachment: null, consent: true, balance });
+  expect(noneSent.json().error).toBe('no_balance_difference');
+  expect((await view(id)).json()).toMatchObject({ entries: [], consent: { balances: false } });
+
+  db.prepare("UPDATE balance_checks SET amount_cents = 800 WHERE month = '2026-06'").run();
+  const both = await postTo(id, '/messages', { text: 'Warum?', attachment: { importId: 'nope', accounts: {}, keys: [] }, consent: false, balance });
+  expect(both.statusCode).toBe(409);
+  expect(both.json().error).toBe('assistant_unavailable');
+
+  const unknown = await postTo(id, '/balance-preview', { balance: { ...balance, accountId: 999 }, text: 'Warum?' });
+  expect(unknown.statusCode).toBe(404);
+
+  for (let i = 0; i < 301; i += 1) booking(db, '2026-06-11', 0, 'Zusatz');
+  const large = (await postTo(id, '/balance-preview', { balance, text: 'Warum?' })).json();
+  expect(large).toMatchObject({ tooLarge: true, payload: null, count: 302 });
+  const largeSent = await postTo(id, '/messages', { text: 'Warum?', attachment: null, consent: true, balance });
+  expect(largeSent.statusCode).toBe(409);
+  expect(largeSent.json().error).toBe('balance_case_too_large');
+});
+
+test('the amounts setting is kept, and clear with disconnect forgets the aliases and the agent', async () => {
+  await make();
+  const id = balanceBook();
+  connect();
+  const on = await app!.inject({ method: 'PUT', url: `/api/books/${id}/assistant/obscure`, headers: auth, payload: { on: true } });
+  expect(on.statusCode).toBe(200);
+  expect(on.json().balance).toEqual({ obscure: true, active: null, namesSent: false });
+
+  await postTo(id, '/messages', { text: 'Warum?', attachment: null, consent: true, balance });
+  expect((await view(id)).json().balance).toEqual({ obscure: true, active: true, namesSent: false });
+
+  const cleared = await app!.inject({ method: 'POST', url: `/api/books/${id}/assistant/clear`, headers: auth, payload: { disconnect: true } });
+  expect(cleared.statusCode).toBe(200);
+  expect(cleared.json()).toMatchObject({ status: { connection: { state: 'disconnected' } }, balance: { active: null } });
 });

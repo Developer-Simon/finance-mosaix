@@ -23,10 +23,12 @@ const scope: DataScope = {
 const narrow: DataScope = { fields: { ...scope.fields, purpose: false }, examples: false, examplesMonths: 12, rows: 'uncategorised', replaceRules: false, memory: true };
 const narrower: DataScope = { fields: { ...narrow.fields, direction: false }, examples: false, examplesMonths: 12, rows: 'uncategorised', replaceRules: false, memory: true };
 const view = (over: Partial<AssistantView> = {}): AssistantView => ({
-  revision: 1, status, busy: false, entries: [], discardable: [], suggestions: [], scope, consent: { message: true, rows: true }, memory: [], ...over,
+  revision: 1, status, busy: false, entries: [], discardable: [], suggestions: [], scope, consent: { message: true, rows: true, balances: false }, memory: [], balance: { obscure: false, active: null, namesSent: false }, ...over,
 });
 
 /** Fälschung je Buch: jede Abfrage bleibt offen, bis der Test sie auflöst. */
+const preview = { from: '2026-06', count: 2, limit: 500, tooLarge: false, starts: [{ month: '2026-06', count: 2 }], payload: '{}', outgoingText: 'Hallo' };
+
 function fakeClient() {
   const polls: (Deferred<AssistantView> & { after: number | null; signal: AbortSignal })[] = [];
   const client = {
@@ -43,6 +45,8 @@ function fakeClient() {
     forget: vi.fn<AssistantApi['forget']>().mockResolvedValue(view({ revision: 3 })),
     sample: vi.fn<AssistantApi['sample']>().mockResolvedValue({ count: 0, withheld: 0, sample: null }),
     setEnabled: vi.fn<AssistantApi['setEnabled']>(),
+    previewBalance: vi.fn<AssistantApi['previewBalance']>().mockResolvedValue(preview),
+    setObscure: vi.fn<AssistantApi['setObscure']>().mockResolvedValue(view({ revision: 3 })),
   } satisfies AssistantApi;
   return { client, polls };
 }
@@ -258,6 +262,17 @@ describe('actions', () => {
     const attachment = { importId: 'i', accounts: {}, keys: ['k'] };
     await expect(env.result.current.sample(attachment, narrow)).resolves.toMatchObject({ count: 0 });
     expect(env.a.client.sample).toHaveBeenCalledWith({ attachment, scope: narrow });
+  });
+
+  test('preview, obscure and refresh reach the client', async () => {
+    const env = await started(view());
+    const balance = { month: '2026-06', accountId: null, from: null };
+    await expect(env.result.current.previewBalance(balance, 'Hallo')).resolves.toMatchObject({ count: 2 });
+    expect(env.a.client.previewBalance).toHaveBeenCalledWith({ balance, text: 'Hallo' });
+    act(() => env.result.current.setObscure(true));
+    await flush();
+    expect(env.a.client.setObscure).toHaveBeenCalledWith(true);
+    expect(env.result.current.view?.revision).toBe(3);
   });
 
   test('forget reaches the client and takes over the view', async () => {

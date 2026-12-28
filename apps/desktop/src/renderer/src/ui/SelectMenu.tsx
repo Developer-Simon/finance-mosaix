@@ -49,12 +49,17 @@ export function SelectMenu<T extends string | number>({ label, value, choices, o
     const tr = trigger.current;
     if (!open || !el || !tr) return;
     const r = tr.getBoundingClientRect();
-    const { width, height } = el.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    const { width, height } = box;
+    // Ursprung des umschließenden Blocks: Eine Fläche mit backdrop-filter wird zum Bezugspunkt von position: fixed.
+    // Die Koordinaten sind Fensterkoordinaten, deshalb wird dieser Ursprung abgezogen (ohne Block: 0).
+    const originX = box.left - (parseFloat(el.style.left) || 0);
+    const originY = box.top - (parseFloat(el.style.top) || 0);
     const edge = 8;
     const left = Math.max(edge, Math.min(r.left, window.innerWidth - width - edge));
     const below = r.bottom + 4;
     const up = below + height > window.innerHeight - edge && r.top - 4 - height >= edge;
-    setPlace({ left, top: up ? r.top - 4 - height : below, minWidth: r.width, up });
+    setPlace({ left: left - originX, top: (up ? r.top - 4 - height : below) - originY, minWidth: r.width, up });
   }, [open, choices.length]);
 
   // Scrollen oder Größenänderung schließt das Menü, weil es nicht mehr am Auslöser hängt.
@@ -105,6 +110,11 @@ export function SelectMenu<T extends string | number>({ label, value, choices, o
       e.preventDefault();
       const choice = choices[active];
       if (choice) pick(choice);
+    } else if (e.key === 'Escape') {
+      // Escape schließt nur die Liste, nicht eine umgebende Fläche.
+      e.preventDefault();
+      e.stopPropagation();
+      close(true);
     } else if (e.key === 'Tab') {
       close(false);
     }

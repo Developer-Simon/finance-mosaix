@@ -83,6 +83,17 @@ test('a message is delivered exactly once and kept until the next wait', async (
   expect(next.result()).toEqual({ type: 'message', text: 'Zweite', transactionCount: 0 });
 });
 
+test('a message with a balance case carries balanceCase in the wait result, others do not', async () => {
+  connector.deliver({ ...MESSAGE, balanceCase: true });
+  const first = waitFor(claude);
+  await first.promise;
+  expect(first.result()).toEqual({ type: 'message', text: 'Hallo', transactionCount: 2, balanceCase: true });
+  connector.deliver({ id: 'm2', text: 'Zweite', transactionCount: 0 });
+  const next = waitFor(claude);
+  await next.promise;
+  expect(next.result()).toEqual({ type: 'message', text: 'Zweite', transactionCount: 0 });
+});
+
 test('cancel removes a message that is still waiting', async () => {
   connector.deliver(MESSAGE);
   connector.cancel(MESSAGE.id);

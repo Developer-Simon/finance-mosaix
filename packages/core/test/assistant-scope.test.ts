@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { canSend, DEFAULT_SCOPE, grantConsent, hasConsent, readScope, writeScope } from '../src/assistant/scope';
+import { canSend, DEFAULT_SCOPE, grantConsent, hasConsent, readObscure, readScope, writeObscure, writeScope } from '../src/assistant/scope';
 import type { DataScope } from '../src/assistant/types';
 import { freshDb } from './statement-helpers';
 
@@ -140,4 +140,28 @@ test('canSend is false when only examples are on', () => {
   };
   expect(canSend(none)).toBe(false);
   expect(canSend(DEFAULT_SCOPE)).toBe(true);
+});
+
+test('balances consent: the old entry for the connector does not grant it', () => {
+  const db = freshDb();
+  setMeta(db, 'assistant_consent', JSON.stringify(['mcp']));
+  expect(hasConsent(db, 'mcp', 'balances')).toBe(false);
+  expect(hasConsent(db, 'mcp', 'message')).toBe(true);
+});
+
+test('balances consent grants the message level, not the rows level', () => {
+  const db = freshDb();
+  grantConsent(db, 'mcp', 'balances');
+  expect(hasConsent(db, 'mcp', 'balances')).toBe(true);
+  expect(hasConsent(db, 'mcp', 'message')).toBe(true);
+  expect(hasConsent(db, 'mcp', 'rows')).toBe(false);
+});
+
+test('the obscure switch is off by default and keeps its value', () => {
+  const db = freshDb();
+  expect(readObscure(db)).toBe(false);
+  writeObscure(db, true);
+  expect(readObscure(db)).toBe(true);
+  writeObscure(db, false);
+  expect(readObscure(db)).toBe(false);
 });

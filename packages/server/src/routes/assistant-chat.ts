@@ -1,13 +1,16 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { BookNotFoundError, BookNotOpenError, NotFoundError, type BookRegistry } from '@mosaix/core';
 import {
-  attachRows, grantConsent, hasConsent, readMemory, readScope, removeMemory, scopeSample, writeScope,
-  type AttachedRow, type Conversation, type ConversationEntry, type DataScope, type MemoryNote, type RowSuggestion, type ScopeSample,
+  AssistantUnavailableError, BalanceCaseTooLargeError, BookNotFoundError, BookNotOpenError, NotFoundError, type BookRegistry,
+} from '@mosaix/core';
+import {
+  attachRows, balanceCasePayload, CASE_LIMIT, caseStarts, fixIsStale, grantConsent, hasConsent, loadBalanceCase,
+  readMemory, readObscure, readScope, removeMemory, scopeSample, writeObscure, writeScope,
+  type AttachedRow, type BalanceCase, type BalanceTarget, type Conversation, type ConversationEntry, type DataScope, type MemoryNote, type RowSuggestion, type ScopeSample,
 } from '@mosaix/core/assistant';
 import { planStatements, type AccountChoices } from '@mosaix/core/statements';
 import type { AssistantHub, AssistantStatus } from '../assistant/hub';
 import type { BookSessions } from '../sessions';
-import { dataScope, errorResponses as errors } from '../schemas';
+import { balanceTargetSchema, dataScope, errorResponses as errors } from '../schemas';
 import { accountChoices } from './statements';
 
 export interface AssistantChatRoutesOptions {
@@ -21,12 +24,28 @@ export interface AssistantView {
   revision: number;
   status: AssistantStatus;
   busy: boolean;
-  entries: ConversationEntry[];
+  entries: ViewEntry[];
   discardable: string[];                                // Nachrichten-Ids mit canDiscard
   suggestions: ({ key: string } & RowSuggestion)[];
   scope: DataScope;
-  consent: { message: boolean; rows: boolean };         // hasConsent(db, 'mcp', level)
+  consent: { message: boolean; rows: boolean; balances: boolean };   // hasConsent(db, 'mcp', level)
   memory: MemoryNote[];                                 // gemerkte Notizen des Buches
+  balance: { obscure: boolean; active: boolean | null; namesSent: boolean };   // Betragsart, festgelegt und Stand der Namen
+}
+
+type FixEntry = Extract<ConversationEntry, { type: 'fix' }>;
+/** Eintrag der Ansicht; Vorschläge tragen stale, bei jeder Ansicht neu berechnet. */
+export type ViewEntry = Exclude<ConversationEntry, FixEntry> | (FixEntry & { stale: boolean });
+
+/** Vorschau eines Differenzfalls: was die nächste Nachricht an den Assistenten trüge. Schreibt nichts. */
+export interface BalancePreview {
+  from: string;
+  count: number;
+  limit: number;
+  tooLarge: boolean;
+  starts: { month: string; count: number }[];
+  payload: string | null;          // null, wenn zu groß
+  outgoingText: string;
 }
 
 /** Anhang einer Nachricht: die angenommenen Auszüge, ihre Konten und die gewählten Zeilen. */
@@ -72,7 +91,27 @@ const messageBody = {
     text: { type: 'string', minLength: 1, maxLength: 4000, pattern: '\\S' },
     attachment: { anyOf: [attachmentSchema, { type: 'null' }] },
     consent: { type: 'boolean' },
+    // Differenzfall statt Anhang; ohne Angabe wie null.
+    balance: { anyOf: [balanceTargetSchema, { type: 'null' }] },
   },
+} as const;
+
+const balancePreviewBody = {
+  type: 'object',
+  required: ['balance', 'text'],
+  additionalProperties: false,
+  properties: {
+    balance: balanceTargetSchema,
+    // Leer ist erlaubt: die Vorschau steht schon, bevor etwas getippt ist.
+    text: { type: 'string', maxLength: 4000 },
+  },
+} as const;
+
+const obscureBody = {
+  type: 'object',
+  required: ['on'],
+  additionalProperties: false,
+  properties: { on: { type: 'boolean' } },
 } as const;
 
 const clearBody = {
@@ -114,7 +153,7 @@ export const assistantChatRoutes: FastifyPluginAsync<AssistantChatRoutesOptions>
 
   const viewOf = (id: string, conversation: Conversation): AssistantView => {
     const { db } = registry.get(id);
-    const entries = [...conversation.entries];
+    const entries: ViewEntry[] = conversation.entries.map((e) => (e.type === 'fix' ? { ...e, stale: fixIsStale(db, e.fix) } : e));
     return {
       revision: assistant.revision,
       status: assistant.status(),
@@ -123,8 +162,11 @@ export const assistantChatRoutes: FastifyPluginAsync<AssistantChatRoutesOptions>
       discardable: entries.flatMap((e) => (e.type === 'user' && conversation.canDiscard(e.id) ? [e.id] : [])),
       suggestions: [...conversation.suggestions()].map(([key, suggestion]) => ({ key, ...suggestion })),
       scope: readScope(db),
-      consent: { message: hasConsent(db, 'mcp', 'message'), rows: hasConsent(db, 'mcp', 'rows') },
+      consent: {
+        message: hasConsent(db, 'mcp', 'message'), rows: hasConsent(db, 'mcp', 'rows'), balances: hasConsent(db, 'mcp', 'balances'),
+      },
       memory: readMemory(db),
+      balance: { obscure: readObscure(db), active: conversation.names.obscured, namesSent: conversation.namesSent },
     };
   };
 
@@ -165,7 +207,7 @@ export const assistantChatRoutes: FastifyPluginAsync<AssistantChatRoutesOptions>
     },
   );
 
-  app.post<{ Params: { id: string }; Body: { text: string; attachment: Attachment | null; consent: boolean } }>(
+  app.post<{ Params: { id: string }; Body: { text: string; attachment: Attachment | null; consent: boolean; balance?: BalanceTarget | null } }>(
     '/api/books/:id/assistant/messages',
     {
       schema: {
@@ -182,17 +224,22 @@ export const assistantChatRoutes: FastifyPluginAsync<AssistantChatRoutesOptions>
     },
     async (request): Promise<AssistantView> => {
       const { id } = request.params;
-      const { text, attachment, consent } = request.body;
+      const { text, attachment, consent, balance = null } = request.body;
       const conversation = conversationOf(id);
+      // Ein Anhang und ein Differenzfall gehören nicht in dieselbe Nachricht.
+      if (attachment !== null && balance !== null) throw new AssistantUnavailableError();
+      const { db } = registry.get(id);
       const rows = attachment === null ? [] : rowsOf(id, attachment);
+      // Der Fall wird vor der Zustimmung geprüft, damit eine abgelehnte Nachricht keine Freigabe setzt.
+      const balanceCase = balance === null ? null : loadBalanceCase(db, balance);
       if (consent) {
         // Umsätze setzen die Nachricht voraus, daher gilt die Zustimmung zu Umsätzen auch für die Nachricht.
-        const { db } = registry.get(id);
         grantConsent(db, 'mcp', 'message');
         if (attachment !== null) grantConsent(db, 'mcp', 'rows');
+        if (balance !== null) grantConsent(db, 'mcp', 'balances');
         assistant.changed();
       }
-      conversation.send(text, rows);
+      conversation.send(text, rows, balanceCase);
       return viewOf(id, conversation);
     },
   );
@@ -212,7 +259,8 @@ export const assistantChatRoutes: FastifyPluginAsync<AssistantChatRoutesOptions>
     async (request): Promise<AssistantView> => {
       const { id } = request.params;
       const conversation = conversationOf(id);
-      conversation.clear();
+      // Mit disconnect gehen auch die Kürzel verloren, damit der nächste Agent keine alten Namen sieht.
+      conversation.clear(request.body.disconnect);
       if (request.body.disconnect) assistant.disconnectAgent();
       return viewOf(id, conversation);
     },
@@ -297,6 +345,70 @@ export const assistantChatRoutes: FastifyPluginAsync<AssistantChatRoutesOptions>
       const conversation = conversationOf(id);
       const { db } = registry.get(id);
       if (!removeMemory(db, Number(noteId))) throw new NotFoundError('Die Notiz wurde nicht gefunden.');
+      assistant.changed();
+      return viewOf(id, conversation);
+    },
+  );
+
+  app.post<{ Params: { id: string }; Body: { balance: BalanceTarget; text: string } }>(
+    '/api/books/:id/assistant/balance-preview',
+    {
+      schema: {
+        params: bookParams,
+        body: balancePreviewBody,
+        operationId: 'previewAssistantBalance',
+        summary: 'Zeigt, was ein Differenzfall mit diesem Text an den Assistenten ginge. Ändert das Protokoll nicht.',
+        tags: ['assistant'],
+        response: { 200: { description: 'Die Vorschau des Differenzfalls', $ref: 'BalancePreview#' }, ...errors(400, 401, 403, 404, 409) },
+      },
+    },
+    async (request): Promise<BalancePreview> => {
+      const { id } = request.params;
+      const { balance, text } = request.body;
+      const conversation = conversationOf(id);
+      const { db } = registry.get(id);
+      const starts = caseStarts(db, balance);
+      let full: BalanceCase | null = null;
+      try {
+        full = loadBalanceCase(db, balance);
+      } catch (error) {
+        if (!(error instanceof BalanceCaseTooLargeError)) throw error;
+      }
+      // Dieselbe Betragsart wie beim Senden: die Sperre des Gesprächs, sonst die Vorgabe des Buches.
+      const names = conversation.names;
+      const obscure = names.obscured ?? readObscure(db);
+      // Die Nutzlast wird vor dem Text gebaut, damit die Namen Kürzel bekommen.
+      const payload = full === null ? null : balanceCasePayload(full, names, obscure);
+      const requested = balance.from ?? starts[0]!.month;
+      const from = requested > balance.month ? balance.month : requested;
+      return {
+        from,
+        count: starts.find((s) => s.month === from)?.count ?? 0,
+        limit: CASE_LIMIT,
+        tooLarge: full === null,
+        starts,
+        payload,
+        outgoingText: names.outgoing(text, obscure),
+      };
+    },
+  );
+
+  app.put<{ Params: { id: string }; Body: { on: boolean } }>(
+    '/api/books/:id/assistant/obscure',
+    {
+      schema: {
+        params: bookParams,
+        body: obscureBody,
+        operationId: 'setAssistantObscure',
+        summary: 'Speichert, ob Beträge für den Assistenten verschleiert werden.',
+        tags: ['assistant'],
+        response: { 200: { description: 'Die Ansicht mit der neuen Betragsart', $ref: 'AssistantView#' }, ...errors(400, 401, 403, 404, 409) },
+      },
+    },
+    async (request): Promise<AssistantView> => {
+      const { id } = request.params;
+      const conversation = conversationOf(id);
+      writeObscure(registry.get(id).db, request.body.on);
       assistant.changed();
       return viewOf(id, conversation);
     },

@@ -88,6 +88,8 @@ aside.assistant { position:absolute; inset:0 0 0 auto; width:var(--assistant-wid
 .as-sep { height:1px; background:var(--line); margin:8px 0; }
 .as-choice { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 10px; padding:5px 0; }
 .as-choice .segmented button { padding:4px 10px; }
+.as-choice .select-menu { width:100%; justify-content:space-between; }
+.as-choice-pending { display:block; height:30px; width:100%; }
 .as-scope-pop .as-confirm { margin:0; }
 .as-composer-row:has(.as-idle) { align-items:flex-end; }
 .as-idle { flex:1; min-width:0; font-size:12px; color:var(--text-2); }
@@ -175,3 +177,18 @@ aside.assistant.instant, .window aside.assistant.instant { transition:none; }
 @keyframes as-arrive { from { opacity:0; transform:scale(.94); } }
 @media (prefers-reduced-motion:reduce) { .chip.as-arrive, .statement-source.as-arrive { animation:none; } }
 .as-cache { margin:0; padding:0 18px 8px; }
+/* Karte eines Vorschlags zur Differenz: Beträge in Tabellenziffern, keine Warnfarbe. */
+.as-fix { display:flex; flex-direction:column; gap:6px; padding:10px 12px; border-radius:10px; background:var(--surface); border:1px solid var(--line); font-size:12px; line-height:1.5; }
+.as-fix p { margin:0; }
+.as-fix ul { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:4px; }
+.as-fix li { display:grid; grid-template-columns:auto 1fr auto auto auto; column-gap:8px; align-items:baseline; }
+.as-fix .num { font-variant-numeric:tabular-nums; }
+.as-fix .btn { align-self:flex-start; }
+.as-fix-source { font-size:11px; }
+.as-outgoing { padding:8px 12px; border-radius:10px; background:var(--surface); border:1px solid var(--line); font-size:12px; }
+.as-outgoing p { margin:4px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.as-balance-remove { flex:none; padding:4px 8px; font-size:12px; }
+.as-balance-payload { margin-top:10px; font-size:12px; }
+.as-balance-payload summary { cursor:default; color:var(--text-2); }
+.as-balance-payload pre { margin:6px 0 0; max-height:180px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font:11.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.as-scope-pop select { font:inherit; font-size:12px; max-width:60%; }
