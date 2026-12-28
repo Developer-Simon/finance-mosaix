@@ -1,12 +1,13 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
-import type { StatementCommitResult, StatementPlan, StatementRow } from '@mosaix/core/statements';
+import type { ConfirmationDecisions, StatementCommitResult, StatementPlan, StatementRow } from '@mosaix/core/statements';
 import type { StatementsApi } from '../../src/renderer/src/api/statements';
 import { StatementCommit } from '../../src/renderer/src/statements/StatementCommit';
 import type { Decisions } from '../../src/renderer/src/statements/rowsModel';
 import type { DraftGroup } from '../../src/renderer/src/statements/groupsModel';
 import { t } from '../../src/renderer/src/i18n';
+import { currentMonth } from '../../src/renderer/src/ledger/shortcuts';
 
 const ROW: StatementRow = {
   key: 'a',
@@ -62,7 +63,21 @@ const RESULT: StatementCommitResult = {
   needsSplit: false, month: '2026-03', backupFile: 'backup.db', canUndo: true, canRedo: false,
 };
 
-function rendered(commit: StatementsApi['commit'], decisions: Decisions, onNavigate = vi.fn(), groups: DraftGroup[] = [], plan: StatementPlan = PLAN) {
+const NO_STATEMENTS: StatementPlan = { omitted: [], transferCategoryId: null, statements: [] };
+
+const CONFIRMATIONS: ConfirmationDecisions = {
+  k1: { as: 'new', name: 'Raisin 2031', mode: 'end' },
+  k2: { as: 'skip' },
+};
+
+function rendered(
+  commit: StatementsApi['commit'],
+  decisions: Decisions,
+  onNavigate = vi.fn(),
+  groups: DraftGroup[] = [],
+  plan: StatementPlan = PLAN,
+  confirmations?: ConfirmationDecisions,
+) {
   const api = { commit } as unknown as StatementsApi;
   render(
     <StatementCommit
@@ -72,6 +87,7 @@ function rendered(commit: StatementsApi['commit'], decisions: Decisions, onNavig
       decisions={decisions}
       groups={groups}
       accounts={{}}
+      confirmations={confirmations}
       onBack={vi.fn()}
       onNavigate={onNavigate}
     />,
@@ -145,5 +161,32 @@ describe('statement commit', () => {
     await user.click(screen.getByRole('button', { name: t('statements.commit.toBalances') }));
 
     expect(onNavigate).toHaveBeenCalledWith('balances', '2026-03');
+  });
+
+  test('without confirmations the body has no confirmations field and no deposit tile', async () => {
+    const user = userEvent.setup();
+    const commit = vi.fn(async (_importId: string, _body: Record<string, unknown>) => RESULT);
+    rendered(commit, {});
+
+    expect(screen.queryByText(t('statements.commit.deposits'))).toBeNull();
+    await user.click(screen.getByRole('button', { name: t('statements.commit.go') }));
+
+    expect(commit.mock.calls[0]?.[1]).not.toHaveProperty('confirmations');
+  });
+
+  test('confirmation-only commit shows one deposit tile, sends the decisions and opens the deposits', async () => {
+    const user = userEvent.setup();
+    const commit = vi.fn(async () => ({ ...RESULT, deposits: 1 }));
+    const onNavigate = vi.fn();
+    rendered(commit, {}, onNavigate, [], NO_STATEMENTS, CONFIRMATIONS);
+
+    // Nur die Kachel „Festgelder“: ohne Auszüge keine Umsatz-Kacheln.
+    expect(screen.getByText(t('statements.commit.deposits')).previousElementSibling?.textContent).toBe('1');
+    expect(screen.queryByText(t('statements.commit.linked'))).toBeNull();
+    await user.click(screen.getByRole('button', { name: t('statements.commit.go') }));
+
+    expect(commit).toHaveBeenCalledWith('imp-1', expect.objectContaining({ confirmations: CONFIRMATIONS }));
+    await user.click(await screen.findByRole('button', { name: t('statements.commit.toDeposits') }));
+    expect(onNavigate).toHaveBeenCalledWith('deposits', currentMonth());
   });
 });
