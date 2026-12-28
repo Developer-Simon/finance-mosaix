@@ -154,6 +154,20 @@
 .wealth-page.intro > :nth-child(2) { animation: wealth-rise 320ms var(--ease-out) 40ms backwards; }
 .wealth-page.intro > :nth-child(3) { animation: wealth-rise 320ms var(--ease-out) 80ms backwards; }
 .wealth-page.intro > :nth-child(4) { animation: wealth-rise 320ms var(--ease-out) 120ms backwards; }
+/* Bei reduzierter Bewegung bleibt nur die Deckkraft. Die Keyframes werden ersetzt, damit die gestaffelten Regeln nicht gewinnen. */
 @media (prefers-reduced-motion: reduce) {
-  .wealth-page.intro > * { animation: none; }
+  @keyframes wealth-rise { from { opacity: 0; } }
+}
+
+/* Klassen aus dem Entwurf, nur innerhalb der Seite. */
+.wealth-page .lab { letter-spacing: 0.005em; }
+.wealth-page .num { font-variant-numeric: tabular-nums; }
+.wealth-page .grow { flex: 1; }
+.wealth-page .note { margin: 0; color: var(--text-2); }
+.wealth-page .note b { color: var(--text); }
+.wealth-page .lnk { all: unset; color: var(--accent); font-weight: 500; cursor: pointer; }
+.wealth-page .lnk:active { opacity: 0.55; }
+.wealth-page .lnk:focus-visible { outline: 2px solid var(--accent); border-radius: 4px; }
+@media (hover: hover) and (pointer: fine) {
+  .wealth-page .lnk:hover { text-decoration: underline; }
 }

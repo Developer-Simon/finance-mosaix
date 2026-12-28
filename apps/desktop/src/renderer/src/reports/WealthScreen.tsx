@@ -152,7 +152,6 @@ export function WealthScreen({ api, month, setMonth, kind, onKind, onOpenBalance
               selected={month}
               onHot={setHot}
               onPick={setMonth}
-              tooltip
             />
           </div>
           <div className="wealth-bar">

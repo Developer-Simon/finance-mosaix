@@ -168,6 +168,14 @@ test('change rows add up and unexplained leads to the balances', async () => {
   expect(onOpenBalances).toHaveBeenCalledTimes(1);
 });
 
+test('the page shows no chart tooltip, pointing at a month leaves the figures to the header', async () => {
+  renderWealth({ report: { points, change: null } });
+  await screen.findByText('30.000,00 €', { selector: '.wealth-sum' });
+  fireEvent.pointerMove(stage(), { clientX: 70 });
+  expect(headline()).toBe('10.000,00 €');
+  expect(document.querySelector('[data-testid="wealth-tip"]')).toBeNull();
+});
+
 test('newly recorded names its accounts', async () => {
   renderWealth({
     report: {
