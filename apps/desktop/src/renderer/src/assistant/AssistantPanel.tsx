@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useRef } from 'react';
+import type { BalanceFix } from '@mosaix/core/assistant';
 import type { Attachment } from '../api/assistant';
 import { Icon } from '../shell/icons';
 import { t } from '../i18n';
@@ -30,7 +31,7 @@ function useRemaining(expiresAt: string | null): number | null {
   return remaining;
 }
 
-export function AssistantPanel({ open, instant, control, size, review, step, text, onText, onClose }: {
+export function AssistantPanel({ open, instant, control, size, review, step, text, onText, onFix, onClose }: {
   open: boolean;
   instant: boolean;                                   // per Tastatur geöffnet
   control: AssistantControl;
@@ -39,6 +40,7 @@ export function AssistantPanel({ open, instant, control, size, review, step, tex
   step: ImportStep | null;                            // null außerhalb des Auszugs-Imports
   text: string;
   onText(text: string): void;
+  onFix?(fix: BalanceFix): void;                      // öffnet die Buchung einer Karte
   onClose(): void;
 }) {
   const input = useRef<HTMLTextAreaElement>(null);
@@ -94,7 +96,7 @@ export function AssistantPanel({ open, instant, control, size, review, step, tex
       </div>
       {/* Nach dem Kopf: nur so bleibt der Griff aus dessen Ziehbereich des Fensters ausgenommen. */}
       <ResizeHandle size={size} />
-      <ChatLog control={control} enableRef={enable} />
+      <ChatLog control={control} enableRef={enable} onFix={onFix} />
       {stale && <p className="hint warn as-cache" role="status">{t('assistant.stale.hint')}</p>}
       {cacheHint !== null && <p className="hint warn as-cache">{cacheHint}</p>}
       {usable && (

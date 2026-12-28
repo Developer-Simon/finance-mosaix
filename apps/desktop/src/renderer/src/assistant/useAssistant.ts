@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type {
-  AssistantApi, AssistantModel, AssistantStatus, AssistantView, Attachment, DataScope, ScopeSample,
+  AssistantApi, AssistantModel, AssistantStatus, AssistantView, Attachment, BalancePreview, BalanceTarget, DataScope, ScopeSample,
 } from '../api/assistant';
 import type { Api } from '../api/client';
 import { errorText } from '../i18n';
@@ -16,7 +16,11 @@ export interface AssistantControl {
   setModel(model: AssistantModel | null): Promise<void>;
   setKeepCacheWarm(on: boolean): Promise<void>;
   setScope(scope: DataScope): void;
-  send(text: string, attachment: Attachment | null, consent: boolean): Promise<boolean>;
+  send(text: string, attachment: Attachment | null, consent: boolean, balance?: BalanceTarget | null): Promise<boolean>;
+  previewBalance(balance: BalanceTarget, text: string): Promise<BalancePreview>;
+  setObscure(on: boolean): void;
+  /** Lädt die Ansicht neu; null bei Fehler oder ohne Sitzung. */
+  refresh(): Promise<AssistantView | null>;
   cancel(): void;
   discard(messageId: string): void;
   clear(disconnect: boolean): Promise<void>;
@@ -186,7 +190,7 @@ export function useAssistant(api: Api, bookId: string): AssistantControl {
           return true;
         });
       },
-      send: async (text: string, attachment: Attachment | null, consent: boolean) => {
+      send: async (text: string, attachment: Attachment | null, consent: boolean, balance: BalanceTarget | null = null) => {
         const s = sessionFor(bookId);
         if (!s || s.sending) return false;
         s.sending = true;
@@ -196,13 +200,32 @@ export function useAssistant(api: Api, bookId: string): AssistantControl {
           if (s.abort.signal.aborted) return false;
           s.actionError = null;
           render();
-          apply(s, await s.client.send({ text, attachment, consent }));
+          // Ohne Differenzfall bleibt der Körper wie bisher.
+          apply(s, await s.client.send({ text, attachment, consent, ...(balance === null ? {} : { balance }) }));
           return true;
         } catch (error) {
           fail(s, error);
           return false;
         } finally {
           s.sending = false;
+        }
+      },
+      previewBalance: (balance: BalanceTarget, text: string) => {
+        const s = sessionFor(bookId);
+        return s
+          ? s.client.previewBalance({ balance, text })
+          : Promise.reject(new Error('assistant not started'));
+      },
+      setObscure: (on: boolean) => void run((client) => client.setObscure(on)),
+      refresh: async (): Promise<AssistantView | null> => {
+        const s = sessionFor(bookId);
+        if (!s) return null;
+        try {
+          apply(s, await s.client.view(null, s.abort.signal));
+          return s.view;
+        } catch (error) {
+          if (!s.abort.signal.aborted) fail(s, error);
+          return null;
         }
       },
       cancel: () => void run((client) => client.cancel()),

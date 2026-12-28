@@ -1,4 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
+import { formatDate } from '../deposits/format';
+import { formatEuro, formatEuroSigned } from '../reports/format';
+import type { TokenValue } from '../api/assistant';
 
 type Block =
   | { type: 'p'; lines: string[] }
@@ -42,26 +45,52 @@ function blocksOf(text: string): Block[] {
   return blocks;
 }
 
-// Nur **x** wird ausgezeichnet; alles andere bleibt Text, den React maskiert.
-function inline(line: string): ReactNode[] {
-  return line.split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 === 1 ? <strong key={i}>{part}</strong> : part));
+const TOKEN = /\[[^[\]]+\]/g;
+
+const tokenText = (value: TokenValue): string => {
+  if (value.type === 'name') return value.text;
+  if (value.type === 'amount') return formatEuro(value.cents);
+  return `${value.name} · ${formatDate(value.date)} · ${formatEuroSigned(value.cents)}`;
+};
+
+// Marken aus values in einem Durchlauf ersetzen; was eingesetzt wird, sucht danach niemand mehr.
+function withValues(part: string, values: Record<string, TokenValue>): ReactNode[] {
+  const out: ReactNode[] = [];
+  let last = 0;
+  for (const m of part.matchAll(TOKEN)) {
+    const value = values[m[0]];
+    if (!value) continue;
+    out.push(part.slice(last, m.index));
+    out.push(<Fragment key={m.index}>{tokenText(value)}</Fragment>);
+    last = m.index + m[0].length;
+  }
+  out.push(part.slice(last));
+  return out;
 }
 
-export function ReplyText({ text }: { text: string }): JSX.Element {
+// Nur **x** wird ausgezeichnet; alles andere bleibt Text, den React maskiert.
+function inline(line: string, values: Record<string, TokenValue>): ReactNode[] {
+  return line.split(/\*\*(.+?)\*\*/g).map((part, i) => {
+    const content = withValues(part, values);
+    return i % 2 === 1 ? <strong key={i}>{content}</strong> : <Fragment key={i}>{content}</Fragment>;
+  });
+}
+
+export function ReplyText({ text, values = {} }: { text: string; values?: Record<string, TokenValue> }): JSX.Element {
   return (
     <div className="as-reply">
       {blocksOf(text).map((block, i) => {
-        if (block.type === 'h') return <p key={i}><strong>{inline(block.lines[0]!)}</strong></p>;
+        if (block.type === 'h') return <p key={i}><strong>{inline(block.lines[0]!, values)}</strong></p>;
         if (block.type === 'p') {
           return (
             <p key={i}>
               {block.lines.map((line, j) => (
-                <Fragment key={j}>{j > 0 && <br />}{inline(line)}</Fragment>
+                <Fragment key={j}>{j > 0 && <br />}{inline(line, values)}</Fragment>
               ))}
             </p>
           );
         }
-        const items = block.lines.map((line, j) => <li key={j}>{inline(line)}</li>);
+        const items = block.lines.map((line, j) => <li key={j}>{inline(line, values)}</li>);
         return block.type === 'ul' ? <ul key={i}>{items}</ul> : <ol key={i} start={block.start}>{items}</ol>;
       })}
     </div>

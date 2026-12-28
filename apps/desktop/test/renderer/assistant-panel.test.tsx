@@ -22,7 +22,7 @@ const scope: DataScope = {
   examples: false, examplesMonths: 12, rows: 'uncategorised', replaceRules: false, memory: true,
 };
 const view = (over: Partial<AssistantView> = {}): AssistantView => ({
-  revision: 1, status, busy: false, entries: [], discardable: [], suggestions: [], scope, consent: { message: true, rows: true }, memory: [], ...over,
+  revision: 1, status, busy: false, entries: [], discardable: [], suggestions: [], scope, consent: { message: true, rows: true, balances: false }, memory: [], balance: { obscure: false, active: null, namesSent: false }, ...over,
 });
 const review: ReviewTarget = {
   attachment: { importId: 'imp', accounts: {}, keys: ['k1', 'k2'] },
@@ -34,6 +34,7 @@ const sample = (over: Partial<ScopeSample> = {}): ScopeSample => ({
 
 const fake = (over: Partial<AssistantControl> = {}): AssistantControl => ({
   view: view(), scope, error: null, stalled: false,
+  previewBalance: vi.fn(), setObscure: vi.fn(), refresh: vi.fn().mockResolvedValue(null),
   start: vi.fn(),
   setEnabled: vi.fn().mockResolvedValue(undefined),
   setModel: vi.fn().mockResolvedValue(undefined),
@@ -197,7 +198,7 @@ describe('end of the conversation', () => {
 describe('composer', () => {
   test('asks again before the first rows', async () => {
     const user = userEvent.setup();
-    const control = fake({ view: view({ consent: { message: true, rows: false } }) });
+    const control = fake({ view: view({ consent: { message: true, rows: false, balances: false } }) });
     render(<Harness control={control} review={review} text="Hallo" />);
     await user.click(sendButton());
     expect(control.send).not.toHaveBeenCalled();
@@ -210,7 +211,7 @@ describe('composer', () => {
 
   test('without rows the release for the message is enough', async () => {
     const user = userEvent.setup();
-    const control = fake({ view: view({ consent: { message: true, rows: false } }) });
+    const control = fake({ view: view({ consent: { message: true, rows: false, balances: false } }) });
     render(<Harness control={control} text="Hallo" />);
     await user.click(sendButton());
     expect(control.send).toHaveBeenCalledWith('Hallo', null, false);
@@ -286,7 +287,7 @@ describe('composer', () => {
   });
 });
 
-const unreleased = () => view({ consent: { message: false, rows: false } });
+const unreleased = () => view({ consent: { message: false, rows: false, balances: false } });
 const confirmDialog = () => screen.queryByRole('dialog', { name: de['assistant.consent.messageOnly'] });
 
 describe('outside the review', () => {
