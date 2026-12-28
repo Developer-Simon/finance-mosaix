@@ -270,7 +270,7 @@ export function WealthKindSwitch({ kind, onKind, table, onTable }: {
           if (table) onTable(false);
         }}
       />
-      <button type="button" className="btn ghost" aria-pressed={table} onClick={() => onTable(!table)}>
+      <button type="button" className="btn dep-ghost" aria-pressed={table} onClick={() => onTable(!table)}>
         {table ? t('deposits.asChart') : t('deposits.asTable')}
       </button>
     </div>
