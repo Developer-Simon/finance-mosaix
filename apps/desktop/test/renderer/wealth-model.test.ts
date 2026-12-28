@@ -112,12 +112,16 @@ test('beyond twelve months every other label shows, the selected one always', ()
   expect(shown).not.toContain(5);
 });
 
-test('the period is filled with zeros before the first stand and with future months', () => {
+test('the period is filled with zeros before the first stand and carries the last one into the future', () => {
   const filled = fillRange([pt('2026-03', 1, 0, 0)], '2026-01', '2026-05', '2026-03');
   expect(filled.map((p) => [p.month, p.cashCents, p.empty ?? false, p.future ?? false])).toEqual([
     ['2026-01', 0, true, false], ['2026-02', 0, true, false], ['2026-03', 1, false, false],
-    ['2026-04', 0, true, true], ['2026-05', 0, true, true],
+    ['2026-04', 1, false, true], ['2026-05', 1, false, true],
   ]);
   const bars = byId(wealthOption(filled, 'bars', palette, '2026-03', wealthScale(filled)));
-  expect(bars.get('cash').data.map((d: any) => d.value)).toEqual([0, 0, 1, null, null]);
+  expect(bars.get('cash').data.map((d: any) => d.value)).toEqual([0, 0, 1, 1, 1]);
+  expect(bars.get('cash').data.map((d: any) => d.itemStyle !== undefined)).toEqual([false, false, false, true, true]);
+  const lines = byId(wealthOption(filled, 'lines', palette, '2026-03', wealthScale(filled)));
+  expect(lines.get('deposit-carried').data).toEqual([0, 0, 1, 1, 1]);
+  expect(lines.get('deposit').data).toEqual([0, 0, 1, null, null]);
 });

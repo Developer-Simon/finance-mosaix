@@ -51,10 +51,10 @@ const CHANGE_FIELDS: [ChangeKey, keyof WealthChange][] = [
   ['unexplained', 'unexplainedCents'],
 ];
 
-/** Punkt des Diagramms; `empty` steht für einen Monat ohne Stände, `future` liegt nach dem laufenden Monat. */
+/** Punkt des Diagramms; `empty` steht für einen Monat ohne Stände, `future` liegt nach dem laufenden Monat und schreibt den letzten Stand fort. */
 export type ChartPoint = WealthPoint & { empty?: boolean; future?: boolean };
 
-/** Alle Monate des Zeitraums, wie in den anderen Diagrammen: ohne Stände 0, nach `today` leer. */
+/** Alle Monate des Zeitraums, wie in den anderen Diagrammen: vor dem ersten Stand 0, nach `today` der letzte Stand fortgeschrieben. */
 export function fillRange(points: WealthPoint[], from: string, to: string, today: string): ChartPoint[] {
   const known = new Map(points.map((p) => [p.month, p]));
   const first = points[0]?.month;
@@ -64,6 +64,10 @@ export function fillRange(points: WealthPoint[], from: string, to: string, today
     // Ab dem ersten Stand liefert der Bericht jeden Monat bis heute; ergänzt wird nur davor und danach.
     const future = month > today;
     if (!future && first !== undefined && month > first) return [];
+    const last = points[points.length - 1];
+    if (future && last) {
+      return [{ ...last, month, cashCarried: true, savingsCarried: true, deltaCents: null, items: [], future }];
+    }
     return [{
       month, cashCents: 0, savingsCents: 0, depositCents: 0, cashCarried: false, savingsCarried: false,
       deltaCents: null, averageExpenseCents: null, items: [], empty: true, future,
@@ -77,9 +81,9 @@ export const wealthTotal = (p: WealthPoint): number => p.cashCents + p.savingsCe
 const centsOf = (p: WealthPoint, id: LayerId): number =>
   id === 'cash' ? p.cashCents : id === 'savings' ? p.savingsCents : p.depositCents;
 
-/** Fortgeschrieben je Schicht; Festgeld wird im Monatspunkt nicht als fortgeschrieben geführt. */
-const carriedOf = (p: WealthPoint, id: LayerId): boolean =>
-  id === 'cash' ? p.cashCarried : id === 'savings' ? p.savingsCarried : false;
+/** Fortgeschrieben je Schicht; Festgeld wird im Monatspunkt nicht als fortgeschrieben geführt, außer in künftigen Monaten. */
+const carriedOf = (p: ChartPoint, id: LayerId): boolean =>
+  p.future === true || (id === 'cash' ? p.cashCarried : id === 'savings' ? p.savingsCarried : false);
 
 /** Ordinalzahl eines Monats, damit Abstände zwischen Monaten zählen. */
 const ordinal = (month: string): number => {
@@ -233,7 +237,7 @@ export function wealthOption(
         barWidth: '60%',
         itemStyle: { color: colors[layer.id], borderColor: p.surface, borderWidth: 1, borderRadius: 2.5 },
         data: points.map((x) => ({
-          value: x.future ? null : centsOf(x, layer.id),
+          value: centsOf(x, layer.id),
           itemStyle: carriedOf(x, layer.id) ? { decal: HATCH } : undefined,
         })),
       })),
@@ -256,7 +260,7 @@ export function wealthOption(
       symbol: 'none',
       lineStyle: { opacity: 0 },
       areaStyle: { color, opacity: 0.12 },
-      data: points.map((x) => (x.future ? null : centsOf(x, layer.id))),
+      data: points.map((x) => centsOf(x, layer.id)),
     });
     if (carried.some(Boolean)) {
       series.push({
@@ -265,7 +269,7 @@ export function wealthOption(
         z: layer.z,
         symbol: 'none',
         lineStyle: { color, width: 2, type: [3, 5] },
-        data: sums.map((sum, i) => (points[i]!.future ? null : sum)),
+        data: sums,
       });
     }
     series.push({
@@ -275,7 +279,7 @@ export function wealthOption(
       symbol: 'none',
       connectNulls: false,
       lineStyle: { color, width: 2 },
-      data: sums.map((sum, i) => (carried[i] || points[i]!.future ? null : sum)),
+      data: sums.map((sum, i) => (carried[i] ? null : sum)),
     });
   });
 

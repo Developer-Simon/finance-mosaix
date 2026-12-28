@@ -38,7 +38,7 @@ The period ends with the month chosen in the header of the app, and never after 
 - **12 months** and **24 months** end with the chosen month.
 - **Calendar year** is the calendar year of the chosen month.
 
-The default is **12 months**. The chart shows every month of the period. Months before the first recorded balance or fixed-term deposit show 0, and months after the current one stay empty.
+The default is **12 months**. The chart shows every month of the period. Months before the first recorded balance or fixed-term deposit show 0, and months after the current one carry the last balance forward, hatched in bars and dashed in lines. These months cannot be selected.
 
 The period stays where it is while you hover over or click in the chart. It moves only when the month chosen in the header lies outside it.
 
