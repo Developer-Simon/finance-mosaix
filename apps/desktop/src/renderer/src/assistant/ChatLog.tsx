@@ -64,6 +64,7 @@ function Entry({ entry, control }: { entry: ConversationEntry; control: Assistan
       </div>
     );
   }
+  if (entry.type === 'fix') return null;   // Karte folgt
   return (
     <div className="as-msg-ai">
       <ReplyText text={entry.text} />
