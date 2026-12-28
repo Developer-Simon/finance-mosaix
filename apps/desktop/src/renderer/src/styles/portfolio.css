@@ -91,3 +91,6 @@
 .trade-dialog .pf-trade-fixed { color: var(--text-2); }
 .pf-trade-depot { display: flex; align-items: flex-end; gap: 8px; }
 .pf-trade-depot .stacked { flex: 1; }
+.pf-invest-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 12px; border-radius: 12px; background: var(--bg); }
+.pf-invest-row > .pf-invest-head { grid-column: 1 / -1; font-size: 13px; color: var(--text); }
+.pf-invest-row > label > input { text-align: right; font-variant-numeric: tabular-nums; }

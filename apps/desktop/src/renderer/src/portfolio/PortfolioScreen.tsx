@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { PortfolioReport, TradeEntry } from '@mosaix/core';
+import type { PortfolioReport, SecurityDetail, TradeEntry } from '@mosaix/core';
 import type { LedgerApi } from '../api/ledger';
 import type { PortfolioApi } from '../api/portfolio';
 import { monthLabel } from '../balances/BalancesScreen';
@@ -8,6 +8,7 @@ import { Icon } from '../shell/icons';
 import { useMonthReport } from '../ui/useMonthReport';
 import { ChartCard } from './ChartCard';
 import type { Filters, View } from './chartModel';
+import { InvestDialog, type InvestAmount } from './InvestDialog';
 import { PositionTable } from './PositionTable';
 import { TradeDialog } from './TradeDialog';
 import { usePriceQueue } from './usePriceQueue';
@@ -73,6 +74,8 @@ export function PortfolioScreen({ api, ledger, month, setMonth, registerActions,
     setNotice(null);
   }, [month]);
   const [adding, setAdding] = useState(false);
+  // Der Wertpapierbericht des Dialogs „Invest nachtragen“, nur solange er offen ist.
+  const [investing, setInvesting] = useState<SecurityDetail | null>(null);
   // Ansicht und Filter gelten für die Seite, auch wenn der Monat wechselt.
   const [view, setView] = useState<View>('value');
   const [filters, setFilters] = useState<Filters>({ sales: false, dividends: false });
@@ -95,6 +98,18 @@ export function PortfolioScreen({ api, ledger, month, setMonth, registerActions,
     await commit(() => api.createTrade(entry));
     setAdding(false);
     setNotice(t('portfolio.toast.entered', { kind: t(`portfolio.kind.${entry.kind}`) }));
+  }, [api, commit]);
+
+  // Der Dialog holt die Vorgänge des Wertpapiers; ein Fehler steht als Meldung oben.
+  const openInvest = useCallback((id: number) => {
+    api.detail(id, asked).then(setInvesting, (err: unknown) => setActionError(errorText(err)));
+  }, [api, asked]);
+
+  // Speichern schließt den Dialog und meldet das Invest. Bei Ablehnung bleibt der Dialog offen.
+  const saveInvest = useCallback(async (id: number, amounts: InvestAmount[]): Promise<void> => {
+    await commit(() => api.fillInvest(id, amounts));
+    setInvesting(null);
+    setNotice(t('portfolio.toast.invest'));
   }, [api, commit]);
 
   const runChange = useCallback((step: () => Promise<unknown>) => {
@@ -133,16 +148,27 @@ export function PortfolioScreen({ api, ledger, month, setMonth, registerActions,
 
   const message = actionError ?? error;
   // Der Vorgangs-Dialog braucht das heutige Datum; vor dem ersten Bericht nimmt er das der Ortszeit.
-  const dialog = adding ? (
-    <TradeDialog
-      api={api}
-      mode="create"
-      month={month}
-      today={shown?.today ?? localDay()}
-      onSubmit={addTrade}
-      onClose={() => setAdding(false)}
-    />
-  ) : null;
+  const dialog = (
+    <>
+      {adding ? (
+        <TradeDialog
+          api={api}
+          mode="create"
+          month={month}
+          today={shown?.today ?? localDay()}
+          onSubmit={addTrade}
+          onClose={() => setAdding(false)}
+        />
+      ) : null}
+      {investing !== null ? (
+        <InvestDialog
+          detail={investing}
+          onSubmit={(amounts) => saveInvest(investing.security.id, amounts)}
+          onClose={() => setInvesting(null)}
+        />
+      ) : null}
+    </>
+  );
   const bar = (
     <div className="pf-bar-top">
       <div className="pf-undo">
@@ -213,7 +239,7 @@ export function PortfolioScreen({ api, ledger, month, setMonth, registerActions,
               errors={prices.errors}
               onSelect={setSelected}
               onPrice={(id, input, target) => prices.enqueue(id, target, input)}
-              onInvest={() => undefined}
+              onInvest={openInvest}
             />
           )}
         </div>
