@@ -13,6 +13,10 @@ export interface Palette {
   liquid: string;
   /** Festgeld, aus --fixed. */
   fixed: string;
+  /** Girokonten, aus --cash. */
+  cash: string;
+  /** Hintergrund der Karten, aus --surface (Rand zwischen Balken). */
+  surface: string;
 }
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
@@ -31,6 +35,8 @@ export function readPalette(get: (cssVar: string) => string): Palette {
     series: ['--c1', '--c2', '--c3', '--c4', '--c5', '--c6'].map(read),
     liquid: read('--liquid'),
     fixed: read('--fixed'),
+    cash: read('--cash'),
+    surface: read('--surface'),
   };
 }
 

@@ -1,4 +1,4 @@
-import type { CashFlow, DataMonths, OverviewReport, TrendReport } from '@mosaix/core';
+import type { CashFlow, DataMonths, OverviewReport, TrendReport, WealthReport } from '@mosaix/core';
 import type { Request } from './ledger';
 
 export interface ReportsApi {
@@ -6,6 +6,7 @@ export interface ReportsApi {
   overview(month: string): Promise<OverviewReport>;
   trend(q: { from: string; to: string; accountId?: number; categoryId?: number }): Promise<TrendReport>;
   flow(q: { from: string; to: string }): Promise<CashFlow>;
+  wealth(q: { from: string; to: string }): Promise<WealthReport>;
 }
 
 /** Baut eine Query in fester Reihenfolge und lässt undefined-Werte weg. */
@@ -34,5 +35,6 @@ export function createReportsApi(request: Request, bookId: string): ReportsApi {
         ])}`,
       ),
     flow: (q) => request('GET', `${base}/flow?${query([['from', q.from], ['to', q.to]])}`),
+    wealth: (q) => request('GET', `${base}/wealth?${query([['from', q.from], ['to', q.to]])}`),
   };
 }

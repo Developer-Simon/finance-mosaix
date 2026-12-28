@@ -7,6 +7,20 @@ const NO_VALUE = '–';
 /** -123456 → "-1.234,56 €" */
 export const formatEuro = (cents: number): string => `${formatCents(cents)} €`;
 
+/** 8000000 → "80.000 €" (auf ganze Euro gerundet) */
+export const formatEuroWhole = (cents: number): string => {
+  const euros = Math.round(Math.abs(cents) / 100);
+  const grouped = String(euros).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `${cents < 0 ? '-' : ''}${grouped} €`;
+};
+
+/** 85300 → "+853,00 €", -1820 → "−18,20 €", 0 → "0,00 €" */
+export const formatEuroSigned = (cents: number): string => {
+  if (cents > 0) return `+${formatEuro(cents)}`;
+  if (cents < 0) return `${MINUS}${formatEuro(-cents)}`;
+  return formatEuro(0);
+};
+
 /** 0.369 → "36,9 %" (Komma in de, Punkt in en) */
 export const formatPercent = (fraction: number): string => {
   const separator = getLocale() === 'de' ? ',' : '.';
