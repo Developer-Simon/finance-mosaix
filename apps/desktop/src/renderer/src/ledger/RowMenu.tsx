@@ -24,7 +24,7 @@ function InterestItem({ checked, label, onPick }: { checked: boolean; label: str
  * Kontextmenü zur Zeile (bzw. Markierung). Wächst aus dem Klickpunkt; weicht am Fensterrand nach links oben aus.
  * Jede Aktion ergibt genau einen `onOps`-Aufruf, also einen Undo-Schritt.
  */
-export function RowMenu({ at, targets, month, check, interestChoice, onSplit, onOps, onCombine, onSeparate, onInterest, onClose }: {
+export function RowMenu({ at, targets, month, check, interestChoice, onSplit, onOps, onCombine, onSeparate, onMergeDuplicate, onInterest, onClose }: {
   at: Point | null;
   targets: Transaction[];
   month: string;
@@ -35,6 +35,7 @@ export function RowMenu({ at, targets, month, check, interestChoice, onSplit, on
   onOps(ops: LedgerOp[]): void;
   onCombine(txs: Transaction[]): void;
   onSeparate(tx: Transaction): void;
+  onMergeDuplicate(txs: Transaction[]): void;
   /** Ordnet die Buchung einem Konto zu (Id), markiert sie als „kein Zins“ (`'none'`) oder stellt die Automatik her (`null`). */
   onInterest?(id: number, mark: InterestMark): void;
   onClose(): void;
@@ -210,6 +211,23 @@ export function RowMenu({ at, targets, month, check, interestChoice, onSplit, on
                 </span>
               </button>
             )}
+            <button
+              type="button"
+              role="menuitem"
+              className={targets.length > 2 ? 'menu-item has-reason' : 'menu-item'}
+              disabled={targets.length > 2}
+              onClick={() => {
+                restoreFocus();
+                onClose();
+                onMergeDuplicate(targets);
+              }}
+            >
+              <Icon name="merge" />
+              <span className="menu-text">
+                <span className="menu-label">{t('ledger.menu.mergeDuplicate')}</span>
+                {targets.length > 2 ? <span className="menu-reason">{t('ledger.menu.duplicateTooMany')}</span> : null}
+              </span>
+            </button>
             <button
               type="button"
               role="menuitem"

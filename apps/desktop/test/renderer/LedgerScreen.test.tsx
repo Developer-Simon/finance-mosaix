@@ -60,6 +60,12 @@ function fakeApi(over: { canUndo?: boolean } = {}) {
     interestChoice: vi.fn(async () => ({ allowed: false, mark: null, accounts: [] })),
     combine: vi.fn(async () => ({ created: [], updated: [1], deleted: [2], canUndo: true, canRedo: false })),
     separate: vi.fn(),
+    duplicateCandidates: vi.fn(async () => []),
+    duplicateCheck: vi.fn(async (ids: [number, number]) => ({
+      block: null, grouped: false, fixed: null, preset: { date: 0, account: 0, amount: 0, text: 0, category: 0 },
+      sides: ids.map((id) => ({ transaction: { ...txs.find((tx) => tx.id === id)!, date: id === 1 ? '2026-07-02' : '2026-06-03' }, statement: false })),
+    })),
+    mergeDuplicate: vi.fn(async () => ({ created: [], updated: [1], deleted: [2], canUndo: true, canRedo: false })),
   };
   return api as unknown as LedgerApi & typeof api;
 }
@@ -326,7 +332,7 @@ describe('row menu', () => {
     const split = screen.getByRole('menuitem', { name: 'Aufteilen …' });
     expect(document.activeElement).toBe(split);
     fireEvent.keyDown(split, { key: 'ArrowDown' });
-    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Duplizieren' }));
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Als doppelt zusammenführen …' }));
   });
 
   test('escape returns focus to the element that had it before the menu opened', async () => {
@@ -338,5 +344,47 @@ describe('row menu', () => {
     expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Aufteilen …' }));
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(document.activeElement).toBe(trigger);
+  });
+
+  async function openMerge(api: ReturnType<typeof fakeApi>) {
+    const hint = renderScreen(api);
+    await screen.findByText(/2 Buchungen/);
+    fireEvent.click(screen.getByRole('button', { name: 'stub-select-two' }));
+    fireEvent.click(screen.getByRole('button', { name: 'stub-context' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Als doppelt zusammenführen …' }));
+    return hint;
+  }
+
+  test('merging a duplicate puts the clicked booking first, closes the dialog and selects the rest', async () => {
+    const api = fakeApi();
+    const { onMonthHint } = await openMerge(api);
+    // Zeile 1 (Buchung 2) wurde angeklickt.
+    await waitFor(() => expect(api.duplicateCheck).toHaveBeenCalledWith([2, 1]));
+    fireEvent.click(await screen.findByRole('button', { name: 'Zusammenführen' }));
+    await waitFor(() => expect(api.mergeDuplicate).toHaveBeenCalledWith([2, 1], { date: 0, account: 0, amount: 0, text: 0, category: 0 }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByTestId('list').getAttribute('data-select')).toBe('1:1');
+    expect(onMonthHint).not.toHaveBeenCalled();
+  });
+
+  test('a merge into another month is announced after it succeeded', async () => {
+    const api = fakeApi();
+    const { onMonthHint } = await openMerge(api);
+    fireEvent.click(within(await screen.findByRole('radiogroup', { name: 'Datum' })).getAllByRole('radio')[1]!);
+    fireEvent.click(await screen.findByRole('button', { name: 'Zusammenführen' }));
+    await waitFor(() => expect(onMonthHint).toHaveBeenCalledWith('2026-07'));
+    expect(await screen.findByText('Buchung nach Juli 2026 verschoben')).toBeTruthy();
+  });
+
+  test('a failed merge shows the message in the dialog, reloads and announces nothing', async () => {
+    const api = fakeApi();
+    api.mergeDuplicate.mockRejectedValueOnce(new ApiError(404, 'not_found', 'Die Buchung wurde nicht gefunden.'));
+    const { onMonthHint } = await openMerge(api);
+    const loads = api.transactions.mock.calls.length;
+    fireEvent.click(await screen.findByRole('button', { name: 'Zusammenführen' }));
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Abbrechen' })).toBeTruthy();
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(api.transactions.mock.calls.length).toBeGreaterThan(loads);
+    expect(onMonthHint).not.toHaveBeenCalled();
   });
 });

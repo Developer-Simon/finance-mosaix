@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Account, BatchResult, CategoryNode, InterestMark, LedgerOp, Transaction } from '@mosaix/core';
+import type { Account, BatchResult, CategoryNode, DuplicateChoice, InterestMark, LedgerOp, Transaction } from '@mosaix/core';
 import type { HistoryState, LedgerApi } from '../api/ledger';
 import { errorText, t } from '../i18n';
 
@@ -76,6 +76,16 @@ export function useLedger(api: LedgerApi, month: string, q: string) {
   const apply = useCallback((ops: LedgerOp[]) => change(() => api.batch(ops)), [api, change]);
   const combine = useCallback((ids: number[]) => change(() => api.combine(ids)), [api, change]);
   const separate = useCallback((id: number) => change(() => api.separate(id)), [api, change]);
+  // Anders als `change` wirft dieser Schritt: der offene Dialog zeigt den Fehler selbst.
+  const mergeDuplicate = useCallback(async (ids: [number, number], choice: DuplicateChoice): Promise<BatchResult> => {
+    try {
+      const res = await api.mergeDuplicate(ids, choice);
+      setState((s) => ({ ...s, error: null, history: { canUndo: res.canUndo, canRedo: res.canRedo } }));
+      return res;
+    } finally {
+      await loadTransactions();
+    }
+  }, [api, loadTransactions]);
   // Zinszuordnung: ein Schritt im Verlauf, danach die Buchungen neu laden.
   const setInterest = useCallback(async (transactionId: number, mark: InterestMark): Promise<void> => {
     try {
@@ -105,5 +115,5 @@ export function useLedger(api: LedgerApi, month: string, q: string) {
 
   const reload = useCallback(() => Promise.all([reloadMeta(), loadTransactions()]).then(() => undefined), [reloadMeta, loadTransactions]);
 
-  return { ...state, apply, combine, separate, setInterest, undo, redo, reloadMeta, reload };
+  return { ...state, apply, combine, separate, mergeDuplicate, setInterest, undo, redo, reloadMeta, reload };
 }
