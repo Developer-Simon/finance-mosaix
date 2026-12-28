@@ -269,6 +269,11 @@ describe('Depot-Namen: vorhandene und zu lange Namen', () => {
     expect(positionNameProblem([proposal('k1', 'Neu', 'hauptdepot')], {}, securities, depots)).toBe('taken');
   });
 
+  test('Wertpapier und Depot dürfen gleich heißen', () => {
+    expect(positionNameProblem([proposal('k1', 'Hauptdepot')], {}, securities, depots)).toBeNull();
+    expect(positionNameProblem([proposal('k1', 'Neu', 'Fonds A')], {}, securities, depots)).toBeNull();
+  });
+
   test('ein Name über 60 Zeichen ist zu lang', () => {
     expect(positionNameProblem([proposal('k1', 'A'.repeat(61))], {}, securities, depots)).toBe('long');
     expect(positionNameProblem([proposal('k1', 'A'.repeat(60))], {}, securities, depots)).toBeNull();

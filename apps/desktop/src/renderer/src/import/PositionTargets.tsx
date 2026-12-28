@@ -50,21 +50,18 @@ export function positionNameProblem(
   securities: PositionOption[],
   depots: PositionOption[],
 ): 'long' | 'taken' | null {
-  const names: string[] = [];
-  const taken = new Set<string>();
-  for (const s of securities) taken.add(s.name.trim().toLowerCase());
-  for (const d of depots) taken.add(d.name.trim().toLowerCase());
+  const lower = (options: PositionOption[]): Set<string> => new Set(options.map((o) => o.name.trim().toLowerCase()));
+  // Wertpapiere und Depots haben getrennte Namen: Ein Wertpapier darf heißen wie ein Depot.
+  const takenSecurities = lower(securities);
+  const takenDepots = lower(depots);
   let clash = false;
   for (const proposal of proposals) {
     const target = positionTargetOf(proposal, chosen);
     if (!('create' in target)) continue;
-    names.push(target.create.name.trim());
-    const depot = target.create.depot;
-    if (typeof depot === 'string') names.push(depot.slice('new:'.length).trim());
-  }
-  for (const name of names) {
-    if (name.length > 60) return 'long';
-    if (taken.has(name.toLowerCase())) clash = true;
+    const name = target.create.name.trim();
+    const depot = typeof target.create.depot === 'string' ? target.create.depot.slice('new:'.length).trim() : null;
+    if (name.length > 60 || (depot !== null && depot.length > 60)) return 'long';
+    if (takenSecurities.has(name.toLowerCase()) || (depot !== null && takenDepots.has(depot.toLowerCase()))) clash = true;
   }
   return clash ? 'taken' : null;
 }

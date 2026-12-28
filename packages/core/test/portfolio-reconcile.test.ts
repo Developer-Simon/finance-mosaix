@@ -348,3 +348,60 @@ test('random histories: three files in any order', () => {
 function quiet2(plans: PositionPlan[], message: string): void {
   assert.deepEqual([openRows(plans), plans.flatMap((p) => p.trades), plans.flatMap((p) => p.removeTradeIds)], [[], [], []], message);
 }
+
+test('random histories: single sheets and gaps in any order', () => {
+  let seed = 1;
+  const random = (): number => { seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648; return seed / 2_147_483_648; };
+  const months = Array.from({ length: 12 }, (_, i) => `2025-${String(i + 1).padStart(2, '0')}`);
+  for (let round = 0; round < 1500; round++) {
+    seed = round * 7919 + 1;
+    const file: Sheets = Object.fromEntries(months.map((m) => [m, { Z: pos(1, 10) }]));
+    let shares = random() < 0.6 ? 1 + Math.floor(random() * 9) : 0;
+    for (const m of months) {
+      const x = random();
+      if (shares === 0) shares = x < 0.3 ? 1 + Math.floor(random() * 9) : 0;
+      else if (x < 0.2) shares = 0;
+      else if (x < 0.4) shares += 1 + Math.floor(random() * 3);
+      if (shares > 0) file[m]!.B = pos(shares, 100);
+    }
+    const parts = Array.from({ length: 2 + Math.floor(random() * 4) }, (): Sheets => {
+      const from = Math.floor(random() * 12);
+      const picked = months.slice(from, from + (random() < 0.5 ? 1 : 1 + Math.floor(random() * 6)));
+      return Object.fromEntries(picked.filter((_, i) => i === 0 || random() < 0.8).map((m) => [m, file[m]!]));
+    });
+    const union: Sheets = Object.assign({}, ...parts);
+    const read = months.filter((m) => union[m]);
+    // Fehlt B im nächsten gelesenen Blatt, liegt der Verkauf in diesem Monat oder in der Lücke danach.
+    const wrong = (book: Book): string[] => read.filter((m, i) => {
+      const [now, excel, next] = [held(book, 'B', m), (union[m]!.B?.quantity ?? 0) / S, read[i + 1]];
+      return now !== excel && !(now === 0 && next !== undefined && !union[next]!.B);
+    });
+    const text = `${round} B ${months.map((m) => file[m]!.B?.quantity ?? 0).map((q) => q / S)} files ${parts.map((p) => Object.keys(p).map((m) => m.slice(5)))
+      .join(' | ')}`;
+    let book: Book = {};
+    for (const part of parts) {
+      const step = run(book, part, addAll);
+      assert.deepEqual(step.plans.map((p) => p.problem), step.plans.map(() => null), text);
+      book = step.book;
+      assert.ok(Object.values(book).every((d) => d.marks.every((m) => m.quantity >= (m.kind === 'bridge' || m.kind === 'loose' ? 0 : 1))), text);
+      quiet2(run(book, part, addAll).plans, `${text} again`);
+    }
+    assert.deepEqual(wrong(book), [], `${text} trades ${book.B?.trades.map((t) => `${t.kind} ${t.date} ${t.quantity / S}`)}`);
+    for (const part of parts) quiet2(run(book, part, addAll).plans, `${text} at the end`);
+
+    // Von Hand geänderte Vorgänge: Keine Marke wird ungültig, ein ungedeckter Verkauf ist ein gemeldetes Problem.
+    let changed: Book = {};
+    for (const part of [...parts, ...parts]) {
+      const step = run(changed, part, addAll);
+      if (step.plans.some((p) => p.problem !== null)) continue;
+      changed = step.book;
+      assert.ok(Object.values(changed).every((d) => d.marks.every((m) => m.quantity >= (m.kind === 'bridge' || m.kind === 'loose' ? 0 : 1))), `${text} by hand`);
+      const own = changed.B?.trades.filter((t) => t.kind !== 'sell') ?? [];
+      const target = own[Math.floor(random() * own.length)];
+      if (!target || random() < 0.5) continue;
+      const trades = changed.B!.trades.map((t) => (t === target ? { ...t, quantity: t.quantity + (random() < 0.5 ? S : -S), source: 'manual' as const, estimated: false } : t));
+      const edited = { ...changed.B!, trades, marks: changed.B!.marks.map((m) => (m.tradeId === target.id ? { ...m, tradeId: null } : m)) };
+      try { if (trades.every((t) => t.quantity > 0) && held({ B: edited }, 'B', '9999-12') >= 0) changed = { ...changed, B: edited }; } catch { /* nicht gedeckt: Der Store weist die Änderung ab. */ }
+    }
+  }
+}, 60_000);

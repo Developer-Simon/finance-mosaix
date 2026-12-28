@@ -452,3 +452,34 @@ test('a security entered by hand without Excel origin proposes no sale', () => {
   // Fonds B aus Excel fehlt in der Datei und hat seinen Verkauf; nur dieser darf offen sein.
   expect(review.positions.filter((p) => p.name !== 'Fonds B').flatMap((p) => p.quantities).filter((r) => r.defaultAction === null)).toEqual([]);
 });
+
+/** Blätter mit Z in jedem Monat und B laut `shares`; alle Abweichungen ergänzt. */
+const withB = (months: string[], shares: Record<string, number>): ParsedSheet[] => months.map((m) =>
+  sheet(m, [pos('Z', null, 1, 100_000_000), ...(shares[m] ? [pos('B', null, shares[m], 100_000_000)] : [])]));
+const span = (y: string, from: number, to: number): string[] => Array.from({ length: to - from + 1 }, (_, i) => `${y}-${String(from + i).padStart(2, '0')}`);
+const same = (months: string[], shares: number): Record<string, number> => Object.fromEntries(months.map((m) => [m, shares]));
+const tradesB = () => listSecurities(db).find((s) => s.security.name === 'B')!.trades.map((t) => `${t.kind} ${t.date} ${t.quantity / S}`);
+const asks = (sheets: ParsedSheet[]) => preview(sheets).positions.flatMap((p) => p.quantities).filter((r) => r.defaultAction === null || r.note === 'bridge');
+
+test('a sale the sheets have shown stays in its month when an older file follows', () => {
+  const shares = { ...same([...span('2023', 1, 12), ...span('2024', 1, 8)], 4), '2024-10': 7 };
+  const files = [span('2025', 1, 12), span('2024', 1, 8), span('2024', 1, 12), span('2023', 1, 12)];
+  for (const months of files) commitAll(withB(months, shares));
+  expect(tradesB()).toEqual(['open 2023-01-01 4', 'sell 2024-08-31 4', 'buy 2024-10-31 7', 'sell 2024-10-31 7']);
+  for (const months of files) expect(asks(withB(months, shares))).toEqual([]);
+});
+
+test('a balancing sale at the end of a month does not count at its start', () => {
+  const shares = same([...span('2023', 1, 12), '2024-01'], 5);
+  const files = [span('2025', 1, 12), ['2024-01'], span('2023', 1, 12)];
+  for (const months of [...files, ['2024-01']]) commitAll(withB(months, shares));
+  expect(tradesB()).toEqual(['open 2023-01-01 5', 'sell 2024-01-31 5']);
+  for (const months of files) expect(asks(withB(months, shares))).toEqual([]);
+});
+
+test('single sheets around a booked buy import without an invalid mark', () => {
+  const shares = { '2025-01': 9, '2025-02': 9, '2025-03': 11 };
+  booking(-20000, '2025-03-11');
+  for (const months of [span('2025', 8, 10), ['2025-01'], ['2025-03'], ['2025-02']]) commitAll(withB(months, shares));
+  expect(tradesB()).toEqual(['open 2025-01-01 9', 'buy 2025-03-11 2', 'sell 2025-03-31 11']);
+});

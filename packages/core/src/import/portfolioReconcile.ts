@@ -144,14 +144,21 @@ function draftOf(p: PositionInput, input: ReconcileInput): Draft {
     if (next !== undefined) fixedMonths.add(next);
   }
   if (moved) for (const month of openings.length > 0 ? openings.map((t) => monthOf(t.date)) : [bookStart!]) fixedMonths.add(month);
-  const fixed = [...fixedMonths].sort();
 
-  // Ein Ausgleich vor seinem Monat ist ein vollständiger Verkauf. Zeigt Excel ihn genau dort, gilt er als gewöhnlicher Verkauf.
-  const bridges = bridgesOf(data, fixed).filter(({ month, trade }) => {
-    const sold = monthOf(trade.date);
-    const [before, after] = [blocks.filter((m) => m <= sold).at(-1), blocks.find((m) => m > sold)];
-    return sold >= month || after === undefined || entries.has(after) || (before !== undefined && !entries.has(before));
+  // Ein Ausgleich vor seinem Monat ist ein vollständiger Verkauf. Fehlt die Zeile schon in einem früheren bekannten Blatt,
+  // steht der Bestand ab dort fest. Sonst könnte eine noch ältere Datei den Verkauf hinter dieses Blatt schieben.
+  const knownBlocks = [...new Set([...seenMonths, ...blocks])].sort();
+  const earlier = new Map<string, string>();
+  const candidates = bridgesOf(data, [...fixedMonths].sort()).map(({ month, trade }): Bridge => {
+    const after = knownBlocks.find((m) => m > monthOf(trade.date));
+    if (after === undefined || after >= month || (blocks.includes(after) ? entries.has(after) : markOf(after, 'seen') !== undefined)) return { month, trade };
+    earlier.set(month, after);
+    fixedMonths.add(after);
+    return { month: after, trade };
   });
+  const fixed = [...fixedMonths].sort();
+  // Deckt der Bestand davor einen Vorgang nach einer Änderung von Hand nicht mehr, gilt er als gewöhnlicher Vorgang.
+  const bridges = candidates.filter(({ month, trade }) => monthOf(trade.date) !== month || quantityBefore(trades, month) + signed(trade) >= 0);
   const bridgeIds = new Set(bridges.map((b) => b.trade.id));
   /** Monat, ab dem der Bestand samt Ausgleich gilt. */
   const visibleFrom = new Map(bridges.map(({ month, trade }) => [trade.id, monthOf(trade.date) >= month ? month : fixed.find((m) => m > monthOf(trade.date))!]));
@@ -161,10 +168,10 @@ function draftOf(p: PositionInput, input: ReconcileInput): Draft {
     .reduce((n, t) => (t.kind === 'sell' && !bridgeIds.has(t.id) && monthOf(t.date) > after && monthOf(t.date) <= until ? n + t.quantity : n), 0);
   /** Bestand der App zu Beginn eines festen Monats: vor dessen Vorgängen, mit Anfangsbestand und Ausgleich. */
   const fixedAt = (month: string): number => quantityBefore(trades, month)
-    + trades.reduce((n, t) => (monthOf(t.date) === month && (bridgeIds.has(t.id) || (moved && t.kind === 'open')) ? n + signed(t) : n), 0);
+    + trades.reduce((n, t) => (monthOf(t.date) === month && (bridges.some((b) => b.month === month && b.trade.id === t.id) || (moved && t.kind === 'open')) ? n + signed(t) : n), 0);
   /** Früher gelassene Abweichung, die vor `month` noch gilt. Ein fester Monat gleicht ältere aus. */
   const leftMark = (month: string): ExcelMark | undefined => {
-    const since = known.filter((m) => m < month).sort().at(-1) ?? '';
+    const since = [...known, ...earlier.values()].filter((m) => m < month).sort().at(-1) ?? '';
     return data?.marks.filter((m) => m.kind === 'quantity' && m.month < month && m.month >= since).sort((a, b) => (a.month < b.month ? 1 : -1))[0];
   };
   const leftBefore = (month: string): number => {
@@ -192,24 +199,33 @@ function draftOf(p: PositionInput, input: ReconcileInput): Draft {
   // Excel-Stand vor dem ersten Blatt: Bestand der App, samt früher gelassener Abweichung.
   let previous = 0;
   let previousBlock = shiftMonth(first, -1);
-  let missing: QuantityRow | null = null;
+  const missing: { row: QuantityRow; first: string }[] = [];
   const startsHere = (bookStart === null || moved) && heldIn(previousBlock) === 0;
-  if (!startsHere && !fixed.includes(first)) {
-    previous = heldIn(previousBlock) + leftBefore(first);
+  /** Beginn der Datei oder eines Teils hinter schon gelesenen Blättern: Verglichen wird mit dem Bestand der App davor. */
+  const startAt = (month: string): void => {
+    previousBlock = shiftMonth(month, -1);
+    previous = 0;
+    if (fixed.includes(month)) return;
+    previous = heldIn(previousBlock) + leftBefore(month);
     const imported = data !== null && (trades.some((t) => t.source === 'excel') || data.prices.some((x) => x.excel !== null));
     // Jahreswechsel: Die Zeile fehlt schon im ersten Blatt der neuen Datei.
-    if (previous > 0 && imported && !entries.has(first)) {
-      const rest = previous - soldIn(previousBlock, first);
+    if (previous > 0 && imported && !entries.has(month)) {
+      const rest = previous - soldIn(previousBlock, month);
       const price = priceAt(trades, data!.prices, previousBlock)?.micro ?? null;
-      if (rest > 0) missing = pushRow(previousBlock, 'sell', previous, 0, rest, price, markOf(previousBlock, 'sold') === previous ? 'left' : null);
-      loosen(missing, first);
+      const row = rest > 0 ? pushRow(previousBlock, 'sell', previous, 0, rest, price, markOf(previousBlock, 'sold') === previous ? 'left' : null) : null;
+      if (row !== null) missing.push({ row, first: month });
+      loosen(row, month);
       previous = 0;
     }
-  }
+  };
+  if (!startsHere) startAt(first);
+  /** Zwischen den beiden Blättern liegt eines, das nicht in dieser Datei steht, aber schon gelesen ist. */
+  const splits = (from: string, to: string): boolean => seenMonths.some((m) => m > from && m < to);
 
   blocks.forEach((month, index) => {
     const entry = entries.get(month);
     const opens = startsHere && index === 0;
+    if (index > 0 && splits(blocks[index - 1]!, month)) startAt(month);
     const crossed = opens ? undefined : fixed.filter((m) => m > previousBlock && m <= month).at(-1);
     if (entry === undefined) {
       // Der Bestand steht hier fest, Excel kennt ihn nicht mehr.
@@ -219,7 +235,8 @@ function draftOf(p: PositionInput, input: ReconcileInput): Draft {
       previous = 0;
       return;
     }
-    const next = blocks[index + 1];
+    const following = blocks[index + 1];
+    const next = following !== undefined && splits(month, following) ? undefined : following;
     // Ab einem festen Monat wird wieder mit dem Bestand der App verglichen.
     const since = crossed === undefined ? previousBlock : shiftMonth(crossed, -1);
     const base = crossed === undefined ? previous : 0;
@@ -230,9 +247,15 @@ function draftOf(p: PositionInput, input: ReconcileInput): Draft {
     // Im letzten Blatt weiß nur die App, dass die Position in diesem Monat verkauft wurde. Passt die Stückzahl auch so, war es ein Teilverkauf.
     const expected = base + heldIn(month) - appBefore;
     const terminal = entry.sold || gone || (next === undefined && appSold > 0 && entry.quantity !== expected && (heldIn(month) === 0 || (base > 0 && expected === 0)));
+    // Einen vollständigen Verkauf als Ausgleich gibt es schon. Liegt er genau hier oder in der Lücke danach, passt sich seine
+    // Stückzahl unten an und es bleibt keine Frage. Liegt er früher, zeigt diese Zeile seinen Monat.
+    const balancing = terminal ? bridges.find((b) => monthOf(b.trade.date) < b.month && (gone ? b.month === nextFixed : monthOf(b.trade.date) === month)) : undefined;
+    // Passt die Stückzahl zum Bestand am Monatsende, waren Verkäufe dieses Monats Teilverkäufe und nicht der vollständige.
+    const partial = entry.quantity === expected || (balancing !== undefined && entry.quantity !== expected + soldIn(since, month));
+    const covered = balancing !== undefined && monthOf(balancing.trade.date) >= month;
     // Der ganze Bestand ist in der App schon verkauft, auch wenn sich das anders auf Vorgänge verteilt.
     const heldAfter = heldIn(gone ? next : month);
-    const settled = terminal && ((heldAfter === 0 && appSold >= entry.quantity) || (crossed === undefined && base > 0 && heldAfter - appBefore === -base));
+    const settled = terminal && balancing === undefined && ((heldAfter === 0 && appSold >= entry.quantity && (crossed !== undefined || entry.quantity <= base)) || (crossed === undefined && base > 0 && heldAfter - appBefore === -base));
     const isNew = base === 0 && appBefore === 0;
     const price = entry.micro ?? entry.previousMicro;
 
@@ -240,7 +263,7 @@ function draftOf(p: PositionInput, input: ReconcileInput): Draft {
     if (opens) {
       draft.opening = { month, quantity: entry.quantity };
     } else if (!settled) {
-      const bought = heldIn(month) - appBefore + (terminal ? soldIn(since, month) : 0);
+      const bought = heldIn(month) - appBefore + (terminal && !partial ? soldIn(since, month) : 0);
       const rest = entry.quantity - base - bought;
       if (rest !== 0) {
         const left = markOf(month, 'quantity') === entry.quantity || (crossed !== undefined && !known.includes(crossed) && rest === leftBefore(crossed));
@@ -249,13 +272,13 @@ function draftOf(p: PositionInput, input: ReconcileInput): Draft {
       }
     }
     if (terminal) {
-      const rest = settled ? 0 : entry.quantity - appSold;
+      const rest = settled || covered ? 0 : entry.quantity - (partial ? soldIn(month, gone ? next : month) : appSold);
       if (rest > 0) {
         const row = pushRow(month, 'sell', entry.quantity, 0, rest, price, markOf(month, 'sold') === entry.quantity ? 'left' : null);
         if (gone && !entry.sold) loosen(row, next);
       }
     } else {
-      if (next === undefined && !fixed.some((m) => m > month) && !trades.some((t) => t.kind === 'sell' && monthOf(t.date) > previousBlock)) {
+      if (following === undefined && !fixed.some((m) => m > month) && !trades.some((t) => t.kind === 'sell' && monthOf(t.date) > previousBlock)) {
         pushRow(month, 'sell', entry.quantity, 0, entry.quantity, price, 'maybe_sold');
       }
       if (entry.micro !== null) draft.prices.push(priceRow(p, month, entry.micro));
@@ -318,12 +341,19 @@ function draftOf(p: PositionInput, input: ReconcileInput): Draft {
       draft.marks.push({ month, kind: 'quantity', quantity: heldIn(month) + left });
     }
   }
+  // Der Ausgleich gehört jetzt zum früheren Monat, auch wenn sich sonst nichts ändert.
+  for (const [month, after] of earlier) {
+    const { trade } = candidates.find((b) => b.month === after)!;
+    if (!draft.fixed.some((f) => f.month === after)) draft.fixed.push({ month: after, quantity: fixedAt(after), row: null, keep: draft.removeTradeIds.includes(trade.id) ? null : trade.id });
+    if (!draft.fixed.some((f) => f.month === month)) draft.fixed.push({ month, quantity: fixedAt(month), row: null, keep: null });
+  }
   // Verkauft und trotzdem noch eine gelassene Abweichung: Sie ist mit entschieden und keine neue Frage.
-  if (missing !== null && actionOf(missing, decisions) !== 'leave') {
+  for (const { row, first: start } of missing) {
+    if (actionOf(row, decisions) === 'leave') continue;
     const after = (month: string): number => quantityBefore(current, shiftMonth(month, 1));
-    const mark = leftMark(first);
-    const open = after(missing.month) + (mark ? mark.quantity - after(mark.month) : 0);
-    if (open > 0) draft.marks.push({ month: missing.month, kind: 'sold', quantity: open });
+    const mark = leftMark(start);
+    const open = after(row.month) + (mark ? mark.quantity - after(mark.month) : 0);
+    if (open > 0) draft.marks.push({ month: row.month, kind: 'sold', quantity: open });
   }
   draft.rows.sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : 0));
   draft.prices.sort((a, b) => (a.month < b.month ? -1 : 1));
@@ -375,7 +405,15 @@ function finish(d: Draft, input: ReconcileInput): PositionPlan {
     const trade = plan.trades.length - 1;
     const at = d.fixed.find((f) => f.row === row);
     if (at) plan.bridges.push({ month: at.month, kind: 'bridge', quantity: at.quantity, trade, keep: null });
-    else if (booking === null && d.loose.has(row)) plan.bridges.push({ month: d.loose.get(row)!, kind: 'loose', quantity: row.to, trade, keep: null });
+    else if (booking === null && d.loose.has(row)) {
+      // Steht der Bestand ab diesem Monat schon fest und hat keinen Ausgleich, übernimmt der Vorgang diese Rolle.
+      const month = d.loose.get(row)!;
+      const planned = plan.bridges.find((b) => b.month === month);
+      const mark = data?.marks.find((m) => m.kind === 'bridge' && m.month === month);
+      if (planned) { if (planned.keep === null && planned.trade === null) planned.trade = trade; }
+      else if (mark && !d.fixed.some((f) => f.month === month)) { if (mark.tradeId == null) plan.bridges.push({ month, kind: 'bridge', quantity: mark.quantity, trade, keep: null }); }
+      else if (!mark && !d.fixed.some((f) => f.month === month)) plan.bridges.push({ month, kind: 'loose', quantity: row.to, trade, keep: null });
+    }
   }
   // Ein geschätzter Kauf darf nicht nach dem Verkauf desselben Monats liegen.
   for (const t of plan.trades) {
