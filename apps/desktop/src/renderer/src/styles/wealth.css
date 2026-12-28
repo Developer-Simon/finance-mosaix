@@ -111,3 +111,49 @@
   /* Flächen der Linien: ECharts schreibt die Deckkraft 0.12 als Attribut fill-opacity (zrender/lib/svg/mapStyleToAttrs.js). */
   .wl-stage path[fill-opacity="0.12"] { fill-opacity: 0.2; }
 }
+
+/* Seite Vermögen: Kopf, Veränderung und Zusammensetzung. Werte aus dem Entwurf. */
+.wealth-page { max-width: 1120px; display: flex; flex-direction: column; gap: 16px; }
+.wealth-card { padding: 18px 20px; }
+.wealth-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: start; }
+.wealth-sum { font-size: 40px; font-weight: 650; letter-spacing: -0.032em; line-height: 1.05; margin: 3px 0 5px; }
+.wealth-delta { font-weight: 500; color: var(--text-2); min-height: 1.45em; }
+.wealth-delta .up { color: var(--income); }
+.wealth-reach { text-align: right; }
+.wealth-reach b { display: block; font-size: 20px; font-weight: 600; letter-spacing: -0.018em; line-height: 1.2; margin: 3px 0; }
+.wealth-sub { display: block; font-size: 12px; color: var(--text-2); }
+.wealth-layers { display: flex; flex-wrap: wrap; gap: 10px 34px; margin: 18px 0 6px; }
+.wealth-layers b { display: block; font-size: 17px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.25; padding-left: 15px; min-width: 104px; }
+.wealth-sw { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; }
+.wealth-bar { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.wealth-plot { padding-top: 12px; }
+.wealth-pill { margin-left: 8px; font-size: 11px; padding: 1px 7px; border-radius: 6px; color: var(--warn); background: var(--warn-soft); }
+
+/* Zwei Spalten, untereinander auf schmalen Fenstern */
+.wealth-two { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.wealth-two h2 { font-size: 15px; letter-spacing: -0.01em; margin: 0 0 4px; color: var(--text); }
+.wealth-ln { display: grid; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.wealth-ln small { display: block; font-size: 12px; color: var(--text-2); }
+.wealth-ln.sum { border-top-color: var(--line-strong); font-weight: 600; }
+.wealth-change .wealth-ln { grid-template-columns: minmax(0, 1fr) 110px 104px; }
+.wealth-comp .wealth-ln { grid-template-columns: minmax(0, 1fr) auto; }
+.wealth-wf { position: relative; height: 8px; }
+.wealth-wf i { position: absolute; top: 0; bottom: 0; border-radius: 2px; min-width: 2px; background: var(--expense); }
+.wealth-wf i.up { background: var(--income); }
+.wealth-empty { display: grid; place-items: center; gap: 10px; padding: 64px 16px; text-align: center; color: var(--text-2); border: 1.5px dashed var(--line-strong); border-radius: 14px; background: transparent; }
+.wealth-empty p { margin: 0; max-width: 46ch; }
+.wealth-empty b { color: var(--text); }
+
+@media (max-width: 1000px) {
+  .wealth-two { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Einblendung nur beim ersten Laden, gestaffelt; bei reduzierter Bewegung gar nicht. */
+@keyframes wealth-rise { from { opacity: 0; transform: translateY(6px); } }
+.wealth-page.intro > :nth-child(1) { animation: wealth-rise 320ms var(--ease-out) backwards; }
+.wealth-page.intro > :nth-child(2) { animation: wealth-rise 320ms var(--ease-out) 40ms backwards; }
+.wealth-page.intro > :nth-child(3) { animation: wealth-rise 320ms var(--ease-out) 80ms backwards; }
+.wealth-page.intro > :nth-child(4) { animation: wealth-rise 320ms var(--ease-out) 120ms backwards; }
+@media (prefers-reduced-motion: reduce) {
+  .wealth-page.intro > * { animation: none; }
+}
