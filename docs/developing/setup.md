@@ -25,7 +25,7 @@ This page covers the commands for working on the code, the smoke test, and the l
 
     npm run dev
 
-`npm run dev` starts the desktop app in development mode with `electron-vite dev`. Its data is stored in `.dev-data/` in the repository root. That folder is not versioned.
+`npm run dev` starts the desktop app in development mode with `electron-vite dev`. If the Electron binary is missing or outdated, the command downloads it first. Its data is stored in `.dev-data/` in the repository root. That folder is not versioned.
 
 ## Smoke test
 
