@@ -10,10 +10,6 @@ const EDGE = 8;
 
 interface Point { x: number; y: number }
 
-/**
- * Kontextmenü zur Zeile (bzw. Markierung). Wächst aus dem Klickpunkt; weicht am Fensterrand nach links oben aus.
- * Jede Aktion ergibt genau einen `onOps`-Aufruf, also einen Undo-Schritt.
- */
 /** Eintrag der Zinswahl: ein Auswahlpunkt, der die aktuelle Wahl markiert. */
 function InterestItem({ checked, label, onPick }: { checked: boolean; label: string; onPick(): void }) {
   return (
@@ -23,6 +19,10 @@ function InterestItem({ checked, label, onPick }: { checked: boolean; label: str
   );
 }
 
+/**
+ * Kontextmenü zur Zeile (bzw. Markierung). Wächst aus dem Klickpunkt; weicht am Fensterrand nach links oben aus.
+ * Jede Aktion ergibt genau einen `onOps`-Aufruf, also einen Undo-Schritt.
+ */
 export function RowMenu({ at, targets, month, check, interestChoice, onSplit, onOps, onCombine, onSeparate, onInterest, onClose }: {
   at: Point | null;
   targets: Transaction[];
