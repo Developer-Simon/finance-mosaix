@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { listBankAccounts, listDeposits, MosaixError, type BookRegistry } from '@mosaix/core';
+import { isInterestBearing, listBankAccounts, listDeposits, MosaixError, type BookRegistry } from '@mosaix/core';
 import {
   commitImport, previewImport, proposeAccounts, proposeBankAccounts, proposeColumns, proposeDeposits, parseWorkbook, type CommitRequest,
 } from '@mosaix/core/import';
@@ -123,7 +123,7 @@ export const importRoutes: FastifyPluginAsync<ImportRoutesOptions> = async (app,
         deposits: proposeDeposits(db(bookId), workbook.sheets),
         depositOptions: listDeposits(db(bookId)).map((d) => ({ id: d.deposit.id, name: d.deposit.name })),
         savingsOptions: listBankAccounts(db(bookId))
-          .filter((a) => a.kind === 'savings' && !a.archived)
+          .filter((a) => isInterestBearing(a) && !a.archived)
           .map((a) => ({ id: a.id, name: a.name })),
       });
     },
