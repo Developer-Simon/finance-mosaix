@@ -1,7 +1,7 @@
 import type { Db } from '../db/database';
 import { DuplicateNameError, NotFoundError, UnresolvedConflictsError } from '../errors';
 import { normalizeName } from '../ledger/accounts';
-import { findSecurity, getSecurity, listDepots, nextPortfolioId } from '../portfolio/store';
+import { findSecurity, getSecurity, listDepots, listSecurities, nextPortfolioId } from '../portfolio/store';
 import type { PortfolioOp, SecurityData } from '../portfolio/types';
 import { keyOf } from './balanceReconcile';
 import { planImport } from './commit';
@@ -168,6 +168,17 @@ function depotOf(data: SecurityData | null): number | null {
   return depots.size === 1 ? [...depots][0]! : null;
 }
 
+/**
+ * Wertpapiere mit Excel-Herkunft, die keine Zeile der Datei meint (weder als Ziel noch als Vorschlag, auch nicht übersprungen
+ * oder umgeleitet). Sie stehen im Blatt nicht mehr; ihr Abgleich ohne Zeilen schlägt den Verkauf vor. Nur mit Depot-Block.
+ */
+function missingInputs(db: Db, sheets: ParsedSheet[], meant: Set<number>): PositionInput[] {
+  if (!sheets.some((sheet) => sheet.portfolio !== null)) return [];
+  return listSecurities(db)
+    .filter((data) => !meant.has(data.security.id) && (data.trades.some((t) => t.source === 'excel') || data.prices.some((x) => x.excel !== null)))
+    .map((data) => ({ id: `id:${data.security.id}`, name: data.security.name, data, depotId: depotOf(data), entries: new Map<string, ParsedPosition>() }));
+}
+
 /** Eingaben des Abgleichs, je Wertpapier eine Position mit den Zeilen ihrer Blätter. */
 function positionInputs(db: Db, sheets: ParsedSheet[], resolved: Resolved[]): PositionInput[] {
   const groups = new Map<string, Resolved[]>();
@@ -272,14 +283,20 @@ export interface PortfolioPlan { plans: PositionPlan[]; members: Resolved[]; dec
 /** Rechnet den Depot-Abgleich ohne Schreiben. Liest nur den Stand vor dem Import. */
 export function planPortfolio(db: Db, req: Omit<CommitRequest, 'data' | 'fileName'>): PortfolioPlan {
   const sheets = chosenSheets(req);
-  const members = resolvePositions(db, sheets, req.positions ?? {});
+  const requested = req.positions ?? {};
+  const members = resolvePositions(db, sheets, requested);
+  // Alle Wertpapiere, die eine Zeile meint: Ziel, Vorschlag oder gewünschtes Ziel, auch wenn die Zeile übersprungen wird.
+  const meant = new Set<number>([
+    ...proposePositions(db, sheets).flatMap((p) => ('securityId' in p.target ? [p.target.securityId] : [])),
+    ...Object.values(requested).flatMap((t) => ('securityId' in t ? [t.securityId] : [])),
+  ]);
   const blocks = [...new Set(sheets.filter((s) => s.portfolio !== null).map((s) => s.month!))].sort();
   const bookStart = (db.prepare('SELECT MIN(substr(date, 1, 7)) AS month FROM trades').get() as { month: string | null }).month;
   const seen = (db.prepare("SELECT DISTINCT month FROM security_excel_marks WHERE kind = 'seen' ORDER BY month").all() as { month: string }[]).map((r) => r.month);
   const { diffs } = planImport(db, req);
   const decisions = req.portfolioDecisions ?? {};
   const raw = reconcilePortfolio({
-    positions: positionInputs(db, sheets, members), blocks, bookStart, seen,
+    positions: [...positionInputs(db, sheets, members), ...missingInputs(db, sheets, meant)], blocks, bookStart, seen,
     bookings: evidenceOf(db, diffs, req.decisions, blocks), decisions,
   });
   // Bestätigt die Excel-Zeile einen gespeicherten Kurs mit gleichem Wert, bleibt der Kurs; nur der Excel-Wert wird gemerkt.
@@ -334,7 +351,8 @@ export function assertPortfolioReady({ plans, decisions }: PortfolioPlan): void 
  */
 export function portfolioOpsOf(db: Db, portfolio: PortfolioPlan, creates: ReadonlyMap<string, number>): { ops: PortfolioOp[]; trades: number; prices: number } {
   const { plans, members, decisions } = portfolio;
-  const first = (identity: string): Resolved => members.find((m) => m.identity === identity)!;
+  // Ohne Zeile der Datei (fehlendes Wertpapier) gibt es keinen Member: kein neues Depot, kein Alias.
+  const first = (identity: string): Resolved | undefined => members.find((m) => m.identity === identity);
   const stored = (securityId: number, month: string) => getSecurity(db, securityId).prices.find((x) => x.month === month);
 
   // Ids: neue Wertpapiere nur mit Vorgängen, neue Depots nur, wenn ein Vorgang sie braucht.
@@ -350,7 +368,7 @@ export function portfolioOpsOf(db: Db, portfolio: PortfolioPlan, creates: Readon
   let nextDepot = nextPortfolioId(db, 'depots');
   for (const plan of plans) {
     const member = first(plan.id);
-    if (!securityIds.has(plan.id) || member.securityId !== null || typeof member.depot !== 'string') continue;
+    if (!securityIds.has(plan.id) || member === undefined || member.securityId !== null || typeof member.depot !== 'string') continue;
     if (!plan.trades.some((t) => t.kind !== 'sell')) continue;
     const name = normalizeName(member.depot.slice('new:'.length));
     if (!depotIds.has(keyOf(name))) {
@@ -364,7 +382,7 @@ export function portfolioOpsOf(db: Db, portfolio: PortfolioPlan, creates: Readon
   const securityOps: PortfolioOp[] = [];
   for (const plan of plans) {
     if (!securityIds.has(plan.id) || !plan.id.startsWith('new:')) continue;
-    securityOps.push({ type: 'saveSecurity', securityId: securityIds.get(plan.id)!, name: plan.name, isin: null, symbol: null, excelCode: first(plan.id).code });
+    securityOps.push({ type: 'saveSecurity', securityId: securityIds.get(plan.id)!, name: plan.name, isin: null, symbol: null, excelCode: first(plan.id)?.code ?? null });
   }
   // Ein Alias, wo der Excel-Name das Wertpapier nach dem Import nicht mehr fände.
   const aliasOps: PortfolioOp[] = [];

@@ -409,3 +409,46 @@ test('a merge keeps the bridge with its trade', () => {
   history.undo();
   expect(getSecurity(db, from).marks.find((m) => m.kind === 'bridge')).toMatchObject({ tradeId: bridge.id });
 });
+
+/** 2025 mit den Wertpapieren A und B; danach eine 2026er Datei, die nur A oder die angegebenen Zeilen nennt. */
+const yearOne = (): ParsedSheet[] => [sheet('2025-01', [pos('Fonds A', null, 10, 100_000_000), pos('Fonds B', null, 5, 100_000_000)])];
+const yearTwo = (rows: ParsedPosition[] = [pos('Fonds A', null, 10, 100_000_000)]): ParsedSheet[] => [sheet('2026-01', rows)];
+const idOf = (name: string): number => listSecurities(db).find((s) => s.security.name === name)!.security.id;
+
+test('a position missing from the newer file proposes its sale, which estimate writes', () => {
+  commit(yearOne());
+  const bId = idOf('Fonds B');
+  const row = preview(yearTwo()).positions.find((p) => p.name === 'Fonds B')!.quantities.find((r) => r.side === 'sell')!;
+  expect(row).toMatchObject({ month: '2025-12', rest: 5 * S, defaultAction: null });
+  commit(yearTwo(), { portfolioDecisions: { [row.key]: 'estimate' } });
+  expect(getSecurity(db, bId).trades.find((t) => t.kind === 'sell')).toMatchObject({ quantity: 5 * S, estimated: true, transactionId: null });
+});
+
+test('leave keeps the missing sale marked, and a second import does not ask again', () => {
+  commit(yearOne());
+  const bId = idOf('Fonds B');
+  const row = preview(yearTwo()).positions.find((p) => p.name === 'Fonds B')!.quantities.find((r) => r.side === 'sell')!;
+  commit(yearTwo(), { portfolioDecisions: { [row.key]: 'leave' } });
+  expect(getSecurity(db, bId).trades.filter((t) => t.kind === 'sell')).toEqual([]);
+  expect(getSecurity(db, bId).marks).toContainEqual(expect.objectContaining({ month: '2025-12', kind: 'sold', quantity: 5 * S }));
+  expect(preview(yearTwo()).positions.flatMap((p) => p.quantities).filter((r) => r.defaultAction === null)).toEqual([]);
+  commit(yearTwo());
+  expect(getSecurity(db, bId).trades.filter((t) => t.kind === 'sell')).toEqual([]);
+});
+
+test('a row skipped in the newer file proposes no sale for its security', () => {
+  commit(yearOne());
+  const sheets = yearTwo([pos('Fonds A', null, 10, 100_000_000), pos('Fonds B', null, 5, 100_000_000)]);
+  const review = preview(sheets, { positions: { 'fonds b|': { skip: true } } });
+  expect(review.positions.map((p) => p.name)).not.toContain('Fonds B');
+  expect(review.positions.flatMap((p) => p.quantities).filter((r) => r.defaultAction === null)).toEqual([]);
+});
+
+test('a security entered by hand without Excel origin proposes no sale', () => {
+  commit(yearOne());
+  history.apply([security(9, 'Fonds C'), ...saves(db, trade('buy', '2025-06-02', 3, 30_000, { securityId: 9 }))]);
+  const review = preview(yearTwo());
+  expect(review.positions.map((p) => p.name)).not.toContain('Fonds C');
+  // Fonds B aus Excel fehlt in der Datei und hat seinen Verkauf; nur dieser darf offen sein.
+  expect(review.positions.filter((p) => p.name !== 'Fonds B').flatMap((p) => p.quantities).filter((r) => r.defaultAction === null)).toEqual([]);
+});
