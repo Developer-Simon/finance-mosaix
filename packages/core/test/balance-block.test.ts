@@ -67,3 +67,13 @@ test('a sheet without the block yields null', async () => {
   const s = (await parseWorkbook(data)).sheets[0]!;
   expect(s.balances).toBeNull();
 });
+
+test('empty merged cells below the ledger do not break the upload', async () => {
+  const data = await buildWorkbook(
+    [HEAD_MAIN, HEAD, [1, 'A', 5], END, [], at(8, 'Kontostandkontrolle:'), [...at(8, 'Giro'), null, 7]],
+    'Juni 2026',
+    ['A9:C10', 'H8:I8'],
+  );
+  const s = (await parseWorkbook(data)).sheets[0]!;
+  expect(s.balances!.map((b) => [b.name, b.cents])).toEqual([['Giro', 700]]);
+});
