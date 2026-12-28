@@ -17,3 +17,4 @@ export { rememberedCategoryId, setTransferCategory, TRANSFER_CATEGORY } from './
 export * from './analytics';
 export * from './balances';
 export * from './deposits';
+export * from './portfolio';

@@ -27,9 +27,9 @@ test('migrates a fresh database to the latest version', () => {
   expect(getSchemaVersion(db)).toBe(0);
   expect(needsMigration(db)).toBe(true);
   expect(migrate(db)).toEqual({ from: 0, to: LATEST_SCHEMA_VERSION });
-  expect(LATEST_SCHEMA_VERSION).toBe(14);
+  expect(LATEST_SCHEMA_VERSION).toBe(15);
   expect(tables()).toEqual(['account_aliases', 'accounts', 'balance_checks', 'bank_account_aliases', 'bank_accounts', 'bank_rate_changes', 'categories', 'category_mappings',
-    'deposit_aliases', 'deposit_links', 'deposit_stands', 'deposit_sum_stands', 'deposits', 'import_files', 'import_sources', 'import_tombstones', 'interest_marks', 'meta', 'opening_split', 'opening_totals', 'statement_sources', 'statements', 'suggestion_rules', 'transaction_lines', 'transactions']);
+    'deposit_aliases', 'deposit_links', 'deposit_stands', 'deposit_sum_stands', 'deposits', 'depots', 'import_files', 'import_sources', 'import_tombstones', 'interest_marks', 'meta', 'opening_split', 'opening_totals', 'securities', 'security_aliases', 'security_prices', 'statement_sources', 'statements', 'suggestion_rules', 'trades', 'transaction_lines', 'transactions']);
   expect(migrate(db)).toEqual({ from: LATEST_SCHEMA_VERSION, to: LATEST_SCHEMA_VERSION });
   expect(needsMigration(db)).toBe(false);
 });
@@ -195,4 +195,17 @@ test('the contract reference migration keeps deposits and leaves the reference e
   expect(migrate(db)).toEqual({ from: 12, to: LATEST_SCHEMA_VERSION });
   expect(db.prepare('SELECT contract_ref FROM deposits WHERE id = 1').get()).toEqual({ contract_ref: null });
   expect(JSON.stringify(getDeposit(db, 1))).toBe(before);
+});
+
+test('the portfolio migration adds empty tables and guards trades', () => {
+  for (const migration of MIGRATIONS.filter((m) => m.version <= 14)) db.exec(migration.sql);
+  db.prepare("INSERT INTO meta (key, value) VALUES ('schema_version', '14')").run();
+  expect(migrate(db)).toEqual({ from: 14, to: LATEST_SCHEMA_VERSION });
+  for (const table of ['securities', 'depots', 'trades', 'security_prices', 'security_aliases']) {
+    expect(db.prepare(`SELECT count(*) AS n FROM ${table}`).get()).toEqual({ n: 0 });
+  }
+  db.prepare("INSERT INTO securities (id, name) VALUES (1, 'A')").run();
+  // Ein Kauf braucht Betrag und Stückzahl.
+  expect(() => db.prepare("INSERT INTO trades (security_id, kind, date, quantity, source) VALUES (1, 'buy', '2026-01-01', 5, 'manual')").run()).toThrow(/CHECK/);
+  expect(() => db.prepare("INSERT INTO trades (security_id, kind, date, amount_cents, source) VALUES (1, 'buy', '2026-01-01', 5, 'manual')").run()).toThrow(/CHECK/);
 });

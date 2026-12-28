@@ -1,0 +1,38 @@
+/** Ein Stück sind 100 000 000 Einheiten, ein Euro sind 1 000 000 Kurseinheiten. */
+export const UNITS_PER_SHARE = 100_000_000;
+export const MICRO_PER_EURO = 1_000_000;
+
+export interface Security { id: number; name: string; isin: string | null; symbol: string | null; excelCode: string | null; sortOrder: number }
+export interface Depot { id: number; name: string; bankAccountId: number | null }
+
+export type TradeKind = 'open' | 'buy' | 'sell' | 'dividend' | 'split';
+export type TradeSource = 'manual' | 'excel' | 'statement' | 'note';
+/**
+ * amountCents: bezahlt (mit Gebühr) oder erhalten (nach Gebühr und Steuern). null nur bei open (Invest fehlt) und split.
+ * priceMicro: Kurs laut Beleg, nur zur Anzeige. split: neu : alt, nur bei Splits.
+ */
+export interface TradeInput {
+  securityId: number; depotId: number | null; kind: TradeKind; date: string; quantity: number; amountCents: number | null;
+  feeCents: number; priceMicro: number | null; split: { new: number; old: number } | null;
+  source: TradeSource; estimated: boolean; transactionId: number | null;
+}
+export interface Trade extends TradeInput { id: number }
+
+export type PriceSource = 'manual' | 'excel' | 'online' | 'statement';
+export interface PriceValue { micro: number; expression: string | null }
+/** value null: kein echter Kurs, nur der gemerkte Excel-Wert. */
+export interface MonthPrice { month: string; value: PriceValue | null; date: string | null; source: PriceSource; provider: string | null; excel: PriceValue | null }
+
+export interface SecurityData { security: Security; trades: Trade[]; prices: MonthPrice[] }
+
+/** Operationen auf das Depot. Neue Ids kommen vorab aus nextPortfolioId. */
+export type PortfolioOp =
+  | { type: 'saveSecurity'; securityId: number; name: string; isin: string | null; symbol: string | null; excelCode: string | null }
+  | { type: 'deleteSecurity'; securityId: number }
+  | { type: 'mergeSecurity'; fromId: number; intoId: number }
+  | { type: 'saveDepot'; depotId: number; name: string; bankAccountId: number | null }
+  | { type: 'deleteDepot'; depotId: number }
+  | { type: 'saveTrade'; tradeId: number; trade: TradeInput }
+  | { type: 'deleteTrade'; tradeId: number }
+  | { type: 'linkTrade'; tradeId: number; transactionId: number | null }
+  | { type: 'setPrice'; securityId: number; month: string; value: PriceValue | null; date: string | null; source: PriceSource; provider: string | null; excel?: PriceValue | null };
