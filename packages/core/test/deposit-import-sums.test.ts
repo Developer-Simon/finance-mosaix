@@ -46,7 +46,7 @@ const commit = (sheets: ParsedSheet[], extra: Partial<CommitRequest> = {}) => co
 /** Blatt eines Monats mit Festgeld-Block aus [Name, Cent]-Paaren. */
 const withEntries = (month: string, entries: [string, number][]): ParsedSheet => ({
   name: month, month, hidden: false, columns: [], rows: [], opening: null, issues: [],
-  balances: null,
+  balances: null, portfolio: null,
   deposits: entries.map(([name, cents], i) => ({ name, sheetRow: i + 1, cents, expression: null })),
 });
 /** Blatt mit einer Excel-Summenzeile „Raisin“. */

@@ -1,9 +1,10 @@
 import ExcelJS from 'exceljs';
 import { colToLetter } from '../import/formula';
 import { addCharts, type ChartSpec } from './charts';
-import { MONEY, writeDepositTable } from './depositTable';
+import { depositNameColumn, MONEY, writeDepositTable } from './depositTable';
 import { LABELS } from './labels';
 import { euroLiteral, excelFormulaOf } from './rows';
+import { writePortfolioTable } from './portfolioTable';
 import type { ExportCell, ExportMonth, ExportRow, YearModel } from './types';
 
 const FIRST_CAT_COL = 3;   // Spalte C
@@ -32,7 +33,12 @@ export async function writeYearWorkbook(model: YearModel): Promise<Uint8Array> {
   wb.calcProperties.fullCalcOnLoad = true;
   // Die Monatsübersicht steht vorne; die Diagramme hängen deshalb am ersten Blatt.
   const charts = writeOverview(wb, model);
-  model.months.forEach((month, index) => writeMonthSheet(wb, model, month, index));
+  // Der Kaufwert eines Monats verweist auf die Summe des Vormonatsblatts, sofern dort ein Depotblock steht.
+  let previousSum: string | null = null;
+  model.months.forEach((month, index) => {
+    const sum = writeMonthSheet(wb, model, month, index, previousSum);
+    previousSum = sum === null ? null : `${quoteSheet(month.sheetName)}!I${sum}`;
+  });
   const buffer = await wb.xlsx.writeBuffer();
   return addCharts(new Uint8Array(buffer), charts);
 }
@@ -79,7 +85,8 @@ function sizeMonthSheet(ws: ExcelJS.Worksheet, model: YearModel, month: ExportMo
   ws.getColumn(acct).width = widthFor([(month.openingAccount ?? '').length, ...month.rows.map((r) => r.account.length)], 16);
 }
 
-function writeMonthSheet(wb: ExcelJS.Workbook, model: YearModel, month: ExportMonth, index: number): void {
+/** Schreibt ein Monatsblatt; liefert die Zeile der Depot-Summe „Wert“ oder null ohne Depotblock. */
+function writeMonthSheet(wb: ExcelJS.Workbook, model: YearModel, month: ExportMonth, index: number, previousSum: string | null): number | null {
   const labels = LABELS[model.language];
   const ws = wb.addWorksheet(month.sheetName);
   const layout = layoutOf(model, month);
@@ -178,7 +185,22 @@ function writeMonthSheet(wb: ExcelJS.Workbook, model: YearModel, month: ExportMo
   ws.getCell(sums, cash).numFmt = MONEY;
   underline(ws, sums, cash);
   const next = writeBalanceBlock(ws, model, month, layout, runCash);
-  if (month.deposits.length > 0) writeDepositTable(ws, model.language, month.deposits, { row: next, cash });
+  const deposits = month.deposits.length > 0 ? writeDepositTable(ws, model.language, month.deposits, { row: next, cash }) : null;
+  if (month.portfolio === null) return null;
+  return writePortfolioTable(ws, model.language, month.portfolio, { row: portfolioRow(layout, month, next, deposits) }, previousSum);
+}
+
+/**
+ * Startzeile des Depotblocks. Liegen Kontrolle oder Festgeld so weit links, dass der Block (Spalten A bis J)
+ * nicht passt, beginnt er zwei Zeilen unter dem letzten Block; sonst in der Zeile der Kontrolle.
+ * `next` ist die Zeile nach der Kontrolle, `deposits` die nächste freie Zeile nach dem Festgeld.
+ */
+function portfolioRow(layout: MonthLayout, month: ExportMonth, next: number, deposits: number | null): number {
+  const lefts: number[] = [];
+  if (month.balances.length > 0) lefts.push(layout.cash - 2);
+  if (deposits !== null) lefts.push(depositNameColumn(layout.cash));
+  if (lefts.length === 0 || Math.min(...lefts) >= 12) return layout.check;
+  return deposits ?? next;
 }
 
 /**

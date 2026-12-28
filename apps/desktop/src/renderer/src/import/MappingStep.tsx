@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import type { Account, CategoryKind, CategoryNode } from '@mosaix/core';
-import type { AccountProposal, AccountTarget, BankTarget, CategoryTarget, DepositProposal, DepositTarget, ImportSession } from '../api/imports';
+import type {
+  AccountProposal, AccountTarget, BankTarget, CategoryTarget, DepositProposal, DepositTarget, ImportSession, PositionTarget,
+} from '../api/imports';
 import { ChoiceEditor, type Choice } from '../ledger/ChoiceEditor';
 import { categoryPath } from '../ledger/listModel';
 import { t, type MessageKey } from '../i18n';
@@ -12,6 +14,7 @@ import {
   DepositTargets, depositTargetOf, hasBlankDepositName, duplicateDepositKind, hasShortDepositSum,
 } from './DepositTargets';
 import { termsOf, type TermsDraft } from './depositTerms';
+import { PositionTargets, duplicatePosition, hasBlankPosition, positionNameProblem } from './PositionTargets';
 
 export interface SheetChoice { selected: boolean; month: string }
 /** Vom Nutzer geänderte Zuordnung; nicht geänderte Werte kommen aus dem Vorschlag der Sitzung. */
@@ -21,6 +24,8 @@ export interface Mapping {
   accounts: Record<string, AccountTarget>;
   bankAccounts: Record<string, BankTarget>;
   deposits: Record<string, DepositTarget>;
+  /** Ziele der Excel-Depot-Positionen, Positionsschlüssel → Ziel. */
+  positions: Record<string, PositionTarget>;
   /** Eingaben der Vertragsfelder neuer Festgelder. */
   terms: Record<string, TermsDraft>;
 }
@@ -250,6 +255,9 @@ export function MappingStep({
     && !hasBlankDepositName(depositValues)
     && duplicateDepositKind(depositValues) === null
     && !hasShortDepositSum(depositValues)
+    && !hasBlankPosition(session.positions, mapping.positions)
+    && !duplicatePosition(session.positions, mapping.positions)
+    && positionNameProblem(session.positions, mapping.positions, session.securityOptions, session.depotOptions) === null
     && !session.deposits.some((p) => 'create' in depositTargetOf(p, mapping.deposits)
       && termsOf(mapping.terms[p.name], termsDefaults(session, mapping, p)) === 'invalid');
 
@@ -421,6 +429,19 @@ export function MappingStep({
             drafts={mapping.terms}
             defaultsOf={(proposal) => termsDefaults(session, mapping, proposal)}
             onTerms={(name, draft) => onMapping({ ...mapping, terms: { ...mapping.terms, [name]: draft } })}
+          />
+        </section>
+      )}
+
+      {session.positions.length > 0 && (
+        <section className="import-card">
+          <h2>{t('import.positions')}</h2>
+          <PositionTargets
+            proposals={session.positions}
+            chosen={mapping.positions}
+            securities={session.securityOptions}
+            depots={session.depotOptions}
+            onPick={(key, target) => onMapping({ ...mapping, positions: { ...mapping.positions, [key]: target } })}
           />
         </section>
       )}

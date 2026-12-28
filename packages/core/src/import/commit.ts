@@ -23,6 +23,9 @@ import { carriedOf, sumChoiceOf, sumOpsOf } from './depositSums';
 import type { DepositDiffRow, DepositTarget } from './depositReconcile';
 import type { DiffAction, DiffRow, LinkAction, RowAction, SheetDiff } from './reconcile';
 import type { ParsedSheet, ParsedWorkbook } from './types';
+import { assertPortfolioReady, planPortfolio, portfolioOpsOf } from './portfolioImport';
+import type { PositionTarget } from './portfolioImport';
+import type { PortfolioAction } from './portfolioReconcile';
 
 export interface SheetSelection { name: string; month: string }          // month überschreibt/ersetzt die Erkennung
 export interface CommitRequest {
@@ -35,8 +38,10 @@ export interface CommitRequest {
   decisions: Record<string, RowAction>;       // DiffRow.key → Aktion; fehlende → defaultAction
   depositKinds?: Record<string, StandKind>;    // DepositDiffRow.key → Einordnung; fehlende → Vorschlag
   depositAssignments?: Record<string, number>; // DepositDiffRow.key (Summenzeile) → Festgeld, dem die Differenz gehört
+  positions?: Record<string, PositionTarget>;  // PositionProposal.key → Ziel; fehlende → Vorschlag
+  portfolioDecisions?: Record<string, PortfolioAction>; // Schlüssel des Depot-Abgleichs → Entscheidung; fehlende → Vorgabe
 }
-export interface CommitResult { created: number; updated: number; deleted: number; ignored: number; skipped: number; balances: number; deposits: number; backupFile: string; canUndo: boolean; canRedo: boolean }
+export interface CommitResult { created: number; updated: number; deleted: number; ignored: number; skipped: number; balances: number; deposits: number; trades: number; prices: number; backupFile: string; canUndo: boolean; canRedo: boolean }
 
 const selectSheets = (workbook: ParsedWorkbook, selections: SheetSelection[]): ParsedSheet[] =>
   selections.map((selection) => {
@@ -70,7 +75,7 @@ export function buildMappingContext(
   return { columns, accounts };
 }
 
-interface Plan { ctx: MappingContext; diffs: SheetDiff[]; sheets: ParsedSheet[]; banks: Record<string, BankTarget>; deposits: Record<string, DepositTarget> }
+export interface Plan { ctx: MappingContext; diffs: SheetDiff[]; sheets: ParsedSheet[]; banks: Record<string, BankTarget>; deposits: Record<string, DepositTarget> }
 
 const keyOf = (name: string): string => name.trim().toLowerCase();
 
@@ -176,7 +181,7 @@ function routeSavings(
   return { sheets: routed, banks };
 }
 
-function planImport(
+export function planImport(
   db: Db, req: Pick<CommitRequest, 'sheets' | 'workbook' | 'columns' | 'accounts' | 'bankAccounts' | 'deposits'>,
 ): Plan {
   const selected = selectSheets(req.workbook, req.sheets);
@@ -318,7 +323,7 @@ function accountIdOf(ctx: MappingContext, created: Map<string, number>, name: st
 const isLinkAction = (action: RowAction | null): action is LinkAction => typeof action === 'string' && action.startsWith('link:');
 const linkIdOf = (action: LinkAction): number => Number(action.slice('link:'.length));
 
-function actionOf(
+export function actionOf(
   row: { key: string; defaultAction: RowAction | null; allowed: DiffAction[]; links?: { transactionId: number }[] },
   decisions: Record<string, RowAction>,
 ): RowAction {
@@ -514,6 +519,8 @@ export function commitImport(db: Db, history: LedgerHistory, backup: () => strin
   const depositActions: DepositAction[] = plan.diffs.flatMap((diff) => diff.deposits.map((row) => ({ row, action: actionOf(row, req.decisions), month: diff.month })));
 
   checkDepositWrites(depositActions, plan.deposits, req.depositAssignments ?? {});
+  const portfolio = planPortfolio(db, req);
+  assertPortfolioReady(portfolio);
 
   // 2. Sicherung vor jeder Übernahme.
   const backupFile = backup();
@@ -618,6 +625,8 @@ export function commitImport(db: Db, history: LedgerHistory, backup: () => strin
 
   const ops: LedgerOp[] = [];
   const counts = { created: 0, updated: 0, deleted: 0, ignored: 0, skipped: 0 };
+  // Index unter den Creates des Batches je Abgleichszeile, für Verweise aus dem Depot.
+  const creates = new Map<string, number>();
   for (const { row, action, sheet } of actions) {
     const excel = row.excel ? resolveCanon(row.excel, categoryIds, accountIds) : null;
     const lastImported = excel ? canonKey(excel) : '';
@@ -633,6 +642,7 @@ export function commitImport(db: Db, history: LedgerHistory, backup: () => strin
     switch (kind) {
       case 'add':
         // Bei einer offenen Korrektur entsteht trotz transactionId eine neue Buchung.
+        creates.set(row.key, creates.size);
         ops.push({ type: 'create', source, input: inputFromExcel(excel!, row.month, null) });
         counts.created++;
         break;
@@ -659,7 +669,8 @@ export function commitImport(db: Db, history: LedgerHistory, backup: () => strin
     }
   }
   const depositPlan = depositOpsOf(db, plan, depositActions, req.depositAssignments ?? {}, req.depositKinds);
-  const result = history.apply([...ops, ...stateOps, ...depositPlan.ops]);
+  const portfolioPlan = portfolioOpsOf(db, portfolio, creates);
+  const result = history.apply([...ops, ...stateOps, ...depositPlan.ops, ...portfolioPlan.ops]);
 
   return {
     created: result.created.length,
@@ -669,6 +680,8 @@ export function commitImport(db: Db, history: LedgerHistory, backup: () => strin
     skipped: counts.skipped,
     balances,
     deposits: depositPlan.count,
+    trades: portfolioPlan.trades,
+    prices: portfolioPlan.prices,
     backupFile,
     canUndo: history.canUndo,
     canRedo: history.canRedo,

@@ -245,7 +245,11 @@ export class LedgerHistory {
           applyDepositOp(db, op);
         }
       }
-      for (const op of portfolioOps) applyPortfolioOp(db, op);
+      for (const op of portfolioOps) {
+        // Verweise auf Buchungen des Batches erst hier: die Buchungen existieren jetzt.
+        if (op.type === 'linkNewTrade') applyPortfolioOp(db, { type: 'linkTrade', tradeId: op.tradeId, transactionId: created[op.create]! });
+        else applyPortfolioOp(db, op);
+      }
       if (portfolioOps.length > 0) assertPortfolio(db, portfolioIds.securityIds);
       const touched = unique([...affected, ...created]);
       const after = snapshot(db, closure(db, touched));

@@ -48,7 +48,7 @@ function sheetOf(lines: ExcelLine[]): ParsedSheet {
       sheetRow: i + 2, excelNr: line.nr, text: line.text, account: 'Giro', totalCents: null, remainderCol: null,
       cells: [{ col: 1, cents: line.cents, kind: 'value', expression: null, linkTo: null, warning: null }],
     })),
-    opening: null, issues: [], balances: null, deposits: null,
+    opening: null, issues: [], balances: null, deposits: null, portfolio: null,
   };
 }
 

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Account, CategoryNode } from '@mosaix/core';
-import type { RowAction, ImportSession, ImportsApi, CommitBody, PreviewBody, SheetDiff } from '../api/imports';
+import type { RowAction, ImportSession, ImportsApi, CommitBody, PortfolioAction, PortfolioReview, PreviewBody, SheetDiff } from '../api/imports';
 import type { LedgerApi } from '../api/ledger';
 import { errorText, t, useLocale, type MessageKey } from '../i18n';
 import { FileStep } from './FileStep';
@@ -9,21 +9,28 @@ import {
 } from './MappingStep';
 import { resolveBankTargets } from './BankTargets';
 import { depositTargetOf } from './DepositTargets';
+import { positionTargetOf } from './PositionTargets';
 import { termsOf } from './depositTerms';
 import { CommitStep } from './CommitStep';
+import { PortfolioStep } from './PortfolioStep';
 import { ReviewStep } from './ReviewStep';
 import { Steps } from '../ui/Steps';
 import { useScrollTop } from '../ui/useScrollTop';
 import type { ScreenId } from '../shell/nav';
 
-type Step = 'file' | 'sheets' | 'review' | 'commit';
+type Step = 'file' | 'sheets' | 'review' | 'portfolio' | 'commit';
 
 const STEPS: readonly MessageKey[] = ['import.step.file', 'import.step.sheets', 'import.step.review', 'import.step.commit'];
-const STEP_INDEX: Record<Step, number> = { file: 0, sheets: 1, review: 2, commit: 3 };
+/** Mit Excel-Depot steht „Depot“ zwischen Abgleich und Übernehmen. */
+const STEPS_WITH_PORTFOLIO: readonly MessageKey[] = [
+  'import.step.file', 'import.step.sheets', 'import.step.review', 'import.step.portfolio', 'import.step.commit',
+];
+// Übernehmen ist immer der letzte Schritt; sein Index richtet sich nach der Schrittleiste.
+const STEP_INDEX: Record<Step, number> = { file: 0, sheets: 1, review: 2, portfolio: 3, commit: 3 };
 
 type DepositKind = NonNullable<CommitBody['depositKinds']>[string];
 
-const EMPTY_MAPPING: Mapping = { sheets: {}, columns: {}, accounts: {}, bankAccounts: {}, deposits: {}, terms: {} };
+const EMPTY_MAPPING: Mapping = { sheets: {}, columns: {}, accounts: {}, bankAccounts: {}, deposits: {}, positions: {}, terms: {} };
 
 /** Vorbelegte Entscheidungen: jede Buchung und jeder Kontostand mit Standardaktion; Konflikte bleiben offen. */
 function defaultDecisions(diffs: SheetDiff[]): Record<string, RowAction> {
@@ -34,6 +41,22 @@ function defaultDecisions(diffs: SheetDiff[]): Record<string, RowAction> {
     }
   }
   return out;
+}
+
+/**
+ * Depot-Ziele und Depot-Entscheidungen für die Depot-Prüfung und das Übernehmen; ohne Excel-Depot fehlen beide Felder.
+ * Die Vorschau bekommt sie nie: /preview lehnt sie mit 400 ab.
+ */
+function positionsBody(
+  session: ImportSession,
+  mapping: Mapping,
+  portfolioDecisions: Record<string, PortfolioAction>,
+): Pick<CommitBody, 'positions' | 'portfolioDecisions'> {
+  if (session.positions.length === 0) return {};
+  return {
+    positions: Object.fromEntries(session.positions.map((p) => [p.key, positionTargetOf(p, mapping.positions)])),
+    portfolioDecisions,
+  };
 }
 
 /** Anfrage für die Vorschau aus der Sitzung und der aktuellen Zuordnung. */
@@ -76,6 +99,10 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
   const [decisions, setDecisions] = useState<Record<string, RowAction>>({});
   const [depositKinds, setDepositKinds] = useState<Record<string, DepositKind>>({});
   const [assignments, setAssignments] = useState<Record<string, number>>({});
+  const [portfolio, setPortfolio] = useState<PortfolioReview | null>(null);
+  const [portfolioDecisions, setPortfolioDecisions] = useState<Record<string, PortfolioAction>>({});
+  // Nummer der letzten Depot-Anfrage: Antworten älterer Anfragen werden verworfen.
+  const portfolioSeq = useRef(0);
 
   useEffect(() => {
     let alive = true;
@@ -97,12 +124,48 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
 
   const root = useScrollTop<HTMLDivElement>(step);
   const rows = useMemo(() => (session ? accountRows(session.accounts, accounts) : []), [session, accounts]);
+  const hasPortfolio = (session?.positions.length ?? 0) > 0;
+  const steps = hasPortfolio ? STEPS_WITH_PORTFOLIO : STEPS;
+
+  /** Depot-Entscheidungen verwerfen; eine laufende Anfrage darf danach nichts mehr setzen. */
+  function resetPortfolio() {
+    portfolioSeq.current++;
+    setPortfolio(null);
+    setPortfolioDecisions({});
+  }
+
+  /** Vollständige Anfrage aus der Sitzung, der Zuordnung und den Entscheidungen; für Depot-Prüfung und Übernehmen. */
+  function bodyOf(current: ImportSession, depot: Record<string, PortfolioAction>): CommitBody {
+    return {
+      ...previewBody(current, mapping, rows, accounts),
+      ...positionsBody(current, mapping, depot),
+      decisions,
+      depositKinds,
+      depositAssignments: assignments,
+    };
+  }
+
+  /** Rechnet den Depot-Abgleich neu. Nur die Antwort auf die letzte Anfrage bleibt stehen. */
+  async function fetchPortfolio(current: ImportSession, depot: Record<string, PortfolioAction>) {
+    const seq = ++portfolioSeq.current;
+    setBusy(true);
+    setError(null);
+    try {
+      const review = await api.portfolio(current.importId, bodyOf(current, depot));
+      if (seq === portfolioSeq.current) setPortfolio(review);
+    } catch (err) {
+      if (seq === portfolioSeq.current) setError(errorText(err));
+    } finally {
+      if (seq === portfolioSeq.current) setBusy(false);
+    }
+  }
 
   function onUploaded(next: ImportSession) {
     setSession(next);
     setMapping(EMPTY_MAPPING);
     setDiffs(null);
     setError(null);
+    resetPortfolio();
     setStep('sheets');
   }
 
@@ -116,12 +179,35 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
       setDecisions(defaultDecisions(result.sheets));
       setDepositKinds({});
       setAssignments({});
+      resetPortfolio();
       setStep('review');
     } catch (err) {
       setError(errorText(err));
     } finally {
       setBusy(false);
     }
+  }
+
+  /** „Weiter“ im Abgleich: mit Excel-Depot zuerst die Depot-Prüfung, die sofort rechnet. */
+  function onReviewNext() {
+    if (!session) return;
+    if (!hasPortfolio) {
+      setStep('commit');
+      return;
+    }
+    setStep('portfolio');
+    void fetchPortfolio(session, portfolioDecisions);
+  }
+
+  function onPortfolioDecide(key: string, action: PortfolioAction) {
+    onPortfolioDecideMany({ [key]: action });
+  }
+
+  function onPortfolioDecideMany(many: Record<string, PortfolioAction>) {
+    if (!session) return;
+    const next = { ...portfolioDecisions, ...many };
+    setPortfolioDecisions(next);
+    void fetchPortfolio(session, next);
   }
 
   function onAnotherFile() {
@@ -131,6 +217,7 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
     setDiffs(null);
     setDecisions({});
     setError(null);
+    resetPortfolio();
     setStep('file');
   }
 
@@ -144,7 +231,7 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
 
   return (
     <div className="import" ref={root}>
-      <Steps steps={STEPS} current={STEP_INDEX[step]} />
+      <Steps steps={steps} current={step === 'commit' ? steps.length - 1 : STEP_INDEX[step]} />
 
       {step === 'file' && <FileStep api={api} bookId={bookId} onUploaded={onUploaded} initialFile={initialFile} />}
       {step === 'sheets' && session && (
@@ -172,16 +259,35 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
           onKind={(key, kind) => setDepositKinds((prev) => ({ ...prev, [key]: kind }))}
           assignments={assignments}
           onAssign={(key, depositId) => setAssignments((prev) => ({ ...prev, [key]: depositId }))}
+          onNext={onReviewNext}
+        />
+      )}
+      {step === 'portfolio' && portfolio && (
+        <PortfolioStep
+          review={portfolio}
+          decisions={portfolioDecisions}
+          busy={busy}
+          error={error}
+          onDecide={onPortfolioDecide}
+          onDecideMany={onPortfolioDecideMany}
+          onBack={() => setStep('review')}
           onNext={() => setStep('commit')}
         />
+      )}
+      {step === 'portfolio' && !portfolio && (
+        <div className="import-actions">
+          {error && <p className="import-error" role="alert">{error}</p>}
+          <button type="button" className="btn" onClick={() => setStep('review')}>{t('import.back')}</button>
+        </div>
       )}
       {step === 'commit' && session && diffs && (
         <CommitStep
           api={api}
           session={session}
-          body={{ ...previewBody(session, mapping, rows, accounts), decisions, depositKinds, depositAssignments: assignments }}
+          body={bodyOf(session, portfolioDecisions)}
           diffs={diffs}
           decisions={decisions}
+          portfolio={hasPortfolio ? portfolio : null}
           bookId={bookId}
           onNavigate={onNavigate}
           onAnother={onAnotherFile}

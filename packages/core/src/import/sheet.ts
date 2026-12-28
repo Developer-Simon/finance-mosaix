@@ -3,6 +3,7 @@ import { parseAmountInput } from '../money';
 import { Fraction } from '../money/fraction';
 import { LABELS } from '../export/labels';
 import { parseBalanceBlock, parseDepositBlock } from './balanceBlock';
+import { parsePortfolioBlock } from './portfolioBlock';
 import {
   colToLetter,
   evaluateFormula,
@@ -454,6 +455,7 @@ export function parseSheet(ws: Worksheet): ParsedSheet | { skipped: 'no_ledger' 
   }
   const balances = parseBalanceBlock(ws, bilanz ?? headerRow + 1, issues);
   const deposits = parseDepositBlock(ws, bilanz ?? headerRow + 1, issues);
+  const portfolio = parsePortfolioBlock(ws, bilanz ?? headerRow + 1, issues);
   issues.sort((a, b) => (a.sheetRow ?? 0) - (b.sheetRow ?? 0) || (a.col ?? 0) - (b.col ?? 0));
 
   return {
@@ -466,5 +468,6 @@ export function parseSheet(ws: Worksheet): ParsedSheet | { skipped: 'no_ledger' 
     issues,
     balances,
     deposits,
+    portfolio,
   };
 }

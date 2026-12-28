@@ -18,6 +18,12 @@ import { createTransaction, getTransaction, listTransactions } from '../src/ledg
 import { standAt } from '../src/deposits/calc';
 import { listDeposits } from '../src/deposits/store';
 import type { DepositTerms } from '../src/deposits/types';
+import { previewPortfolio } from '../src/import/portfolioImport';
+import type { PortfolioAction } from '../src/import/portfolioReconcile';
+import { holdingAt, priceAt } from '../src/portfolio/calc';
+import { listSecurities } from '../src/portfolio/store';
+import { price, saves, security, trade } from './portfolio-helpers';
+import type { PortfolioOp } from '../src/portfolio/types';
 
 const freshBook = () => {
   const db: Db = openDatabase(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mosaix-roundtrip-')), 'b.db'), null);
@@ -340,4 +346,95 @@ test('an exported year fills a new book with the same stands', async () => {
   const fresh = freshBook();
   commitImport(fresh.db, fresh.history, fresh.backups.fn, allSheets(await parseWorkbook(data), data));
   for (const month of months2026) expect(totalStand(fresh.db, month)).toBe(totalStand(source.db, month));
+});
+
+// ---- Depot im Round-Trip ----
+
+/** Kurs aus dem Excel: der Import hat ihn geschrieben, die Excel-Spalte kennt ihn. */
+const excelPrice = (securityId: number, month: string, euro: number): PortfolioOp => ({
+  ...(price(securityId, month, euro) as Extract<PortfolioOp, { type: 'setPrice' }>),
+  source: 'excel', excel: { micro: euro * 1_000_000, expression: null },
+});
+
+/** Buch mit zwei Wertpapieren: Anfangsbestand, Neukauf, Teilverkauf, vollständiger Verkauf und ein fortgeschriebener Kurs. */
+const portfolioBook = () => {
+  const built = freshBook();
+  built.history.apply([
+    security(1, 'Welt ETF', { isin: 'IE00B4L5Y983' }),
+    security(2, 'Muster AG', { symbol: 'MUS' }),
+    excelPrice(1, '2026-01', 90), excelPrice(1, '2026-02', 102),
+    excelPrice(2, '2026-01', 50), excelPrice(2, '2026-02', 55),
+    ...saves(built.db,
+      trade('open', '2026-01-01', 10, 900_00),
+      trade('buy', '2026-02-10', 5, 510_00),
+      trade('sell', '2026-03-10', 4, 440_00),
+      trade('buy', '2026-01-10', 4, 200_00, { securityId: 2 }),
+      trade('sell', '2026-03-10', 4, 260_00, { securityId: 2 }),
+    ),
+  ]);
+  return built;
+};
+
+const byName = (db: Db) => listSecurities(db).sort((a, b) => (a.security.name < b.security.name ? -1 : 1));
+
+test.each(['de', 'en'] as const)('the portfolio survives export and import (%s)', async (language) => {
+  const source = portfolioBook();
+  const { data } = await exportYear(source.db, { year: 2026, withBookings: true, language });
+  const workbook = await parseWorkbook(data);
+  expect(workbook.sheets.flatMap((s) => s.issues)).toEqual([]);
+  const review = previewPortfolio(source.db, allSheets(workbook, data));
+  const rows = review.positions.flatMap((p) => [...p.quantities, ...p.prices]);
+  expect(rows.filter((row) => row.defaultAction === null)).toEqual([]);
+  expect(review.trades).toBe(0);
+  expect(review.prices).toBe(0);
+  // Der fortgeschriebene Kurs bleibt fortgeschrieben, auch nach dem Export.
+  const welt = byName(source.db).find((d) => d.security.name === 'Welt ETF')!;
+  expect(priceAt(welt.trades, welt.prices, '2026-03')).toMatchObject({ micro: 102_000_000, kind: 'carried' });
+});
+
+test('an exported year opens an empty book with the same holdings', async () => {
+  const source = portfolioBook();
+  const { data } = await exportYear(source.db, { year: 2026, withBookings: true, language: 'de' });
+  const fresh = freshBook();
+  const request = allSheets(await parseWorkbook(data), data);
+  const review = previewPortfolio(fresh.db, request);
+  const rows = review.positions.flatMap((p) => [...p.quantities, ...p.prices]);
+  const portfolioDecisions = Object.fromEntries([
+    ...rows.map((row) => [row.key, row.defaultAction ?? 'estimate']),
+    ...review.positions.flatMap((p) => (p.openingMove === null ? [] : [[p.openingMove.key, 'reset']])),
+  ]) as Record<string, PortfolioAction>;
+  commitImport(fresh.db, fresh.history, fresh.backups.fn, { ...request, portfolioDecisions });
+  const holdings = (db: Db) => byName(db).map((d) => ({
+    name: d.security.name,
+    quantities: months2026.map((month) => holdingAt(d.trades, d.prices, month).quantity),
+  }));
+  expect(holdings(fresh.db)).toEqual(holdings(source.db));
+});
+
+test('the ledger part of the export does not depend on the portfolio', async () => {
+  const plain = depositBook();
+  const withDepot = depositBook();
+  withDepot.history.apply([
+    security(1, 'Welt ETF'), excelPrice(1, '2026-01', 90),
+    ...saves(withDepot.db, trade('open', '2026-01-01', 10, 900_00)),
+  ]);
+  const ledgerOf = async (db: Db) => (await parseWorkbook((await exportYear(db, { year: 2026, withBookings: true, language: 'de' })).data))
+    .sheets.map((s) => ({ name: s.name, rows: s.rows, opening: s.opening, balances: s.balances, deposits: s.deposits, issues: s.issues }));
+  expect(await ledgerOf(withDepot.db)).toEqual(await ledgerOf(plain.db));
+});
+
+test('manual prices that the export carries re-import without a price write', async () => {
+  const built = freshBook();
+  built.history.apply([
+    security(1, 'Welt ETF'), price(1, '2026-01', 90), price(1, '2026-02', 102),
+    ...saves(built.db, trade('open', '2026-01-01', 10, 900_00)),
+  ]);
+  const { data } = await exportYear(built.db, { year: 2026, withBookings: true, language: 'de' });
+  const request = allSheets(await parseWorkbook(data), data);
+  const review = previewPortfolio(built.db, request);
+  expect(review.trades).toBe(0);
+  expect(review.prices).toBe(0);
+  const result = commitImport(built.db, built.history, built.backups.fn, request);
+  expect(result.prices).toBe(0);
+  expect(byName(built.db)[0]!.prices.find((x) => x.month === '2026-01')).toMatchObject({ source: 'manual', value: { micro: 90_000_000, expression: null } });
 });

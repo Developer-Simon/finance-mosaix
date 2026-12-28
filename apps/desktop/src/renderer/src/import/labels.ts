@@ -56,6 +56,8 @@ const ISSUE_KEYS: Record<SheetIssue['code'], MessageKey> = {
   formula_no_value: 'import.issue.formula_no_value',
   not_a_number: 'import.issue.not_a_number',
   balance_duplicate: 'import.issue.balance_duplicate',
+  position_duplicate: 'import.issue.position_duplicate',
+  portfolio_header: 'import.issue.portfolio_header',
 };
 
 /** Spaltenbuchstabe zu einer 1-basierten Spaltennummer (1 → A, 27 → AA). */

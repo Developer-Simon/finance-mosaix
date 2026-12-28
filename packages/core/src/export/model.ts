@@ -3,6 +3,8 @@ import { expectedBankAccounts } from '../balances/report';
 import type { Db } from '../db/database';
 import { depositMonthRow } from '../deposits/monthRow';
 import { listDeposits } from '../deposits/store';
+import { portfolioTable } from '../portfolio/monthTable';
+import { listSecurities } from '../portfolio/store';
 import type { Transaction } from '../ledger/types';
 import { exportColumns } from './columns';
 import { exportFileName, monthSheetName } from './labels';
@@ -106,6 +108,12 @@ export function buildYearModel(db: Db, opts: ExportOptions): YearModel {
   // Festgelder einmal laden, je Monat die Zeile berechnen
   const deposits = withBookings ? listDeposits(db) : [];
   // Kontostände je Monat: nur die erwarteten Bankkonten des Monats, ohne Stand null
+  // Depot: nur mit Buchungen, bis zum letzten Monat mit Buchung, Vorgang oder Kurs im Buch
+  const securities = withBookings ? listSecurities(db) : [];
+  const lastMonth = (db.prepare(`SELECT MAX(m) AS m FROM (
+      SELECT substr(date, 1, 7) AS m FROM transactions
+      UNION ALL SELECT substr(date, 1, 7) FROM trades
+      UNION ALL SELECT month FROM security_prices)`).get() as { m: string | null }).m;
   const checkOf = db.prepare('SELECT amount_cents AS cents, expression FROM balance_checks WHERE bank_account_id = ? AND month = ?');
   const months: ExportMonth[] = [];
   for (let i = 0; i < 12; i++) {
@@ -140,6 +148,7 @@ export function buildYearModel(db: Db, opts: ExportOptions): YearModel {
         const row = depositMonthRow(d, month);
         return row === null ? [] : [row];
       }),
+      portfolio: lastMonth !== null && month <= lastMonth ? portfolioTable(securities, month) : null,
     });
   }
 

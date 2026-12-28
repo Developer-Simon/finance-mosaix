@@ -23,7 +23,15 @@ export interface PriceValue { micro: number; expression: string | null }
 /** value null: kein echter Kurs, nur der gemerkte Excel-Wert. */
 export interface MonthPrice { month: string; value: PriceValue | null; date: string | null; source: PriceSource; provider: string | null; excel: PriceValue | null }
 
-export interface SecurityData { security: Security; trades: Trade[]; prices: MonthPrice[] }
+/**
+ * Vom Excel-Import gemerkt. quantity: bewusst gelassene Stückzahl. sold: der Verkauf dieser Stückzahl wurde gelassen.
+ * seen: Stückzahl im gelesenen Blatt. bridge: Der Bestand ab diesem Monat steht fest; tradeId ist der geschätzte Vorgang,
+ * der ihn ausgleicht, null ohne Ausgleich oder nach einer Änderung von Hand. loose: geschätzter Vorgang (tradeId) hinter
+ * einer Lücke zwischen den Blättern; liest ein späterer Import die Lücke, wird er zum Ausgleich dieses Monats.
+ */
+export interface ExcelMark { month: string; kind: 'quantity' | 'sold' | 'seen' | 'bridge' | 'loose'; quantity: number; tradeId?: number | null }
+
+export interface SecurityData { security: Security; trades: Trade[]; prices: MonthPrice[]; marks: ExcelMark[] }
 
 /** Operationen auf das Depot. Neue Ids kommen vorab aus nextPortfolioId. */
 export type PortfolioOp =
@@ -35,4 +43,8 @@ export type PortfolioOp =
   | { type: 'saveTrade'; tradeId: number; trade: TradeInput }
   | { type: 'deleteTrade'; tradeId: number }
   | { type: 'linkTrade'; tradeId: number; transactionId: number | null }
-  | { type: 'setPrice'; securityId: number; month: string; value: PriceValue | null; date: string | null; source: PriceSource; provider: string | null; excel?: PriceValue | null };
+  | { type: 'setPrice'; securityId: number; month: string; value: PriceValue | null; date: string | null; source: PriceSource; provider: string | null; excel?: PriceValue | null }
+  | { type: 'setExcelMark'; securityId: number; month: string; kind: ExcelMark['kind']; quantity: number | null; tradeId?: number | null }
+  | { type: 'setSecurityAlias'; securityId: number; name: string; code: string | null }
+  // create = Index unter den create-Operationen des Batches, wie bei linkNewBooking.
+  | { type: 'linkNewTrade'; tradeId: number; create: number };

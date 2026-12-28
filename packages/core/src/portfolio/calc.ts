@@ -121,6 +121,18 @@ export function holdingAt(trades: readonly Trade[], prices: readonly MonthPrice[
   };
 }
 
+/** Stückzahl vor Beginn von `month`, ohne Prüfung der Deckung; darf negativ sein. */
+export function quantityBefore(trades: readonly Trade[], month: string): number {
+  let quantity = 0;
+  for (const t of sortTrades(trades)) {
+    if (t.date.slice(0, 7) >= month) break;
+    if (t.kind === 'open' || t.kind === 'buy') quantity += t.quantity;
+    else if (t.kind === 'sell') quantity -= t.quantity;
+    else if (t.split) quantity = Math.sign(quantity) * mulDiv(Math.abs(quantity), t.split.new, t.split.old);
+  }
+  return quantity;
+}
+
 /** Prüft alle Verkäufe eines Wertpapiers. */
 export function assertCovered(trades: readonly Trade[]): void {
   holdingAt(trades, [], '9999-12');

@@ -71,7 +71,7 @@ const stand = (depositId: number, month: string, value: number | null, excel: nu
 /** Blatt eines Monats mit Festgeld-Block; entries null = kein Block. */
 const sheet = (month: string, entries: [string, number][] | null): ParsedSheet => ({
   name: month, month, hidden: false, columns: [], rows: [], opening: null, issues: [],
-  balances: null,
+  balances: null, portfolio: null,
   deposits: entries === null ? null : entries.map(([name, cents], i) => ({ name, sheetRow: i + 1, cents, expression: null })),
 });
 

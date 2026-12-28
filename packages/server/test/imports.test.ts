@@ -177,3 +177,29 @@ test('a sum row lists its contracts and takes an assignment, read back over HTTP
   const done = await req(app, 'POST', `/api/books/${id}/imports/${session.importId}/commit`, { ...body, depositAssignments: { [row.key]: a } });
   expect(done.statusCode).toBe(200);
 });
+
+test('the portfolio preview lists the positions of SampleDE, and the commit reports trades and prices', async () => {
+  const app = await make();
+  const id = await book(app);
+  const session = (await upload(app, id)).json();
+  expect(session.positions).toHaveLength(19);
+  const sel = { sheets: [{ name: 'Juni 2026', month: '2026-06' }], columns: {}, accounts: {} };
+  const url = `/api/books/${id}/imports/${session.importId}`;
+  const review = await req(app, 'POST', `${url}/portfolio`, { ...sel, decisions: {} });
+  expect(review.statusCode).toBe(200);
+  expect(review.json().positions).toHaveLength(19);
+  expect(review.json().positions.every((p: { opening: unknown }) => p.opening !== null)).toBe(true);
+  const done = (await req(app, 'POST', `${url}/commit`, { ...sel, decisions: {} })).json();
+  expect(done).toMatchObject({ trades: 19, prices: 19 });
+});
+
+test('unknown portfolio actions are rejected with 400, unknown sessions with import_not_found', async () => {
+  const app = await make();
+  const id = await book(app);
+  const session = (await upload(app, id)).json();
+  const sel = { sheets: [{ name: 'Juni 2026', month: '2026-06' }], columns: {}, accounts: {} };
+  const bad = await req(app, 'POST', `/api/books/${id}/imports/${session.importId}/portfolio`, { ...sel, decisions: {}, portfolioDecisions: { x: 'nope' } });
+  expect(bad.statusCode).toBe(400);
+  const missing = await req(app, 'POST', `/api/books/${id}/imports/unknown/portfolio`, { ...sel, decisions: {} });
+  expect(missing.json().error).toBe('import_not_found');
+});

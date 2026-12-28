@@ -80,7 +80,7 @@ const session = {
 const body: CommitBody = { sheets: [], columns: {}, accounts: {}, bankAccounts: {}, deposits: {}, decisions };
 
 const result: CommitResult = {
-  created: 1, updated: 1, deleted: 0, ignored: 1, skipped: 0, balances: 0, deposits: 0,
+  created: 1, updated: 1, deleted: 0, ignored: 1, skipped: 0, balances: 0, deposits: 0, trades: 0, prices: 0,
   backupFile: 'backup.db', canUndo: true, canRedo: false,
 };
 
