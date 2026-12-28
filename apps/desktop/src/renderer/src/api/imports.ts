@@ -15,6 +15,9 @@ import type {
   DiffAction,
   DiffLink,
   LinkAction,
+  PortfolioReview,
+  PositionReview,
+  PositionTarget,
   RowAction,
   DiffRow,
   DiffStatus,
@@ -44,6 +47,9 @@ export type {
   DiffAction,
   DiffLink,
   LinkAction,
+  PortfolioReview,
+  PositionReview,
+  PositionTarget,
   RowAction,
   DiffRow,
   DiffStatus,
@@ -52,6 +58,12 @@ export type {
   SheetIssue,
   SkippedSheet,
 };
+
+// Aus den Depot-Zeilen abgeleitet, weil der Core diese Typen nicht über @mosaix/core/import exportiert.
+export type PortfolioAction = NonNullable<PositionReview['quantities'][number]['defaultAction']>;
+export type QuantityRow = PositionReview['quantities'][number];
+export type PriceRow = PositionReview['prices'][number];
+export type OpeningMove = NonNullable<PositionReview['openingMove']>;
 
 /** Antwort auf den Upload: Blätter mit Hinweisen, Vorschläge für Spalten und Konten. */
 export interface ImportSession {
@@ -76,10 +88,14 @@ export interface PreviewBody {
   accounts: Record<string, AccountTarget>;
   bankAccounts: Record<string, BankTarget>;
   deposits: Record<string, DepositTarget>;
+  /** Ziele der Excel-Depot-Positionen; fehlen sie, gilt der Vorschlag. */
+  positions?: Record<string, PositionTarget>;
 }
 
 export interface CommitBody extends PreviewBody {
   decisions: Record<string, RowAction>;
+  /** Entscheidungen des Depot-Abgleichs, Zeilenschlüssel → Aktion. */
+  portfolioDecisions?: Record<string, PortfolioAction>;
   /** Zuordnung der Summenzeilen: Zeilenschlüssel → Festgeld, dem die Differenz gehört. */
   depositAssignments?: Record<string, number>;
   /** Einordnung geänderter Festgeld-Stände; fehlende Schlüssel nehmen den Vorschlag. */
@@ -89,6 +105,7 @@ export interface CommitBody extends PreviewBody {
 export interface ImportsApi {
   upload(file: File, onProgress?: (fraction: number) => void): Promise<ImportSession>;
   preview(importId: string, body: PreviewBody): Promise<{ sheets: SheetDiff[] }>;
+  portfolio(importId: string, body: CommitBody): Promise<PortfolioReview>;
   commit(importId: string, body: CommitBody): Promise<CommitResult>;
   discard(importId: string): Promise<void>;
 }
@@ -127,6 +144,8 @@ export function createImportsApi(conn: Connection, request: Request, bookId: str
       }),
     preview: (importId, body) =>
       request<{ sheets: SheetDiff[] }>('POST', `${base}/${encodeURIComponent(importId)}/preview`, body),
+    portfolio: (importId, body) =>
+      request<PortfolioReview>('POST', `${base}/${encodeURIComponent(importId)}/portfolio`, body),
     commit: (importId, body) =>
       request<CommitResult>('POST', `${base}/${encodeURIComponent(importId)}/commit`, body),
     discard: async (importId) => {
