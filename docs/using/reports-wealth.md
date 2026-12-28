@@ -47,7 +47,7 @@ The period stays where it is while you hover over or click in the chart. It move
 The headline shows the figures of the selected month:
 
 - **Net worth without portfolio** with the month and the change compared with the previous month. The change is replaced by **Previous month incomplete** when one of the two months is incomplete, and by **Balances are missing, the last known ones apply** when the month is carried forward.
-- **Reach** is the number of months the money on accounts and savings would last. It is the sum of accounts and savings divided by the average monthly expenses, rounded down to whole months. The average covers the last twelve months up to the selected month that have bookings, as on the [Overview](reports-overview.md). Without expenses, or with a negative balance, the reach shows **–**.
+- **Reach** is the number of months the money on accounts and savings would last. It is the sum of accounts and savings divided by the average monthly expenses, rounded down to whole months. The average covers the last twelve months up to the selected month that have bookings, as on the [Overview](reports.md#overview). Without expenses, or with a negative balance, the reach shows **–**.
 
 Below the headline, the amounts of the three layers are shown.
 
