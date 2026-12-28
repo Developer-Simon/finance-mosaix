@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import type { SavingsDetail } from '@mosaix/core';
+import type { InterestMark, SavingsDetail } from '@mosaix/core';
 import type { DepositsApi } from '../api/deposits';
 import { errorText, t, useLocale } from '../i18n';
 import { Icon } from '../shell/icons';
 import { formatEuro } from '../reports/format';
-import { formatRate, monthLabel } from './format';
+import { formatDate, formatRate, monthLabel } from './format';
+import { InterestDialog } from './InterestDialog';
 import { useDetail } from './useDetail';
 import { useSheet } from './useSheet';
 
@@ -65,6 +66,16 @@ export function SavingsSheet({ selected, api, month, revision, onClose, onAccoun
       busy.current = false;
     }
   };
+  // Zinszuordnung: Gutschrift als „kein Zins“, Ausschluss aufheben, oder eine andere Buchung zuordnen.
+  const [assigning, setAssigning] = useState(false);
+  const setMark = async (transactionId: number, value: InterestMark, text: string) => {
+    setFailure(null);
+    try {
+      await commit(() => api.setInterest(transactionId, value), text);
+    } catch (err) {
+      setFailure(errorText(err));
+    }
+  };
   const year = month.slice(0, 4);
   const shownError = open ? failure ?? detail.error : null;
 
@@ -113,9 +124,57 @@ export function SavingsSheet({ selected, api, month, revision, onClose, onAccoun
                 <h3>{t('deposits.credits')}</h3>
                 {d.interest.length === 0 && <p className="dep-sub">{t('deposits.noCredits')}</p>}
                 {d.interest.map((z) => (
-                  <div key={z.month} className="dep-li">
-                    <span>{monthLabel(z.month)}</span>
-                    <span className="num">{formatEuro(z.cents)}</span>
+                  <div key={z.month}>
+                    <div className="dep-li">
+                      <span>{monthLabel(z.month)}</span>
+                      <span className="num">{formatEuro(z.cents)}</span>
+                    </div>
+                    {z.bookings.map((b) => (
+                      <div key={b.transactionId} className="dep-li">
+                        <span>{`${formatDate(b.date)} · ${b.text}`}</span>
+                        <span className="num">{formatEuro(b.cents)}</span>
+                        <button
+                          type="button"
+                          className="btn ghost"
+                          onClick={() => void setMark(b.transactionId, 'none', t('deposits.interest.toast.none'))}
+                        >
+                          {t('deposits.interest.none')}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </section>
+            )}
+
+            {d.excluded.length > 0 && (
+              <section className="dep-sheet-sec">
+                <h3>{t('deposits.interest.excluded')}</h3>
+                {d.excluded.map((b) => (
+                  <div key={b.transactionId} className="dep-li">
+                    <span>{`${formatDate(b.date)} · ${b.text}`}</span>
+                    <span className="num">{formatEuro(b.cents)}</span>
+                    <button
+                      type="button"
+                      className="btn ghost"
+                      onClick={() => void setMark(b.transactionId, null, t('deposits.interest.toast.auto'))}
+                    >
+                      {t('deposits.interest.auto')}
+                    </button>
+                  </div>
+                ))}
+              </section>
+            )}
+
+            {d.rateChanges.length > 0 && (
+              <section className="dep-sheet-sec">
+                <h3>{t('deposits.interest.rateHistory')}</h3>
+                {d.baseRateMilli !== null && (
+                  <div className="dep-li"><span>{t('deposits.interest.start', { rate: formatRate(d.baseRateMilli) })}</span></div>
+                )}
+                {d.rateChanges.map((c) => (
+                  <div key={c.from} className="dep-li">
+                    <span>{t('deposits.interest.from', { date: formatDate(c.from), rate: formatRate(c.rateMilli) })}</span>
                   </div>
                 ))}
               </section>
@@ -125,6 +184,7 @@ export function SavingsSheet({ selected, api, month, revision, onClose, onAccoun
               <p className="dep-sub">{t('deposits.savingsNote')}</p>
               <div className="dep-actions-row">
                 <button type="button" className="btn" onClick={onAccounts}>{t('deposits.accounts')}</button>
+                <button type="button" className="btn" onClick={() => setAssigning(true)}>{t('deposits.interest.assign')}</button>
                 {d.kind === 'savings' && <button type="button" className="btn" onClick={() => void toDeposit()}>{t('deposits.toDeposit')}</button>}
               </div>
               {d.kind === 'savings' && <p className="dep-sub">{t('deposits.toDepositNote')}</p>}
@@ -132,6 +192,15 @@ export function SavingsSheet({ selected, api, month, revision, onClose, onAccoun
           </>
         )}
       </div>
+
+      {assigning && id !== null && (
+        <InterestDialog
+          api={api}
+          bankAccountId={id}
+          onClose={() => setAssigning(false)}
+          onPick={(candidate) => commit(() => api.setInterest(candidate.transactionId, id), t('deposits.interest.toast.assigned'))}
+        />
+      )}
     </aside>
   );
 }

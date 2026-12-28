@@ -4,6 +4,8 @@ import type {
   DepositReport,
   DepositRole,
   DepositTerms,
+  InterestBooking,
+  InterestMark,
   LinkCandidate,
   SavingsDetail,
   SplitInput,
@@ -35,6 +37,10 @@ export interface DepositsApi {
   split(id: number, input: SplitInput & { shares?: Record<string, number[]> }): Promise<HistoryState & { ids: number[] }>;
   /** Verteilt eine Buchung auf mehrere Festgelder. */
   shareBooking(transactionId: number, shares: BookingShare[]): Promise<HistoryState>;
+  /** Buchungen, die sich als Zins des Bankkontos zuordnen lassen; Suche im Buchungstext. */
+  interestCandidates(bankAccountId: number, q: string): Promise<InterestBooking[]>;
+  /** Ordnet eine Buchung als Zins zu (Konto-Id), markiert sie als „kein Zins“ (`'none'`) oder stellt die Automatik her (`null`). */
+  setInterest(transactionId: number, mark: InterestMark): Promise<HistoryState>;
 }
 
 export function createDepositsApi(request: Request, bookId: string): DepositsApi {
@@ -60,5 +66,8 @@ export function createDepositsApi(request: Request, bookId: string): DepositsApi
     splitPreview: (id, input) => request('POST', `${deposits}/${id}/split/preview`, input),
     split: (id, input) => request('POST', `${deposits}/${id}/split`, input),
     shareBooking: (transactionId, shares) => request('PUT', `${deposits}/bookings/${transactionId}/shares`, { shares }),
+    interestCandidates: (bankAccountId, q) =>
+      request('GET', `${base}/savings/${bankAccountId}/candidates?${new URLSearchParams({ q }).toString()}`),
+    setInterest: (transactionId, mark) => request('PUT', `${base}/transactions/${transactionId}/interest`, { mark }),
   };
 }

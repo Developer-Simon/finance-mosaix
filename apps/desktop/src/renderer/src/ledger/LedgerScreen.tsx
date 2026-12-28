@@ -236,10 +236,12 @@ export function LedgerScreen({ api, bookId, balances, month, onMonthHint, regist
           targets={menu?.targets ?? []}
           month={month}
           check={(ids) => api.combineCheck(ids)}
+          interestChoice={(id) => api.interestChoice(id)}
           onSplit={(tx) => setSplitTx(tx)}
           onOps={(ops) => void handleOps(ops, { skipped: 0 })}
           onCombine={(txs) => void combineRows(txs)}
           onSeparate={(tx) => void separateRow(tx)}
+          onInterest={(id, mark) => void ledger.setInterest(id, mark)}
           onClose={() => setMenuOpen(false)}
         />
       </div>

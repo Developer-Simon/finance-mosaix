@@ -11,6 +11,7 @@ const bank = (id: number, accountId: number | null, extra: Partial<BankAccount> 
   kind: 'giro',
   accountId,
   rateMilli: null,
+  rateChanges: [],
   sortOrder: id,
   archived: false,
   ...extra,

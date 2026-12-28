@@ -208,3 +208,10 @@
   .acct-edit { transition: none; }
   .stat-bar i { transition: none; }
 }
+
+/* Zinsänderungen im Konto: volle Breite unter dem Zinssatz. */
+.acct-rate { grid-column: 1 / -1; margin: 0 0 12px; }
+.acct-rate-title { display: block; font-size: 13px; color: var(--text-2); }
+.acct-rate-list { list-style: none; margin: 4px 0 8px; padding: 0; }
+.acct-rate-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 0; }
+.acct-rate-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }

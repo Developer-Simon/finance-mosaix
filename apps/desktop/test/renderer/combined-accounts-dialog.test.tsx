@@ -15,10 +15,10 @@ const ACCOUNTS: Account[] = [
 ];
 
 const BANKS: BankAccount[] = [
-  { id: 10, name: 'Girokonto', iban: 'DE01', institution: 'Bank A', kind: 'giro', accountId: 1, sortOrder: 1, archived: false, rateMilli: null },
-  { id: 11, name: 'Tagesgeld', iban: null, institution: null, kind: 'savings', accountId: 2, sortOrder: 2, archived: false, rateMilli: null },
-  { id: 12, name: 'Zweitkonto', iban: 'DE02', institution: 'Bank B', kind: 'giro', accountId: 2, sortOrder: 3, archived: false, rateMilli: null },
-  { id: 9, name: 'Ungebunden', iban: null, institution: null, kind: 'giro', accountId: null, sortOrder: 4, archived: false, rateMilli: null },
+  { id: 10, name: 'Girokonto', iban: 'DE01', institution: 'Bank A', kind: 'giro', accountId: 1, sortOrder: 1, archived: false, rateMilli: null, rateChanges: [] },
+  { id: 11, name: 'Tagesgeld', iban: null, institution: null, kind: 'savings', accountId: 2, sortOrder: 2, archived: false, rateMilli: null, rateChanges: [] },
+  { id: 12, name: 'Zweitkonto', iban: 'DE02', institution: 'Bank B', kind: 'giro', accountId: 2, sortOrder: 3, archived: false, rateMilli: null, rateChanges: [] },
+  { id: 9, name: 'Ungebunden', iban: null, institution: null, kind: 'giro', accountId: null, sortOrder: 4, archived: false, rateMilli: null, rateChanges: [] },
 ];
 
 function fakeLedger(overrides: Partial<Record<keyof LedgerApi, unknown>> = {}) {
@@ -241,7 +241,7 @@ describe('AccountsDialog: Gruppen, Ohne Zuordnung, Reihenfolge', () => {
     const balances = fakeBalances({
       bankAccounts: vi.fn(async () => structuredClone(banks)),
       createBankAccount: vi.fn(async (input: BankAccountInput) => {
-        const created: BankAccount = { id: 13, sortOrder: 5, archived: false, iban: null, institution: null, kind: 'giro', accountId: null, rateMilli: null, ...input };
+        const created: BankAccount = { id: 13, sortOrder: 5, archived: false, iban: null, institution: null, kind: 'giro', accountId: null, rateMilli: null, rateChanges: [], ...input };
         banks = [...banks, created];
         return created;
       }),

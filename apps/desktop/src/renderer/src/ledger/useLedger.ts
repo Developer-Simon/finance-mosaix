@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Account, BatchResult, CategoryNode, LedgerOp, Transaction } from '@mosaix/core';
+import type { Account, BatchResult, CategoryNode, InterestMark, LedgerOp, Transaction } from '@mosaix/core';
 import type { HistoryState, LedgerApi } from '../api/ledger';
 import { errorText, t } from '../i18n';
 
@@ -76,6 +76,16 @@ export function useLedger(api: LedgerApi, month: string, q: string) {
   const apply = useCallback((ops: LedgerOp[]) => change(() => api.batch(ops)), [api, change]);
   const combine = useCallback((ids: number[]) => change(() => api.combine(ids)), [api, change]);
   const separate = useCallback((id: number) => change(() => api.separate(id)), [api, change]);
+  // Zinszuordnung: ein Schritt im Verlauf, danach die Buchungen neu laden.
+  const setInterest = useCallback(async (transactionId: number, mark: InterestMark): Promise<void> => {
+    try {
+      const res = await api.setInterest(transactionId, mark);
+      setState((s) => ({ ...s, error: null, history: { canUndo: res.canUndo, canRedo: res.canRedo } }));
+    } catch (err) {
+      setState((s) => ({ ...s, error: errorText(err) }));
+    }
+    await loadTransactions();
+  }, [api, loadTransactions]);
 
   const runHistory = useCallback(
     async (step: () => Promise<BatchResult & HistoryState>): Promise<void> => {
@@ -95,5 +105,5 @@ export function useLedger(api: LedgerApi, month: string, q: string) {
 
   const reload = useCallback(() => Promise.all([reloadMeta(), loadTransactions()]).then(() => undefined), [reloadMeta, loadTransactions]);
 
-  return { ...state, apply, combine, separate, undo, redo, reloadMeta, reload };
+  return { ...state, apply, combine, separate, setInterest, undo, redo, reloadMeta, reload };
 }

@@ -99,9 +99,12 @@ function savingsDetail(over: Partial<SavingsDetail> = {}): SavingsDetail {
     kind: 'savings',
     month: '2026-12',
     rateMilli: 1800,
+    baseRateMilli: 1800,
+    rateChanges: [],
     standCents: 500000,
     receivedCents: 5670,
-    interest: [{ month: '2026-06', cents: 2850 }, { month: '2026-03', cents: 2820 }],
+    interest: [{ month: '2026-06', cents: 2850, bookings: [] }, { month: '2026-03', cents: 2820, bookings: [] }],
+    excluded: [],
     interestGap: null,
     ...over,
   };

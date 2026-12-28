@@ -5,6 +5,8 @@ import type {
   CategoryKind,
   CategoryNode,
   CombineBlock,
+  InterestChoice,
+  InterestMark,
   LedgerOp,
   NewAccountInput,
   SeparateState,
@@ -45,6 +47,10 @@ export interface LedgerApi {
   updateSuggestionRule(id: number, input: RuleInput): Promise<SuggestionRule>;
   deleteSuggestionRule(id: number): Promise<void>;
   disableSuggestions(key: string): Promise<{ id: number; key: string }>;
+  /** Als wessen Zins sich eine Buchung zuordnen lässt und was gewählt ist. */
+  interestChoice(transactionId: number): Promise<InterestChoice>;
+  /** Ordnet eine Buchung von Hand zu, markiert sie als „kein Zins“ oder stellt die Automatik her. */
+  setInterest(transactionId: number, mark: InterestMark): Promise<HistoryState>;
 }
 
 export function createLedgerApi(request: Request, bookId: string): LedgerApi {
@@ -92,5 +98,7 @@ export function createLedgerApi(request: Request, bookId: string): LedgerApi {
       await request<unknown>('DELETE', `${base}/suggestion-rules/${id}`);
     },
     disableSuggestions: (key) => request('POST', `${base}/suggestion-rules/disabled`, { key }),
+    interestChoice: (transactionId) => request('GET', `${base}/transactions/${transactionId}/interest`),
+    setInterest: (transactionId, mark) => request('PUT', `${base}/transactions/${transactionId}/interest`, { mark }),
   };
 }
