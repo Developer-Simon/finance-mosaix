@@ -1,10 +1,10 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import type { InterestBooking, InterestMark, SavingsDetail } from '@mosaix/core';
 import type { DepositsApi } from '../api/deposits';
 import { errorText, t, useLocale } from '../i18n';
 import { Icon } from '../shell/icons';
 import { formatEuro } from '../reports/format';
-import { formatDate, formatDayMonth, formatRate, monthLabel } from './format';
+import { formatDate, formatDayMonth, formatRate, formatRateInput, monthLabel, parseRateMilli } from './format';
 import { InterestDialog } from './InterestDialog';
 import { useDetail } from './useDetail';
 import { useSheet } from './useSheet';
@@ -94,10 +94,10 @@ export function SavingsSheet({ selected, api, month, revision, onClose, onAccoun
   const suggestionKey = d && suggestion ? `mosaix.rateHint.${d.bankAccountId}.${suggestion.from}.${suggestion.rateMilli}` : null;
   const showSuggestion = suggestionKey !== null && dismissed !== suggestionKey && readFlag(suggestionKey) === null;
 
-  const acceptRate = async () => {
+  const acceptRate = async (rateMilli: number) => {
     if (!d || !suggestion || id === null) return;
     setFailure(null);
-    const next = [...d.rateChanges.filter((c) => c.from !== suggestion.from), { from: suggestion.from, rateMilli: suggestion.rateMilli }]
+    const next = [...d.rateChanges.filter((c) => c.from !== suggestion.from), { from: suggestion.from, rateMilli }]
       .sort((a, b) => (a.from < b.from ? -1 : 1));
     try {
       // Ohne Meldung mit „Rückgängig“: Zinsänderungen stehen nicht im Verlauf.
@@ -148,29 +148,15 @@ export function SavingsSheet({ selected, api, month, revision, onClose, onAccoun
                 </dl>
                 {d.interestGap !== null && <p className="dep-sub">{t(`deposits.gap.${d.interestGap}`)}</p>}
               {suggestion !== null && showSuggestion && (
-                <div className="dep-rate-hint" role="group" aria-label={t('deposits.rateHint.title')}>
-                  <b>{t('deposits.rateHint.title')}</b>
-                  <p>
-                    {t('deposits.rateHint.text', {
-                      n: String(suggestion.payments),
-                      rate: formatRate(suggestion.rateMilli),
-                      date: formatDate(suggestion.from),
-                    })}
-                  </p>
-                  <div className="dep-actions-row">
-                    <button type="button" className="btn primary" onClick={() => void acceptRate()}>{t('deposits.rateHint.accept')}</button>
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={() => {
-                        writeFlag(suggestionKey!);
-                        setDismissed(suggestionKey);
-                      }}
-                    >
-                      {t('deposits.rateHint.dismiss')}
-                    </button>
-                  </div>
-                </div>
+                <RateHint
+                  key={suggestionKey}
+                  suggestion={suggestion}
+                  onAccept={(rateMilli) => void acceptRate(rateMilli)}
+                  onDismiss={() => {
+                    writeFlag(suggestionKey!);
+                    setDismissed(suggestionKey);
+                  }}
+                />
               )}
               </section>
 
@@ -267,6 +253,51 @@ export function SavingsSheet({ selected, api, month, revision, onClose, onAccoun
         />
       )}
     </>
+  );
+}
+
+/** Hinweis bei abweichenden Zinsen: der vorgeschlagene Satz steht im Feld und lässt sich überschreiben. */
+function RateHint({ suggestion, onAccept, onDismiss }: {
+  suggestion: NonNullable<SavingsDetail['rateSuggestion']>;
+  onAccept(rateMilli: number): void;
+  onDismiss(): void;
+}) {
+  const rateId = useId();
+  const [rate, setRate] = useState(() => formatRateInput(suggestion.rateMilli));
+  const rateMilli = parseRateMilli(rate);
+  return (
+    <form
+      className="dep-rate-hint"
+      aria-label={t('deposits.rateHint.title')}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (rateMilli !== null) onAccept(rateMilli);
+      }}
+    >
+      <b>{t('deposits.rateHint.title')}</b>
+      <p>
+        {t('deposits.rateHint.text', {
+          n: String(suggestion.payments),
+          rate: formatRate(suggestion.rateMilli),
+          date: formatDate(suggestion.from),
+        })}
+      </p>
+      <div className="field">
+        <label htmlFor={rateId}>{t('accounts.rateChange.rate')}</label>
+        <input
+          id={rateId}
+          className="num"
+          inputMode="decimal"
+          value={rate}
+          aria-invalid={rateMilli === null}
+          onChange={(e) => setRate(e.target.value)}
+        />
+      </div>
+      <div className="dep-actions-row">
+        <button type="submit" className="btn primary" disabled={rateMilli === null}>{t('deposits.rateHint.accept')}</button>
+        <button type="button" className="btn" onClick={onDismiss}>{t('deposits.rateHint.dismiss')}</button>
+      </div>
+    </form>
   );
 }
 

@@ -216,6 +216,7 @@ p.dep-split-total.num { font-size: 14px; font-weight: 600; }
 /* Hinweis zum Zinssatz: abgesetzt, aber ohne Warnfarbe; es ist eine Frage, kein Fehler. */
 .dep-rate-hint { margin-top: 12px; padding: 12px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 13px; }
 .dep-rate-hint p { margin: 4px 0 10px; color: var(--text-2); }
+.dep-rate-hint .field { max-width: 140px; margin-bottom: 10px; }
 @media (hover: hover) and (pointer: fine) { .dep-booking .btn.icon-only:hover { background: var(--line); color: var(--text); } }
 
 /* Trefferliste „Buchung als Zins zuordnen“: feste Höhe, damit der Dialog beim Tippen nicht springt. */

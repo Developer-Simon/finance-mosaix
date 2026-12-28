@@ -190,6 +190,20 @@ describe('Tagesgeld-Blatt: Zinssatz prüfen', () => {
     expect(api.setRateChanges).toHaveBeenCalledWith(2, [{ from: '2025-06-01', rateMilli: 2000 }, { from: '2026-03-01', rateMilli: 1750 }]);
   });
 
+  test('ein eigener Wert ersetzt den vorgeschlagenen Satz', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({ savings: vi.fn(async () => savingsDetail({ rateSuggestion: suggestion })) });
+    renderScreen(api);
+    const s = within(await openSavings(user));
+    const field = s.getByRole('textbox', { name: /Satz|Zins/ });
+    expect((field as HTMLInputElement).value).toBe('1,75');
+    await user.clear(field);
+    expect((s.getByRole('button', { name: 'Eintragen' }) as HTMLButtonElement).disabled).toBe(true);
+    await user.type(field, '1,9');
+    await user.click(s.getByRole('button', { name: 'Eintragen' }));
+    expect(api.setRateChanges).toHaveBeenCalledWith(2, [{ from: '2026-03-01', rateMilli: 1900 }]);
+  });
+
   test('„Nicht jetzt“ blendet den Hinweis aus', async () => {
     const user = userEvent.setup();
     renderScreen(fakeApi({ savings: vi.fn(async () => savingsDetail({ rateSuggestion: suggestion })) }));
