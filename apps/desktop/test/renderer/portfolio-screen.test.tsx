@@ -34,6 +34,8 @@ function reportOf(months: string[]) {
 function setup(over: { months?: string[]; canUndo?: boolean; canRedo?: boolean; month?: string } = {}) {
   const portfolio = {
     report: vi.fn(async () => reportOf(over.months ?? [])),
+    options: vi.fn(async () => ({ securities: [], depots: [] })),
+    createTrade: vi.fn(async () => ({ canUndo: true, canRedo: false, id: 1, securityId: 1 })),
   };
   const ledger = {
     history: vi.fn(async () => ({ canUndo: over.canUndo ?? false, canRedo: over.canRedo ?? false })),
@@ -96,12 +98,11 @@ describe('Depot-Seite', () => {
     expect(ledger.undo).toHaveBeenCalledTimes(1);
   });
 
-  test('„Vorgang eintragen“ merkt sich den Wunsch auf der Seite', async () => {
+  test('„Vorgang eintragen“ öffnet den Dialog', async () => {
     const user = userEvent.setup();
     setup({ months: ['2026-03'] });
-    const page = document.querySelector('.portfolio-page');
-    expect(page?.hasAttribute('data-adding')).toBe(false);
+    expect(screen.queryByRole('dialog', { name: 'Vorgang eintragen' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Vorgang eintragen' }));
-    expect(page?.hasAttribute('data-adding')).toBe(true);
+    expect(await screen.findByRole('dialog', { name: 'Vorgang eintragen' })).toBeTruthy();
   });
 });

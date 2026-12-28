@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { PortfolioReport } from '@mosaix/core';
+import type { PortfolioReport, TradeEntry } from '@mosaix/core';
 import type { LedgerApi } from '../api/ledger';
 import type { PortfolioApi } from '../api/portfolio';
 import { monthLabel } from '../balances/BalancesScreen';
@@ -9,6 +9,7 @@ import { useMonthReport } from '../ui/useMonthReport';
 import { ChartCard } from './ChartCard';
 import type { Filters, View } from './chartModel';
 import { PositionTable } from './PositionTable';
+import { TradeDialog } from './TradeDialog';
 import { usePriceQueue } from './usePriceQueue';
 
 /** Bericht mit dem angefragten Monat, damit ein veralteter Bericht erkannt wird. */
@@ -29,6 +30,12 @@ export interface PortfolioScreenProps {
 function localMonth(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/** Heute als „YYYY-MM-DD“ in der Ortszeit; nur bis der Bericht mit dem Datum des Servers da ist. */
+function localDay(): string {
+  const d = new Date();
+  return `${localMonth()}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 /** Leerer Zustand: ohne Monate, also ohne Vorgänge und Bestände. */
@@ -60,10 +67,11 @@ export function PortfolioScreen({ api, ledger, month, setMonth, registerActions,
   const { report, error, history, change, historyRef } = useMonthReport(loadReport, ledger, asked);
   const [actionError, setActionError] = useState<string | null>(null);
   // Eine Meldung gehört zum Monat, in dem sie entstand.
+  const [notice, setNotice] = useState<string | null>(null);
   useEffect(() => {
     setActionError(null);
+    setNotice(null);
   }, [month]);
-  // Der Vorgangs-Dialog kommt in einer späteren Etappe; bis dahin merkt sich die Seite nur den Wunsch.
   const [adding, setAdding] = useState(false);
   // Ansicht und Filter gelten für die Seite, auch wenn der Monat wechselt.
   const [view, setView] = useState<View>('value');
@@ -77,9 +85,17 @@ export function PortfolioScreen({ api, ledger, month, setMonth, registerActions,
    */
   const commit = useCallback(async (step: () => Promise<unknown>): Promise<void> => {
     setActionError(null);
+    setNotice(null);
     await change(step);
     onChanged();
   }, [change, onChanged]);
+
+  // Ein neuer Vorgang schließt den Dialog und meldet die Art. Bei Ablehnung bleibt der Dialog offen.
+  const addTrade = useCallback(async (entry: TradeEntry): Promise<void> => {
+    await commit(() => api.createTrade(entry));
+    setAdding(false);
+    setNotice(t('portfolio.toast.entered', { kind: t(`portfolio.kind.${entry.kind}`) }));
+  }, [api, commit]);
 
   const runChange = useCallback((step: () => Promise<unknown>) => {
     commit(step).catch((err: unknown) => setActionError(errorText(err)));
@@ -116,6 +132,17 @@ export function PortfolioScreen({ api, ledger, month, setMonth, registerActions,
   const prices = usePriceQueue(savePrice, shown?.month ?? asked);
 
   const message = actionError ?? error;
+  // Der Vorgangs-Dialog braucht das heutige Datum; vor dem ersten Bericht nimmt er das der Ortszeit.
+  const dialog = adding ? (
+    <TradeDialog
+      api={api}
+      mode="create"
+      month={month}
+      today={shown?.today ?? localDay()}
+      onSubmit={addTrade}
+      onClose={() => setAdding(false)}
+    />
+  ) : null;
   const bar = (
     <div className="pf-bar-top">
       <div className="pf-undo">
@@ -134,13 +161,14 @@ export function PortfolioScreen({ api, ledger, month, setMonth, registerActions,
 
   if (shown === null) {
     return (
-      <div className="portfolio-page" data-adding={adding || undefined}>
+      <div className="portfolio-page">
         <div className="content">
           <div className="pf-stack">
             {bar}
             {message !== null && <p className="pf-alert" role="alert">{message}</p>}
           </div>
         </div>
+        {dialog}
       </div>
     );
   }
@@ -150,11 +178,12 @@ export function PortfolioScreen({ api, ledger, month, setMonth, registerActions,
   const first = shown.months[0]?.month;
   const before = first !== undefined && month < first;
   return (
-    <div className="portfolio-page" aria-busy={stale || undefined} data-adding={adding || undefined}>
+    <div className="portfolio-page" aria-busy={stale || undefined}>
       <div className="content">
         <div className={`pf-stack${stale ? ' pf-stale' : ''}`}>
           {bar}
           {message !== null && <p className="pf-alert" role="alert">{message}</p>}
+          {notice !== null && <p className="pf-notice" role="status">{notice}</p>}
           {future && <p className="pf-future">{t('portfolio.future', { month: monthLabel(asked) })}</p>}
           {empty ? (
             <Empty onAdd={() => setAdding(true)} onOpenImport={onOpenImport} />
@@ -189,6 +218,7 @@ export function PortfolioScreen({ api, ledger, month, setMonth, registerActions,
           )}
         </div>
       </div>
+      {dialog}
     </div>
   );
 }

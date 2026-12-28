@@ -87,3 +87,7 @@
 @media (prefers-reduced-motion: reduce) {
   .pf-pos tbody tr { transition: none; }
 }
+.pf-notice { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--accent-soft); color: var(--text); }
+.trade-dialog .pf-trade-fixed { color: var(--text-2); }
+.pf-trade-depot { display: flex; align-items: flex-end; gap: 8px; }
+.pf-trade-depot .stacked { flex: 1; }
