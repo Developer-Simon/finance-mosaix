@@ -43,14 +43,14 @@ test('a saved alias or a name match proposes the existing security', () => {
   expect(byName).toMatchObject({ target: { securityId: 1 }, source: 'name' });
 });
 
-test('same name with two codes creates two securities', () => {
-  const proposals = proposePositions(db, [sheet('2026-01', [pos('Gold', null, 10), pos('Gold', 'G2', 5)])]);
+test('same name with two codes creates two securities, the first keeps its name', () => {
+  const sheets = [sheet('2026-01', [pos('Gold', 'G1', 10), pos('Gold', 'G2', 5)])];
+  const proposals = proposePositions(db, sheets);
   expect(proposals.map((p) => [p.name, p.target])).toEqual([
     ['Gold', { create: { name: 'Gold', depot: null } }],
     ['Gold (G2)', { create: { name: 'Gold (G2)', depot: null } }],
   ]);
-  // Zweiter Import ohne offene Zeile: beide Namen sind neu, ohne Konflikt.
-  const review = preview([sheet('2026-01', [pos('Gold', null, 10), pos('Gold', 'G2', 5)])]);
+  const review = preview(sheets);
   expect(review.positions.map((p) => p.name)).toEqual(['Gold', 'Gold (G2)']);
 });
 
@@ -85,14 +85,18 @@ test('an existing booking of the same month is evidence for a buy', () => {
   expect(buy.evidence).toEqual([{ ref: id, date: '2026-02-10', text: 'Wertpapier', cents: -20100 }]);
 });
 
-test('a booking linked to a trade is no evidence', () => {
+test('a booking linked to a trade is no evidence, even when a kept diff row points at it', () => {
   history.apply([security(1, 'Fonds A'), security(2, 'Fonds B')]);
   const id = booking(-20100, '2026-02-10');
+  // Die Buchung stammt aus einer früheren Excel-Datei, daher hat sie eine Zeile im Abgleich (Vorgabe: behalten).
+  db.prepare("INSERT INTO import_sources (transaction_id, file_name, sheet_name, month, excel_nr, last_imported, imported_at) VALUES (?, 'f.xlsx', '2026-02', '2026-02', 1, ?, 'x')")
+    .run(id, JSON.stringify({ text: 'Wertpapier', account: 1, totalCents: -20100, lines: [{ category: null, cents: -20100, expression: null, link: null }] }));
   history.apply(saves(db, trade('buy', '2026-02-10', 2, 20100, { securityId: 2, transactionId: id })));
-  const review = preview([
+  const sheets = [
     sheet('2026-01', [pos('Fonds A', null, 10, 100_000_000)]),
     sheet('2026-02', [pos('Fonds A', null, 12, 100_000_000)]),
-  ]);
+  ];
+  const review = preview(sheets, { decisions: { [`tx:${id}`]: 'keep' } });
   const buy = review.positions[0]!.quantities.find((row) => row.side === 'buy')!;
   expect(buy.evidence).toEqual([]);
 });

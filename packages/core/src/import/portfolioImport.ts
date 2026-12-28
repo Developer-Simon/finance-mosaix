@@ -38,6 +38,7 @@ export function proposePositions(db: Db, sheets: ParsedSheet[]): PositionProposa
     const entries = sheet.portfolio ?? [];
     const namesIn = new Map<string, number>();
     for (const entry of entries) namesIn.set(keyOf(entry.name), (namesIn.get(keyOf(entry.name)) ?? 0) + 1);
+    const firstOf = new Set<string>();
     for (const entry of entries) {
       const key = positionKey(entry.name, entry.code);
       const known = proposals.get(key);
@@ -45,7 +46,10 @@ export function proposePositions(db: Db, sheets: ParsedSheet[]): PositionProposa
         known.sheets.push(sheet.name);
         continue;
       }
-      const shared = (namesIn.get(keyOf(entry.name)) ?? 0) > 1 && entry.code !== null;
+      // Teilen sich mehrere Schlüssel im Blatt den Namen, behält der erste ihn; alle folgenden heißen "Name (Kennung)".
+      const nameKey = keyOf(entry.name);
+      const shared = (namesIn.get(nameKey) ?? 0) > 1 && firstOf.has(nameKey) && entry.code !== null;
+      firstOf.add(nameKey);
       const name = shared ? `${entry.name.trim()} (${entry.code!.trim()})` : entry.name.trim();
       const hit = findSecurity(db, { name: entry.name, code: entry.code });
       const proposal: PositionProposal = hit
@@ -127,6 +131,16 @@ function positionInputs(db: Db, sheets: ParsedSheet[], resolved: Resolved[]): Po
   });
 }
 
+/** Buchung, die als Beleg taugt: keine Korrektur, kein Festgeld, kein Vorgang eines Depots. */
+function eligible(db: Db, id: number): boolean {
+  const row = db.prepare(`SELECT
+      (SELECT is_correction FROM transactions WHERE id = ?) AS correction,
+      EXISTS (SELECT 1 FROM deposit_links WHERE transaction_id = ?) AS deposit,
+      EXISTS (SELECT 1 FROM trades WHERE transaction_id = ?) AS depot`).get(id, id, id) as
+    { correction: number | null; deposit: number; depot: number };
+  return row.correction === 0 && row.deposit === 0 && row.depot === 0;
+}
+
 /** Buchung im Buch: Datum, Text und Summe der Teilzeilen. */
 function bookingOf(db: Db, id: number): { date: string; text: string; cents: number } {
   const tx = db.prepare('SELECT date, text FROM transactions WHERE id = ?').get(id) as { date: string; text: string };
@@ -165,13 +179,13 @@ function evidenceOf(db: Db, diffs: SheetDiff[], decisions: Record<string, RowAct
       }
       if (action === 'take_excel' || action.startsWith('link:')) {
         const id = action === 'take_excel' ? row.transactionId : Number(action.slice('link:'.length));
-        if (id === null) continue;
+        if (id === null || !eligible(db, id)) continue;
         const booking = bookingOf(db, id);
         used.add(id);
         evidence.push({ ref: id, date: booking.date, text: booking.text, cents: excelCents ?? booking.cents });
         continue;
       }
-      if ((action === 'keep_app' || action === 'keep') && row.transactionId !== null) {
+      if ((action === 'keep_app' || action === 'keep') && row.transactionId !== null && eligible(db, row.transactionId)) {
         const booking = bookingOf(db, row.transactionId);
         used.add(row.transactionId);
         evidence.push({ ref: row.transactionId, date: booking.date, text: booking.text, cents: booking.cents });
@@ -215,5 +229,3 @@ export function previewPortfolio(db: Db, req: Omit<CommitRequest, 'data' | 'file
   };
 }
 
-export { listDepots as _listDepotsForTests };
-export { findSecurity as _findSecurityForTests };
