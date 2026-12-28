@@ -134,7 +134,7 @@ export const reportRoutes: FastifyPluginAsync<ReportRoutesOptions> = async (app,
         params: bookParams,
         querystring: flowQuery,
         operationId: 'getWealthReport',
-        summary: 'Liefert das Vermögen je Monat eines Bereichs: Bargeld, Sparen und Festgeld, dazu die Veränderung zum letzten Monat.',
+        summary: 'Liefert Konten, Tagesgeld und Festgeld je Monat eines Bereichs und die Zerlegung der Veränderung.',
         tags: ['reports'],
         response: {
           200: { description: 'Der Vermögensbericht', $ref: 'WealthReport#' },
