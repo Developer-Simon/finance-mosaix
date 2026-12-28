@@ -11,6 +11,8 @@ import { ImportHub } from '../import/ImportHub';
 import { OverviewScreen } from '../reports/OverviewScreen';
 import { TrendScreen } from '../reports/TrendScreen';
 import { FlowScreen } from '../reports/FlowScreen';
+import { WealthScreen } from '../reports/WealthScreen';
+import type { WealthKind } from '../reports/wealthModel';
 import { ExportScreen } from '../export/ExportScreen';
 import { BalancesScreen } from '../balances/BalancesScreen';
 import { DepositsScreen } from '../deposits/DepositsScreen';
@@ -104,7 +106,7 @@ type Props = {
   bookSwitcher: ReactNode;
 };
 
-const MONTH_SCREENS: ReadonlySet<ScreenId> = new Set(['overview', 'ledger', 'balances', 'deposits', 'trend', 'flow']);
+const MONTH_SCREENS: ReadonlySet<ScreenId> = new Set(['overview', 'ledger', 'balances', 'deposits', 'trend', 'wealth', 'flow']);
 
 const NO_DOTS: ReadonlySet<ScreenId> = new Set();
 const DUE_DOTS: ReadonlySet<ScreenId> = new Set(['deposits']);
@@ -116,6 +118,8 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
   useLocale();
   const isMac = /Mac|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? '');
   const [active, setActive] = useState<ScreenId>('overview');
+  // Verlauf und Vermögen teilen die Wahl Balken/Linien.
+  const [wealthKind, setWealthKind] = useState<WealthKind>('bars');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [month, setMonth] = useState(() => currentMonth());
   const actions = useRef<LedgerActions | null>(null);
@@ -314,6 +318,17 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
               <OverviewScreen key={bookId} api={ctx.reports} ledger={ctx.api} month={month} setMonth={setMonth} onOpenBalances={() => setActive('balances')} />
             ) : active === 'trend' ? (
               <TrendScreen key={bookId} api={ctx.reports} ledger={ctx.api} month={month} />
+            ) : active === 'wealth' ? (
+              <WealthScreen
+                key={bookId}
+                api={ctx.reports}
+                month={month}
+                setMonth={setMonth}
+                kind={wealthKind}
+                onKind={setWealthKind}
+                onOpenBalances={() => setActive('balances')}
+                onOpenDeposits={() => setActive('deposits')}
+              />
             ) : active === 'flow' ? (
               <FlowScreen key={bookId} api={ctx.reports} ledger={ctx.api} month={month} />
             ) : (
