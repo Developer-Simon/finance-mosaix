@@ -837,6 +837,8 @@ export const de = {
   'assistant.balance.title': 'Übermittlung zur Differenz',
   'assistant.balance.hint': 'Namen und Texte gehen nur als Kürzel hinaus. Beträge und Daten können trotzdem Rückschlüsse zulassen.',
   'assistant.balance.from': 'Buchungen ab',
+  'assistant.balance.startCount': '{n} Buchungen',
+  'assistant.balance.startCountOne': '{n} Buchung',
   'assistant.balance.tooLarge': '{n} Buchungen sind zu viele. Ein späterer Beginn verkleinert die Auswahl auf höchstens {limit}.',
   'assistant.balance.obscure': 'Beträge verschleiern',
   'assistant.balance.obscureHint': 'Echte Summen sind nicht direkt lesbar, lassen sich aber zurückrechnen.',

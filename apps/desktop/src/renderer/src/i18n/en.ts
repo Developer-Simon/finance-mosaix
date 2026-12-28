@@ -839,6 +839,8 @@ export const en: Messages = {
   'assistant.balance.title': 'Transmission for the difference',
   'assistant.balance.hint': 'Names and texts leave only as codes. Amounts and dates can still allow conclusions.',
   'assistant.balance.from': 'Bookings from',
+  'assistant.balance.startCount': '{n} bookings',
+  'assistant.balance.startCountOne': '{n} booking',
   'assistant.balance.tooLarge': '{n} bookings are too many. A later start reduces the selection to at most {limit}.',
   'assistant.balance.obscure': 'Obscure amounts',
   'assistant.balance.obscureHint': 'Real totals are not directly readable, but can be calculated back.',

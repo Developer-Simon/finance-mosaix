@@ -88,6 +88,8 @@ aside.assistant { position:absolute; inset:0 0 0 auto; width:var(--assistant-wid
 .as-sep { height:1px; background:var(--line); margin:8px 0; }
 .as-choice { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 10px; padding:5px 0; }
 .as-choice .segmented button { padding:4px 10px; }
+.as-choice .select-menu { width:100%; justify-content:space-between; }
+.as-choice-pending { display:block; height:30px; width:100%; }
 .as-scope-pop .as-confirm { margin:0; }
 .as-composer-row:has(.as-idle) { align-items:flex-end; }
 .as-idle { flex:1; min-width:0; font-size:12px; color:var(--text-2); }

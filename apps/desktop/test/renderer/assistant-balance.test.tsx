@@ -233,9 +233,26 @@ describe('Kontostand im Assistenten', () => {
     render(<Harness ctl={ctl} initial={subject} text="Hallo" />);
     await waitFor(() => expect(ctl.previewBalance).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole('button', { name: line(3) }));
-    fireEvent.change(screen.getByRole('combobox', { name: t('assistant.balance.from') }), { target: { value: '2026-04' } });
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(t('assistant.balance.from')) }));
+    fireEvent.click(await screen.findByRole('option', { name: /April 2026/ }));
     await waitFor(() => expect(ctl.previewBalance).toHaveBeenCalledTimes(2));
     expect(ctl.previewBalance).toHaveBeenLastCalledWith({ month: '2026-06', accountId: 1, from: '2026-04' }, 'Hallo');
+  });
+
+  test('ein Klick auf einen Beginn lässt das Popover offen, Escape schließt nur die Liste', async () => {
+    const ctl = control();
+    render(<Harness ctl={ctl} initial={subject} text="Hallo" />);
+    await waitFor(() => expect(ctl.previewBalance).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: line(3) }));
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(t('assistant.balance.from')) }));
+    fireEvent.keyDown(await screen.findByRole('listbox'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+    expect(screen.getByText(t('assistant.balance.title'))).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(t('assistant.balance.from')) }));
+    fireEvent.click(await screen.findByRole('option', { name: /April 2026/ }));
+    await waitFor(() => expect(ctl.previewBalance).toHaveBeenCalledTimes(2));
+    expect(screen.getByText(t('assistant.balance.title'))).toBeTruthy();
+    expect(screen.getByRole('button', { name: new RegExp(t('assistant.balance.from')) })).toBeTruthy();
   });
 
   test('ein neuer Schalter für die Beträge lädt die Vorschau neu', async () => {

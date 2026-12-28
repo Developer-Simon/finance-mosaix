@@ -105,6 +105,11 @@ export function SelectMenu<T extends string | number>({ label, value, choices, o
       e.preventDefault();
       const choice = choices[active];
       if (choice) pick(choice);
+    } else if (e.key === 'Escape') {
+      // Escape schließt nur die Liste, nicht eine umgebende Fläche.
+      e.preventDefault();
+      e.stopPropagation();
+      close(true);
     } else if (e.key === 'Tab') {
       close(false);
     }

@@ -2,6 +2,8 @@ import type { BalancePreview, BalanceSubject } from '../api/assistant';
 import { Switch } from '../ui/Switch';
 import { t } from '../i18n';
 import { monthLabel } from '../deposits/format';
+import { SelectMenu } from '../ui/SelectMenu';
+import { counted } from './fields';
 
 /** Auswahl eines Differenzfalls: Beginn, Betragsart und was hinausgeht. */
 export function BalancePopover({ subject, preview, fresh, obscure, locked, namesSent, onFrom, onObscure, consent }: {
@@ -24,19 +26,21 @@ export function BalancePopover({ subject, preview, fresh, obscure, locked, names
       <h3>{t('assistant.balance.title')}</h3>
       <p className="hint">{t('assistant.balance.hint')}</p>
       <div className="as-choice">
-        <span>{t('assistant.balance.from')}</span>
-        <select
-          aria-label={t('assistant.balance.from')}
-          value={subject.from ?? preview?.from ?? ''}
-          disabled={starts.length === 0}
-          onChange={(e) => onFrom(e.target.value)}
-        >
-          {starts.map((start) => (
-            <option key={start.month} value={start.month}>
-              {monthLabel(start.month)} · {start.count}
-            </option>
-          ))}
-        </select>
+        {/* Ohne Vorschau steht nur eine Zeile gleicher Höhe, damit beim Eintreffen nichts springt. */}
+        {starts.length > 0 ? (
+          <SelectMenu
+            label={t('assistant.balance.from')}
+            value={subject.from ?? preview?.from ?? ''}
+            choices={starts.map((start) => ({
+              value: start.month,
+              label: monthLabel(start.month),
+              detail: counted('assistant.balance.startCount', start.count),
+            }))}
+            onChange={onFrom}
+          />
+        ) : (
+          <span className="as-choice-pending" aria-hidden="true" />
+        )}
       </div>
       <div className="as-sep" />
       <label className="as-opt">
