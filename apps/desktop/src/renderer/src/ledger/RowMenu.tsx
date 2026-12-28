@@ -14,6 +14,7 @@ interface Point { x: number; y: number }
 function InterestItem({ checked, label, onPick }: { checked: boolean; label: string; onPick(): void }) {
   return (
     <button type="button" role="menuitemradio" aria-checked={checked} className="menu-item" onClick={onPick}>
+      <span className="tick" aria-hidden="true">{checked && <Icon name="check" />}</span>
       {label}
     </button>
   );
@@ -117,6 +118,10 @@ export function RowMenu({ at, targets, month, check, interestChoice, onSplit, on
     focusedFor.current = at;
     ref.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus();
   }, [at, pos, view]);
+
+  useEffect(() => {
+    if (view === 'interest') ref.current?.querySelector<HTMLButtonElement>('[role="menuitemradio"][aria-checked="true"]')?.focus();
+  }, [view]);
 
   // Am Klickpunkt platzieren; bei Platzmangel rechts bzw. unten nach links bzw. oben ausweichen.
   useLayoutEffect(() => {
@@ -247,8 +252,13 @@ export function RowMenu({ at, targets, month, check, interestChoice, onSplit, on
         ) : view === 'interest' ? (
           single !== undefined && interest !== null && onInterest !== undefined && (
             <div role="group" aria-label={t('ledger.menu.interest')}>
+              <button type="button" role="menuitem" className="menu-item menu-back" onClick={() => setView('items')}>
+                <Icon name="chevron" />{t('ledger.interest.back')}
+              </button>
+              <div className="menu-sep" />
               <InterestItem checked={interest.mark === null} label={t('ledger.interest.auto')} onPick={() => pickInterest(single.id, null)} />
               <InterestItem checked={interest.mark === 'none'} label={t('ledger.interest.none')} onPick={() => pickInterest(single.id, 'none')} />
+              {interest.accounts.length > 0 && <div className="menu-sep" />}
               {interest.accounts.map((account) => (
                 <InterestItem
                   key={account.id}

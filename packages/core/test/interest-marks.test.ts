@@ -105,6 +105,7 @@ test('savings detail lists counted and excluded bookings, candidates offer the r
   expect(detail.excluded).toEqual([{ transactionId: excluded, date: '2026-03-02', text: 'Zinsen', cents: 120 }]);
   expect(interestCandidates(db, trBank, '').map((c) => c.transactionId)).toEqual([open, excluded]);
   expect(interestCandidates(db, trBank, 'gut').map((c) => c.transactionId)).toEqual([open]);
+  expect(interestCandidates(db, trBank, '3,00').map((c) => c.transactionId)).toEqual([open]);
 });
 
 test('dated rate changes decide the rate of a month and keep the account visible', () => {

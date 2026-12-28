@@ -103,6 +103,9 @@
 .menu-text { display: flex; flex-direction: column; min-width: 0; }
 .menu-reason { max-width: 220px; font-size: 12px; color: var(--text-2); }
 .row-menu .month-grid { width: 232px; padding: 4px; }
+.row-menu .menu-item .tick { display: inline-flex; flex: none; }
+.row-menu .menu-item .tick .icon { width: 12px; height: 12px; color: var(--accent); }
+.row-menu .menu-back .icon { transform: scaleX(-1); }
 .row-menu .menu-item.danger { color: var(--danger); }
 @media (hover: hover) and (pointer: fine) { .row-menu .menu-item.danger:hover { background: var(--danger-soft); } }
 .row-menu .menu-item .icon { width: 14px; height: 14px; color: var(--text-2); }

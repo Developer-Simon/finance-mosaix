@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import type { InterestMark, SavingsDetail } from '@mosaix/core';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import type { InterestBooking, InterestMark, SavingsDetail } from '@mosaix/core';
 import type { DepositsApi } from '../api/deposits';
 import { errorText, t, useLocale } from '../i18n';
 import { Icon } from '../shell/icons';
@@ -68,6 +68,12 @@ export function SavingsSheet({ selected, api, month, revision, onClose, onAccoun
   };
   // Zinszuordnung: Gutschrift als „kein Zins“, Ausschluss aufheben, oder eine andere Buchung zuordnen.
   const [assigning, setAssigning] = useState(false);
+  // Zählt die Öffnungen: jedes Öffnen beginnt mit leerer Suche, beim Schließen bleibt der Inhalt stehen.
+  const [dialogSeq, setDialogSeq] = useState(0);
+  const openAssign = () => {
+    setDialogSeq((n) => n + 1);
+    setAssigning(true);
+  };
   const setMark = async (transactionId: number, value: InterestMark, text: string) => {
     setFailure(null);
     try {
@@ -80,127 +86,156 @@ export function SavingsSheet({ selected, api, month, revision, onClose, onAccoun
   const shownError = open ? failure ?? detail.error : null;
 
   return (
-    <aside
-      ref={asideRef}
-      className={`dep-sheet${open ? ' on' : ''}`}
-      aria-label={t('deposits.sheet')}
-      {...(open ? {} : ({ inert: '' } as object))}
-    >
-      <header className="dep-sheet-head">
-        <div className="dep-sheet-title">
-          <h2 title={d?.name ?? undefined}>{d?.name ?? ''}</h2>
-          <span className="dep-sub">{d === null ? monthLabel(month) : `${t(`balances.kind.${d.kind}`)} · ${monthLabel(month)}`}</span>
-        </div>
-        <button
-          type="button"
-          className="btn ghost icon-only dep-sheet-close"
-          aria-label={t('deposits.close')}
-          title={t('deposits.close')}
-          onClick={dismiss}
-        >
-          <Icon name="close" />
-        </button>
-      </header>
+    <>
+      <aside
+        ref={asideRef}
+        className={`dep-sheet${open ? ' on' : ''}`}
+        aria-label={t('deposits.sheet')}
+        {...(open ? {} : ({ inert: '' } as object))}
+      >
+        <header className="dep-sheet-head">
+          <div className="dep-sheet-title">
+            <h2 title={d?.name ?? undefined}>{d?.name ?? ''}</h2>
+            <span className="dep-sub">{d === null ? monthLabel(month) : `${t(`balances.kind.${d.kind}`)} · ${monthLabel(month)}`}</span>
+          </div>
+          <button
+            type="button"
+            className="btn ghost icon-only dep-sheet-close"
+            aria-label={t('deposits.close')}
+            title={t('deposits.close')}
+            onClick={dismiss}
+          >
+            <Icon name="close" />
+          </button>
+        </header>
 
-      <div className="dep-sheet-body">
-        {shownError !== null && <p className="dep-alert" role="alert">{shownError}</p>}
-        {d !== null && (
-          <>
-            <div className="dep-sheet-stand num">{d.standCents === null ? '–' : formatEuro(d.standCents)}</div>
-            <section className="dep-sheet-sec">
-              <dl className="dep-facts num">
-                <dt>{t('deposits.availability')}</dt>
-                <dd>{t('deposits.anytime')}</dd>
-                <dt>{t('deposits.rate')}</dt>
-                <dd>{d.rateMilli === null ? '–' : t('deposits.rateVariable', { rate: formatRate(d.rateMilli) })}</dd>
-                <dt>{t('deposits.interestYear', { year })}</dt>
-                <dd>{d.interestGap !== null ? t('deposits.gap') : formatEuro(d.receivedCents ?? 0)}</dd>
-              </dl>
-              {d.interestGap !== null && <p className="dep-sub">{t(`deposits.gap.${d.interestGap}`)}</p>}
-            </section>
-
-            {d.interestGap === null && (
+        <div className="dep-sheet-body">
+          {shownError !== null && <p className="dep-alert" role="alert">{shownError}</p>}
+          {d !== null && (
+            <>
+              <div className="dep-sheet-stand num">{d.standCents === null ? '–' : formatEuro(d.standCents)}</div>
               <section className="dep-sheet-sec">
-                <h3>{t('deposits.credits')}</h3>
-                {d.interest.length === 0 && <p className="dep-sub">{t('deposits.noCredits')}</p>}
-                {d.interest.map((z) => (
-                  <div key={z.month}>
-                    <div className="dep-li">
+                <dl className="dep-facts num">
+                  <dt>{t('deposits.availability')}</dt>
+                  <dd>{t('deposits.anytime')}</dd>
+                  <dt>{t('deposits.rate')}</dt>
+                  <dd>{d.rateMilli === null ? '–' : t('deposits.rateVariable', { rate: formatRate(d.rateMilli) })}</dd>
+                  <dt>{t('deposits.interestYear', { year })}</dt>
+                  <dd>{d.interestGap !== null ? t('deposits.gap') : formatEuro(d.receivedCents ?? 0)}</dd>
+                </dl>
+                {d.interestGap !== null && <p className="dep-sub">{t(`deposits.gap.${d.interestGap}`)}</p>}
+              </section>
+
+              <section className="dep-sheet-sec">
+                <div className="dep-sheet-sechead">
+                  <h3>{t('deposits.credits')}</h3>
+                  <button type="button" className="btn with-icon" onClick={openAssign}>
+                    <Icon name="plus" />{t('deposits.interest.assign')}
+                  </button>
+                </div>
+                {d.interestGap === null && d.interest.length === 0 && <p className="dep-sub">{t('deposits.noCredits')}</p>}
+                {d.interestGap === null && d.interest.map((z) => (
+                  <div key={z.month} className="dep-month">
+                    <div className="dep-month-head">
                       <span>{monthLabel(z.month)}</span>
                       <span className="num">{formatEuro(z.cents)}</span>
                     </div>
                     {z.bookings.map((b) => (
-                      <div key={b.transactionId} className="dep-li">
-                        <span>{`${formatDate(b.date)} · ${b.text}`}</span>
-                        <span className="num">{formatEuro(b.cents)}</span>
-                        <button
-                          type="button"
-                          className="btn ghost"
-                          onClick={() => void setMark(b.transactionId, 'none', t('deposits.interest.toast.none'))}
-                        >
-                          {t('deposits.interest.none')}
-                        </button>
-                      </div>
+                      <BookingRow
+                        key={b.transactionId}
+                        booking={b}
+                        icon="close"
+                        action={t('deposits.interest.none')}
+                        onAction={() => void setMark(b.transactionId, 'none', t('deposits.interest.toast.none'))}
+                      />
                     ))}
                   </div>
                 ))}
               </section>
-            )}
 
-            {d.excluded.length > 0 && (
-              <section className="dep-sheet-sec">
-                <h3>{t('deposits.interest.excluded')}</h3>
-                {d.excluded.map((b) => (
-                  <div key={b.transactionId} className="dep-li">
-                    <span>{`${formatDate(b.date)} · ${b.text}`}</span>
-                    <span className="num">{formatEuro(b.cents)}</span>
-                    <button
-                      type="button"
-                      className="btn ghost"
-                      onClick={() => void setMark(b.transactionId, null, t('deposits.interest.toast.auto'))}
-                    >
-                      {t('deposits.interest.auto')}
-                    </button>
+              {d.excluded.length > 0 && (
+                <section className="dep-sheet-sec">
+                  <h3>{t('deposits.interest.excluded')}</h3>
+                  <div className="dep-month dep-excluded">
+                    {d.excluded.map((b) => (
+                      <BookingRow
+                        key={b.transactionId}
+                        booking={b}
+                        icon="undo"
+                        action={t('deposits.interest.auto')}
+                        onAction={() => void setMark(b.transactionId, null, t('deposits.interest.toast.auto'))}
+                      />
+                    ))}
                   </div>
-                ))}
+                </section>
+              )}
+
+              {d.rateChanges.length > 0 && (
+                <section className="dep-sheet-sec">
+                  <h3>{t('deposits.interest.rateHistory')}</h3>
+                  <dl className="dep-facts dep-rates num">
+                    {d.baseRateMilli !== null && (
+                      <>
+                        <dt>{t('deposits.interest.start')}</dt>
+                        <dd>{formatRate(d.baseRateMilli)}</dd>
+                      </>
+                    )}
+                    {d.rateChanges.map((c) => (
+                      <Fragment key={c.from}>
+                        <dt>{t('deposits.interest.from', { date: formatDate(c.from) })}</dt>
+                        <dd>{formatRate(c.rateMilli)}</dd>
+                      </Fragment>
+                    ))}
+                  </dl>
+                </section>
+              )}
+
+              <section className="dep-sheet-sec dep-sheet-manage">
+                <p className="dep-sub">{t('deposits.savingsNote')}</p>
+                <div className="dep-actions-row">
+                  <button type="button" className="btn" onClick={onAccounts}>{t('deposits.accounts')}</button>
+                  {d.kind === 'savings' && <button type="button" className="btn" onClick={() => void toDeposit()}>{t('deposits.toDeposit')}</button>}
+                </div>
+                {d.kind === 'savings' && <p className="dep-sub">{t('deposits.toDepositNote')}</p>}
               </section>
-            )}
+            </>
+          )}
+        </div>
 
-            {d.rateChanges.length > 0 && (
-              <section className="dep-sheet-sec">
-                <h3>{t('deposits.interest.rateHistory')}</h3>
-                {d.baseRateMilli !== null && (
-                  <div className="dep-li"><span>{t('deposits.interest.start', { rate: formatRate(d.baseRateMilli) })}</span></div>
-                )}
-                {d.rateChanges.map((c) => (
-                  <div key={c.from} className="dep-li">
-                    <span>{t('deposits.interest.from', { date: formatDate(c.from), rate: formatRate(c.rateMilli) })}</span>
-                  </div>
-                ))}
-              </section>
-            )}
+      </aside>
 
-            <section className="dep-sheet-sec dep-sheet-manage">
-              <p className="dep-sub">{t('deposits.savingsNote')}</p>
-              <div className="dep-actions-row">
-                <button type="button" className="btn" onClick={onAccounts}>{t('deposits.accounts')}</button>
-                <button type="button" className="btn" onClick={() => setAssigning(true)}>{t('deposits.interest.assign')}</button>
-                {d.kind === 'savings' && <button type="button" className="btn" onClick={() => void toDeposit()}>{t('deposits.toDeposit')}</button>}
-              </div>
-              {d.kind === 'savings' && <p className="dep-sub">{t('deposits.toDepositNote')}</p>}
-            </section>
-          </>
-        )}
-      </div>
-
-      {assigning && id !== null && (
+      {/* Neben dem Blatt: transform und backdrop-filter des Blatts würden den Dialog sonst darin einsperren. */}
+      {id !== null && (
         <InterestDialog
+          key={dialogSeq}
+          open={open && assigning}
           api={api}
           bankAccountId={id}
           onClose={() => setAssigning(false)}
           onPick={(candidate) => commit(() => api.setInterest(candidate.transactionId, id), t('deposits.interest.toast.assigned'))}
         />
       )}
-    </aside>
+    </>
+  );
+}
+
+/** Eine Buchung im Blatt: Text mit Datum, Betrag und genau ein leiser Knopf. */
+function BookingRow({ booking, icon, action, onAction }: {
+  booking: InterestBooking;
+  icon: 'close' | 'undo';
+  action: string;
+  onAction(): void;
+}) {
+  return (
+    <div className="dep-booking">
+      <span className="dep-booking-text">
+        <span title={booking.text}>{booking.text}</span>
+        <span className="dep-sub">{formatDate(booking.date)}</span>
+      </span>
+      <span className="num">{formatEuro(booking.cents)}</span>
+      <button type="button" className="btn ghost icon-only" aria-label={action} title={action} onClick={onAction}>
+        <Icon name={icon} />
+      </button>
+    </div>
   );
 }

@@ -50,7 +50,7 @@ export function RateField({ saved, onSave, hint, changes, onChanges }: {
                 <span className="num">{t('accounts.rateChange.item', { date: formatDate(change.from), rate: formatRate(change.rateMilli) })}</span>
                 <button
                   type="button"
-                  className="btn icon-only danger"
+                  className="btn icon-only acct-rate-remove"
                   aria-label={t('accounts.rateChange.remove', { date: formatDate(change.from) })}
                   title={t('accounts.rateChange.remove', { date: formatDate(change.from) })}
                   onClick={() => void onChanges(changes.filter((c) => c.from !== change.from))}

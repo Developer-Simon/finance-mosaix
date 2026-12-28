@@ -2,6 +2,7 @@ import type { Db } from '../db/database';
 import { isInterestBearing, listBankAccounts } from '../balances/bankAccounts';
 import type { LedgerHistory } from '../ledger/history';
 import type { InterestMark } from '../ledger/types';
+import { AmountParseError, parseAmountInput } from '../money';
 import { canBeInterest } from './interestMarks';
 
 /** Eine Buchung mit ihrem Anteil, der als Zins zählt oder zählen könnte. */
@@ -86,7 +87,7 @@ export function ownsAccount(banks: readonly { accountId: number | null }[], bank
   return bank.accountId !== null && banks.filter((b) => b.accountId === bank.accountId).length === 1;
 }
 
-/** Buchungen, die sich von Hand als Zins des Kontos zuordnen lassen und noch nicht zählen; Suche im Buchungstext. */
+/** Buchungen, die sich von Hand als Zins des Kontos zuordnen lassen und noch nicht zählen; Suche nach Text oder Betrag. */
 export function interestCandidates(db: Db, bankAccountId: number, q: string): InterestBooking[] {
   const banks = listBankAccounts(db);
   const bank = banks.find((b) => b.id === bankAccountId);
@@ -102,8 +103,16 @@ export function interestCandidates(db: Db, bankAccountId: number, q: string): In
       ORDER BY t.date DESC, t.id DESC, l.id`,
   ).all(bank.accountId, bank.accountId) as LineRow[];
   const needle = q.trim().toLowerCase();
+  let amount: number | null = null;
+  if (needle !== '') {
+    try {
+      amount = Math.abs(parseAmountInput(q.trim()).cents);
+    } catch (err) {
+      if (!(err instanceof AmountParseError)) throw err;
+    }
+  }
   return toBookings(rows)
-    .filter((b) => !counted.has(b.transactionId) && b.cents > 0 && b.text.toLowerCase().includes(needle))
+    .filter((b) => !counted.has(b.transactionId) && b.cents > 0 && (b.text.toLowerCase().includes(needle) || b.cents === amount))
     .slice(0, MAX_CANDIDATES);
 }
 

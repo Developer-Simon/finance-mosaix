@@ -201,6 +201,28 @@ p.dep-split-total.num { font-size: 14px; font-weight: 600; }
 .dep-li > span:first-child { flex: 1; min-width: 0; }
 .dep-src { font-size: 11px; padding: 1px 7px; border-radius: 6px; color: var(--text-2); box-shadow: 0 0 0 .5px var(--line-strong); }
 
+/* Zinsbuchungen im Blatt: je Monat eine Zwischenzeile mit Summe, darunter die Buchungen. */
+.dep-month + .dep-month { margin-top: 14px; }
+.dep-month-head { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; font-weight: 600; }
+.dep-booking { display: flex; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); }
+.dep-booking-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.dep-booking-text > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dep-booking .btn.icon-only { flex: none; width: 28px; height: 28px; padding: 0; color: var(--text-2); border-color: transparent; background: transparent; }
+.dep-booking .btn.icon-only .icon { width: 14px; height: 14px; }
+.dep-excluded .dep-booking > .num { color: var(--text-2); text-decoration: line-through; }
+.dep-rates { margin-top: 6px; }
+@media (hover: hover) and (pointer: fine) { .dep-booking .btn.icon-only:hover { background: var(--line); color: var(--text); } }
+
+/* Trefferliste „Buchung als Zins zuordnen“: feste Höhe, damit der Dialog beim Tippen nicht springt. */
+.dep-choose { height: 300px; overflow: auto; margin: 0 -8px; }
+.dep-choose > .dep-sub { padding: 0 8px; }
+.dep-choose-row { all: unset; box-sizing: border-box; display: flex; gap: 12px; align-items: center; width: 100%; padding: 8px; border-radius: 9px; font-size: 13px; cursor: pointer; }
+.dep-choose-row:active { transform: scale(.99); transition: transform 100ms var(--ease-out); background: var(--line); }
+.dep-choose-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.dep-choose-row:disabled { opacity: .4; }
+@media (hover: hover) and (pointer: fine) { .dep-choose-row:hover { background: var(--line); } }
+@media (prefers-reduced-motion: reduce) { .dep-choose-row:active { transform: none; } }
+
 /* Virtuelle Buchung: die beiden Buchungen, die entstehen */
 .dep-pair { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 12px; background: var(--bg); }
 .dep-pair div { display: flex; justify-content: space-between; gap: 12px; }

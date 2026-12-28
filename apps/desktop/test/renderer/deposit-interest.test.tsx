@@ -162,8 +162,8 @@ describe('Tagesgeld-Blatt: Zinsverlauf', () => {
     }));
     const s = within(await openSavings(user));
     expect(s.getByText('Zinsverlauf')).toBeTruthy();
-    expect(s.getByText('zu Beginn: 1,50 %')).toBeTruthy();
-    expect(s.getByText('ab 01.03.2026: 2,00 %')).toBeTruthy();
+    expect(s.getByText('zu Beginn').nextElementSibling?.textContent).toBe('1,50 %');
+    expect(s.getByText('ab 01.03.2026').nextElementSibling?.textContent).toBe('2,00 %');
   });
 
   test('ohne Änderungen fehlt der Abschnitt', async () => {

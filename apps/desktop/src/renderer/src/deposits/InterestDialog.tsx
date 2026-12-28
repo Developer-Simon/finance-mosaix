@@ -13,6 +13,7 @@ const DEBOUNCE_MS = 200;
 const LIMIT = 50;
 
 export interface InterestDialogProps {
+  open: boolean;
   api: DepositsApi;
   /** Das Bankkonto, dem die gewählte Buchung als Zins zugeordnet wird. */
   bankAccountId: number;
@@ -22,7 +23,7 @@ export interface InterestDialogProps {
 }
 
 /** Dialog „Buchung als Zins zuordnen“: Buchungen, die noch nicht zählen; Suche nach Text, ein Klick ordnet zu. */
-export function InterestDialog({ api, bankAccountId, onPick, onClose }: InterestDialogProps) {
+export function InterestDialog({ open, api, bankAccountId, onPick, onClose }: InterestDialogProps) {
   useLocale();
   const [query, setQuery] = useState('');
   // null, solange die erste Antwort fehlt; danach die Treffer der letzten Suche.
@@ -53,12 +54,13 @@ export function InterestDialog({ api, bankAccountId, onPick, onClose }: Interest
 
   // Beim Öffnen die neuesten Buchungen; danach sucht das Tippen mit Verzögerung.
   useEffect(() => {
+    if (!open) return;
     search('');
     return () => {
       seq.current += 1;
       clearTimeout(timer.current);
     };
-  }, [search]);
+  }, [open, search]);
 
   const onQuery = (value: string) => {
     setQuery(value);
@@ -83,8 +85,8 @@ export function InterestDialog({ api, bankAccountId, onPick, onClose }: Interest
   };
 
   return (
-    <Modal open onClose={onClose} label={t('deposits.interest.dialog.title')} className="dep-dialog">
-      <DialogHead icon="link" title={t('deposits.interest.dialog.title')} />
+    <Modal open={open} onClose={onClose} label={t('deposits.interest.dialog.title')} className="dep-dialog">
+      <DialogHead icon="link" title={t('deposits.interest.dialog.title')} subtitle={t('deposits.interest.dialog.hint')} />
       <div className="dep-form">
         <label className="wide">
           {t('deposits.pick.search')}
@@ -96,20 +98,18 @@ export function InterestDialog({ api, bankAccountId, onPick, onClose }: Interest
           />
         </label>
 
-        <fieldset className="wide dep-pick-list">
-          <legend>{t('deposits.interest.dialog.results')}</legend>
+        <div className="wide dep-choose" role="group" aria-label={t('deposits.interest.dialog.results')}>
           {rows !== null && rows.length === 0 && <p className="dep-sub">{t('deposits.pick.none')}</p>}
           {(rows ?? []).map((c) => (
-            <button key={c.transactionId} type="button" className="dep-pick-row" disabled={busy} onClick={() => void pick(c)}>
-              <span>
-                {c.text}
-                <br />
+            <button key={c.transactionId} type="button" className="dep-choose-row" disabled={busy} onClick={() => void pick(c)}>
+              <span className="dep-booking-text">
+                <span title={c.text}>{c.text}</span>
                 <span className="dep-sub">{formatDate(c.date)}</span>
               </span>
-              <b className="num">{formatEuro(c.cents)}</b>
+              <span className="num">{formatEuro(c.cents)}</span>
             </button>
           ))}
-        </fieldset>
+        </div>
         {rows !== null && rows.length === LIMIT && <p className="wide dep-sub">{t('deposits.pick.limit')}</p>}
 
         {error !== null && <p className="wide dep-alert" role="alert">{error}</p>}
