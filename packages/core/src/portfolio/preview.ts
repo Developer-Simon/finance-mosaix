@@ -1,4 +1,5 @@
-import { mulDiv, sortTrades, unitPrice } from './calc';
+import { OversoldError } from '../errors';
+import { holdingAt, quantityBefore, sortTrades, unitPrice, type Holding } from './calc';
 import type { MonthPrice, Trade, TradeInput } from './types';
 
 /** Vorschau eines Vorgangs vor dem Speichern. */
@@ -15,59 +16,23 @@ export interface TradePreview {
   oversold: { date: string; own: boolean } | null;
 }
 
-/** Ein Los mit unbekanntem Invest hat costCents null. */
-interface Open { depotId: number | null; quantity: number; costCents: number | null }
+/** Ergebnis einer Rechnung: der Stand, oder das Datum des ersten nicht gedeckten Verkaufs. */
+type Outcome = { holding: Holding } | { oversoldDate: string };
 
-interface Run {
-  /** Lose am Ende des Tages, nur mit Stücken. */
-  day: Open[];
-  /** Invest je Verkauf nach FIFO; null, wenn ein Los kein Invest hat. */
-  costs: Map<number, number | null>;
-  /** Erster nicht gedeckter Verkauf. Er wird gekappt statt zu werfen. */
-  oversold: Trade | null;
-}
-
-const copyLots = (lots: readonly Open[]): Open[] => lots.filter((l) => l.quantity > 0).map((l) => ({ ...l }));
-
-/** Rechnet alle Vorgänge in Reihenfolge durch und hält den Stand am Ende von `day` fest. */
-function run(trades: readonly Trade[], day: string): Run {
-  const lots: Open[] = [];
-  const costs = new Map<number, number | null>();
-  let snapshot: Open[] | null = null;
-  let oversold: Trade | null = null;
-  for (const t of sortTrades(trades)) {
-    if (snapshot === null && t.date > day) snapshot = copyLots(lots);
-    if (t.kind === 'open' || t.kind === 'buy') {
-      lots.push({ depotId: t.depotId, quantity: t.quantity, costCents: t.amountCents });
-    } else if (t.kind === 'split' && t.split) {
-      for (const lot of lots) lot.quantity = mulDiv(lot.quantity, t.split.new, t.split.old);
-    } else if (t.kind === 'sell') {
-      let open = t.quantity;
-      let cost: number | null = 0;
-      const own = lots.filter((l) => t.depotId === null || l.depotId === t.depotId);
-      const queue = t.depotId === null ? own : [...own, ...lots.filter((l) => l.depotId === null)];
-      for (const lot of queue) {
-        if (open === 0) break;
-        const take = Math.min(open, lot.quantity);
-        if (take === 0) continue;
-        // Der letzte Rest eines Loses nimmt den ganzen Restbetrag mit, damit kein Cent übrig bleibt.
-        const part = lot.costCents === null ? null : take === lot.quantity ? lot.costCents : mulDiv(lot.costCents, take, lot.quantity);
-        lot.costCents = lot.costCents === null || part === null ? null : lot.costCents - part;
-        lot.quantity -= take;
-        open -= take;
-        cost = cost === null || part === null ? null : cost + part;
-      }
-      if (open > 0) {
-        if (oversold === null) oversold = t;
-        cost = null;
-      }
-      costs.set(t.id, cost);
-    }
+/** Stand am Ende der Liste. Nicht gedeckte Verkäufe kommen als Datum zurück, nicht als Fehler. */
+function outcome(list: readonly Trade[]): Outcome {
+  try {
+    return { holding: holdingAt(list, [], '9999-12') };
+  } catch (error) {
+    if (error instanceof OversoldError) return { oversoldDate: error.date };
+    throw error;
   }
-  return { day: snapshot ?? copyLots(lots), costs, oversold };
 }
 
-const sumQuantity = (lots: readonly Open[]): number => lots.reduce((sum, l) => sum + l.quantity, 0);
+const holdingOf = (o: Outcome): Holding | null => ('holding' in o ? o.holding : null);
+
+/** Vorgänge bis einschließlich `day`. */
+const onDay = (list: readonly Trade[], day: string): Trade[] => list.filter((t) => t.date <= day);
 
 /**
  * Vorschau eines Vorgangs. Bei `editId` ersetzt er den Vorgang mit dieser Id, sonst hängt er mit der nächsten freien Id an.
@@ -78,26 +43,51 @@ export function previewTrade(
 ): TradePreview {
   const id = editId ?? Math.max(0, ...data.trades.map((t) => t.id)) + 1;
   const before = data.trades.filter((t) => t.id !== editId);
-  const after = [...before, { ...input, id }];
-  const b = run(before, input.date);
-  const a = run(after, input.date);
-  const ownOversold = a.oversold?.id === id;
-  // Ist der Vorgang selbst nicht gedeckt, bleibt der Bestand wie vorher.
-  const shown = ownOversold ? b.day : a.day;
-  const quantityBefore = sumQuantity(b.day);
-  const quantityAfter = ownOversold ? quantityBefore : sumQuantity(a.day);
-  const available = input.depotId === null ? quantityBefore : sumQuantity(b.day.filter((l) => l.depotId === input.depotId || l.depotId === null));
-  const shownQuantity = sumQuantity(shown);
-  const shownCost = shown.reduce<number | null>((sum, l) => (sum === null || l.costCents === null ? null : sum + l.costCents), 0);
-  const investPerShareMicro = shownQuantity === 0 || shownCost === null ? null : unitPrice(shownCost, shownQuantity);
-  const cost = a.costs.get(id) ?? null;
-  const gainCents = input.kind !== 'sell' || ownOversold || cost === null || input.amountCents === null ? null : input.amountCents - cost;
+  const after: Trade[] = [...before, { ...input, id }];
+  const sorted = sortTrades(after);
+  // Alles bis einschließlich des neuen Vorgangs, und dasselbe ohne ihn.
+  const prefix = sorted.slice(0, sorted.findIndex((t) => t.id === id) + 1);
+  const beforeNew = prefix.slice(0, -1);
+  const beforeDay = onDay(before, input.date);
+  const afterDay = onDay(after, input.date);
+  // Ein Invest fehlt, sobald irgendein Anfangsbestand in der Liste keinen Betrag hat.
+  const missingInvest = after.some((t) => t.kind === 'open' && t.amountCents === null);
+
+  let oversold: TradePreview['oversold'] = null;
+  const ownOutcome = outcome(prefix);
+  if ('oversoldDate' in ownOutcome) {
+    oversold = { date: ownOutcome.oversoldDate, own: true };
+  } else {
+    const full = outcome(sorted);
+    if ('oversoldDate' in full) oversold = { date: full.oversoldDate, own: false };
+  }
+  const ownOversold = oversold?.own === true;
+
+  // Ist der Vorgang selbst nicht gedeckt, bleibt der Bestand wie vorher. Sonst zählt der Stand am Tag,
+  // und wenn auch der nicht rechnet, der Stand bis einschließlich des Vorgangs.
+  const beforeHolding = holdingOf(outcome(beforeDay));
+  const shown = ownOversold
+    ? beforeHolding
+    : (holdingOf(outcome(afterDay)) ?? holdingOf(ownOutcome) ?? beforeHolding);
+
+  const quantityBeforeDay = quantityBefore(beforeDay, '9999-12');
+  const available = beforeHolding === null ? 0
+    : input.depotId === null ? beforeHolding.quantity
+    : beforeHolding.lots.filter((l) => l.depotId === input.depotId || l.depotId === null).reduce((sum, l) => sum + l.quantity, 0);
+
+  let gainCents: number | null = null;
+  if (input.kind === 'sell' && !ownOversold && !missingInvest && input.amountCents !== null) {
+    const withNew = holdingOf(ownOutcome);
+    const withoutNew = holdingOf(outcome(beforeNew));
+    if (withNew !== null && withoutNew !== null) gainCents = withNew.realisedCents - withoutNew.realisedCents;
+  }
+
   return {
-    quantityBefore,
-    quantityAfter,
+    quantityBefore: quantityBeforeDay,
+    quantityAfter: ownOversold ? quantityBeforeDay : quantityBefore(afterDay, '9999-12'),
     availableQuantity: available,
-    investPerShareMicro,
+    investPerShareMicro: missingInvest || shown === null || shown.quantity === 0 ? null : unitPrice(shown.investCents, shown.quantity),
     gainCents,
-    oversold: a.oversold === null ? null : { date: a.oversold.date, own: ownOversold },
+    oversold,
   };
 }

@@ -25,6 +25,12 @@ test('only the depot and shares without one are available', () => {
   expect(previewTrade({ trades, prices: [] }, trade('sell', '2026-02-01', 1, 1, { depotId: 1 }), null).availableQuantity).toBe(8 * S);
 });
 
+test('a missing invest anywhere in the list gives no gain, even for known lots', () => {
+  const trades = numbered(trade('open', '2026-01-01', 5, null, { depotId: 2 }), trade('buy', '2026-01-02', 5, 50_00, { depotId: 1 }));
+  expect(previewTrade({ trades, prices: [] }, trade('sell', '2026-02-01', 1, 1, { depotId: 1 }), null))
+    .toMatchObject({ gainCents: null, investPerShareMicro: null });
+});
+
 test('an unknown invest gives no gain', () => {
   expect(previewTrade({ trades: numbered(trade('open', '2026-01-01', 5, null)), prices: [] }, trade('sell', '2026-02-01', 1, 1), null))
     .toMatchObject({ gainCents: null, investPerShareMicro: null });

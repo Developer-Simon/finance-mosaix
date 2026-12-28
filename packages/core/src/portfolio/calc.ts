@@ -19,7 +19,7 @@ export function sortTrades(trades: readonly Trade[]): Trade[] {
 }
 
 /** a × b / c, kaufmännisch gerundet. Nur für nicht negative Werte. */
-export function mulDiv(a: number, b: number, c: number): number {
+function mulDiv(a: number, b: number, c: number): number {
   const num = BigInt(a) * BigInt(b);
   const den = BigInt(c);
   return Number((2n * num + den) / (2n * den));
