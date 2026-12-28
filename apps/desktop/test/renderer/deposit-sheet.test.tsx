@@ -272,7 +272,7 @@ describe('Seitenblatt: Ende und Löschen', () => {
     const dialog = within(screen.getByRole('dialog'));
     expect((dialog.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Südbank 2');
     expect((dialog.getByLabelText('Betrag in €') as HTMLInputElement).value).toContain('15.420');
-    expect((dialog.getByLabelText('Beginn') as HTMLInputElement).value).toBe('2026-12-16');
+    expect((dialog.getByLabelText('Beginn') as HTMLInputElement).value).toBe('16.12.2026');
   });
 
   test('„Als beendet markieren …“ fragt nach dem Datum, belegt mit heute, und schickt closedOn', async () => {

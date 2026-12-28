@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { ReportsApi } from '../../src/renderer/src/api/reports';
 import { collapsedShape, parentOf } from '../../src/renderer/src/reports/sankeyMorph';
+import { currentMonth } from '../../src/renderer/src/ledger/shortcuts';
 import { MonthPicker } from '../../src/renderer/src/shell/MonthPicker';
 import { AnimatedNumber } from '../../src/renderer/src/ui/AnimatedNumber';
 import { SelectMenu } from '../../src/renderer/src/ui/SelectMenu';
@@ -94,4 +95,13 @@ test('sankey children grow out of their group', () => {
   const group = { x: 100, y: 50, width: 12, height: 40 };
   expect(collapsedShape('cat:7:70', { x: 500, y: 200, width: 12, height: 20 }, group)).toMatchObject({ x: 100, y: 90, height: 20 });
   expect(collapsedShape('cat:7>cat:7:70', { x1: 1, x2: 2, y1: 60, y2: 200 }, group)).toMatchObject({ x1: 112, x2: 112, y2: 60 });
+});
+
+test('„Heute“ im Monatsraster springt zum laufenden Monat', async () => {
+  const user = userEvent.setup();
+  const onChange = vi.fn();
+  render(<MonthPicker month="2020-01" onChange={onChange} reports={reports([])} />);
+  await user.click(screen.getByRole('button', { name: 'Januar 2020' }));
+  await user.click(screen.getByRole('button', { name: 'Heute' }));
+  expect(onChange).toHaveBeenCalledWith(currentMonth());
 });

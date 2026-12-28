@@ -3,6 +3,7 @@ import type { DepositTerms, InterestMode } from '@mosaix/core';
 import { DialogHead } from '../balances/DialogHead';
 import { errorText, t, useLocale } from '../i18n';
 import { formatEuro } from '../reports/format';
+import { DateField } from '../ui/DateField';
 import { Modal } from '../ui/Modal';
 import { Segmented } from '../ui/Segmented';
 import { type MenuChoice, SelectMenu } from '../ui/SelectMenu';
@@ -114,10 +115,7 @@ export function DepositDialog({ mode, initial, allowNoTerms, onSubmit, onClose }
           {t('deposits.dlg.rate')}
           <input inputMode="decimal" value={form.rate} onChange={(e) => set('rate')(e.target.value)} />
         </label>
-        <label>
-          {t('deposits.dlg.start')}
-          <input type="date" value={form.start} onChange={(e) => set('start')(e.target.value)} />
-        </label>
+        <DateField label={t('deposits.dlg.start')} value={form.start} onChange={set('start')} />
         <label>
           {t(plan ? 'deposits.dlg.monthsOptional' : 'deposits.dlg.months')}
           <input inputMode="numeric" value={form.months} onChange={(e) => set('months')(e.target.value)} />
