@@ -548,6 +548,15 @@ function balanceBook(): string {
   return id;
 }
 
+test('a balance preview with an empty text is answered, so the form can show it before anything is typed', async () => {
+  await make();
+  const id = balanceBook();
+  connect();
+  const res = await postTo(id, '/balance-preview', { balance, text: '' });
+  expect(res.statusCode).toBe(200);
+  expect(res.json()).toMatchObject({ count: 1, outgoingText: '' });
+});
+
 test('a balance difference: the preview matches what the agent reads, and nothing is logged by the preview', async () => {
   await make();
   const id = balanceBook();

@@ -102,7 +102,8 @@ const balancePreviewBody = {
   additionalProperties: false,
   properties: {
     balance: balanceTargetSchema,
-    text: { type: 'string', minLength: 1, maxLength: 4000, pattern: '\\S' },
+    // Leer ist erlaubt: die Vorschau steht schon, bevor etwas getippt ist.
+    text: { type: 'string', maxLength: 4000 },
   },
 } as const;
 
