@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { Account, TrendReport } from '@mosaix/core';
+import type { Account, TrendReport, WealthReport } from '@mosaix/core';
 import type { LedgerApi } from '../api/ledger';
 import type { ReportsApi } from '../api/reports';
 import { t, useLocale } from '../i18n';
@@ -10,7 +10,9 @@ import { Chart } from './Chart';
 import { usePalette } from './chartTheme';
 import { formatEuro } from './format';
 import { useReport } from './useReport';
+import { WealthChart, WealthKindSwitch, WealthLegend } from './WealthChart';
 import { categoryOptions, flowAndRateOptions, trendRange, type TrendPreset } from './trendModel';
+import type { WealthKind } from './wealthModel';
 
 const CHART_HEIGHT = 260;
 const PRESETS: TrendPreset[] = ['12', '24', 'year'];
@@ -52,16 +54,19 @@ function Totals({ report }: { report: TrendReport }) {
   );
 }
 
-export function TrendScreen({ api, ledger, month }: {
+export function TrendScreen({ api, ledger, month, kind, onKind }: {
   api: ReportsApi;
   ledger: LedgerApi;
   month: string;
+  kind: WealthKind;
+  onKind(kind: WealthKind): void;
 }) {
   const locale = useLocale();
   const palette = usePalette();
   const [preset, setPreset] = useState<TrendPreset>('12');
   const [accountId, setAccountId] = useState<number | null>(null);
   const [categoryId, setCategoryId] = useState<number | null>(null);
+  const [table, setTable] = useState(false);
   const { from, to } = useMemo(() => trendRange(preset, month), [preset, month]);
 
   const accounts = useReport(() => ledger.accounts(), [ledger]);
@@ -76,6 +81,14 @@ export function TrendScreen({ api, ledger, month }: {
     [api, from, to, accountId, categoryId],
   );
 
+  // Das Vermögen kennt keine Konto- und Kategoriefilter (Festgeld gehört zu keinem); mit Filter wird nichts angefragt.
+  const filtered = accountId !== null || categoryId !== null;
+  const wealth = useReport<WealthReport | null>(
+    () => (filtered ? Promise.resolve(null) : api.wealth({ from, to })),
+    [api, from, to, filtered],
+  );
+  const wealthPoints = wealth.data?.points ?? [];
+
   const showRate = categoryId === null;
   const charts = useMemo(
     () => (report ? flowAndRateOptions(report.points, palette, { showRate }) : null),
@@ -88,6 +101,26 @@ export function TrendScreen({ api, ledger, month }: {
   const accountChoices: Account[] = (accounts.data ?? []).filter((a) => !a.archived || a.id === accountId);
   const categoryChoices = categoryOptions(categories.data ?? []);
   const empty = report !== null && report.points.every((p) => p.incomeCents === 0 && p.expenseCents === 0 && p.investedCents === 0);
+
+  const wealthCard = filtered ? (
+    <section className="card trend-wealth">
+      <p className="trend-wealth-note"><b>{t('wealth.title')}</b><br />{t('wealth.filtered')}</p>
+    </section>
+  ) : wealth.error ? (
+    <p className="hint" role="alert">{wealth.error}</p>
+  ) : wealthPoints.length > 0 ? (
+    <section className="card trend-wealth">
+      <div className="trend-wealth-head">
+        <h2>{t('wealth.title')}</h2>
+        <WealthLegend />
+        <span className="trend-wealth-grow" />
+        <WealthKindSwitch kind={kind} onKind={onKind} table={table} onTable={setTable} />
+      </div>
+      <div className="trend-wealth-plot">
+        <WealthChart points={wealthPoints} kind={kind} table={table} selected={month} tooltip />
+      </div>
+    </section>
+  ) : null;
 
   return (
     <div className="reports">
@@ -142,6 +175,8 @@ export function TrendScreen({ api, ledger, month }: {
           </div>
         </>
       )}
+
+      {wealthCard}
     </div>
   );
 }

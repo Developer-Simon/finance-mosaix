@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { EChartsCoreOption } from 'echarts/core';
 import { beforeEach, expect, test, vi } from 'vitest';
-import type { Account, CategoryNode, TrendPoint, TrendReport } from '@mosaix/core';
+import type { Account, CategoryNode, TrendPoint, TrendReport, WealthPoint, WealthReport } from '@mosaix/core';
 import type { LedgerApi } from '../../src/renderer/src/api/ledger';
 import type { ReportsApi } from '../../src/renderer/src/api/reports';
 import type { Palette } from '../../src/renderer/src/reports/chartTheme';
@@ -153,10 +153,31 @@ const categories: CategoryNode[] = [
   },
 ];
 
-function trendApi(report: TrendReport = { points }) {
+function wealthPoint(month: string, cashCents: number, savingsCents: number, depositCents: number): WealthPoint {
+  return {
+    month,
+    cashCents,
+    savingsCents,
+    depositCents,
+    cashCarried: false,
+    savingsCarried: false,
+    deltaCents: null,
+    averageExpenseCents: null,
+    items: [],
+  };
+}
+
+const wealthPoints: WealthPoint[] = [
+  wealthPoint('2025-07', 100000, 200000, 0),
+  wealthPoint('2025-08', 100000, 210000, 0),
+  wealthPoint('2025-09', 120000, 210000, 0),
+];
+
+function trendApi(report: TrendReport = { points }, wealth: WealthReport = { points: [], change: null }) {
   const trend = vi.fn(async () => report);
-  const api = { trend, overview: vi.fn(), flow: vi.fn() } as unknown as ReportsApi;
-  return { api, trend };
+  const wealthCall = vi.fn(async () => wealth);
+  const api = { trend, wealth: wealthCall, overview: vi.fn(), flow: vi.fn() } as unknown as ReportsApi;
+  return { api, trend, wealth: wealthCall };
 }
 
 function ledgerApi(): LedgerApi {
@@ -166,8 +187,8 @@ function ledgerApi(): LedgerApi {
   } as unknown as LedgerApi;
 }
 
-function renderTrend(api: ReportsApi, month = '2026-06') {
-  return render(<TrendScreen api={api} ledger={ledgerApi()} month={month} />);
+function renderTrend(api: ReportsApi, month = '2026-06', onKind = vi.fn()) {
+  return render(<TrendScreen api={api} ledger={ledgerApi()} month={month} kind="bars" onKind={onKind} />);
 }
 
 test('the page loads the last 12 months ending with the selected month by default', async () => {
@@ -220,7 +241,7 @@ test('a month in the bar moves the range along', async () => {
   const { api, trend } = trendApi();
   const { rerender } = renderTrend(api);
   await screen.findByRole('img', { name: 'Einnahmen, Ausgaben und Saldo pro Monat' });
-  rerender(<TrendScreen api={api} ledger={ledgerApi()} month="2026-03" />);
+  rerender(<TrendScreen api={api} ledger={ledgerApi()} month="2026-03" kind="bars" onKind={vi.fn()} />);
   expect(trend).toHaveBeenLastCalledWith({ from: '2025-04', to: '2026-03' });
 });
 
@@ -231,6 +252,78 @@ test('a period without bookings shows the empty message and no charts', async ()
   renderTrend(api);
   expect(await screen.findByText('Noch keine Buchungen in diesem Zeitraum.')).toBeTruthy();
   expect(screen.queryByRole('img')).toBeNull();
+});
+
+test('the wealth chart uses the same period', async () => {
+  setLocale('de');
+  const { api, wealth } = trendApi({ points }, { points: wealthPoints, change: null });
+  renderTrend(api);
+  expect(await screen.findByRole('heading', { name: 'Vermögen ohne Depot' })).toBeTruthy();
+  expect(wealth).toHaveBeenCalledWith({ from: '2025-07', to: '2026-06' });
+});
+
+test('a filter replaces the wealth chart by a note and asks for nothing', async () => {
+  setLocale('de');
+  const user = userEvent.setup();
+  const { api, wealth } = trendApi({ points }, { points: wealthPoints, change: null });
+  renderTrend(api);
+  await screen.findByRole('heading', { name: 'Vermögen ohne Depot' });
+  const calls = wealth.mock.calls.length;
+
+  await user.click(await screen.findByRole('button', { name: 'Konto: Alle Konten' }));
+  await user.click(screen.getByRole('option', { name: 'Girokonto' }));
+  expect(await screen.findByText(/Das Diagramm erscheint nur ohne Konto- und Kategoriefilter/)).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: 'Vermögen ohne Depot' })).toBeNull();
+  expect(wealth.mock.calls.length).toBe(calls);
+});
+
+test('without balances the wealth chart is left out', async () => {
+  setLocale('de');
+  const { api } = trendApi();
+  renderTrend(api);
+  await screen.findByRole('img', { name: 'Einnahmen, Ausgaben und Saldo pro Monat' });
+  expect(screen.queryByRole('heading', { name: 'Vermögen ohne Depot' })).toBeNull();
+});
+
+test('the wealth chart also appears in a period without bookings', async () => {
+  setLocale('de');
+  const zero: TrendPoint[] = points.map((p) => point(p.month, 0, 0, 0));
+  const { api } = trendApi({ points: zero }, { points: wealthPoints, change: null });
+  renderTrend(api);
+  expect(await screen.findByText('Noch keine Buchungen in diesem Zeitraum.')).toBeTruthy();
+  expect(await screen.findByRole('img', { name: 'Vermögen je Monat' })).toBeTruthy();
+});
+
+test('a failing wealth report leaves the other charts alone', async () => {
+  setLocale('de');
+  const { api, wealth } = trendApi({ points }, { points: wealthPoints, change: null });
+  vi.mocked(wealth).mockRejectedValueOnce(new Error('boom'));
+  renderTrend(api);
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  expect(screen.getByRole('img', { name: 'Einnahmen, Ausgaben und Saldo pro Monat' })).toBeTruthy();
+  expect(screen.getByRole('img', { name: 'Kumulierte Ersparnis und Sparquote pro Monat' })).toBeTruthy();
+});
+
+test('the table button replaces the wealth chart by the table', async () => {
+  setLocale('de');
+  const user = userEvent.setup();
+  const { api } = trendApi({ points }, { points: wealthPoints, change: null });
+  renderTrend(api);
+  await screen.findByRole('img', { name: 'Vermögen je Monat' });
+  await user.click(screen.getByRole('button', { name: 'Als Tabelle' }));
+  expect(screen.getByRole('table')).toBeTruthy();
+  expect(screen.queryByRole('img', { name: 'Vermögen je Monat' })).toBeNull();
+});
+
+test('switching to lines reports the choice', async () => {
+  setLocale('de');
+  const user = userEvent.setup();
+  const onKind = vi.fn();
+  const { api } = trendApi({ points }, { points: wealthPoints, change: null });
+  renderTrend(api, '2026-06', onKind);
+  await screen.findByRole('img', { name: 'Vermögen je Monat' });
+  await user.click(screen.getByRole('button', { name: 'Linien' }));
+  expect(onKind).toHaveBeenCalledWith('lines');
 });
 
 test('archived accounts are not offered in the account filter', async () => {

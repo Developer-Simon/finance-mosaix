@@ -171,3 +171,13 @@
 @media (hover: hover) and (pointer: fine) {
   .wealth-page .lnk:hover { text-decoration: underline; }
 }
+
+/* Vermögen im Verlauf: Karte über die volle Breite, Kopf mit Legende und Umschalter. */
+.reports .trend-wealth { padding: 0; }
+.trend-wealth-head { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 14px 20px 8px; }
+.trend-wealth-head h2 { margin: 0; }
+.trend-wealth-head .legend { margin-top: 0; }
+.trend-wealth-grow { flex: 1; }
+.trend-wealth-plot { padding: 0 20px 16px; }
+.trend-wealth-note { margin: 0; padding: 16px 20px; color: var(--text-2); }
+.trend-wealth-note b { color: var(--text); }
