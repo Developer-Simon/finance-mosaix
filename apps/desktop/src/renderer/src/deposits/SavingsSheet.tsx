@@ -151,6 +151,7 @@ export function SavingsSheet({ selected, api, month, revision, onClose, onAccoun
                 <RateHint
                   key={suggestionKey}
                   suggestion={suggestion}
+                  currentMilli={d.rateMilli}
                   onAccept={(rateMilli) => void acceptRate(rateMilli)}
                   onDismiss={() => {
                     writeFlag(suggestionKey!);
@@ -257,8 +258,9 @@ export function SavingsSheet({ selected, api, month, revision, onClose, onAccoun
 }
 
 /** Hinweis bei abweichenden Zinsen: der vorgeschlagene Satz steht im Feld und lässt sich überschreiben. */
-function RateHint({ suggestion, onAccept, onDismiss }: {
+function RateHint({ suggestion, currentMilli, onAccept, onDismiss }: {
   suggestion: NonNullable<SavingsDetail['rateSuggestion']>;
+  currentMilli: number | null;
   onAccept(rateMilli: number): void;
   onDismiss(): void;
 }) {
@@ -274,28 +276,31 @@ function RateHint({ suggestion, onAccept, onDismiss }: {
         if (rateMilli !== null) onAccept(rateMilli);
       }}
     >
-      <b>{t('deposits.rateHint.title')}</b>
+      <h3>{t('deposits.rateHint.title')}</h3>
       <p>
-        {t('deposits.rateHint.text', {
-          n: String(suggestion.payments),
-          rate: formatRate(suggestion.rateMilli),
-          date: formatDate(suggestion.from),
-        })}
+        {currentMilli === null
+          ? t('deposits.rateHint.textNone', { n: String(suggestion.payments) })
+          : t('deposits.rateHint.text', { n: String(suggestion.payments), rate: formatRate(currentMilli) })}
       </p>
-      <div className="field">
-        <label htmlFor={rateId}>{t('accounts.rateChange.rate')}</label>
-        <input
-          id={rateId}
-          className="num"
-          inputMode="decimal"
-          value={rate}
-          aria-invalid={rateMilli === null}
-          onChange={(e) => setRate(e.target.value)}
-        />
+      <div className="dep-rate-row">
+        <label htmlFor={rateId}>{t('deposits.rateHint.field', { date: formatDate(suggestion.from) })}</label>
+        <span className="dep-rate-input">
+          <input
+            id={rateId}
+            className="num"
+            inputMode="decimal"
+            autoComplete="off"
+            value={rate}
+            aria-invalid={rateMilli === null}
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => setRate(e.target.value)}
+          />
+          <span aria-hidden="true">%</span>
+        </span>
       </div>
-      <div className="dep-actions-row">
+      <div className="dep-rate-actions">
+        <button type="button" className="btn ghost" onClick={onDismiss}>{t('deposits.rateHint.dismiss')}</button>
         <button type="submit" className="btn primary" disabled={rateMilli === null}>{t('deposits.rateHint.accept')}</button>
-        <button type="button" className="btn" onClick={onDismiss}>{t('deposits.rateHint.dismiss')}</button>
       </div>
     </form>
   );
