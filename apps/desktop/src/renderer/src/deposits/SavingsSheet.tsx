@@ -4,7 +4,7 @@ import type { DepositsApi } from '../api/deposits';
 import { errorText, t, useLocale } from '../i18n';
 import { Icon } from '../shell/icons';
 import { formatEuro } from '../reports/format';
-import { formatDate, formatRate, monthLabel } from './format';
+import { formatDate, formatDayMonth, formatRate, monthLabel } from './format';
 import { InterestDialog } from './InterestDialog';
 import { useDetail } from './useDetail';
 import { useSheet } from './useSheet';
@@ -136,10 +136,13 @@ export function SavingsSheet({ selected, api, month, revision, onClose, onAccoun
                 {d.interestGap === null && d.interest.length === 0 && <p className="dep-sub">{t('deposits.noCredits')}</p>}
                 {d.interestGap === null && d.interest.map((z) => (
                   <div key={z.month} className="dep-month">
-                    <div className="dep-month-head">
-                      <span>{monthLabel(z.month)}</span>
-                      <span className="num">{formatEuro(z.cents)}</span>
-                    </div>
+                    {/* Bei nur einer Buchung wäre die Summe eine Wiederholung. */}
+                    {z.bookings.length !== 1 && (
+                      <div className="dep-month-head">
+                        <span>{monthLabel(z.month)}</span>
+                        <span className="num">{formatEuro(z.cents)}</span>
+                      </div>
+                    )}
                     {z.bookings.map((b) => (
                       <BookingRow
                         key={b.transactionId}
@@ -228,10 +231,8 @@ function BookingRow({ booking, icon, action, onAction }: {
 }) {
   return (
     <div className="dep-booking">
-      <span className="dep-booking-text">
-        <span title={booking.text}>{booking.text}</span>
-        <span className="dep-sub">{formatDate(booking.date)}</span>
-      </span>
+      <span className="dep-booking-date num">{formatDayMonth(booking.date)}</span>
+      <span className="dep-booking-line" title={booking.text}>{booking.text}</span>
       <span className="num">{formatEuro(booking.cents)}</span>
       <button type="button" className="btn ghost icon-only" aria-label={action} title={action} onClick={onAction}>
         <Icon name={icon} />
