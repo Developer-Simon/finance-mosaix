@@ -5,6 +5,7 @@ import {
   type BookingShare, type BookRegistry, type DepositRole, type InterestMark, type DepositTerms, type SplitInput, type VirtualOpeningInput,
 } from '@mosaix/core';
 import type { BookSessions } from '../sessions';
+import { localDate } from '../localDate';
 import { depositTermsSchema, errorResponses as errors, interestMarkSchema, splitInputSchema } from '../schemas';
 
 export interface DepositRoutesOptions {
@@ -136,13 +137,6 @@ const virtualBody = {
 
 type BookParams = { Params: { id: string } };
 type DepositParams = { Params: { id: string; depositId: number } };
-
-/** Lokales Datum (YYYY-MM-DD) eines Zeitpunkts, nicht UTC. */
-const localDate = (ms: number): string => {
-  const d = new Date(ms);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-};
 
 export const depositRoutes: FastifyPluginAsync<DepositRoutesOptions> = async (app, opts) => {
   const { registry, sessions } = opts;

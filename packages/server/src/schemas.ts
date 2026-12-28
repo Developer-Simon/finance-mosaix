@@ -798,6 +798,69 @@ const trendReport = {
   properties: { points: { type: 'array', items: { $ref: 'TrendPoint#' } } },
 } as const;
 
+const wealthItem = {
+  $id: 'WealthItem',
+  type: 'object',
+  required: ['layer', 'id', 'name', 'cents', 'carried', 'dueSince'],
+  additionalProperties: false,
+  properties: {
+    layer: { type: 'string', enum: ['cash', 'savings', 'deposit'] },
+    id: { type: 'integer' },
+    name: { type: 'string' },
+    cents,
+    carried: nullableString,
+    dueSince: nullableString,
+  },
+} as const;
+
+const wealthPoint = {
+  $id: 'WealthPoint',
+  type: 'object',
+  required: ['month', 'cashCents', 'savingsCents', 'depositCents', 'cashCarried', 'savingsCarried', 'deltaCents', 'averageExpenseCents', 'items'],
+  additionalProperties: false,
+  properties: {
+    month: monthPattern,
+    cashCents: cents,
+    savingsCents: cents,
+    depositCents: cents,
+    cashCarried: { type: 'boolean' },
+    savingsCarried: { type: 'boolean' },
+    deltaCents: nullableInt,
+    averageExpenseCents: nullableInt,
+    items: { type: 'array', items: { $ref: 'WealthItem#' } },
+  },
+} as const;
+
+const wealthChange = {
+  $id: 'WealthChange',
+  type: 'object',
+  required: ['from', 'to', 'savedCents', 'interestCents', 'investedCents', 'transferCents', 'newCents', 'newNames', 'unexplainedCents', 'totalCents'],
+  additionalProperties: false,
+  properties: {
+    from: monthPattern,
+    to: monthPattern,
+    savedCents: cents,
+    interestCents: cents,
+    investedCents: cents,
+    transferCents: cents,
+    newCents: cents,
+    newNames: { type: 'array', items: { type: 'string' } },
+    unexplainedCents: cents,
+    totalCents: cents,
+  },
+} as const;
+
+const wealthReport = {
+  $id: 'WealthReport',
+  type: 'object',
+  required: ['points', 'change'],
+  additionalProperties: false,
+  properties: {
+    points: { type: 'array', items: { $ref: 'WealthPoint#' } },
+    change: { anyOf: [{ $ref: 'WealthChange#' }, { type: 'null' }] },
+  },
+} as const;
+
 const cashFlow = {
   $id: 'CashFlow',
   type: 'object',
@@ -2069,7 +2132,7 @@ export const SCHEMAS = [
   categoryKeySchema, accountKeySchema, sheetIssue, categoryTarget, accountTarget, columnProposal, accountProposal,
   bankTarget, bankProposal, depositTarget, depositProposal, balanceValue, balanceDiffRow, depositDiffRow,
   importSheet, importSession, canonLine, canonRow, diffRow, sheetDiff, commitResult,
-  totals, monthTotals, breakdownGroup, overviewReport, trendPoint, trendReport, cashFlow, dataMonths,
+  totals, monthTotals, breakdownGroup, overviewReport, trendPoint, trendReport, wealthItem, wealthPoint, wealthChange, wealthReport, cashFlow, dataMonths,
   exportWarning, exportSummarySchema,
   bankAccount, balanceSummary, bankRow, balanceCorrection, balanceGroup, pendingCorrection, balanceReport, splitProposal, mergePreview, transferCategory,
   statementRejection, statementFileResult, statementAccountProposal, suggestionSource, suggestion, statementRow, statementPlan, statementCommitResult, statementGroupCheck,

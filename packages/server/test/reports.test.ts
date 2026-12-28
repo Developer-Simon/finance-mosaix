@@ -125,3 +125,28 @@ test('months lists where bookings are', async () => {
   expect(res.statusCode).toBe(200);
   expect(res.json()).toEqual({ months: ['2026-06'] });
 });
+
+test('wealth returns points and the change, with today from the server clock', async () => {
+  const app = await make({ now: () => new Date(2026, 6, 15).getTime() });
+  const id = await book(app);
+  await seedJune(app, id);
+  const bank = (await req(app, 'POST', `/api/books/${id}/bank-accounts`, { name: 'Giro', accountId: 1 })).json().id;
+  await req(app, 'PUT', `/api/books/${id}/balances/2026-05/${bank}`, { input: '1000,00' });
+  await req(app, 'PUT', `/api/books/${id}/balances/2026-06/${bank}`, { input: '4817,17' });
+  const res = await req(app, 'GET', `/api/books/${id}/reports/wealth?from=2026-06&to=2026-12`);
+  expect(res.statusCode).toBe(200);
+  expect(res.json().points.map((p: any) => p.month)).toEqual(['2026-06', '2026-07']);
+  expect(res.json().points[0]).toMatchObject({ cashCents: 481717, deltaCents: 381717, averageExpenseCents: 3283 });
+  expect(res.json().points[0].items).toEqual([{ layer: 'cash', id: bank, name: 'Giro', cents: 481717, carried: null, dueSince: null }]);
+  expect(res.json().change).toEqual({
+    from: '2026-05', to: '2026-06', savedCents: 381717, interestCents: 0, investedCents: 0,
+    transferCents: 0, newCents: 0, newNames: [], unexplainedCents: 0, totalCents: 381717,
+  });
+});
+
+test('wealth rejects a reversed period and answers an empty book with no points', async () => {
+  const app = await make();
+  const id = await book(app);
+  expect((await req(app, 'GET', `/api/books/${id}/reports/wealth?from=2026-06&to=2026-01`)).statusCode).toBe(400);
+  expect((await req(app, 'GET', `/api/books/${id}/reports/wealth?from=2026-01&to=2026-06`)).json()).toEqual({ points: [], change: null });
+});

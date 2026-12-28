@@ -2049,6 +2049,182 @@
           }
         }
       },
+      "WealthItem": {
+        "type": "object",
+        "required": [
+          "layer",
+          "id",
+          "name",
+          "cents",
+          "carried",
+          "dueSince"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "layer": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "savings",
+              "deposit"
+            ]
+          },
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "cents": {
+            "type": "integer"
+          },
+          "carried": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueSince": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "WealthPoint": {
+        "type": "object",
+        "required": [
+          "month",
+          "cashCents",
+          "savingsCents",
+          "depositCents",
+          "cashCarried",
+          "savingsCarried",
+          "deltaCents",
+          "averageExpenseCents",
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+          },
+          "cashCents": {
+            "type": "integer"
+          },
+          "savingsCents": {
+            "type": "integer"
+          },
+          "depositCents": {
+            "type": "integer"
+          },
+          "cashCarried": {
+            "type": "boolean"
+          },
+          "savingsCarried": {
+            "type": "boolean"
+          },
+          "deltaCents": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "averageExpenseCents": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WealthItem"
+            }
+          }
+        }
+      },
+      "WealthChange": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "savedCents",
+          "interestCents",
+          "investedCents",
+          "transferCents",
+          "newCents",
+          "newNames",
+          "unexplainedCents",
+          "totalCents"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+          },
+          "savedCents": {
+            "type": "integer"
+          },
+          "interestCents": {
+            "type": "integer"
+          },
+          "investedCents": {
+            "type": "integer"
+          },
+          "transferCents": {
+            "type": "integer"
+          },
+          "newCents": {
+            "type": "integer"
+          },
+          "newNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unexplainedCents": {
+            "type": "integer"
+          },
+          "totalCents": {
+            "type": "integer"
+          }
+        }
+      },
+      "WealthReport": {
+        "type": "object",
+        "required": [
+          "points",
+          "change"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WealthPoint"
+            }
+          },
+          "change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WealthChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "CashFlow": {
         "type": "object",
         "required": [
@@ -14734,6 +14910,95 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CashFlow"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/reports/wealth": {
+      "get": {
+        "operationId": "getWealthReport",
+        "summary": "Liefert das Vermögen je Monat eines Bereichs: Bargeld, Sparen und Festgeld, dazu die Veränderung zum letzten Monat.",
+        "tags": [
+          "reports"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            },
+            "in": "query",
+            "name": "from",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            },
+            "in": "query",
+            "name": "to",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Der Vermögensbericht",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WealthReport"
                 }
               }
             }
