@@ -17,6 +17,11 @@ import { applyInterestMark } from '../deposits/interestMarks';
 import { applyConvertOp, restoreBanks, snapshotBanks } from '../deposits/convert';
 import type { BankSnapshot } from '../deposits/convert';
 import type { DepositOp } from '../deposits/types';
+import {
+  applyPortfolioOp, assertPortfolio, isPortfolioOp, portfolioScope, restorePortfolio, snapshotPortfolio,
+} from '../portfolio/store';
+import type { PortfolioSnapshot } from '../portfolio/store';
+import type { PortfolioOp } from '../portfolio/types';
 import type { BatchResult, ImportSourceInput, LedgerOp, LinkRef } from './types';
 
 type Row = Record<string, unknown>;
@@ -29,6 +34,7 @@ interface Step {
   statementsBefore: StatementSnapshot; statementsAfter: StatementSnapshot;
   depositsBefore: DepositSnapshot; depositsAfter: DepositSnapshot;
   banksBefore: BankSnapshot; banksAfter: BankSnapshot;
+  portfolioBefore: PortfolioSnapshot; portfolioAfter: PortfolioSnapshot;
   // Summenstände: ganze Tabelle, nur bei Batches mit Festgeld-Operationen (sonst null).
   sumsBefore: Row[] | null; sumsAfter: Row[] | null;
 }
@@ -58,7 +64,7 @@ function snapshot(db: Db, ids: readonly number[]): Snapshot {
 /** Stellt Buchungen und Stände aus den Snapshots wieder her. IDs mit null werden gelöscht. */
 function restore(
   db: Db, snap: Snapshot, scope: StateScope, state: StateSnapshot, statements: StatementSnapshot, deposits: DepositSnapshot, banks: BankSnapshot,
-  sums: Row[] | null,
+  sums: Row[] | null, portfolio: PortfolioSnapshot,
 ): void {
   db.transaction((): void => {
     // Bankkonten zuerst: Stände und Auszüge verweisen auf sie.
@@ -104,6 +110,7 @@ function restore(
     // Festgelder zuletzt: das Löschen der Buchungen hat ihre Verknüpfungen schon entfernt.
     restoreDeposits(db, deposits);
     if (sums !== null) restoreSumStands(db, sums);
+    restorePortfolio(db, portfolio);
   })();
 }
 
@@ -151,7 +158,7 @@ export class LedgerHistory {
     const result = db.transaction((): BatchResult => {
       const statementScopeBefore = statementScope(db, ops);
       const targets = unique([
-        ...ops.flatMap((op) => (op.type === 'create' || op.type === 'tombstone' || op.type === 'importStatements' || isStateOp(op) || isDepositOp(op) ? [] : [op.id])),
+        ...ops.flatMap((op) => (op.type === 'create' || op.type === 'tombstone' || op.type === 'importStatements' || isStateOp(op) || isDepositOp(op) || isPortfolioOp(op) ? [] : [op.id])),
         ...statementScopeBefore.bookingIds,
       ]);
       const affected = unique(closure(db, targets));
@@ -159,6 +166,8 @@ export class LedgerHistory {
       const statementsBefore = snapshotStatements(db, statementScopeBefore.statementIds);
       const depositIds = depositScope(db, ops, affected);
       const depositsBefore = snapshotDeposits(db, depositIds);
+      const portfolioIds = portfolioScope(db, ops, affected);
+      const portfolioBefore = snapshotPortfolio(db, portfolioIds);
       const sumsBefore = ops.some(isDepositOp) ? snapshotSumStands(db) : null;
       const scope = stateScope(ops);
       const bankIds = ops.flatMap((op) => (op.type === 'savingsToDeposit' ? [op.bankAccountId] : []));
@@ -169,6 +178,7 @@ export class LedgerHistory {
       const pendingSources: { txId: number; source: ImportSourceInput }[] = [];
       const importOps: ImportStatementsOp[] = [];
       const depositOps: DepositOp[] = [];
+      const portfolioOps: PortfolioOp[] = [];
       for (const op of ops) {
         if (op.type === 'importStatements') {
           // Auszüge laufen nach allen Buchungen, damit create-Verweise aufgelöst sind.
@@ -178,6 +188,10 @@ export class LedgerHistory {
         if (isDepositOp(op)) {
           // Festgeld-Operationen laufen nach den Buchungen und Auszügen, damit Verknüpfungen auf neue Buchungen zeigen.
           depositOps.push(op);
+          continue;
+        }
+        if (isPortfolioOp(op)) {
+          portfolioOps.push(op);
           continue;
         }
         if (isStateOp(op)) {
@@ -231,6 +245,8 @@ export class LedgerHistory {
           applyDepositOp(db, op);
         }
       }
+      for (const op of portfolioOps) applyPortfolioOp(db, op);
+      if (portfolioOps.length > 0) assertPortfolio(db, portfolioIds.securityIds);
       const touched = unique([...affected, ...created]);
       const after = snapshot(db, closure(db, touched));
       for (const id of after.keys()) {
@@ -242,11 +258,12 @@ export class LedgerHistory {
       }
       const stateAfter = snapshotState(db, scope);
       const depositsAfter = snapshotDeposits(db, depositIds);
+      const portfolioAfter = snapshotPortfolio(db, portfolioIds);
       const banksAfter = snapshotBanks(db, bankIds);
       const sumsAfter = sumsBefore === null ? null : snapshotSumStands(db);
       this.push({
         before, after, stateScope: scope, stateBefore, stateAfter, statementsBefore, statementsAfter, depositsBefore, depositsAfter, banksBefore, banksAfter,
-        sumsBefore, sumsAfter,
+        sumsBefore, sumsAfter, portfolioBefore, portfolioAfter,
       });
       return {
         created,
@@ -263,7 +280,7 @@ export class LedgerHistory {
   undo(): BatchResult {
     const step = this.undoStack.pop();
     if (!step) throw new NothingToUndoError();
-    restore(this.db, step.before, step.stateScope, step.stateBefore, step.statementsBefore, step.depositsBefore, step.banksBefore, step.sumsBefore);
+    restore(this.db, step.before, step.stateScope, step.stateBefore, step.statementsBefore, step.depositsBefore, step.banksBefore, step.sumsBefore, step.portfolioBefore);
     this.redoStack.push(step);
     return summarize(step.before);
   }
@@ -271,7 +288,7 @@ export class LedgerHistory {
   redo(): BatchResult {
     const step = this.redoStack.pop();
     if (!step) throw new NothingToUndoError();
-    restore(this.db, step.after, step.stateScope, step.stateAfter, step.statementsAfter, step.depositsAfter, step.banksAfter, step.sumsAfter);
+    restore(this.db, step.after, step.stateScope, step.stateAfter, step.statementsAfter, step.depositsAfter, step.banksAfter, step.sumsAfter, step.portfolioAfter);
     this.undoStack.push(step);
     this.trim();
     return summarize(step.after);
