@@ -27,6 +27,9 @@ If a balance is missing for at least one account, the header shows **Balance mis
 
 The list covers three years, starting with the shown year. It lists the accounts first, then the fixed-term deposits by due date, and the entries without contract data last. A click on an entry opens its details in a side panel.
 
+![The side panel of a deposit](../images/deposits-sheet.png){: .only-light loading="lazy"}
+![The side panel of a deposit](../images/deposits-sheet-dark.png){: .only-dark loading="lazy"}
+
 ## View
 
 The chart has two views:
@@ -72,7 +75,7 @@ Click a balance to enter a real one. A calculation that starts with `=` works he
 
 ## Due deposits
 
-A fixed-term deposit that has reached its due date adds a dot to **Savings & deposits** in the menu. The side panel shows the hint with the button **Review**.
+A fixed-term deposit that has reached its due date adds a dot to **Savings & deposits** in the menu. The hint with the button **Review** appears on the page itself.
 
 The amount counts as bound until a repayment is linked or **Mark as ended …** is chosen. Until then, the money can also be on the current account.
 
@@ -103,7 +106,7 @@ Interest counts from income and from saving/investment categories, where only cr
 
 The balance of an account is the entered balance. If there is none, it is the booked balance, when the booking account belongs to this bank account only. Interest is shown as **cannot be determined** when the account has no booking account or shares it with another bank account.
 
-**Known limit:** On a savings account, every income booking counts as interest, including one linked to a fixed-term deposit (`interest.ts`, `counts`). Such interest is counted twice in the total until the booking is marked **Not interest**. A script run on 2026-12-28 confirmed this: 300 € of linked interest counts as 600 € on a savings account and as 300 € on a current account.
+**Known limit:** On a savings account, every income booking counts as interest, including one linked to a fixed-term deposit. Such interest is counted twice in the total, for example 300 € of linked interest counts as 600 €. Mark the booking as **Not interest** to count it once.
 
 ## Converting and deleting
 
