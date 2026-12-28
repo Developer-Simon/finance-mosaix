@@ -102,7 +102,7 @@ function DiffPill({ diffCents, recorded, expected }: { diffCents: number | null;
 }
 
 /** Drei Kennzahlen über der Tabelle: Laut Bank, Laut Buchungen, Differenz bzw. Fortschritt. */
-function Summary({ report, animate }: { report: BalanceReport; animate: boolean }) {
+function Summary({ report, animate, onAsk }: { report: BalanceReport; animate: boolean; /** Fehlt, wenn der Assistent ausgeblendet ist. */ onAsk?: () => void }) {
   // Beim Betreten zählen die Zahlen von 0 hoch, beim Monatswechsel zum neuen Wert.
   const num = (value: number) => <AnimatedNumber value={value} format={formatEuro} from={animate ? 0 : undefined} />;
   const { total } = report;
@@ -131,6 +131,7 @@ function Summary({ report, animate }: { report: BalanceReport; animate: boolean 
             {num(diff)}
           </strong>
         )}
+        {isOpenDiff(diff) && onAsk !== undefined && <AskButton onAsk={onAsk} />}
       </div>
     </div>
   );
@@ -237,7 +238,7 @@ export function BalancesScreen({ bookId = '', api, ledger, month, registerAction
 
       {error !== null && <p className="hint" role="alert">{error}</p>}
       <Hints report={shown} onSplit={() => setDialog({ kind: 'split' })} />
-      {shown.total.expected > 0 && <Summary report={shown} animate={intro} />}
+      {shown.total.expected > 0 && <Summary report={shown} animate={intro} onAsk={askBalance && (() => ask(null, null))} />}
 
       {shown.total.expected === 0 ? (
         <div className="balances-empty">

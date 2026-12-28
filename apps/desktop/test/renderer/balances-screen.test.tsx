@@ -402,7 +402,8 @@ describe('Kontostände: Mit Assistent klären', () => {
   test('der Knopf steht bei einer Differenz und öffnet den Assistenten mit dem Konto', async () => {
     const assistant = assistantLink();
     renderScreen(fakeBalances(), '2026-06', {}, assistant);
-    await user().click(await screen.findByRole('button', { name: ASK }));
+    const table = await screen.findByRole('table');
+    await user().click(within(table).getByRole('button', { name: ASK }));
     expect(assistant.askBalance).toHaveBeenCalledWith({ month: '2026-06', accountId: 1, from: null, accountName: 'Giro' }, false);
   });
 
@@ -434,16 +435,50 @@ describe('Kontostände: Mit Assistent klären', () => {
   test('die Summenzeile bietet ihn ohne Kontentrennung mit allen Konten an', async () => {
     const assistant = assistantLink();
     renderScreen(fakeBalances([{ groups: [zeroGroup], perAccount: false }]), '2026-06', {}, assistant);
-    await user().click(await screen.findByRole('button', { name: ASK }));
+    const table = await screen.findByRole('table');
+    await user().click(within(table).getByRole('button', { name: ASK }));
     expect(assistant.askBalance).toHaveBeenCalledWith({ month: '2026-06', accountId: null, from: null, accountName: null }, false);
   });
 
   test('bei Kontentrennung steht in der Summenzeile kein Knopf', async () => {
     renderScreen(fakeBalances([{ groups: [zeroGroup], perAccount: true }]), '2026-06', {}, assistantLink());
-    await screen.findByRole('table');
-    expect(screen.queryByRole('button', { name: ASK })).toBeNull();
+    const table = await screen.findByRole('table');
+    expect(within(table).queryByRole('button', { name: ASK })).toBeNull();
+  });
+
+  test('die Kachel der Gesamtdifferenz bietet den Knopf für den gesamten Kontostand', async () => {
+    const assistant = assistantLink();
+    renderScreen(fakeBalances(), '2026-06', {}, assistant);
+    const stat = await summaryDiff();
+    await user().click(within(stat).getByRole('button', { name: ASK }));
+    expect(assistant.askBalance).toHaveBeenCalledWith({ month: '2026-06', accountId: null, from: null, accountName: null }, false);
+  });
+
+  test('die Kachel zeigt den Knopf nicht bei Differenz 0', async () => {
+    renderScreen(fakeBalances([{ groups: [zeroGroup], total: { ...report('2026-06').total, diffCents: 0 } }]), '2026-06', {}, assistantLink());
+    const stat = await summaryDiff();
+    expect(within(stat).queryByRole('button', { name: ASK })).toBeNull();
+  });
+
+  test('die Kachel zeigt den Knopf nicht bei unvollständiger Erfassung', async () => {
+    const incomplete = { groups: [{ ...report('2026-06').groups[0]!, recorded: 1, expected: 2, diffCents: null }], total: { recorded: 1, expected: 2, bankCents: 173456, bookedCents: 170000, diffCents: null } };
+    renderScreen(fakeBalances([incomplete]), '2026-06', {}, assistantLink());
+    const stat = await summaryDiff();
+    expect(within(stat).queryByRole('button', { name: ASK })).toBeNull();
+  });
+
+  test('die Kachel zeigt den Knopf nicht ohne Assistenten', async () => {
+    renderScreen(fakeBalances());
+    const stat = await summaryDiff();
+    expect(within(stat).queryByRole('button', { name: ASK })).toBeNull();
   });
 });
+
+/** Die Kachel „Differenz“ über der Tabelle. */
+async function summaryDiff(): Promise<HTMLElement> {
+  await screen.findByRole('table');
+  return document.querySelector('.balances-stats .stat.diff') as HTMLElement;
+}
 
 function user() {
   return userEvent.setup();
