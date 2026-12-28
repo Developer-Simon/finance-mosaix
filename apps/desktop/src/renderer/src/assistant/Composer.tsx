@@ -1,13 +1,24 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import type { BalancePreview, BalanceSubject, BalanceTarget } from '../api/assistant';
 import { Icon } from '../shell/icons';
 import { Popover, useDismiss } from '../ui/Popover';
-import { t } from '../i18n';
+import { errorText, t } from '../i18n';
+import { monthLabel } from '../deposits/format';
 import type { ImportStep } from './AssistantContext';
+import { BalancePopover } from './BalancePopover';
 import type { ReviewTarget } from './AssistantPanel';
 import { anyField, counted, fieldLabel, FIELDS } from './fields';
 import { IdleHint } from './IdleHint';
 import { ScopePopover } from './ScopePopover';
 import type { AssistantControl } from './useAssistant';
+
+/** Pause nach der letzten Eingabe, bevor die Vorschau neu geholt wird. */
+const PREVIEW_DELAY = 300;
+
+/** Antwort der Vorschau mit dem Stand, zu dem sie geholt wurde. */
+interface PreviewState { key: string; data: BalancePreview | null; error: string | null }
+
+type Consent = 'message' | 'rows' | 'balances';
 
 function ScopeLine({ control, review, step }: {
   control: AssistantControl;
@@ -26,7 +37,7 @@ function ScopeLine({ control, review, step }: {
   return <>{counted('assistant.scope.line', review.attachment.keys.length)} <b>{names.join(', ')}</b></>;
 }
 
-export function Composer({ open, control, review, step, text, onText, inputRef }: {
+export function Composer({ open, control, review, step, text, onText, inputRef, balance, onBalance }: {
   open: boolean;
   control: AssistantControl;
   review: ReviewTarget | null;
@@ -34,9 +45,12 @@ export function Composer({ open, control, review, step, text, onText, inputRef }
   text: string;
   onText(text: string): void;
   inputRef: RefObject<HTMLTextAreaElement>;
+  balance: BalanceSubject | null;                     // Differenzfall; ersetzt den Import-Bezug
+  onBalance(next: BalanceSubject | null): void;
 }) {
   // consent: beim Senden geöffnet, für die Stufe mit oder ohne Umsätze.
-  const [picker, setPicker] = useState<{ consent: 'message' | 'rows' | null; instant: boolean } | null>(null);
+  const [picker, setPicker] = useState<{ consent: Consent | null; instant: boolean } | null>(null);
+  const [preview, setPreview] = useState<PreviewState | null>(null);
   const foot = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const latestText = useRef(text);
@@ -55,28 +69,65 @@ export function Composer({ open, control, review, step, text, onText, inputRef }
   const { view, scope } = control;
   const busy = view?.busy ?? false;
   const connected = view?.status.enabled === true && view.status.connection.state === 'ready';
-  // Umsätze hängen nur im Schritt Prüfung an.
-  const target = step === 'preview' ? review : null;
+  const obscure = view?.balance.obscure ?? false;
+  const locked = (view?.balance.active ?? null) !== null;
+  // Mit Fall hängt kein Import-Anhang an: Anhang und Fall gehen nicht zusammen.
+  const target = step === 'preview' && balance === null ? review : null;
   const attachment = target?.attachment ?? null;
-  const ready = connected && !busy && text.trim() !== '' && (!attachment || (scope !== null && anyField(scope)));
+
+  // Die Vorschau gehört zu Fall, Beginn, Betragsart und Text. Ändert sich nur der Text, wartet sie.
+  const requestKey = balance === null ? null : JSON.stringify([balance.month, balance.accountId, balance.from, obscure, text]);
+  const seq = useRef(0);
+  const lastText = useRef(text);
+  useEffect(() => {
+    if (balance === null) return;
+    const delay = lastText.current === text ? 0 : PREVIEW_DELAY;
+    lastText.current = text;
+    const id = ++seq.current;
+    const subject: BalanceTarget = { month: balance.month, accountId: balance.accountId, from: balance.from };
+    const timer = setTimeout(() => {
+      control.previewBalance(subject, text).then(
+        (data) => { if (seq.current === id) setPreview({ key: requestKey!, data, error: null }); },
+        (error: unknown) => {
+          if (seq.current === id) setPreview((prev) => ({ key: requestKey!, data: prev?.data ?? null, error: errorText(error) }));
+        },
+      );
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [requestKey]);
+
+  // Nur die Antwort zum aktuellen Stand zählt; der Beginn-Auswahl genügt die letzte.
+  const shown = preview !== null && preview.key === requestKey ? preview : null;
+  const current = shown !== null && shown.error === null ? shown.data : null;
+  const latest = preview?.data ?? null;
+  const previewOk = current !== null && !current.tooLarge;
+  const ready = connected && !busy && text.trim() !== ''
+    && (balance !== null ? previewOk : (!attachment || (scope !== null && anyField(scope))));
 
   const send = async (consent: boolean) => {
     const sent = text;
     setPicker(null);
     inputRef.current?.focus({ preventScroll: true });
+    const balanceTarget = balance === null ? null : { month: balance.month, accountId: balance.accountId, from: balance.from };
+    // Ohne Fall bleibt der Aufruf wie bisher.
+    const sentOk = balanceTarget === null
+      ? await control.send(sent, attachment, consent)
+      : await control.send(sent, attachment, consent, balanceTarget);
     // Erst nach Erfolg leeren, und nur, wenn seither nichts Neues getippt wurde.
-    if (await control.send(sent, attachment, consent)) {
+    if (sentOk) {
       if (latestText.current === sent) onText('');
     }
   };
 
-  // Umsätze brauchen eine eigene Freigabe; ohne Anhang reicht die für Nachrichten.
-  const consented = view !== null && (attachment ? view.consent.rows : view.consent.message);
+  // Umsätze und Beträge brauchen eine eigene Freigabe; ohne Anhang reicht die für Nachrichten.
+  const consented = view !== null && (balance !== null
+    ? view.consent.balances
+    : attachment ? view.consent.rows : view.consent.message);
 
   const submit = (byKey: boolean) => {
     if (!ready) return;
     if (consented) void send(false);
-    else setPicker({ consent: attachment ? 'rows' : 'message', instant: byKey });
+    else setPicker({ consent: balance !== null ? 'balances' : attachment ? 'rows' : 'message', instant: byKey });
   };
 
   const asking = picker !== null && picker.consent !== null && !consented;
@@ -84,9 +135,28 @@ export function Composer({ open, control, review, step, text, onText, inputRef }
   const confirming = asking && picker.consent === 'message' && !attachment;
   const answers = { allowed: ready, onCancel: () => close(true), onAllow: () => void send(true) };
 
+  // Die Anzahl hängt nicht am Text: bis die neue Vorschau da ist, bleibt die letzte stehen.
+  const count = (current ?? latest)?.count ?? null;
+  const lineText = t(count === 1 ? 'assistant.balance.lineOne' : 'assistant.balance.line', {
+    account: balance?.accountName ?? t('assistant.balance.allAccounts'),
+    month: balance ? monthLabel(balance.month) : '',
+    n: count ?? '…',
+    amounts: t(obscure ? 'assistant.balance.amounts.obscured' : 'assistant.balance.amounts.real'),
+  });
+
   return (
     <div className="as-foot" ref={foot}>
       {control.error !== null && <p className="hint warn as-note" role="alert">{control.error}</p>}
+      {shown?.error && <p className="hint warn as-note" role="alert">{shown.error}</p>}
+      {current?.tooLarge && (
+        <p className="hint warn as-note">{t('assistant.balance.tooLarge', { n: current.count, limit: current.limit })}</p>
+      )}
+      {current !== null && current.outgoingText !== '' && current.outgoingText !== text && (
+        <div className="as-outgoing">
+          <span className="hint">{t('assistant.balance.outgoing')}</span>
+          <p>{current.outgoingText}</p>
+        </div>
+      )}
       <div className="as-composer">
         <textarea
           ref={inputRef}
@@ -102,7 +172,29 @@ export function Composer({ open, control, review, step, text, onText, inputRef }
           }}
         />
         <div className="as-composer-row">
-          {step === null ? <IdleHint /> : (
+          {balance !== null ? (
+            <>
+              <button
+                ref={trigger}
+                type="button"
+                className="as-scope"
+                aria-haspopup="dialog"
+                aria-expanded={picker !== null}
+                onClick={(e) => setPicker(picker ? null : { consent: null, instant: e.detail === 0 })}
+              >
+                <Icon name="lock" />
+                <span className="as-val">{lineText}</span>
+                <Icon name="chevron" className="icon as-chev" />
+              </button>
+              <button
+                type="button"
+                className="btn as-balance-remove"
+                onClick={() => { setPicker(null); onBalance(null); }}
+              >
+                {t('assistant.balance.remove')}
+              </button>
+            </>
+          ) : step === null ? <IdleHint /> : (
             <button
               ref={trigger}
               type="button"
@@ -134,14 +226,26 @@ export function Composer({ open, control, review, step, text, onText, inputRef }
         </div>
       </div>
       <Popover
-        open={open && picker !== null && !confirming && scope !== null}
+        open={open && picker !== null && !confirming && (balance !== null || scope !== null)}
         instant={picker?.instant}
         className="as-scope-pop"
         origin="24% 100%"
         role="dialog"
-        label={t('assistant.scope.title')}
+        label={t(balance !== null ? 'assistant.balance.title' : 'assistant.scope.title')}
       >
-        {scope && (
+        {balance !== null ? (
+          <BalancePopover
+            subject={balance}
+            preview={latest}
+            fresh={current !== null}
+            obscure={obscure}
+            locked={locked}
+            namesSent={view?.balance.namesSent ?? false}
+            onFrom={(from) => onBalance({ ...balance, from })}
+            onObscure={(on) => control.setObscure(on)}
+            consent={asking ? answers : null}
+          />
+        ) : scope && (
           <ScopePopover
             scope={scope}
             attachment={attachment}

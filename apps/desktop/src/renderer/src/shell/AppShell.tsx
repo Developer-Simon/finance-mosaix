@@ -1,5 +1,6 @@
 import { createContext, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { LedgerApi } from '../api/ledger';
+import type { BalanceSubject } from '../api/assistant';
 import type { ReportsApi } from '../api/reports';
 import type { Api } from '../api/client';
 import { shortcutFor, shiftMonth, currentMonth, isTextInput } from '../ledger/shortcuts';
@@ -138,6 +139,7 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
   const [assistantInstant, setAssistantInstant] = useState(false);
   const [assistantText, setAssistantText] = useState('');
   const [review, setReview] = useState<ReviewTarget | null>(null);
+  const [balance, setBalance] = useState<BalanceSubject | null>(null);
   // Kein Zurücksetzen beim Buchwechsel: Der Import meldet Wechsel und Aushängen selbst.
   const [importStep, setImportStep] = useState<ImportStep | null>(null);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -148,6 +150,7 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
     setTextBook(bookId);
     setAssistantText('');
     setReview(null);
+    setBalance(null);
   }
   const openAssistant = useCallback((byKey: boolean) => {
     setAssistantMounted(true);
@@ -347,6 +350,9 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
               step={importStep}
               text={assistantText}
               onText={setAssistantText}
+              balance={balance}
+              onBalance={setBalance}
+              onFix={() => {}}
               onClose={closeAssistant}
             />
           )}

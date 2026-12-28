@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type {
-  AssistantStatus, AssistantView, ConversationEntry, DataScope, ScopeSample,
+  AssistantStatus, AssistantView, BalanceSubject, ConversationEntry, DataScope, ScopeSample,
 } from '../../src/renderer/src/api/assistant';
 import type { ImportStep } from '../../src/renderer/src/assistant/AssistantContext';
 import { AssistantPanel, type ReviewTarget } from '../../src/renderer/src/assistant/AssistantPanel';
@@ -55,11 +55,12 @@ interface Props {
 
 function Harness({ control, review: target = null, text: initial = '', open = true, step = 'preview' }: Props) {
   const [text, setText] = useState(initial);
+  const [balance, setBalance] = useState<BalanceSubject | null>(null);
   const size = useAssistantWidth();
   return (
     <AssistantPanel
       open={open} instant={false} control={control} size={size} review={target} step={step}
-      text={text} onText={setText} onClose={vi.fn()}
+      text={text} onText={setText} balance={balance} onBalance={setBalance} onFix={vi.fn()} onClose={vi.fn()}
     />
   );
 }

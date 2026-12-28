@@ -139,7 +139,8 @@ test.each([
 ])('ask im Modus „Alle“ nennt keine fehlende Kategorie (%i)', async (count, text) => {
   const { api, client } = fakeApi();
   client.view.mockResolvedValueOnce({
-    revision: 1, busy: false, entries: [], discardable: [], suggestions: [], consent: { message: true, rows: true },
+    revision: 1, busy: false, entries: [], discardable: [], suggestions: [], consent: { message: true, rows: true, balances: false },
+    balance: { obscure: false, active: null, namesSent: false },
     scope: { fields: {}, examples: false, examplesMonths: 12, rows: 'all', replaceRules: false },
     status: { available: true, enabled: true, connection: { state: 'ready', name: 'Claude Code' }, cacheExpiresAt: null },
   } as never);

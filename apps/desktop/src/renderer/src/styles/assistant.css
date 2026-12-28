@@ -183,3 +183,10 @@ aside.assistant.instant, .window aside.assistant.instant { transition:none; }
 .as-fix .num { font-variant-numeric:tabular-nums; }
 .as-fix .btn { align-self:flex-start; }
 .as-fix-source { font-size:11px; }
+.as-outgoing { padding:8px 12px; border-radius:10px; background:var(--surface); border:1px solid var(--line); font-size:12px; }
+.as-outgoing p { margin:4px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.as-balance-remove { flex:none; padding:4px 8px; font-size:12px; }
+.as-balance-payload { margin-top:10px; font-size:12px; }
+.as-balance-payload summary { cursor:default; color:var(--text-2); }
+.as-balance-payload pre { margin:6px 0 0; max-height:180px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font:11.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.as-scope-pop select { font:inherit; font-size:12px; max-width:60%; }

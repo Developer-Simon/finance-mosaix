@@ -1,6 +1,6 @@
 import { useEffect, useReducer, useRef } from 'react';
 import type { BalanceFix } from '@mosaix/core/assistant';
-import type { Attachment } from '../api/assistant';
+import type { Attachment, BalanceSubject } from '../api/assistant';
 import { Icon } from '../shell/icons';
 import { t } from '../i18n';
 import type { ImportStep } from './AssistantContext';
@@ -31,7 +31,7 @@ function useRemaining(expiresAt: string | null): number | null {
   return remaining;
 }
 
-export function AssistantPanel({ open, instant, control, size, review, step, text, onText, onFix, onClose }: {
+export function AssistantPanel({ open, instant, control, size, review, step, text, onText, balance, onBalance, onFix, onClose }: {
   open: boolean;
   instant: boolean;                                   // per Tastatur geöffnet
   control: AssistantControl;
@@ -40,7 +40,9 @@ export function AssistantPanel({ open, instant, control, size, review, step, tex
   step: ImportStep | null;                            // null außerhalb des Auszugs-Imports
   text: string;
   onText(text: string): void;
-  onFix?(fix: BalanceFix): void;                      // öffnet die Buchung einer Karte
+  balance: BalanceSubject | null;                     // Differenzfall für die nächste Nachricht
+  onBalance(next: BalanceSubject | null): void;
+  onFix(fix: BalanceFix): void;                       // öffnet die Buchung einer Karte
   onClose(): void;
 }) {
   const input = useRef<HTMLTextAreaElement>(null);
@@ -108,6 +110,8 @@ export function AssistantPanel({ open, instant, control, size, review, step, tex
           text={text}
           onText={onText}
           inputRef={input}
+          balance={balance}
+          onBalance={onBalance}
         />
       )}
     </aside>
