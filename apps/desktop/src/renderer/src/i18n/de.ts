@@ -257,6 +257,8 @@ export const de = {
   'error.invalid_period': 'Der Zeitraum ist ungültig.',
   'error.invalid_deposit': 'Die Angaben zum Festgeld sind ungültig.',
   'error.booking_linked': 'Die Buchung gehört schon zu einem anderen Festgeld.',
+  'error.no_balance_difference': 'Für diesen Monat besteht keine Differenz.',
+  'error.balance_case_too_large': 'Der Zeitraum enthält zu viele Buchungen.',
   'balances.empty.title': 'Noch kein Bankkonto',
   'balances.empty.text': 'Ein Bankkonto lässt sich von Hand anlegen. Der Import übernimmt Daten aus Dateien, etwa Kontoauszüge, Abbuchungen oder eine Excel-Mappe.',
   'balances.import': 'Datei importieren',

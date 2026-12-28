@@ -259,6 +259,8 @@ export const en: Messages = {
   'error.invalid_period': 'The period is invalid.',
   'error.invalid_deposit': 'The deposit details are invalid.',
   'error.booking_linked': 'The booking already belongs to another deposit.',
+  'error.no_balance_difference': 'There is no difference for this month.',
+  'error.balance_case_too_large': 'The period contains too many bookings.',
   'balances.empty.title': 'No bank account yet',
   'balances.empty.text': 'A bank account can be added by hand. The import reads data from files such as bank statements, lists of debits or an Excel workbook.',
   'balances.import': 'Import a file',
