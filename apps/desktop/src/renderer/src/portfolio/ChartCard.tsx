@@ -59,7 +59,7 @@ function Headline({ view, all, shown, filters }: { view: View; all: PortfolioMon
   if (!m) return <div className="pf-head" />;
   const prev = index > 0 ? all[index - 1] : undefined;
   const year = shown.slice(0, 4);
-  const without = m.withoutInvest + m.unpriced;
+  const without = m.incomplete;
   const withoutText = without === 0 ? null : without === 1 ? t('portfolio.without.one') : t('portfolio.without.many', { n: without });
   const yearly = yearTotals(all, shown);
 
@@ -174,7 +174,7 @@ export function ChartCard({ report, month, view, onView, filters, onFilters, onP
   const months = useMemo(() => visibleMonths(all, range), [all, range]);
   const shown = hot ?? month;
   const selected = all.find((m) => m.month === month);
-  const without = selected ? selected.withoutInvest + selected.unpriced : 0;
+  const without = selected ? selected.incomplete : 0;
   const first = all[0]?.month;
 
   // Hinweise zum gewählten Monat, nicht zum Monat unter dem Zeiger.

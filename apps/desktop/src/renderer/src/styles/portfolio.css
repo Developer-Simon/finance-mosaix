@@ -40,8 +40,11 @@
 .pf-table th:first-child, .pf-table td:first-child { white-space: nowrap; }
 .pf-table tr.pf-sel td { background: var(--line); }
 /* Ansichtswechsel überblendet mit 160 ms; bei reduzierter Bewegung springt die Fläche. */
+.pf-card .pf-plot .pf-swap { position: absolute; inset: 0; animation: pf-swap-in 160ms ease-out; }
+@keyframes pf-swap-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .pf-card .pf-plot .wl-layer { transition: none; }
+  .pf-card .pf-plot .pf-swap { animation: none; }
 }
 @media (max-width: 720px) {
   .pf-card .top { grid-template-columns: minmax(0, 1fr); }

@@ -22,7 +22,7 @@ function reportOf(months: string[]) {
   return {
     months: months.map((month) => ({
       month, valueCents: 0, investCents: 0, flowCents: 0, priceChangeCents: null, dividendCents: 0,
-      performance: zero, unpriced: 0, withoutInvest: 0,
+      performance: zero, unpriced: 0, withoutInvest: 0, incomplete: 0,
     })),
     positions: [],
     missingPrices: 0,

@@ -26,7 +26,7 @@ const parts = (over: Partial<PerformanceParts> = {}): PerformanceParts => ({
 
 const month = (m: string, over: Partial<PortfolioMonth> = {}): PortfolioMonth => ({
   month: m, valueCents: 0, investCents: 0, flowCents: 0, priceChangeCents: null,
-  dividendCents: 0, performance: parts(), unpriced: 0, withoutInvest: 0, ...over,
+  dividendCents: 0, performance: parts(), unpriced: 0, withoutInvest: 0, incomplete: 0, ...over,
 });
 
 // Januar bis März 2026; die Performance-Teile sind kumulativ, der Monatswert der Dividenden nicht.
@@ -40,7 +40,7 @@ const months: PortfolioMonth[] = [
     performance: parts({ gainCents: 110_00, realisedCents: 20_00, dividendCents: 12_00, investCents: 900_00 }),
   }),
   month('2026-03', {
-    valueCents: 1200_00, investCents: 950_00, priceChangeCents: -10_00, dividendCents: 3_00, withoutInvest: 1,
+    valueCents: 1200_00, investCents: 950_00, priceChangeCents: -10_00, dividendCents: 3_00, withoutInvest: 1, unpriced: 1, incomplete: 1,
     performance: parts({ gainCents: 120_00, realisedCents: 25_00, dividendCents: 15_00, investCents: 950_00, soldInvestCents: 200_00 }),
   }),
 ];
@@ -107,9 +107,22 @@ test('the dividend headline names the month amount the table shows', () => {
   expect(screen.getByTestId('portfolio-head-month').textContent).toContain(formatEuro(3_00));
 });
 
-test('a missing invested amount is named in the note', () => {
+test('a position that is both without invest and unpriced is named once', () => {
   setup({ view: 'performance' });
   expect(screen.getByText(/Eine Position ohne Invest oder Kurs zählt nicht zur Performance\./)).toBeTruthy();
+  expect(screen.queryByText(/2 Positionen|Positionen ohne/)).toBeNull();
+});
+
+test('changing the view replaces the fading layer and keeps the headline', () => {
+  const { container, rerender, props } = setup({ view: 'value' });
+  const before = container.querySelector('.pf-swap');
+  expect(before).toBeTruthy();
+  const head = headValue();
+  rerender(<ChartCard {...props} view="performance" />);
+  expect(container.querySelector('.pf-swap')).not.toBe(before);
+  // Ohne Filter zählt nur der Kursgewinn.
+  expect(headValue()).toBe(formatEuroSigned(120_00));
+  expect(head).toBe(formatEuro(1200_00));
 });
 
 test('a month outside the last twelve switches the range to all', () => {

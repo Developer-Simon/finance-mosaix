@@ -2501,7 +2501,7 @@ const positionDepot = {
 const portfolioMonthEntry = {
   $id: 'PortfolioMonth',
   type: 'object',
-  required: ['month', 'valueCents', 'investCents', 'flowCents', 'priceChangeCents', 'dividendCents', 'performance', 'unpriced', 'withoutInvest'],
+  required: ['month', 'valueCents', 'investCents', 'flowCents', 'priceChangeCents', 'dividendCents', 'performance', 'unpriced', 'withoutInvest', 'incomplete'],
   additionalProperties: false,
   properties: {
     month: { type: 'string' },
@@ -2513,6 +2513,7 @@ const portfolioMonthEntry = {
     performance: { $ref: 'PerformanceParts#' },
     unpriced: portfolioInt,
     withoutInvest: portfolioInt,
+    incomplete: portfolioInt,
   },
 } as const;
 

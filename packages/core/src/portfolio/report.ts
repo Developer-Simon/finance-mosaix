@@ -23,6 +23,8 @@ export interface PortfolioMonth {
   performance: PerformanceParts;
   /** Positionen mit Bestand ohne Kurs. */
   unpriced: number;
+  /** Wertpapiere, die in diesem Monat unpriced oder ohne Invest sind; jedes einmal. */
+  incomplete: number;
   /** Wertpapiere ohne Invest, deren erster Vorgang nicht nach dem Monat liegt. */
   withoutInvest: number;
 }
@@ -89,21 +91,25 @@ export function portfolioReport(db: Db, options: { month: string; through: strin
     let dividendCents = 0;
     let unpriced = 0;
     let withoutInvest = 0;
+    let incomplete = 0;
     for (const data of all) {
       const h = holdingAt(data.trades, data.prices, m);
       valueCents += h.valueCents;
       investCents += h.investCents;
       flowCents += flowOf(data, m);
       dividendCents += dividendsBetween(data, m, m);
-      if (h.quantity > 0 && h.price === null) unpriced++;
-      if (!known.has(data.security.id) && data.trades[0]!.date.slice(0, 7) <= m) withoutInvest++;
+      const isUnpriced = h.quantity > 0 && h.price === null;
+      const isWithoutInvest = !known.has(data.security.id) && data.trades[0]!.date.slice(0, 7) <= m;
+      if (isUnpriced) unpriced++;
+      if (isWithoutInvest) withoutInvest++;
+      if (isUnpriced || isWithoutInvest) incomplete++;
       if (!known.has(data.security.id)) continue;
       const parts = partsOf(h);
       for (const key of Object.keys(performance) as (keyof PerformanceParts)[]) performance[key] += parts[key];
     }
     const priceChangeCents = previousValue === null ? null : valueCents - previousValue - flowCents;
     previousValue = valueCents;
-    return { month: m, valueCents, investCents, flowCents, priceChangeCents, dividendCents, performance, unpriced, withoutInvest };
+    return { month: m, valueCents, investCents, flowCents, priceChangeCents, dividendCents, performance, unpriced, withoutInvest, incomplete };
   });
 
   const depotNames = new Map(listDepots(db).map((d) => [d.id, d.name]));

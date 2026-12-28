@@ -168,11 +168,14 @@ export function PortfolioChart({ all, months, view, bars, filters, selected, lab
           <div className="wl-band" style={{ left: `calc(${xAt(hotIndex / count)} + 1px)`, width: `calc(${colWidth(count)} - 2px)` }} />
         )}
 
-        <div className={`wl-layer${barsOn ? ' on' : ''}`} aria-hidden={!barsOn}>
-          <Chart option={barsOption} ariaLabel={chartLabel} height={PLOT.height} />
-        </div>
-        <div className={`wl-layer${barsOn ? '' : ' on'}`} aria-hidden={barsOn}>
-          <Chart option={linesOption} ariaLabel={chartLabel} height={PLOT.height} />
+        {/* Bei jedem Ansichtswechsel blendet die Fläche neu ein; die Zahlen im Kopf bleiben stehen. */}
+        <div key={view} className="pf-swap">
+          <div className={`wl-layer${barsOn ? ' on' : ''}`} aria-hidden={!barsOn}>
+            <Chart option={barsOption} ariaLabel={chartLabel} height={PLOT.height} />
+          </div>
+          <div className={`wl-layer${barsOn ? '' : ' on'}`} aria-hidden={barsOn}>
+            <Chart option={linesOption} ariaLabel={chartLabel} height={PLOT.height} />
+          </div>
         </div>
 
         {!barsOn && hotMonth && (

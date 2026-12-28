@@ -18,7 +18,7 @@ const parts = (extra: Partial<PerformanceParts> = {}): PerformanceParts => ({
 
 const monthOf = (month: string, performance: PerformanceParts, dividendCents = 0): PortfolioMonth => ({
   month, valueCents: 0, investCents: 0, flowCents: 0, priceChangeCents: null,
-  dividendCents, performance, unpriced: 0, withoutInvest: 0,
+  dividendCents, performance, unpriced: 0, withoutInvest: 0, incomplete: 0,
 });
 
 /** Drei Jahre Monate mit wechselnden, deterministischen Ständen. */

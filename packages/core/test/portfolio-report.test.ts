@@ -63,6 +63,12 @@ test('without any price the month counts the position as unpriced', () => {
   expect(report.positions[0]!.price).toBeNull();
 });
 
+test('a position without invest and without price counts once as incomplete', () => {
+  history.apply([security(1, 'Welt ETF'), ...saves(db, trade('open', '2026-01-01', 10, null))]);
+  const { months } = portfolioReport(db, { month: '2026-01', through: '2026-01' });
+  expect(months[0]).toMatchObject({ unpriced: 1, withoutInvest: 1, incomplete: 1 });
+});
+
 test('an opening priced later causes no jump', () => {
   history.apply([
     security(1, 'Welt ETF'),

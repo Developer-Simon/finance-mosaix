@@ -6637,7 +6637,8 @@
           "dividendCents",
           "performance",
           "unpriced",
-          "withoutInvest"
+          "withoutInvest",
+          "incomplete"
         ],
         "additionalProperties": false,
         "properties": {
@@ -6669,6 +6670,9 @@
             "type": "integer"
           },
           "withoutInvest": {
+            "type": "integer"
+          },
+          "incomplete": {
             "type": "integer"
           }
         }
