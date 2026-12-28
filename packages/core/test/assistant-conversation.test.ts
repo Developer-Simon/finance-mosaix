@@ -1,13 +1,16 @@
 import { expect, test } from 'vitest';
 import { Conversation, type AssistantConnector, type ConnectorStatus } from '../src/assistant/conversation';
 import { TOOLS } from '../src/assistant/tools';
-import { grantConsent, writeScope } from '../src/assistant/scope';
+import { grantConsent, writeObscure, writeScope } from '../src/assistant/scope';
 import { addMemory, MEMORY_LIMIT, readMemory } from '../src/assistant/memory';
+import { loadBalanceCase, type BalanceCase } from '../src/assistant/balanceCase';
 import type { AttachedRow, DataScope } from '../src/assistant/types';
 import { MosaixError } from '../src/errors';
 import { createAccount } from '../src/ledger/accounts';
 import { createCategory } from '../src/ledger/categories';
 import { createTransaction } from '../src/ledger/transactions';
+import { createBankAccount } from '../src/balances';
+import { book, freshDb as balanceFreshDb, stand } from './balance-helpers';
 import { freshDb } from './statement-helpers';
 
 const TODAY = new Date('2031-05-06T10:00:00Z');
@@ -474,4 +477,175 @@ test('clear empties the chat and keeps the notes', () => {
   expect(conv.entries).toHaveLength(0);
   expect(readMemory(db).map((note) => note.text)).toEqual(['Bleibt']);
   db.close();
+});
+
+// Buch mit einer Buchung „Testmarkt“ über −50,00 im Juni und einem Stand, der die Differenz +50,00 ergibt.
+const caseBook = () => {
+  const db = balanceFreshDb();
+  const giro = createBankAccount(db, { name: 'Giro', accountId: 1 }).id;
+  book(db, '2026-06-10', 1, -5000);
+  db.prepare('UPDATE transactions SET text = ? WHERE id = (SELECT MAX(id) FROM transactions)').run('Testmarkt');
+  stand(db, giro, '2026-06', 0);
+  return db;
+};
+
+const caseOf = (db: ReturnType<typeof caseBook>): BalanceCase => loadBalanceCase(db, { month: '2026-06', accountId: null, from: '2026-06' });
+
+function caseSetup() {
+  const db = caseBook();
+  grantConsent(db, 'fake', 'balances');
+  const connector = new FakeConnector();
+  const conv = new Conversation(db);
+  expect(conv.connect(connector)).toBe(true);
+  return { db, connector, conv, c: caseOf(db) };
+}
+
+// Differenz aus get_balance_case, so wie das Sprachmodell sie liest.
+const differenceOf = (conv: Conversation, id: string): string => {
+  const result = conv.callTool(id, 'get_balance_case', {});
+  if (!result.ok) throw new Error(result.error);
+  return JSON.parse(result.payload).difference;
+};
+
+test('send mit Fall ohne Zustimmung wirft, das Protokoll bleibt leer', () => {
+  const db = caseBook();
+  grantConsent(db, 'fake');
+  const connector = new FakeConnector();
+  const conv = new Conversation(db);
+  conv.connect(connector);
+  expect(codeOf(() => conv.send('Frage', [], caseOf(db)))).toBe('assistant_unavailable');
+  expect(conv.entries).toHaveLength(0);
+  expect(connector.delivered).toHaveLength(0);
+});
+
+test('send mit Fall und Umsätzen zugleich wirft', () => {
+  const db = caseBook();
+  grantConsent(db, 'fake', 'balances');
+  grantConsent(db, 'fake', 'rows');
+  writeScope(db, scope());
+  const conv = new Conversation(db);
+  conv.connect(new FakeConnector());
+  expect(codeOf(() => conv.send('Frage', [row()], caseOf(db)))).toBe('assistant_unavailable');
+});
+
+test('Fall, dann recall, remember und forget: names_locked ohne Protokoll; get_open_transactions ohne examples und memory', () => {
+  const db = caseBook();
+  grantConsent(db, 'fake', 'balances');
+  const kept = addMemory(db, 'Testnotiz', TODAY);
+  if (typeof kept === 'string') throw new Error('Testnotiz nicht gespeichert');
+  const cat = categoryId(db, 'Testkategorie');
+  createTransaction(db, {
+    date: '2026-01-05', accountId: 1, text: 'Testladen', lines: [{ categoryId: cat, amountCents: -1000 }],
+  });
+  writeScope(db, scope({ examples: true, examplesMonths: null }));
+  const connector = new FakeConnector();
+  const conv = new Conversation(db);
+  conv.connect(connector);
+
+  const id = conv.send('Frage', [], caseOf(db));
+  expect(conv.callTool(id, 'recall', {})).toEqual({ ok: false, error: 'names_locked' });
+  expect(conv.callTool(id, 'remember', { text: 'Neu' })).toEqual({ ok: false, error: 'names_locked' });
+  expect(conv.callTool(id, 'forget', { id: kept.id })).toEqual({ ok: false, error: 'names_locked' });
+  expect(conv.entries.some((e) => e.type === 'sent')).toBe(false);
+
+  const listed = conv.callTool(id, 'get_open_transactions', {});
+  expect(listed.ok && JSON.parse(listed.payload)).toEqual({ transactions: [], categories: [] });
+  db.close();
+});
+
+test('Nachricht mit bekanntem Namen: deliver erhält das Kürzel, der Eintrag trägt text und sentText', () => {
+  const { conv, connector, c } = caseSetup();
+  const id = conv.send('Was ist mit Testmarkt?', [], c);
+  expect(connector.delivered[0]).toEqual({ id, text: 'Was ist mit [Name 1]?', transactionCount: 0, balanceCase: true });
+  expect(conv.entries[0]).toEqual({ type: 'user', id, text: 'Was ist mit Testmarkt?', sentText: 'Was ist mit [Name 1]?' });
+});
+
+test('Folgenachricht ohne Fall: der Name wird weiter ersetzt', () => {
+  const { conv, connector, c } = caseSetup();
+  const first = conv.send('Frage', [], c);
+  conv.reply(first, 'ok');
+  conv.send('Und Testmarkt?', []);
+  expect(connector.delivered[1]?.text).toBe('Und [Name 1]?');
+  expect(connector.delivered[1]).not.toHaveProperty('balanceCase');
+});
+
+test('reply mit Kürzel: values hat Datum, Betrag und Name, der Text bleibt roh', () => {
+  const { conv, c } = caseSetup();
+  const id = conv.send('Frage', [], c);
+  conv.reply(id, '[b1] ist doppelt');
+  expect(conv.entries.at(-1)).toEqual({
+    type: 'reply',
+    messageId: id,
+    text: '[b1] ist doppelt',
+    suggestionCount: 0,
+    discarded: false,
+    values: { '[b1]': { type: 'booking', date: '2026-06-10', cents: -5000, name: 'Testmarkt' } },
+  });
+});
+
+test('Schalter nach dem ersten Fall umgelegt: der zweite Fall behält die Betragsart, nach clear(true) gilt der neue Wert', () => {
+  const db = caseBook();
+  grantConsent(db, 'fake', 'balances');
+  writeObscure(db, false);
+  const conv = new Conversation(db);
+  conv.connect(new FakeConnector());
+
+  const first = conv.send('Frage', [], caseOf(db));
+  expect(conv.names.obscured).toBe(false);
+  expect(differenceOf(conv, first)).toBe('50.00');
+  conv.reply(first, 'ok');
+
+  writeObscure(db, true);
+  const second = conv.send('Frage', [], caseOf(db));
+  expect(conv.names.obscured).toBe(false);
+  expect(differenceOf(conv, second)).toBe('50.00');
+  conv.reply(second, 'ok');
+
+  conv.clear(true);
+  const third = conv.send('Frage', [], caseOf(db));
+  expect(conv.names.obscured).toBe(true);
+  expect(differenceOf(conv, third)).not.toBe('50.00');
+  db.close();
+});
+
+test('get_balance_case liefert Kürzel, keinen Namen und keine Id', () => {
+  const { conv, c } = caseSetup();
+  const id = conv.send('Frage', [], c);
+  const result = conv.callTool(id, 'get_balance_case', {});
+  expect(result.ok).toBe(true);
+  if (!result.ok) return;
+  expect(result.payload).not.toContain('Testmarkt');
+  expect(result.payload).toContain('Name 1');
+  expect(conv.entries.find((e) => e.type === 'sent')).toEqual({ type: 'sent', messageId: id, tool: 'get_balance_case', payload: result.payload });
+});
+
+test('ohne Fall liefern get_balance_case und suggest_balance_fix no_case', () => {
+  const { conv } = setup();
+  const id = conv.send('Frage', [row()]);
+  expect(conv.callTool(id, 'get_balance_case', {})).toEqual({ ok: false, error: 'no_case' });
+  expect(conv.callTool(id, 'suggest_balance_fix', { fixes: [] })).toEqual({ ok: false, error: 'no_case' });
+});
+
+test('jeder angenommene Vorschlag wird ein Eintrag mit eigener Id', () => {
+  const { conv, c } = caseSetup();
+  const id = conv.send('Frage', [], c);
+  conv.callTool(id, 'suggest_balance_fix', {
+    fixes: [
+      { kind: 'edit', field: 'amount', refs: ['b1'], reason: 'Betrag falsch' },
+      { kind: 'edit', field: 'date', refs: ['b1'] },
+    ],
+  });
+  expect(conv.entries.filter((e) => e.type === 'fix').map((e) => (e.type === 'fix' ? e.id : null))).toEqual(['f1', 'f2']);
+});
+
+test('namesSent wird mit einer Ausgabe mit Umsatz wahr, clear(true) setzt es zurück', () => {
+  const { db, conv } = setup();
+  writeScope(db, scope());
+  expect(conv.namesSent).toBe(false);
+  const id = conv.send('Frage', [row()]);
+  conv.callTool(id, 'get_open_transactions', {});
+  expect(conv.namesSent).toBe(true);
+  conv.reply(id, 'ok');
+  conv.clear(true);
+  expect(conv.namesSent).toBe(false);
 });
