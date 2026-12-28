@@ -2,6 +2,7 @@ import { beforeEach, expect, test } from 'vitest';
 import { createBankAccount, mergeBankAccounts } from '../src/balances';
 import type { Db } from '../src/db/database';
 import { combineTransactions } from '../src/ledger/combineActions';
+import { duplicateCheck, mergeDuplicate } from '../src/ledger/duplicateActions';
 import type { LedgerHistory } from '../src/ledger/history';
 import { getTrade, listDepots, suggestTradeBookings, type PortfolioOp } from '../src/portfolio';
 import { saves, security, setup, trade } from './portfolio-helpers';
@@ -36,6 +37,19 @@ test('combining bookings moves all trades to the remaining one', () => {
   expect(links[1]).toBe(links[0]);
   history.undo();
   expect([getTrade(db, 1).transactionId, getTrade(db, 2).transactionId]).toEqual([a, b]);
+});
+
+test('merging a duplicate moves the trades of the removed booking to the remaining one', () => {
+  const a = booking(-500_00);
+  const b = booking(-500_00, '2026-06-06');
+  history.apply([security(1, 'Welt ETF'), ...saves(db, trade('buy', '2026-06-04', 10, 500_00, { transactionId: b }))]);
+  const result = mergeDuplicate(db, history, [a, b], duplicateCheck(db, [a, b]).preset);
+  expect(result.deleted).toEqual([b]);
+  expect(getTrade(db, 1).transactionId).toBe(a);
+  history.undo();
+  expect(getTrade(db, 1).transactionId).toBe(b);
+  history.redo();
+  expect(getTrade(db, 1).transactionId).toBe(a);
 });
 
 test('suggestions need the same signed amount, five days and a free booking', () => {

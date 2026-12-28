@@ -59,6 +59,12 @@ The date and the text come from the largest of the bookings, and the notes are j
 
 **Separate** appears only for a booking that was made from at least two statement transactions. It creates one booking for each transaction. **Separate** is blocked when the amounts or the month no longer match the transactions, or when the booking is linked with Excel or a counter-booking. A booking entered by hand can only be separated again with **Undo**.
 
+## Merging duplicate bookings
+
+Sometimes two bookings stand for the same transaction, for example one from Excel and one from a bank statement. **Combine** would add their amounts. To keep the amount once, open the context menu and choose **Merge duplicate …**. With two selected rows, the comparison opens directly. With one row, choose the second booking first. The search covers all months.
+
+The comparison shows both bookings side by side. For each difference, choose the value to keep. Date, account and amount are preselected from the statement, text and category from the other booking. The remaining booking keeps the Excel number, the statement transactions and the links of both, so a later import recognizes it. **Undo** restores both bookings.
+
 ## Counter-bookings
 
 A partial amount can be linked to a partial of a booking imported from Excel, which is a counter-booking. Click **link …** on a partial and search with **Search counter-booking**. The linked partial takes the opposite amount of its counter-booking, so the two always match. Only partials with the same category can be linked, and links cannot be chained. **Remove link** breaks the link again.

@@ -12,7 +12,7 @@ export type SeparateState = 'hidden' | 'blocked' | 'ready';
 const MAX_TEXT = 200;
 const MAX_NOTE = 2000;
 
-interface SourceRow {
+export interface SourceRow {
   id: number; booking_date: string; amount_cents: number; counterparty: string | null; operation: string;
   raw_text: string; transfer_source_id: number | null; line_id: number | null;
 }
@@ -20,13 +20,13 @@ interface SourceRow {
 interface LinkOf { depositId: number; role: DepositRole; cents: number; whole: boolean }
 interface Loaded { tx: Transaction; sources: SourceRow[]; part: CombinePart; links: LinkOf[] }
 
-const sourcesOf = (db: Db, txId: number) => db.prepare(
+export const sourcesOf = (db: Db, txId: number) => db.prepare(
   `SELECT id, booking_date, amount_cents, counterparty, operation, raw_text, transfer_source_id, line_id
      FROM statement_sources WHERE transaction_id = ? ORDER BY booking_date, id`,
 ).all(txId) as SourceRow[];
 
 /** Position der Teilzeile, in die ein Umsatz eingegangen ist; null, wenn sie nicht eindeutig ist. */
-function positionOf(tx: Transaction, source: Pick<SourceRow, 'line_id'>): number | null {
+export function positionOf(tx: Transaction, source: Pick<SourceRow, 'line_id'>): number | null {
   const index = tx.lines.findIndex((l) => l.id === source.line_id);
   if (index >= 0) return index;
   return tx.lines.length === 1 ? 0 : null;
@@ -60,7 +60,7 @@ function load(db: Db, id: number): Loaded {
   };
 }
 
-function excelSource(db: Db, txId: number): ImportSourceInput | null {
+export function excelSource(db: Db, txId: number): ImportSourceInput | null {
   const row = db.prepare(
     `SELECT file_name AS fileName, sheet_name AS sheetName, month, excel_nr AS excelNr, last_imported AS lastImported
        FROM import_sources WHERE transaction_id = ?`,

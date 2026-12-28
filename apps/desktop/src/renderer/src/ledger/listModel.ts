@@ -82,6 +82,12 @@ export function parseDateInput(raw: string, month: string): string | null {
   return `${year}-${pad(m)}-${pad(d)}`;
 }
 
+/** 2026-06-02 → 02.06.2026 */
+export function formatDate(iso: string): string {
+  const [year, month, day] = iso.split('-');
+  return `${day}.${month}.${year}`;
+}
+
 export function netCents(tx: Transaction): number {
   return tx.lines.reduce((sum, line) => sum + line.amountCents, 0);
 }

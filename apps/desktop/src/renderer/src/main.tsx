@@ -5,6 +5,7 @@ import './styles/tokens.css';
 import './styles/app.css';
 import './styles/books.css';
 import './styles/ledger.css';
+import './styles/duplicates.css';
 import './styles/categories.css';
 import './styles/controls.css';
 import './styles/import.css';

@@ -253,3 +253,38 @@ test('bookings of two accounts answer 409 cannot_combine', async () => {
   expect(res.statusCode).toBe(409);
   expect(res.json()).toEqual({ error: 'cannot_combine', message: expect.any(String) });
 });
+
+test('checks, merges, undoes and redoes a duplicate over HTTP', async () => {
+  const app = await make();
+  const id = await book(app);
+  const base = `/api/books/${id}/transactions`;
+  const ids = (await req(app, 'POST', `${base}/batch`, { ops: [
+    { type: 'create', input: { date: '2026-06-03', accountId: 1, text: 'A', lines: [{ categoryId: null, amountCents: -500 }] } },
+    { type: 'create', input: { date: '2026-07-01', accountId: 1, text: 'B', lines: [{ categoryId: null, amountCents: -500 }] } },
+  ] })).json().created as number[];
+  const [a, b] = ids as [number, number];
+
+  const found = (await req(app, 'GET', `${base}/${a}/duplicate-candidates`)).json();
+  expect(found.map((t: any) => t.id)).toContain(b);
+  const check = await req(app, 'POST', `${base}/duplicate-check`, { ids: [a, b] });
+  expect(check.statusCode).toBe(200);
+  expect(check.json()).toMatchObject({ block: null, grouped: false, fixed: null, sides: [{ statement: false }, { statement: false }] });
+  expect(check.json().sides[1].transaction.text).toBe('B');
+  const choice = { ...check.json().preset, date: 1 };
+
+  const blocked = await req(app, 'POST', `${base}/merge-duplicate`, { ids: [a, a], choice });
+  expect([blocked.statusCode, blocked.json().error]).toEqual([409, 'cannot_merge']);
+  expect((await req(app, 'POST', `${base}/merge-duplicate`, { ids: [a, b, a], choice })).statusCode).toBe(400);
+  expect((await req(app, 'POST', `${base}/merge-duplicate`, { ids: [a, b], choice: { ...choice, date: 2 } })).statusCode).toBe(400);
+
+  const merged = await req(app, 'POST', `${base}/merge-duplicate`, { ids: [a, b], choice });
+  expect(merged.statusCode).toBe(200);
+  expect(merged.json()).toMatchObject({ updated: [a], deleted: [b], canUndo: true, canRedo: false });
+  const july = async () => (await req(app, 'GET', `${base}?month=2026-07`)).json().map((t: any) => t.id);
+  expect(await july()).toEqual([a]);
+  expect((await req(app, 'POST', `${base}/merge-duplicate`, { ids: [a, b], choice })).statusCode).toBe(404);
+  await req(app, 'POST', `/api/books/${id}/undo`);
+  expect(await july()).toEqual([b]);
+  await req(app, 'POST', `/api/books/${id}/redo`);
+  expect(await july()).toEqual([a]);
+});

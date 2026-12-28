@@ -19,6 +19,7 @@ function renderMenu(over: {
     onOps: vi.fn(),
     onCombine: vi.fn(),
     onSeparate: vi.fn(),
+    onMergeDuplicate: vi.fn(),
     onClose: vi.fn(),
   };
   const check = over.check ?? vi.fn(async (): Promise<Answer> => ({ combine: null, separate: 'hidden' }));
@@ -90,6 +91,9 @@ describe('row menu combine', () => {
     const duplicate = screen.getByRole('menuitem', { name: 'Duplizieren' });
     duplicate.focus();
     fireEvent.keyDown(duplicate, { key: 'ArrowUp' });
+    const merge = screen.getByRole('menuitem', { name: 'Als doppelt zusammenführen …' });
+    expect(document.activeElement).toBe(merge);
+    fireEvent.keyDown(merge, { key: 'ArrowUp' });
     expect(document.activeElement).toBe(combine);
   });
 
@@ -127,6 +131,26 @@ describe('row menu combine', () => {
   });
 });
 
+describe('row menu merge duplicate', () => {
+  const c = mkTx({ id: 3, accountId: 1, lines: [{ amountCents: -250 }] });
+
+  test('is offered for one and two bookings, even when combining is blocked', async () => {
+    for (const targets of [[a], [a, b]]) {
+      const { onMergeDuplicate, onClose, unmount } = renderMenu({ targets, check: async () => ({ combine: 'account', separate: 'hidden' }) });
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Als doppelt zusammenführen …' }));
+      expect(onMergeDuplicate).toHaveBeenCalledWith(targets);
+      expect(onClose).toHaveBeenCalled();
+      unmount();
+    }
+  });
+
+  test('is blocked with a reason for three bookings', async () => {
+    renderMenu({ targets: [a, b, c] });
+    const item = await screen.findByRole('menuitem', { name: /Als doppelt zusammenführen.*Höchstens zwei Buchungen markieren/ });
+    expect((item as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
 describe('row menu interest', () => {
   const accounts = [{ id: 10, name: 'TR Verrechnung' }, { id: 11, name: 'Tagesgeld' }];
 
@@ -136,6 +160,7 @@ describe('row menu interest', () => {
       onOps: vi.fn(),
       onCombine: vi.fn(),
       onSeparate: vi.fn(),
+      onMergeDuplicate: vi.fn(),
       onClose: vi.fn(),
       onInterest: vi.fn(),
     };

@@ -84,3 +84,20 @@ test('rule calls use the right method, path and body', async () => {
   expect(last()[1].method).toBe('POST');
   expect(last()[1].body).toBe(JSON.stringify({ key: 'ACME Versand GmbH' }));
 });
+
+test('duplicate calls use the right method, path and body', async () => {
+  const { api, last } = setup();
+  const ledger = api.ledger('privat');
+  await ledger.duplicateCheck([3, 4]);
+  expect(last()[0]).toBe('http://127.0.0.1:1/api/books/privat/transactions/duplicate-check');
+  expect(last()[1].method).toBe('POST');
+  expect(last()[1].body).toBe(JSON.stringify({ ids: [3, 4] }));
+  await ledger.duplicateCandidates(3);
+  expect(last()[0]).toBe('http://127.0.0.1:1/api/books/privat/transactions/3/duplicate-candidates');
+  expect(last()[1].method).toBe('GET');
+  const choice = { date: 0 as const, account: 1 as const, amount: 0 as const, text: 1 as const, category: 0 as const };
+  await ledger.mergeDuplicate([3, 4], choice);
+  expect(last()[0]).toBe('http://127.0.0.1:1/api/books/privat/transactions/merge-duplicate');
+  expect(last()[1].method).toBe('POST');
+  expect(last()[1].body).toBe(JSON.stringify({ ids: [3, 4], choice }));
+});

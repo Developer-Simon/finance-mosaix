@@ -231,6 +231,42 @@ const combineCheck = {
   },
 } as const;
 
+const sideIndex = { type: 'integer', enum: [0, 1] } as const;
+export const duplicateChoice = {
+  type: 'object',
+  required: ['date', 'account', 'amount', 'text', 'category'],
+  additionalProperties: false,
+  properties: { date: sideIndex, account: sideIndex, amount: sideIndex, text: sideIndex, category: sideIndex },
+} as const;
+
+const duplicatePreview = {
+  $id: 'DuplicatePreview',
+  type: 'object',
+  required: ['block', 'grouped', 'fixed', 'preset', 'sides'],
+  additionalProperties: false,
+  properties: {
+    // Grund, warum sich die Buchungen nicht zusammenführen lassen; null, wenn sie es können.
+    block: { type: ['string', 'null'], enum: ['correction', 'transfer_pair', 'linked', 'linked_deposit', 'deposit', null] },
+    grouped: { type: 'boolean' },
+    fixed: {
+      type: ['object', 'null'],
+      required: ['side', 'reason'],
+      additionalProperties: false,
+      properties: { side: sideIndex, reason: { type: 'string', enum: ['linked', 'deposit'] } },
+    },
+    preset: duplicateChoice,
+    sides: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['transaction', 'statement'],
+        additionalProperties: false,
+        properties: { transaction: { $ref: 'Transaction#' }, statement: { type: 'boolean' } },
+      },
+    },
+  },
+} as const;
+
 const categoryKeySchema = {
   $id: 'CategoryKey',
   oneOf: [{ type: 'integer' }, { type: 'string', pattern: '^new:' }, { type: 'null' }],
@@ -2138,7 +2174,7 @@ export const SCHEMAS = [
   bankAccount, balanceSummary, bankRow, balanceCorrection, balanceGroup, pendingCorrection, balanceReport, splitProposal, mergePreview, transferCategory,
   statementRejection, statementFileResult, statementAccountProposal, suggestionSource, suggestion, statementRow, statementPlan, statementCommitResult, statementGroupCheck,
   confirmationPlan, confirmationCheck,
-  combineCheck,
+  combineCheck, duplicatePreview,
   ruleInput, suggestionRule, learnedEntry, ruleOverview,
   assistantStatus, assistantView, scopeSample,
   depositTerms, deposit, standAt, bookingShare, linkCandidate, depositReport, depositDetail, interestBooking, interestChoice, savingsDetail, depositCreated, depositDue, splitPreview, depositSplit, sumPart,

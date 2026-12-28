@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatCents } from '@mosaix/core/money';
-import type { BatchResult, LedgerOp, Transaction } from '@mosaix/core';
+import type { BatchResult, DuplicateChoice, LedgerOp, Transaction } from '@mosaix/core';
 import type { BalancesApi } from '../api/balances';
 import type { LedgerApi } from '../api/ledger';
 import { getLocale, t, useLocale } from '../i18n';
@@ -9,6 +9,7 @@ import { MatrixGrid } from './MatrixGrid';
 import { Icon } from '../shell/icons';
 import { SplitPanel } from './SplitPanel';
 import { RowMenu } from './RowMenu';
+import { DuplicateDialog } from './DuplicateDialog';
 import { AccountsDialog } from '../accounts/AccountsDialog';
 import { menuTargets } from './rowActions';
 import { netCents, type Lookups } from './listModel';
@@ -67,8 +68,11 @@ export function LedgerScreen({ api, bookId, balances, month, onMonthHint, regist
   const [selectTx, setSelectTx] = useState<{ id: number; n: number } | undefined>(undefined);
   const [accountsOpen, setAccountsOpen] = useState(false);
   // Das Menü behält seine Ziele beim Ausblenden; `menuOpen` steuert nur die Sichtbarkeit.
-  const [menu, setMenu] = useState<{ at: { x: number; y: number }; targets: Transaction[] } | null>(null);
+  const [menu, setMenu] = useState<{ at: { x: number; y: number }; targets: Transaction[]; clicked: number | undefined } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  // Der Dialog behält seine Buchungen beim Ausblenden; `n` beginnt je Öffnen einen neuen Dialog.
+  const [duplicate, setDuplicate] = useState<{ n: number; first: Transaction; second: Transaction | null } | null>(null);
+  const [duplicateOpen, setDuplicateOpen] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [leaving, setLeaving] = useState(false);
   const present = usePresence(notice !== null && !leaving, NOTICE_EXIT_MS, NOTICE_EXIT_MS);
@@ -155,12 +159,37 @@ export function LedgerScreen({ api, bookId, balances, month, onMonthHint, regist
     [ledger.separate, selectAfter],
   );
 
+  // Die angeklickte Buchung steht links, unabhängig von der Reihenfolge der Markierung.
+  const openDuplicate = useCallback((txs: Transaction[], clicked: number | undefined) => {
+    const first = txs.find((tx) => tx.id === clicked) ?? txs[0];
+    if (first === undefined) return;
+    setDuplicate((prev) => ({ n: (prev?.n ?? 0) + 1, first, second: txs.find((tx) => tx !== first) ?? null }));
+    setDuplicateOpen(true);
+  }, []);
+
+  const mergeDuplicate = useCallback(
+    async (ids: [number, number], choice: DuplicateChoice, date: string) => {
+      const result = await ledger.mergeDuplicate(ids, choice);
+      setDuplicateOpen(false);
+      // Ein offenes Aufteilen-Feld zeigt danach einen alten Stand.
+      setSplitTx(null);
+      selectAfter(result);
+      const target = date.slice(0, 7);
+      if (target !== month) {
+        onMonthHint(target);
+        notify(t('ledger.movedTo', { month: monthName(target) }));
+      }
+    },
+    [ledger.mergeDuplicate, month, notify, onMonthHint, selectAfter],
+  );
+  const closeDuplicate = useCallback(() => setDuplicateOpen(false), []);
+
   const openRowMenu = useCallback(
     (row: number, at: { x: number; y: number }) => {
       // Die Zeile unter dem Zeiger zählt; gehört sie zur Markierung, gilt die ganze Markierung.
       const targets = menuTargets(row, selection.rows, ledger.transactions);
       if (targets.length === 0) return;
-      setMenu({ at, targets });
+      setMenu({ at, targets, clicked: ledger.transactions[row]?.id });
       setMenuOpen(true);
     },
     [selection.rows, ledger.transactions],
@@ -241,6 +270,7 @@ export function LedgerScreen({ api, bookId, balances, month, onMonthHint, regist
           onOps={(ops) => void handleOps(ops, { skipped: 0 })}
           onCombine={(txs) => void combineRows(txs)}
           onSeparate={(tx) => void separateRow(tx)}
+          onMergeDuplicate={(txs) => openDuplicate(txs, menu?.clicked)}
           onInterest={(id, mark) => void ledger.setInterest(id, mark)}
           onClose={() => setMenuOpen(false)}
         />
@@ -252,6 +282,19 @@ export function LedgerScreen({ api, bookId, balances, month, onMonthHint, regist
           <span>{t('ledger.footer.selection', { amount: formatCents(selection.amountCents) })}</span>
         )}
       </div>
+
+      {duplicate !== null && (
+        <DuplicateDialog
+          key={duplicate.n}
+          open={duplicateOpen}
+          api={api}
+          lookups={lookups}
+          first={duplicate.first}
+          second={duplicate.second}
+          onMerge={mergeDuplicate}
+          onClose={closeDuplicate}
+        />
+      )}
 
       {accountsOpen && (
         <AccountsDialog

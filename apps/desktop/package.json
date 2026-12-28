@@ -6,9 +6,9 @@
   "author": "Developer-Simon",
   "main": "out/main/index.js",
   "scripts": {
-    "dev": "electron-vite dev",
+    "dev": "install-electron && electron-vite dev",
     "build": "electron-vite build",
-    "start": "electron-vite preview",
+    "start": "install-electron && electron-vite preview",
     "smoke": "electron-vite build && electron . --smoke",
     "dist": "electron-vite build && electron-builder --config electron-builder.yml --publish never",
     "typecheck": "tsc --noEmit -p tsconfig.json"

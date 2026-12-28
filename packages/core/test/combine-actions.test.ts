@@ -7,31 +7,15 @@ import { LedgerHistory } from '../src/ledger/history.ts';
 import { createTransaction, getTransaction, setImportSource, updateTransaction } from '../src/ledger/transactions.ts';
 import { exportYear } from '../src/export/index.ts';
 import { CannotCombineError, NotFoundError } from '../src/errors.ts';
-import { commitImport, inputFromTransaction, previewImport, type CommitRequest } from '../src/import/commit.ts';
+import { previewImport, commitImport, inputFromTransaction } from '../src/import/commit.ts';
 import { parseWorkbook } from '../src/import/workbook.ts';
-import type { ParsedSheet } from '../src/import/types.ts';
-import { commitStatements, type RowDecision } from '../src/statements/commit.ts';
-import { proposeStatementAccounts, type AccountChoices, type StatementFile } from '../src/statements/accounts.ts';
-import type { StatementLine } from '../src/statements/types.ts';
-import { fingerprintOf } from '../src/statements/store.ts';
-import { account, freshDb, statementFile } from './statement-helpers.ts';
+import { freshDb } from './statement-helpers.ts';
+import { type Db, MONTH, backup, count, idOf, lebensmittel, line, commitFile, sheetOf, requestOf, previewOf } from './ledger-helpers.ts';
 
-type Db = ReturnType<typeof freshDb>;
-
-const GIRO = 'DE89370400440532013000';
-const MONTH = '2025-03';
-const LABEL = 'Ausgaben/Lebensmittel';
-const backup = () => 'backup.db';
-
-const count = (db: Db, sql: string): number => (db.prepare(sql).get() as { n: number }).n;
-const idOf = (db: Db, text: string): number =>
-  (db.prepare('SELECT id FROM transactions WHERE text = ?').get(text) as { id: number }).id;
 const accountOf = (db: Db, id: number): number =>
   (db.prepare('SELECT account_id AS id FROM transactions WHERE id = ?').get(id) as { id: number }).id;
 const otherCategory = (db: Db): number =>
   (db.prepare("SELECT id FROM categories WHERE name = 'Sonstiges' AND parent_id IS NOT NULL LIMIT 1").get() as { id: number }).id;
-const lebensmittel = (db: Db): number =>
-  (db.prepare("SELECT id FROM categories WHERE name = 'Lebensmittel' AND parent_id IS NOT NULL").get() as { id: number }).id;
 
 // Summe je Konto, Monat und Kategorie; muss über Verbinden, Rückgängig, Wiederholen und Trennen gleich bleiben.
 const sums = (db: Db) => db.prepare(
@@ -39,30 +23,6 @@ const sums = (db: Db) => db.prepare(
      FROM transactions t JOIN transaction_lines l ON l.transaction_id = t.id
     GROUP BY account, month, category ORDER BY account, month, category`,
 ).all();
-
-function line(over: Partial<StatementLine> = {}): StatementLine {
-  return {
-    bookingDate: '2025-03-05', valueDate: '2025-03-05', cents: -350, counterparty: 'Bäckerei',
-    counterpartyIban: null, operation: 'Kartenzahlung', purpose: 'Kaffee', rawText: 'KARTENZAHLUNG KAFFEE',
-    ...over,
-  };
-}
-
-// Importiert Auszugszeilen auf das Giro-Konto. Mit `categories` bekommt jede Zeile eine Kategorie (nach Text).
-function commitFile(db: Db, history: LedgerHistory, fileName: string, lines: StatementLine[], categories: Record<string, number | null> = {}) {
-  const files: StatementFile[] = [statementFile(fileName, [account({ iban: GIRO, lines })])];
-  const accounts: AccountChoices = {};
-  for (const p of proposeStatementAccounts(db, files)) {
-    if (p.settled) continue;
-    accounts[p.iban] = { bank: p.bank, account: p.account ?? 'new:Giro' };
-  }
-  const decisions: Record<string, RowDecision> = {};
-  for (const l of lines) {
-    const categoryId = categories[l.counterparty ?? ''];
-    if (categoryId !== undefined) decisions[`${GIRO}|${fingerprintOf(l)}|1`] = { categoryId };
-  }
-  return commitStatements(db, history, backup, { files, accounts, decisions });
-}
 
 // Zwei Umsätze im März: Zinsen (+4,10) und Steuer (-1,08), beide Lebensmittel.
 function zinsenUndSteuer(db: Db, history: LedgerHistory): [number, number] {
@@ -73,37 +33,6 @@ function zinsenUndSteuer(db: Db, history: LedgerHistory): [number, number] {
   return [idOf(db, 'Zinsen'), idOf(db, 'Steuer')];
 }
 
-interface ExcelLine { nr: number; text: string; cents: number }
-
-// Excel-Blatt mit einer Spalte „Lebensmittel“ und einem Konto „Giro“.
-function sheetOf(lines: ExcelLine[]): ParsedSheet {
-  return {
-    name: 'März 2025', month: MONTH, hidden: false,
-    columns: [{ col: 1, letter: 'B', main: 'Ausgaben', sub: 'Lebensmittel', label: LABEL }],
-    rows: lines.map((l, i) => ({
-      sheetRow: i + 2, excelNr: l.nr, text: l.text, account: 'Giro', totalCents: null, remainderCol: null,
-      cells: [{ col: 1, cents: l.cents, kind: 'value', expression: null, linkTo: null, warning: null }],
-    })),
-    opening: null, issues: [], balances: null, deposits: null,
-  };
-}
-
-function requestOf(db: Db, sheet: ParsedSheet, accountId: number): CommitRequest {
-  return {
-    fileName: 'Excel.xlsx', data: new Uint8Array([1]),
-    workbook: { sheets: [sheet], skipped: [], sha256: 'excel' },
-    sheets: [{ name: sheet.name, month: MONTH }],
-    columns: { [LABEL]: { categoryId: lebensmittel(db) } },
-    accounts: { Giro: { accountId } },
-    decisions: {},
-  };
-}
-
-// Vorschau ohne Entscheidungen, wie sie die Oberfläche zeigt.
-const previewOf = (db: Db, req: CommitRequest) => {
-  const { decisions: _decisions, data: _data, fileName: _fileName, ...selection } = req;
-  return previewImport(db, selection)[0]!;
-};
 
 describe('combineTransactions', () => {
   test('combines statement bookings and keeps all sources', () => {

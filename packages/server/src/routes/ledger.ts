@@ -1,12 +1,12 @@
 import type { FastifyPluginAsync } from 'fastify';
 import {
-  combineCheck, combineTransactions, createCategory, createCombinedAccount, deleteCategory, deleteCombinedAccount, listAccounts,
-  listCategories, listTransactions, mergeAccount, mergeCategory, rememberedCategoryId, separateTransaction, setTransferCategory,
-  TRANSFER_CATEGORY, updateCategory, updateCombinedAccount,
-  type BookRegistry, type LedgerOp, type NewAccountInput,
+  combineCheck, combineTransactions, createCategory, createCombinedAccount, deleteCategory, deleteCombinedAccount, duplicateCandidates,
+  duplicateCheck, listAccounts, listCategories, listTransactions, mergeAccount, mergeCategory, mergeDuplicate, rememberedCategoryId,
+  separateTransaction, setTransferCategory, TRANSFER_CATEGORY, updateCategory, updateCombinedAccount,
+  type BookRegistry, type DuplicateChoice, type LedgerOp, type NewAccountInput,
 } from '@mosaix/core';
 import type { BookSessions } from '../sessions';
-import { errorResponses as errors } from '../schemas';
+import { duplicateChoice, errorResponses as errors } from '../schemas';
 
 export interface LedgerRoutesOptions {
   registry: BookRegistry;
@@ -174,6 +174,12 @@ const idsBody = {
   properties: {
     ids: { type: 'array', minItems: 1, maxItems: 5000, items: idSchema },
   },
+} as const;
+
+const pairIds = { type: 'array', minItems: 2, maxItems: 2, items: idSchema } as const;
+const pairBody = { type: 'object', required: ['ids'], additionalProperties: false, properties: { ids: pairIds } } as const;
+const duplicateMergeBody = {
+  type: 'object', required: ['ids', 'choice'], additionalProperties: false, properties: { ids: pairIds, choice: duplicateChoice },
 } as const;
 
 const batchBody = {
@@ -524,6 +530,66 @@ export const ledgerRoutes: FastifyPluginAsync<LedgerRoutesOptions> = async (app,
     },
     async (request) => {
       const result = separateTransaction(db(request.params.id), sessions.history(request.params.id), request.params.transactionId);
+      return { ...result, ...withHistory(request.params.id) };
+    },
+  );
+
+  app.post<BookParams & { Body: { ids: [number, number] } }>(
+    '/api/books/:id/transactions/duplicate-check',
+    {
+      schema: {
+        params: bookParams,
+        body: pairBody,
+        operationId: 'checkDuplicateTransactions',
+        summary: 'Vergleicht zwei Buchungen, die denselben Vorgang meinen, und schlägt die bleibenden Angaben vor. Schreibt nichts.',
+        tags: ['transactions'],
+        response: {
+          200: { description: 'Ergebnis des Vergleichs', $ref: 'DuplicatePreview#' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request) => duplicateCheck(db(request.params.id), request.body.ids),
+  );
+
+  app.get<{ Params: { id: string; transactionId: number } }>(
+    '/api/books/:id/transactions/:transactionId/duplicate-candidates',
+    {
+      schema: {
+        params: transactionParams,
+        operationId: 'listDuplicateCandidates',
+        summary: 'Listet Buchungen mit gleichem Betrag in zeitlicher Nähe, die nächsten zuerst.',
+        tags: ['transactions'],
+        response: {
+          200: {
+            description: 'Mögliche doppelte Buchungen',
+            type: 'array',
+            items: { $ref: 'Transaction#' },
+          },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request) => duplicateCandidates(db(request.params.id), request.params.transactionId),
+  );
+
+  app.post<BookParams & { Body: { ids: [number, number]; choice: DuplicateChoice } }>(
+    '/api/books/:id/transactions/merge-duplicate',
+    {
+      schema: {
+        params: bookParams,
+        body: duplicateMergeBody,
+        operationId: 'mergeDuplicateTransactions',
+        summary: 'Führt zwei Buchungen für denselben Vorgang zu einer zusammen und legt die Änderung in die Undo-Historie.',
+        tags: ['transactions'],
+        response: {
+          200: { description: 'Ergebnis der Änderungen', $ref: 'BatchResult#' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request) => {
+      const result = mergeDuplicate(db(request.params.id), sessions.history(request.params.id), request.body.ids, request.body.choice);
       return { ...result, ...withHistory(request.params.id) };
     },
   );
