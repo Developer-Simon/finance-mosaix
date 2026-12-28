@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.1](https://github.com/Developer-Simon/finance-mosaix/compare/v0.5.0...v0.5.1) (2026-12-28)
+
+
+### Features
+
+* **assistant:** discuss a balance difference with the assistant ([#59](https://github.com/Developer-Simon/finance-mosaix/issues/59)) ([d571f3c](https://github.com/Developer-Simon/finance-mosaix/commit/d571f3cfbbe4fd75974a38924b42c41f5d1c3821))
+* **core:** add the portfolio data core ([#55](https://github.com/Developer-Simon/finance-mosaix/issues/55)) ([d198d05](https://github.com/Developer-Simon/finance-mosaix/commit/d198d0568975b875d023bcae5e23561b61bb13a0))
+* merge duplicate bookings ([#57](https://github.com/Developer-Simon/finance-mosaix/issues/57)) ([aca1e8e](https://github.com/Developer-Simon/finance-mosaix/commit/aca1e8e2946638dcc26cdbb47f89b22b69232570))
+
+
+### Bug Fixes
+
+* **import:** read workbooks with empty merged cells ([#58](https://github.com/Developer-Simon/finance-mosaix/issues/58)) ([4a63794](https://github.com/Developer-Simon/finance-mosaix/commit/4a63794b45a60c23091916220f42de9a0c91befa))
+
 ## [0.5.0](https://github.com/Developer-Simon/finance-mosaix/compare/v0.4.0...v0.5.0) (2026-12-28)
 
 
