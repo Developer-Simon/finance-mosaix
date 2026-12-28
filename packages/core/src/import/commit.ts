@@ -23,6 +23,8 @@ import { carriedOf, sumChoiceOf, sumOpsOf } from './depositSums';
 import type { DepositDiffRow, DepositTarget } from './depositReconcile';
 import type { DiffAction, DiffRow, LinkAction, RowAction, SheetDiff } from './reconcile';
 import type { ParsedSheet, ParsedWorkbook } from './types';
+import type { PositionTarget } from './portfolioImport';
+import type { PortfolioAction } from './portfolioReconcile';
 
 export interface SheetSelection { name: string; month: string }          // month überschreibt/ersetzt die Erkennung
 export interface CommitRequest {
@@ -35,6 +37,8 @@ export interface CommitRequest {
   decisions: Record<string, RowAction>;       // DiffRow.key → Aktion; fehlende → defaultAction
   depositKinds?: Record<string, StandKind>;    // DepositDiffRow.key → Einordnung; fehlende → Vorschlag
   depositAssignments?: Record<string, number>; // DepositDiffRow.key (Summenzeile) → Festgeld, dem die Differenz gehört
+  positions?: Record<string, PositionTarget>;  // PositionProposal.key → Ziel; fehlende → Vorschlag
+  portfolioDecisions?: Record<string, PortfolioAction>; // Schlüssel des Depot-Abgleichs → Entscheidung; fehlende → Vorgabe
 }
 export interface CommitResult { created: number; updated: number; deleted: number; ignored: number; skipped: number; balances: number; deposits: number; backupFile: string; canUndo: boolean; canRedo: boolean }
 
@@ -70,7 +74,7 @@ export function buildMappingContext(
   return { columns, accounts };
 }
 
-interface Plan { ctx: MappingContext; diffs: SheetDiff[]; sheets: ParsedSheet[]; banks: Record<string, BankTarget>; deposits: Record<string, DepositTarget> }
+export interface Plan { ctx: MappingContext; diffs: SheetDiff[]; sheets: ParsedSheet[]; banks: Record<string, BankTarget>; deposits: Record<string, DepositTarget> }
 
 const keyOf = (name: string): string => name.trim().toLowerCase();
 
@@ -176,7 +180,7 @@ function routeSavings(
   return { sheets: routed, banks };
 }
 
-function planImport(
+export function planImport(
   db: Db, req: Pick<CommitRequest, 'sheets' | 'workbook' | 'columns' | 'accounts' | 'bankAccounts' | 'deposits'>,
 ): Plan {
   const selected = selectSheets(req.workbook, req.sheets);
@@ -318,7 +322,7 @@ function accountIdOf(ctx: MappingContext, created: Map<string, number>, name: st
 const isLinkAction = (action: RowAction | null): action is LinkAction => typeof action === 'string' && action.startsWith('link:');
 const linkIdOf = (action: LinkAction): number => Number(action.slice('link:'.length));
 
-function actionOf(
+export function actionOf(
   row: { key: string; defaultAction: RowAction | null; allowed: DiffAction[]; links?: { transactionId: number }[] },
   decisions: Record<string, RowAction>,
 ): RowAction {
