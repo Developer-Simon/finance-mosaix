@@ -221,3 +221,9 @@
 .acct-rate-add .field { margin: 0; min-width: 0; }
 .acct-rate-add .field input { box-sizing: border-box; width: 100%; min-width: 0; height: 34px; }
 .acct-rate-add > .btn { box-sizing: border-box; height: 34px; }
+
+/* Datumsfeld in den Kontodialogen: Rahmen an der Hülle statt am Eingabefeld. */
+.balances-dialog .date-box { background: var(--surface); }
+.balances-dialog .field.date-field .date-box input { background: none; box-shadow: none; }
+.acct-rate-add .date-box { height: 34px; }
+.acct-rate-add .field.date-field .date-box input { height: 100%; padding-right: 0; }

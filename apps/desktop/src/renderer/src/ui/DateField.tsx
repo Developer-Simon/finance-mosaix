@@ -133,7 +133,12 @@ function Calendar({ value, onPick }: { value: string; onPick(iso: string): void 
 }
 
 /** Datumsfeld zum Tippen, mit Kalender zum Anklicken. `value` ist „YYYY-MM-DD“ oder ''. */
-export function DateField({ label, value, onChange }: { label: string; value: string; onChange(value: string): void }) {
+export function DateField({ label, value, onChange, className = '' }: {
+  label: string;
+  value: string;
+  onChange(value: string): void;
+  className?: string;
+}) {
   useLocale();
   const id = useId();
   const [text, setText] = useState(() => (value ? formatDate(value) : ''));
@@ -147,8 +152,12 @@ export function DateField({ label, value, onChange }: { label: string; value: st
   const trigger = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
 
-  // Von außen gesetzte Werte zeigen; halb Getipptes (value '') bleibt stehen.
-  if (value && parseDate(text) !== value) setText(formatDate(value));
+  // Von außen geänderte Werte zeigen, auch geleerte; halb Getipptes (parseDate ergibt '') bleibt stehen.
+  const [seen, setSeen] = useState(value);
+  if (value !== seen) {
+    setSeen(value);
+    if (parseDate(text) !== value) setText(value ? formatDate(value) : '');
+  }
 
   const close = useCallback((refocus: boolean) => {
     setOpen(false);
@@ -180,7 +189,7 @@ export function DateField({ label, value, onChange }: { label: string; value: st
   };
 
   return (
-    <div className="date-field" ref={root}>
+    <div className={`date-field ${className}`} ref={root}>
       <label htmlFor={id}>{label}</label>
       <div className="date-box">
         <input

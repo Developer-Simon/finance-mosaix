@@ -49,6 +49,12 @@ describe('DateField', () => {
     expect(onChange).toHaveBeenLastCalledWith('2026-01-08');
   });
 
+  test('ein von außen geleerter Wert leert das Feld', () => {
+    const { rerender } = render(<DateField label="Beginn" value="2025-12-15" onChange={vi.fn()} />);
+    rerender(<DateField label="Beginn" value="" onChange={vi.fn()} />);
+    expect(input().value).toBe('');
+  });
+
   test('Escape schließt nur den Kalender', async () => {
     const user = userEvent.setup();
     render(<Harness initial="2025-12-15" onChange={vi.fn()} />);

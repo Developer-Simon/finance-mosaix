@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { DialogHead } from '../balances/DialogHead';
 import { errorText, t, useLocale } from '../i18n';
+import { DateField } from '../ui/DateField';
 import { Modal } from '../ui/Modal';
 
 export interface CloseDialogProps {
@@ -40,10 +41,7 @@ export function CloseDialog({ defaultDate, onSave, onClose }: CloseDialogProps) 
           void submit();
         }}
       >
-        <label className="wide">
-          {t('deposits.endDate')}
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        </label>
+        <DateField className="wide" label={t('deposits.endDate')} value={date} onChange={setDate} />
         <p className="wide dep-sub">{t('deposits.endNote')}</p>
         {error !== null && <p className="wide dep-alert" role="alert">{error}</p>}
         <div className="wide dep-foot">

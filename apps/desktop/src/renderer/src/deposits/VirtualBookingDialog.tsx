@@ -4,6 +4,7 @@ import { formatCents, parseAmountInput } from '@mosaix/core/money';
 import { DialogHead } from '../balances/DialogHead';
 import { errorText, t, useLocale } from '../i18n';
 import { formatEuro } from '../reports/format';
+import { DateField } from '../ui/DateField';
 import { Modal } from '../ui/Modal';
 import { type MenuChoice, SelectMenu } from '../ui/SelectMenu';
 
@@ -100,10 +101,7 @@ export function VirtualBookingDialog({ deposit, accounts, today, loadCategories,
           void submit();
         }}
       >
-        <label>
-          {t('deposits.virtual.date')}
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        </label>
+        <DateField label={t('deposits.virtual.date')} value={date} onChange={setDate} />
         <label>
           {t('deposits.virtual.amount')}
           <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
