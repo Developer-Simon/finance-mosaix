@@ -108,7 +108,7 @@ test('virtual opening and conversion both ways over HTTP', async () => {
   const toSavings = await req(app, 'POST', `${base}/deposits/1/to-savings`, { month: '2026-12' });
   expect(toSavings.statusCode).toBe(200);
   const bankAccountId = toSavings.json().id;
-  expect((await req(app, 'GET', `${base}/savings/${bankAccountId}?month=2026-12`)).json()).toMatchObject({ name: 'Südbank' });
+  expect((await req(app, 'GET', `${base}/savings/${bankAccountId}?month=2026-12`)).json()).toMatchObject({ name: 'Südbank', kind: 'savings' });
   const back = await req(app, 'POST', `${base}/savings/${bankAccountId}/to-deposit`);
   expect(back.json()).toMatchObject({ id: expect.any(Number), canUndo: true });
   expect((await req(app, 'GET', `${base}/savings/${bankAccountId}?month=2026-12`)).statusCode).toBe(404);

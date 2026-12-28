@@ -1775,11 +1775,12 @@ const depositDetail = {
 const savingsDetail = {
   $id: 'SavingsDetail',
   type: 'object',
-  required: ['bankAccountId', 'name', 'month', 'rateMilli', 'standCents', 'receivedCents', 'interest', 'interestGap'],
+  required: ['bankAccountId', 'name', 'kind', 'month', 'rateMilli', 'standCents', 'receivedCents', 'interest', 'interestGap'],
   additionalProperties: false,
   properties: {
     bankAccountId: { type: 'integer' },
     name: { type: 'string' },
+    kind: bankKind,
     month: monthPattern,
     rateMilli: nullableInt,
     standCents: nullableInt,
