@@ -3,7 +3,7 @@ import { balanceReport } from '../src/balances';
 import type { Db } from '../src/db/database';
 import type { LedgerHistory } from '../src/ledger/history';
 import { portfolioReport, type PerformanceParts } from '../src/portfolio';
-import { price, S, saves, security, setup, trade } from './portfolio-helpers';
+import { example, price, S, saves, security, setup, split, trade } from './portfolio-helpers';
 
 let db: Db;
 let history: LedgerHistory;
@@ -11,25 +11,13 @@ beforeEach(() => { ({ db, history } = setup()); });
 
 const KEYS = ['gainCents', 'realisedCents', 'dividendCents', 'investCents', 'soldInvestCents'] as const;
 
-function example(): void {
-  history.apply([
-    { type: 'saveDepot', depotId: 1, name: 'Bank A', bankAccountId: null }, security(1, 'Welt ETF'), security(2, 'Muster AG'), security(3, 'Gold'),
-    ...saves(db,
-      trade('open', '2026-01-01', 10, 900_00, { depotId: 1 }), trade('buy', '2026-02-10', 5, 510_00),
-      trade('buy', '2026-01-10', 4, 200_00, { securityId: 2 }), trade('sell', '2026-03-10', 4, 260_00, { securityId: 2 }),
-      trade('dividend', '2026-02-20', 0, 7_00, { securityId: 2 }), trade('dividend', '2026-03-20', 0, 3_00),
-      trade('open', '2026-02-01', 1, null, { securityId: 3 })),
-    price(1, '2026-01', 100), price(1, '2026-02', 104), price(2, '2026-01', 52), price(3, '2026-02', 80), price(3, '2026-03', 90),
-  ]);
-}
-
 test('an empty depot gives an empty report', () => {
   history.apply([security(1, 'Welt ETF')]);
   expect(portfolioReport(db, { month: '2026-03', through: '2026-03' })).toEqual({ months: [], positions: [], missingPrices: 0, withoutInvest: [] });
 });
 
 test('months show value, invest, flow and the price change', () => {
-  example();
+  example(db, history);
   const { months } = portfolioReport(db, { month: '2026-03', through: '2026-03' });
   expect(months.map((m) => [m.month, m.valueCents, m.investCents, m.flowCents, m.priceChangeCents, m.dividendCents])).toEqual([
     ['2026-01', 1208_00, 1100_00, 1200_00, null, 0],
@@ -39,7 +27,7 @@ test('months show value, invest, flow and the price change', () => {
 });
 
 test('positions add up to the headline for every part', () => {
-  example();
+  example(db, history);
   for (const month of ['2026-01', '2026-02', '2026-03']) {
     const { months, positions } = portfolioReport(db, { month, through: '2026-03' });
     const head = months.find((m) => m.month === month)!;
@@ -49,7 +37,7 @@ test('positions add up to the headline for every part', () => {
 });
 
 test('missing invest is left out of performance in every month', () => {
-  example();
+  example(db, history);
   const report = portfolioReport(db, { month: '2026-03', through: '2026-03' });
   expect(report.withoutInvest).toEqual([3]);
   expect(report.positions.find((p) => p.security.id === 3)).toMatchObject({ performance: null, investCents: 80_00, valueCents: 90_00 });
@@ -57,7 +45,7 @@ test('missing invest is left out of performance in every month', () => {
 });
 
 test('positions carry depots, price state and sold ones last', () => {
-  example();
+  example(db, history);
   const report = portfolioReport(db, { month: '2026-03', through: '2026-03' });
   expect(report.positions.map((p) => [p.security.name, p.quantity / S, p.price?.kind, p.price?.month, p.dividends12Cents])).toEqual([
     ['Welt ETF', 15, 'carried', '2026-02', 3_00], ['Gold', 1, 'actual', '2026-03', 0], ['Muster AG', 0, 'carried', '2026-01', 7_00],
@@ -68,8 +56,26 @@ test('positions carry depots, price state and sold ones last', () => {
   expect(report.missingPrices).toBe(1);
 });
 
+test('without any price the month counts the position as unpriced', () => {
+  history.apply([security(1, 'Welt ETF'), ...saves(db, trade('open', '2026-01-01', 10, null))]);
+  const report = portfolioReport(db, { month: '2026-01', through: '2026-01' });
+  expect(report.months[0]!.unpriced).toBe(1);
+  expect(report.positions[0]!.price).toBeNull();
+});
+
+test('an opening priced later causes no jump', () => {
+  history.apply([
+    security(1, 'Welt ETF'),
+    ...saves(db, trade('open', '2026-01-01', 10, null), split('2026-02-15', 2, 1)),
+    price(1, '2026-03', 90),
+  ]);
+  const { months } = portfolioReport(db, { month: '2026-03', through: '2026-03' });
+  expect(months.map((m) => m.valueCents)).toEqual([1800_00, 1800_00, 1800_00]);
+  expect(months.map((m) => m.priceChangeCents)).toEqual([null, 0, 0]);
+});
+
 test('cash figures do not change', () => {
   const before = balanceReport(db, '2026-03');
-  example();
+  example(db, history);
   expect(balanceReport(db, '2026-03')).toEqual(before);
 });

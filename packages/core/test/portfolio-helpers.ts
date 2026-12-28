@@ -37,3 +37,16 @@ export const saves = (db: Db, ...list: TradeInput[]): PortfolioOp[] => {
   const first = nextPortfolioId(db, 'trades');
   return list.map((t, i) => ({ type: 'saveTrade', tradeId: first + i, trade: t }));
 };
+
+/** Beispieldepot: zwei Depots, drei Wertpapiere, Kurse für Januar bis März 2026. */
+export function example(db: Db, history: LedgerHistory): void {
+  history.apply([
+    { type: 'saveDepot', depotId: 1, name: 'Bank A', bankAccountId: null }, security(1, 'Welt ETF'), security(2, 'Muster AG'), security(3, 'Gold'),
+    ...saves(db,
+      trade('open', '2026-01-01', 10, 900_00, { depotId: 1 }), trade('buy', '2026-02-10', 5, 510_00),
+      trade('buy', '2026-01-10', 4, 200_00, { securityId: 2 }), trade('sell', '2026-03-10', 4, 260_00, { securityId: 2 }),
+      trade('dividend', '2026-02-20', 0, 7_00, { securityId: 2 }), trade('dividend', '2026-03-20', 0, 3_00),
+      trade('open', '2026-02-01', 1, null, { securityId: 3 })),
+    price(1, '2026-01', 100), price(1, '2026-02', 104), price(2, '2026-01', 52), price(3, '2026-02', 80), price(3, '2026-03', 90),
+  ]);
+}
