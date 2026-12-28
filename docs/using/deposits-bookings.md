@@ -41,4 +41,4 @@ If the contracts add up to more than the current balance, a note appears. Splitt
 
 Linked bookings are suggested in proportion to the parts. The amounts can be changed.
 
-One **Undo** step reverts the split. The old Excel name then points to all parts. For the total rows in an Excel import, see the section on total rows in the [Excel import](import-excel.md) page.
+One **Undo** step reverts the split. The old Excel name then points to all parts. For the total rows in an Excel import, see [Totals of several deposits](import-excel.md#totals-of-several-deposits) in the Excel import page.

@@ -25,7 +25,8 @@ Other parts of a sheet are read as follows:
 - Opening balance: a row with `Anfangskapital`, `Opening balance` or `Starting capital` in column B gives the opening balance of the month. Its value is read from the cash column.
 - Accounts: the account of a booking is the cell to the right of the cash column.
 - Month: the month is taken from the sheet name, for example `Juni 2026` or `June 2026`. It can be set or changed in the **Sheets** step, in the format `MM.JJJJ`.
-- Balances: below the `Bilanz:` row, a block that starts with `Kontostandkontrolle:` or `Account Balance Check:` lists one bank account per line. The balance of a line is the first number to the right of its name. The block ends at `Summe:` or `Total:`, or at a `Festgeld:` or `Fixed Deposit:` line. Lines after the block, such as fixed deposits, are not read.
+- Balances: below the `Bilanz:` row, a block that starts with `Kontostandkontrolle:` or `Account Balance Check:` lists one bank account per line. The balance of a line is the first number to the right of its name. The block ends at `Summe:` or `Total:`, or at a `Festgeld:` or `Fixed Deposit:` line.
+- Deposits: a block that starts with `Festgeld:`, `Fixed Deposit:` or `Sparen:` lists the fixed-term deposits. The word `Sparen:` counts only with its colon. The mark stands alone in its line, so no number or formula is to its right. The name and the balance are read, also from the table of an export. The block ends at `Summe:` or `Total:`. If a name occurs twice in the block, only the first one counts.
 
 Amounts are read as follows:
 
@@ -40,10 +41,12 @@ Amounts are read as follows:
 ## The four steps
 
 1. **File**: choose an `.xlsx` file or drop it on the field. Any other file type is rejected with the message that it is not an Excel file. The name of the last imported file is shown below the field.
-2. **Sheets**: choose the sheets to import and check the month of each one. Hidden sheets and sheets without a month are not selected by default. The sheets are followed by three tables:
+2. **Sheets**: choose the sheets to import and check the month of each one. Hidden sheets and sheets without a month are not selected by default. The sheets are followed by four tables:
    - **Columns**: each Excel column is mapped to a category. The source shows whether the mapping was **saved** from an earlier import, matched by **same name**, or is **new**. The target can be an existing category, **Create as …**, or **Do not import**.
    - **Accounts**: each Excel account is mapped to an existing account or to a new account.
    - **Bank accounts (balance check)**: each name of a balance block is assigned to an existing bank account, to a new bank account, or to **Skip**. The assignment is saved, so a later import finds the same bank account again. This also applies to bank accounts that were renamed or merged, because their earlier names are kept.
+
+   - **Fixed-term deposits**: each entry of a deposit block is assigned to an existing deposit, to **Several deposits …**, to **New fixed-term deposit**, to **Savings: {name}**, to **As a new savings account**, or to **Skip**. **Contract details** is optional. It needs an **Interest rate (%)** and a **Due on** date together. If the name also appears in the account balance check, **Skip** is preselected, because otherwise the money would count twice.
 
    **Next** stays disabled until every selected sheet has a valid month, every new account has a name, and no bank account is assigned to two names.
 3. **Review**: the app compares the workbook with the bookings in the book. See the next section.
@@ -89,6 +92,20 @@ A row that matches an open correction from **Balances** offers **This is my corr
 ## Balances
 
 The **Balances** table below the bookings compares the bank balances of the balance block with the balances in the book. It uses the same statuses as the bookings. A balance that was set by hand or from a statement and differs from Excel is a **CONFLICT** the first time, and it needs **Take Excel** or **Keep app**. A balance that is new offers **Add** or **Skip**.
+
+## Deposits
+
+The review of the deposit block follows the same statuses as the bookings (see [Comparing the rows](#comparing-the-rows)). A balance that is only calculated by the app is not a conflict, and **Take Excel** is preselected. Before the start or after the end of a deposit, only **Keep app** is left.
+
+Each change has a kind, **Interest** or **Deposit or withdrawal**. **Interest** is preselected if the contract credits interest in that month, or if the increase is at most 8 %.
+
+### Totals of several deposits
+
+If a name points to several deposits, the Excel sum is compared with the sum of their balances. **Assign the difference** gives the difference to exactly one of the deposits. **Keep app** leaves all balances as they are. The same Excel value is no conflict at the next import.
+
+### MISSING IN EXCEL
+
+A deposit that is missing from the Excel block gets the status **MISSING IN EXCEL** once, for the first month from which it is missing in all further sheets with a block. Its default action is **Keep in app**. The other action is **Mark as ended**. Sheets without a block change nothing.
 
 ## Applying the changes
 
