@@ -45,7 +45,6 @@ Amounts are read as follows:
    - **Columns**: each Excel column is mapped to a category. The source shows whether the mapping was **saved** from an earlier import, matched by **same name**, or is **new**. The target can be an existing category, **Create as …**, or **Do not import**.
    - **Accounts**: each Excel account is mapped to an existing account or to a new account.
    - **Bank accounts (balance check)**: each name of a balance block is assigned to an existing bank account, to a new bank account, or to **Skip**. The assignment is saved, so a later import finds the same bank account again. This also applies to bank accounts that were renamed or merged, because their earlier names are kept.
-
    - **Fixed-term deposits**: each entry of a deposit block is assigned to an existing deposit, to **Several deposits …**, to **New fixed-term deposit**, to **Savings: {name}**, to **As a new savings account**, or to **Skip**. **Contract details** is optional. It needs an **Interest rate (%)** and a **Due on** date together. If the name also appears in the account balance check, **Skip** is preselected, because otherwise the money would count twice.
 
    **Next** stays disabled until every selected sheet has a valid month, every new account has a name, and no bank account is assigned to two names.
