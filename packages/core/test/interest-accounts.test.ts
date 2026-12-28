@@ -125,6 +125,21 @@ test('a source tied to one line does not mark the other lines', () => {
   expect(interest()).toEqual(new Map([['2026-03', 410]]));
 });
 
+test('a line without its own source does not count by booking text on a shared account', () => {
+  // Zwei Bankkonten am Buchungskonto tr; nur die erste Zeile (410) hat eine Quelle „Zinsen“, die zweite (210.000) keine.
+  createBankAccount(db, { name: 'Giro', accountId: tr });
+  const tx = h.apply([{
+    type: 'create',
+    input: {
+      date: '2026-03-10', accountId: tr, text: 'Zinsen',
+      lines: [{ categoryId: gehalt, amountCents: 410 }, { categoryId: gehalt, amountCents: 210_000 }],
+    },
+  }]).created[0]!;
+  const [first] = (db.prepare('SELECT id FROM transaction_lines WHERE transaction_id = ? ORDER BY id').all(tx) as { id: number }[]);
+  source(tx, { operation: 'Zinsen', counterparty: null, purpose: '', cents: 410, lineId: first!.id });
+  expect(interest()).toEqual(new Map([['2026-03', 410]]));
+});
+
 test('interest paid out by a linked deposit is not counted again', () => {
   const terms: DepositTerms = { principalCents: 1_500_000, rateMilli: 2800, start: '2025-03-10', months: 24, mode: 'payout' };
   h.apply([{ type: 'saveDeposit', depositId: 1, name: 'Festgeld', terms, closedOn: null }]);

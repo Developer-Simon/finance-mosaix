@@ -80,7 +80,7 @@ function interestOf(db: Db, bank: { id: number; accountId: number | null }, own:
   return new Map(rows.filter((r) => months.has(r.month)).map((r) => [r.month, r.cents]));
 }
 
-/** Erkennt Zinsen am Text: Auszugszeilen zuerst, sonst der Buchungstext. */
+/** Muster für Zinsen im Auszugs- und Buchungstext. */
 const INTEREST_TEXT = /zins|\binterest\b/i;
 
 /**
@@ -98,7 +98,8 @@ function recognizedInterestOf(db: Db, bank: { id: number; accountId: number | nu
       WHERE t.is_correction = 0
         AND NOT EXISTS (SELECT 1 FROM deposit_links d WHERE d.transaction_id = t.id)
         AND ((? = 1 AND t.account_id = ?)
-          OR EXISTS (SELECT 1 FROM statement_sources s WHERE s.transaction_id = t.id AND s.bank_account_id = ?))`,
+          OR EXISTS (SELECT 1 FROM statement_sources s
+                      WHERE s.transaction_id = t.id AND s.bank_account_id = ? AND (s.line_id IS NULL OR s.line_id = l.id)))`,
   ).all(own ? 1 : 0, bank.accountId ?? 0, bank.id) as {
     line_id: number; transaction_id: number; text: string; month: string; cents: number;
   }[];
