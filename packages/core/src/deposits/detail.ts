@@ -1,5 +1,6 @@
 import type { Db } from '../db/database';
-import { listBankAccounts, type BankAccountKind } from '../balances/bankAccounts';
+import { listBankAccounts, type BankAccountKind, type RateChange } from '../balances/bankAccounts';
+import { interestBookings, ownsAccount, type InterestBooking } from './interest';
 import { NotFoundError } from '../errors';
 import { AmountParseError, parseAmountInput } from '../money';
 import { addMonths, closeDateOf, creditsOf, isDue, maturityOf, monthOf, standAt } from './calc';
@@ -36,11 +37,16 @@ export interface SavingsDetail {
   kind: BankAccountKind;
   month: string;
   rateMilli: number | null;
+  /** Satz vor der ersten Änderung. */
+  baseRateMilli: number | null;
+  rateChanges: RateChange[];
   standCents: number | null;
   /** Januar bis month. */
   receivedCents: number | null;
   /** Gutschriften des Jahres bis month, neueste zuerst. Leer, wenn interestGap gesetzt ist. */
-  interest: { month: string; cents: number }[];
+  interest: { month: string; cents: number; bookings: InterestBooking[] }[];
+  /** Von Hand als „kein Zins“ markierte Buchungen des Jahres bis month. */
+  excluded: InterestBooking[];
   /** Warum sich Zinsen nicht zuordnen lassen. */
   interestGap: 'no_account' | 'shared' | null;
 }
@@ -142,14 +148,17 @@ export function savingsDetail(db: Db, bankAccountId: number, month: string): Sav
   const account = savingsAccounts(db, yearMonths).find((a) => a.bankAccountId === bankAccountId);
   if (!account) throw new NotFoundError('The savings account was not found.');
 
-  const bank = listBankAccounts(db).find((b) => b.id === bankAccountId)!;
+  const banks = listBankAccounts(db);
+  const bank = banks.find((b) => b.id === bankAccountId)!;
+  const bookings = interestBookings(db, bank, ownsAccount(banks, bank));
+  const inRange = (b: InterestBooking) => b.date.slice(0, 4) === year && b.date.slice(0, 7) <= month;
   const interestGap = account.interest !== null ? null : bank.accountId === null ? 'no_account' : 'shared';
   const interest = account.interest === null
     ? []
     : [...account.interest]
       .filter(([m]) => m <= month)
       .sort(([a], [b]) => (a < b ? 1 : a > b ? -1 : 0))
-      .map(([m, cents]) => ({ month: m, cents }));
+      .map(([m, cents]) => ({ month: m, cents, bookings: bookings.counted.filter((b) => b.date.startsWith(m)) }));
   const received = account.interest === null
     ? null
     : [...account.interest].filter(([m]) => m <= month).reduce((sum, [, cents]) => sum + cents, 0);
@@ -160,9 +169,12 @@ export function savingsDetail(db: Db, bankAccountId: number, month: string): Sav
     kind: bank.kind,
     month,
     rateMilli: account.rateMilli,
+    baseRateMilli: bank.rateMilli,
+    rateChanges: bank.rateChanges,
     standCents: account.stands.get(month) ?? null,
     receivedCents: received,
     interest,
+    excluded: bookings.excluded.filter(inRange),
     interestGap,
   };
 }
