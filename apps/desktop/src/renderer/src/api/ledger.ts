@@ -5,6 +5,8 @@ import type {
   CategoryKind,
   CategoryNode,
   CombineBlock,
+  DuplicateChoice,
+  DuplicatePreview,
   InterestChoice,
   InterestMark,
   LedgerOp,
@@ -40,6 +42,9 @@ export interface LedgerApi {
   combineCheck(ids: number[]): Promise<{ combine: CombineBlock | null; separate: SeparateState }>;
   combine(ids: number[]): Promise<BatchResult & HistoryState>;
   separate(id: number): Promise<BatchResult & HistoryState>;
+  duplicateCheck(ids: [number, number]): Promise<DuplicatePreview>;
+  duplicateCandidates(id: number): Promise<Transaction[]>;
+  mergeDuplicate(ids: [number, number], choice: DuplicateChoice): Promise<BatchResult & HistoryState>;
   transferCategory(): Promise<TransferCategory>;
   setTransferCategory(categoryId: number): Promise<TransferCategory>;
   suggestionRules(): Promise<RuleOverview>;
@@ -89,6 +94,9 @@ export function createLedgerApi(request: Request, bookId: string): LedgerApi {
     combineCheck: (ids) => request('POST', `${base}/transactions/combine-check`, { ids }),
     combine: (ids) => request('POST', `${base}/transactions/combine`, { ids }),
     separate: (id) => request('POST', `${base}/transactions/${id}/separate`),
+    duplicateCheck: (ids) => request('POST', `${base}/transactions/duplicate-check`, { ids }),
+    duplicateCandidates: (id) => request('GET', `${base}/transactions/${id}/duplicate-candidates`),
+    mergeDuplicate: (ids, choice) => request('POST', `${base}/transactions/merge-duplicate`, { ids, choice }),
     transferCategory: () => request('GET', `${base}/transfer-category`),
     setTransferCategory: (categoryId) => request('PUT', `${base}/transfer-category`, { categoryId }),
     suggestionRules: () => request('GET', `${base}/suggestion-rules`),

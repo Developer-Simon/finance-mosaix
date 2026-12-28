@@ -69,6 +69,9 @@ The table lists every route by group. The tables are generated from `packages/se
 | `POST` | `/api/books/{id}/transactions/combine-check` | `checkCombineTransactions` | Check whether bookings can be combined or separated, without writing anything |
 | `POST` | `/api/books/{id}/transactions/combine` | `combineTransactions` | Combine several bookings into one as one undo step |
 | `POST` | `/api/books/{id}/transactions/{transactionId}/separate` | `separateTransaction` | Separate a combined booking into its statement transactions as one undo step |
+| `POST` | `/api/books/{id}/transactions/duplicate-check` | `checkDuplicateTransactions` | Compare two bookings of the same transaction and suggest the values to keep, without writing anything |
+| `GET` | `/api/books/{id}/transactions/{transactionId}/duplicate-candidates` | `listDuplicateCandidates` | List bookings with the same amount and a nearby date |
+| `POST` | `/api/books/{id}/transactions/merge-duplicate` | `mergeDuplicateTransactions` | Merge two bookings of the same transaction into one as one undo step |
 
 ### Undo and redo
 

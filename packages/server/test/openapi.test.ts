@@ -27,6 +27,7 @@ test('every api route is described with an operationId and a 401 response', asyn
     'POST /api/books/{id}/categories/{categoryId}/merge', 'DELETE /api/books/{id}/categories/{categoryId}',
     'GET /api/books/{id}/transactions', 'POST /api/books/{id}/transactions/batch',
     'POST /api/books/{id}/transactions/combine-check', 'POST /api/books/{id}/transactions/combine', 'POST /api/books/{id}/transactions/{transactionId}/separate',
+    'POST /api/books/{id}/transactions/duplicate-check', 'GET /api/books/{id}/transactions/{transactionId}/duplicate-candidates', 'POST /api/books/{id}/transactions/merge-duplicate',
     'POST /api/books/{id}/undo', 'POST /api/books/{id}/redo', 'GET /api/books/{id}/history',
     'POST /api/books/{id}/imports', 'POST /api/books/{id}/imports/{importId}/preview',
     'POST /api/books/{id}/imports/{importId}/commit', 'DELETE /api/books/{id}/imports/{importId}',
