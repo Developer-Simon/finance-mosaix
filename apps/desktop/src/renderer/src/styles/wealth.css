@@ -72,9 +72,9 @@
   font-size: 12px;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 120ms ease;
+  visibility: hidden;
 }
-.wl-tip.on { opacity: 1; }
+.wl-tip.on { opacity: 1; visibility: visible; transition: opacity 120ms ease; }
 .wl-tip div { display: flex; justify-content: space-between; gap: 18px; }
 .wl-tip .wl-sum { font-weight: 600; }
 .wl-sw {
@@ -113,7 +113,10 @@
 }
 
 /* Seite Vermögen: Kopf, Veränderung und Zusammensetzung. Werte aus dem Entwurf. */
-.wealth-page { max-width: 1120px; display: flex; flex-direction: column; gap: 16px; }
+/* Die Seite hängt direkt in <main>: Innenabstand und Scrollen wie bei .reports. */
+.wealth-page { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 16px; padding: 14px 24px 24px; }
+.wealth-page > * { flex: none; width: 100%; max-width: 1120px; box-sizing: border-box; }
+.wealth-page > .empty { color: var(--text-2); padding: 24px 0; text-align: center; }
 .wealth-card { padding: 18px 20px; }
 .wealth-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: start; }
 .wealth-sum { font-size: 40px; font-weight: 650; letter-spacing: -0.032em; line-height: 1.05; margin: 3px 0 5px; }
@@ -134,6 +137,8 @@
 .wealth-two h2 { font-size: 15px; letter-spacing: -0.01em; margin: 0 0 4px; color: var(--text); }
 .wealth-ln { display: grid; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
 .wealth-ln small { display: block; font-size: 12px; color: var(--text-2); }
+.wealth-card .wealth-ln:first-of-type { margin-top: 12px; }
+.wealth-comp .wealth-ln small { padding-left: 15px; }
 .wealth-ln.sum { border-top-color: var(--line-strong); font-weight: 600; }
 .wealth-change .wealth-ln { grid-template-columns: minmax(0, 1fr) 110px 104px; }
 .wealth-comp .wealth-ln { grid-template-columns: minmax(0, 1fr) auto; }
@@ -148,20 +153,20 @@
   .wealth-two { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* Einblendung nur beim ersten Laden, gestaffelt; bei reduzierter Bewegung gar nicht. */
+/* Einblendung nur beim ersten Laden, gestaffelt; bei reduzierter Bewegung nur Deckkraft. */
 @keyframes wealth-rise { from { opacity: 0; transform: translateY(6px); } }
 .wealth-page.intro > :nth-child(1) { animation: wealth-rise 320ms var(--ease-out) backwards; }
 .wealth-page.intro > :nth-child(2) { animation: wealth-rise 320ms var(--ease-out) 40ms backwards; }
 .wealth-page.intro > :nth-child(3) { animation: wealth-rise 320ms var(--ease-out) 80ms backwards; }
 .wealth-page.intro > :nth-child(4) { animation: wealth-rise 320ms var(--ease-out) 120ms backwards; }
-/* Bei reduzierter Bewegung bleibt nur die Deckkraft. Die Keyframes werden ersetzt, damit die gestaffelten Regeln nicht gewinnen. */
+/* Die Keyframes werden ersetzt, damit die gestaffelten Regeln nicht gewinnen. */
 @media (prefers-reduced-motion: reduce) {
   @keyframes wealth-rise { from { opacity: 0; } }
 }
 
 /* Klassen aus dem Entwurf, nur innerhalb der Seite. */
 .wealth-page .lab { font-size: 12px; font-weight: 500; letter-spacing: 0.005em; color: var(--text-2); }
-.wealth-page .num { font-variant-numeric: tabular-nums; }
+.wealth-page .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wealth-page .grow { flex: 1; }
 .wealth-page .note { margin: 0; color: var(--text-2); }
 .wealth-page .note b { color: var(--text); }

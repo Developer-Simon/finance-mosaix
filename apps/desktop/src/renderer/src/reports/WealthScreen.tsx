@@ -39,11 +39,6 @@ export function WealthScreen({ api, month, setMonth, kind, onKind, onOpenBalance
   const [hot, setHot] = useState<string | null>(null);
   const [intro, setIntro] = useState(true);
 
-  useEffect(() => {
-    const id = setTimeout(() => setIntro(false), INTRO_MS);
-    return () => clearTimeout(id);
-  }, []);
-
   const current = currentMonth();
   const inside = (m: string, e: string): boolean => {
     const range = trendRange(preset, clampToCurrent(e, current));
@@ -59,6 +54,14 @@ export function WealthScreen({ api, month, setMonth, kind, onKind, onOpenBalance
   const { from, to } = trendRange(preset, endMonth);
 
   const { data: report, error } = useReport(() => api.wealth({ from, to }), [api, from, to]);
+
+  // Die Frist läuft erst, wenn die Zahlen da sind, sonst bricht die Einblendung bei langsamem Laden ab.
+  const loaded = report !== null;
+  useEffect(() => {
+    if (!loaded) return;
+    const id = setTimeout(() => setIntro(false), INTRO_MS);
+    return () => clearTimeout(id);
+  }, [loaded]);
 
   if (error) return <p className="hint" role="alert">{error}</p>;
 

@@ -100,3 +100,13 @@ test('a carried savings balance leaves the account line solid', () => {
   expect(s.get('cash').data).toEqual([1, 1]);
   expect(s.get('savings').data).toEqual([2, null]);
 });
+
+test('beyond twelve months every other label shows, the selected one always', () => {
+  const many = Array.from({ length: 24 }, (_, i) => pt(`${2025 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`, 1, 0, 0));
+  const axis = wealthOption(many, 'bars', palette, '2025-05', wealthScale(many)).xAxis as any;
+  const shown = many.map((_, i) => i).filter((i) => axis.axisLabel.interval(i));
+  expect(shown).toContain(4);
+  expect(shown).toContain(23);
+  expect(shown).not.toContain(3);
+  expect(shown).not.toContain(5);
+});

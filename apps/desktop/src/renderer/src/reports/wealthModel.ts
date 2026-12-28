@@ -155,10 +155,16 @@ function monthLabel(month: string): string {
 
 /** Monatsachse; der gewählte Monat in Fettschrift, wie in deposits/chartModel.ts. */
 function monthAxis(months: string[], selected: string, p: Palette) {
+  const current = months.indexOf(selected);
+  // Ab 13 Monaten nur jeder zweite Name, vom Ende her; der gewählte Monat bleibt immer lesbar, seine Nachbarn weichen.
+  const interval = months.length <= 12
+    ? 'auto' as const
+    : (i: number) => i === current || ((months.length - 1 - i) % 2 === 0 && (current < 0 || Math.abs(i - current) !== 1));
   return {
     type: 'category' as const,
     data: months,
     axisLabel: {
+      interval,
       color: p.textMuted,
       rich: { current: { fontWeight: 'bold' as const, color: p.text } },
       formatter: (value: string) => (value === selected ? `{current|${monthLabel(value)}}` : monthLabel(value)),
