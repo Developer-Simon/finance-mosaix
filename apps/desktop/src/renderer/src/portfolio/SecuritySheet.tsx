@@ -10,6 +10,9 @@ import { formatEuro, formatEuroSigned } from '../reports/format';
 import { Icon } from '../shell/icons';
 import { formatPrice, formatQuantity } from './format';
 import { LinkTradeDialog, TradeLink } from './LinkTradeDialog';
+import {
+  MergeDialog, RenameDepot, SecurityDeleteDialog, SecurityEditDialog, SecurityMenu, type Commit,
+} from './SecurityDialogs';
 
 /** Stück in Hundertmillionsteln. */
 const UNITS = 100_000_000;
@@ -28,12 +31,17 @@ export interface SecuritySheetProps {
   /** Zählt nach jedem Schritt hoch; die Einzelheiten werden dann neu geholt. */
   revision: number;
   /** Führt einen Schritt aus und meldet ihn mit „Rückgängig“, wenn ein Text kommt; wirft bei Ablehnung. */
-  commit(step: () => Promise<unknown>, text?: string): Promise<void>;
+  commit: Commit;
   onClose(): void;
+  /** Nach dem Zusammenführen zeigt die Seite das Ziel. */
+  onSelect(intoId: number): void;
   onTrade(state: TradeEditState): void;
   /** Öffnet den Dialog „Invest nachtragen“ der Seite. */
   onInvest(id: number): void;
 }
+
+/** Welcher Dialog des Wertpapiers offen ist; null, wenn keiner. */
+type SecurityDialog = 'edit' | 'merge' | 'delete' | null;
 
 /** „YYYY-MM“ um `by` Monate verschoben. */
 function shiftMonth(month: string, by: number): string {
@@ -62,7 +70,7 @@ function percent(part: number, of: number): string {
  * Seitenblatt eines Wertpapiers: Wert, Ertrag, Depots, Vorgänge (aufklappen zum Bearbeiten und Löschen) und Kurse.
  * Dialoge liegen außerhalb des Blatts, auf der Seite.
  */
-export function SecuritySheet({ selected, api, month, revision, commit, onClose, onTrade, onInvest }: SecuritySheetProps) {
+export function SecuritySheet({ selected, api, month, revision, commit, onClose, onSelect, onTrade, onInvest }: SecuritySheetProps) {
   useLocale();
   const { id, open, asideRef, dismiss } = useSheet(selected, onClose);
 
@@ -74,6 +82,8 @@ export function SecuritySheet({ selected, api, month, revision, commit, onClose,
   const [linkingId, setLinkingId] = useState<number | null>(null);
   // Die Ablehnung eines Löschens steht am Vorgang, der sie ausgelöst hat.
   const [failure, setFailure] = useState<{ tradeId: number; text: string } | null>(null);
+  // Der offene Dialog des Wertpapiers (Bearbeiten, Zusammenführen, Löschen).
+  const [dialog, setDialog] = useState<SecurityDialog>(null);
   // Läuft gerade ein Löschen? Dann wird nichts Weiteres gestartet (kein Doppelklick).
   const busy = useRef(false);
   useEffect(() => {
@@ -82,6 +92,7 @@ export function SecuritySheet({ selected, api, month, revision, commit, onClose,
     setAllPrices(false);
     setLinkingId(null);
     setFailure(null);
+    setDialog(null);
   }, [id, month]);
 
   const detail = useDetail<SecurityDetail | null>(
@@ -169,6 +180,13 @@ export function SecuritySheet({ selected, api, month, revision, commit, onClose,
             <h2 title={security?.name ?? undefined}>{security?.name ?? ''}</h2>
             <span className="dep-sub num">{[code, monthLabel(month)].filter((s) => s !== '').join(' · ')}</span>
           </div>
+          {d !== null && d !== undefined && (
+            <SecurityMenu
+              onEdit={() => setDialog('edit')}
+              onMerge={() => setDialog('merge')}
+              onDelete={() => setDialog('delete')}
+            />
+          )}
           <button
             type="button"
             className="btn ghost icon-only dep-sheet-close"
@@ -239,7 +257,12 @@ export function SecuritySheet({ selected, api, month, revision, commit, onClose,
                 {d.depots.map((dep) => (
                   <div key={dep.depotId ?? 'none'} className="pf-sheet-line num">
                     <span>{dep.name ?? t('portfolio.form.noDepot')}</span>
-                    <span>{t('portfolio.sheet.shares', { n: formatQuantity(dep.quantity) })}</span>
+                    <span className="pf-depot-end">
+                      {t('portfolio.sheet.shares', { n: formatQuantity(dep.quantity) })}
+                      {dep.depotId !== null && dep.name !== null && (
+                        <RenameDepot api={api} depotId={dep.depotId} name={dep.name} commit={commit} />
+                      )}
+                    </span>
                   </div>
                 ))}
               </section>
@@ -320,6 +343,36 @@ export function SecuritySheet({ selected, api, month, revision, commit, onClose,
           )}
         </div>
       </aside>
+    {dialog !== null && security !== undefined && d !== null && d !== undefined && dialog === 'edit' && (
+      <SecurityEditDialog api={api} security={security} commit={commit} onClose={() => setDialog(null)} />
+    )}
+    {dialog === 'merge' && security !== undefined && d !== null && d !== undefined && (
+      <MergeDialog
+        api={api}
+        id={security.id}
+        trades={d.trades.length}
+        commit={commit}
+        onDone={(intoId) => {
+          setDialog(null);
+          onSelect(intoId);
+        }}
+        onClose={() => setDialog(null)}
+      />
+    )}
+    {dialog === 'delete' && security !== undefined && d !== null && d !== undefined && (
+      <SecurityDeleteDialog
+        api={api}
+        id={security.id}
+        trades={d.trades.length}
+        prices={d.prices.length}
+        commit={commit}
+        onDone={() => {
+          setDialog(null);
+          onClose();
+        }}
+        onClose={() => setDialog(null)}
+      />
+    )}
     {linkingId !== null && (
       <LinkTradeDialog
         api={api}

@@ -289,6 +289,7 @@ export function PortfolioScreen({ api, ledger, month, setMonth, registerActions,
         revision={revision}
         commit={commit}
         onClose={() => setSelected(null)}
+        onSelect={setSelected}
         onTrade={(state) => setEditing(state.trade)}
         onInvest={openInvest}
       />

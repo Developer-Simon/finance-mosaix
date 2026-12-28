@@ -51,7 +51,7 @@ function setup(trades: Row[], candidates: TradeLinkCandidate[] = [MIETE]) {
   render(
     <SecuritySheet
       selected={1} api={api as unknown as PortfolioApi} month="2026-03" revision={0}
-      commit={commit} onClose={vi.fn()} onTrade={vi.fn()} onInvest={onInvest}
+      commit={commit} onClose={vi.fn()} onSelect={vi.fn()} onTrade={vi.fn()} onInvest={onInvest}
     />,
   );
   return { api, commit };

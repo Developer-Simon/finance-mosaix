@@ -113,3 +113,8 @@
 .pf-link-row { display: flex; align-items: center; gap: 8px; }
 .pf-link-text { flex: 1; min-width: 0; font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pf-link > .btn { align-self: flex-start; }
+.pf-menu-wrap { position: relative; flex: none; }
+.pf-menu { position: absolute; top: 100%; right: 0; z-index: 30; display: flex; flex-direction: column; gap: 2px; min-width: 180px; margin-top: 6px; padding: 6px; border-radius: 10px; background: var(--surface); box-shadow: 0 0 0 .5px var(--line-strong), 0 12px 32px rgba(0,0,0,.18); }
+.pf-depot-end { display: flex; align-items: center; gap: 8px; }
+.pf-rename { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; padding: 6px 0 2px; }
+.pf-rename input { flex: 1; min-width: 120px; }

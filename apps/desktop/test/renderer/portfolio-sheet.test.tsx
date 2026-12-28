@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SecurityDetail } from '@mosaix/core';
 import type { Trade } from '@mosaix/core/portfolio';
@@ -47,17 +47,37 @@ function sheet(props: Partial<SecuritySheetProps> & { api: PortfolioApi }) {
     commit: vi.fn(async (step: () => Promise<unknown>) => {
       await step();
     }),
-    onClose: vi.fn(), onTrade: vi.fn(), onInvest: vi.fn(),
+    onClose: vi.fn(), onTrade: vi.fn(), onInvest: vi.fn(), onSelect: vi.fn(),
     ...props,
   };
   return { full, element: <SecuritySheet {...full} /> };
 }
 
+/** Fünf Kurse von November 2025 bis März 2026. */
+function fivePrices(): SecurityDetail['prices'] {
+  return ['2025-11', '2025-12', '2026-01', '2026-02', '2026-03'].map((month) => ({
+    month, value: { micro: 12_000_000, expression: null }, date: null, source: 'excel' as const, provider: null, excel: null,
+  }));
+}
+
+const DONE = { canUndo: true, canRedo: false };
+
 function setup(detail = detailOf(sample())) {
   const api = {
     detail: vi.fn(async () => detail),
-    removeTrade: vi.fn(async () => ({ canUndo: true, canRedo: false })),
+    removeTrade: vi.fn(async () => DONE),
     candidates: vi.fn(async () => []),
+    options: vi.fn(async () => ({
+      securities: [
+        { id: 1, name: 'Apple', isin: null, symbol: null, excelCode: null, sortOrder: 0 },
+        { id: 5, name: 'Microsoft', isin: null, symbol: null, excelCode: null, sortOrder: 1 },
+      ],
+      depots: [],
+    })),
+    merge: vi.fn(async () => DONE),
+    removeSecurity: vi.fn(async () => DONE),
+    renameDepot: vi.fn(async () => DONE),
+    updateSecurity: vi.fn(async () => DONE),
   };
   const { full, element } = sheet({ api: api as unknown as PortfolioApi });
   const view = render(element);
@@ -151,7 +171,7 @@ describe('Seitenblatt: Tastatur und Fokus', () => {
         <button type="button">Auslöser</button>
         <SecuritySheet
           selected={selected} api={api} month="2026-03" revision={0} commit={vi.fn()}
-          onClose={onClose} onTrade={vi.fn()} onInvest={vi.fn()}
+          onClose={onClose} onTrade={vi.fn()} onInvest={vi.fn()} onSelect={vi.fn()}
         />
       </>
     );
@@ -173,5 +193,79 @@ describe('Seitenblatt: Tastatur und Fokus', () => {
     document.body.append(scrim);
     await userEvent.keyboard('{Escape}');
     expect(props.onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('Seitenblatt: Wertpapier pflegen', () => {
+  /** Öffnet das Menü des Wertpapiers und wählt einen Eintrag. */
+  async function menu(name: string) {
+    await userEvent.click(await screen.findByRole('button', { name: 'Weitere Aktionen' }));
+    await userEvent.click(screen.getByRole('menuitem', { name }));
+  }
+
+  test('Zusammenführen nennt die Vorgänge, wechselt aufs Ziel und meldet es', async () => {
+    const { api, props } = setup();
+    await menu('Zusammenführen');
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('3 Vorgänge wechseln zum gewählten Wertpapier. Gibt es für einen Monat zwei Kurse, bleibt der des Ziels.')).toBeTruthy();
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Ziel/ }));
+    await userEvent.click(screen.getByRole('option', { name: 'Microsoft' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Zusammenführen' }));
+    await waitFor(() => expect(api.merge).toHaveBeenCalledWith(1, 5));
+    expect(props.commit).toHaveBeenCalledWith(expect.any(Function), 'Wertpapiere zusammengeführt');
+    expect(props.onSelect).toHaveBeenCalledWith(5);
+  });
+
+  test('Löschen nennt Vorgänge und Kurse und schließt das Blatt', async () => {
+    const { api, props } = setup(detailOf(sample(), fivePrices()));
+    await menu('Löschen');
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Gelöscht werden 3 Vorgänge und 5 Kurse. Die Buchungen bleiben.')).toBeTruthy();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Löschen' }));
+    await waitFor(() => expect(api.removeSecurity).toHaveBeenCalledWith(1));
+    expect(props.commit).toHaveBeenCalledWith(expect.any(Function), 'Wertpapier gelöscht');
+    expect(props.onClose).toHaveBeenCalled();
+  });
+
+  test('Bearbeiten öffnet den Dialog gefüllt und speichert Name, ISIN und Symbol', async () => {
+    const { api } = setup();
+    await menu('Bearbeiten');
+    const dialog = await screen.findByRole('dialog', { name: 'Wertpapier bearbeiten' });
+    const name = within(dialog).getByLabelText('Name') as HTMLInputElement;
+    expect(name.value).toBe('Apple');
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Apple Inc');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(api.updateSecurity).toHaveBeenCalledWith(1, { name: 'Apple Inc', isin: null, symbol: null }));
+  });
+
+  test('Depot umbenennen geschieht als Feld in der Zeile', async () => {
+    const { api, props } = setup();
+    await userEvent.click(await screen.findByRole('button', { name: 'Umbenennen' }));
+    const field = screen.getByLabelText('Name des Depots') as HTMLInputElement;
+    expect(field.value).toBe('Trade Republic');
+    await userEvent.clear(field);
+    await userEvent.type(field, 'Neu');
+    await userEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(api.renameDepot).toHaveBeenCalledWith(2, 'Neu'));
+    expect(props.commit).toHaveBeenCalledWith(expect.any(Function));
+  });
+
+  test('Escape schließt zuerst das Menü, dann den Dialog, dann das Blatt', async () => {
+    const { props } = setup();
+    await userEvent.click(await screen.findByRole('button', { name: 'Weitere Aktionen' }));
+    expect(screen.getByRole('menuitem', { name: 'Löschen' })).toBeTruthy();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menuitem', { name: 'Löschen' })).toBeNull());
+    expect(props.onClose).not.toHaveBeenCalled();
+
+    await menu('Zusammenführen');
+    await screen.findByRole('dialog');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(props.onClose).not.toHaveBeenCalled();
+
+    await userEvent.keyboard('{Escape}');
+    expect(props.onClose).toHaveBeenCalledTimes(1);
   });
 });
