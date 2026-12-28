@@ -1,10 +1,11 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { isInterestBearing, listBankAccounts, listDeposits, MosaixError, type BookRegistry } from '@mosaix/core';
+import { isInterestBearing, listBankAccounts, listDeposits, listDepots, listSecurities, MosaixError, type BookRegistry } from '@mosaix/core';
 import {
-  commitImport, previewImport, proposeAccounts, proposeBankAccounts, proposeColumns, proposeDeposits, parseWorkbook, type CommitRequest,
+  commitImport, previewImport, previewPortfolio, proposeAccounts, proposeBankAccounts, proposeColumns, proposeDeposits, proposePositions,
+  parseWorkbook, type CommitRequest,
 } from '@mosaix/core/import';
 import type { BookSessions } from '../sessions';
-import { errorResponses as errors } from '../schemas';
+import { errorResponses as errors, PORTFOLIO_ACTION_PATTERN } from '../schemas';
 
 export interface ImportRoutesOptions {
   registry: BookRegistry;
@@ -69,6 +70,8 @@ const commitBody = {
       type: 'object',
       additionalProperties: { anyOf: [{ type: 'string', enum: DIFF_ACTIONS }, { type: 'string', pattern: '^link:\\d+$' }] },
     },
+    positions: { type: 'object', additionalProperties: { $ref: 'PositionTarget#' } },
+    portfolioDecisions: { type: 'object', additionalProperties: { type: 'string', pattern: PORTFOLIO_ACTION_PATTERN } },
   },
 } as const;
 
@@ -125,6 +128,9 @@ export const importRoutes: FastifyPluginAsync<ImportRoutesOptions> = async (app,
         savingsOptions: listBankAccounts(db(bookId))
           .filter((a) => isInterestBearing(a) && !a.archived)
           .map((a) => ({ id: a.id, name: a.name })),
+        positions: proposePositions(db(bookId), workbook.sheets),
+        securityOptions: listSecurities(db(bookId)).map((s) => ({ id: s.security.id, name: s.security.name })),
+        depotOptions: listDepots(db(bookId)).map((d) => ({ id: d.id, name: d.name })),
       });
     },
   );
@@ -154,6 +160,27 @@ export const importRoutes: FastifyPluginAsync<ImportRoutesOptions> = async (app,
       const session = sessions.imports.get(request.params.id, request.params.importId);
       const sheets = previewImport(db(request.params.id), { ...request.body, workbook: session.workbook });
       return { sheets };
+    },
+  );
+
+  app.post<ImportParams & { Body: Omit<CommitRequest, 'fileName' | 'data' | 'workbook'> }>(
+    '/api/books/:id/imports/:importId/portfolio',
+    {
+      schema: {
+        params: importParams,
+        body: commitBody,
+        operationId: 'previewImportPortfolio',
+        summary: 'Rechnet den Depot-Abgleich des Excel-Imports ohne Schreiben: Zeilen je Wertpapier, Vorgänge und Kurse.',
+        tags: ['imports'],
+        response: {
+          200: { description: 'Depot-Vorschau je Wertpapier', $ref: 'PortfolioReview#' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request) => {
+      const session = sessions.imports.get(request.params.id, request.params.importId);
+      return previewPortfolio(db(request.params.id), { ...request.body, workbook: session.workbook });
     },
   );
 

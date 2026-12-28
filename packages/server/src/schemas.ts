@@ -528,7 +528,10 @@ const importSheet = {
 const importSession = {
   $id: 'ImportSession',
   type: 'object',
-  required: ['importId', 'fileName', 'sheets', 'skipped', 'columns', 'accounts', 'bankAccounts', 'deposits', 'depositOptions', 'savingsOptions'],
+  required: [
+    'importId', 'fileName', 'sheets', 'skipped', 'columns', 'accounts', 'bankAccounts', 'deposits', 'depositOptions', 'savingsOptions',
+    'positions', 'securityOptions', 'depotOptions',
+  ],
   additionalProperties: false,
   properties: {
     importId: { type: 'string' },
@@ -557,6 +560,25 @@ const importSession = {
       },
     },
     savingsOptions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['id', 'name'],
+        additionalProperties: false,
+        properties: { id: { type: 'integer' }, name: { type: 'string' } },
+      },
+    },
+    positions: { type: 'array', items: { $ref: 'PositionProposal#' } },
+    securityOptions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['id', 'name'],
+        additionalProperties: false,
+        properties: { id: { type: 'integer' }, name: { type: 'string' } },
+      },
+    },
+    depotOptions: {
       type: 'array',
       items: {
         type: 'object',
@@ -714,10 +736,176 @@ const sheetDiff = {
   },
 } as const;
 
+// Aktionen des Depot-Abgleichs: estimate, leave, reset, keep, take_excel, keep_app oder booking:<Id | row:Schlüssel>.
+export const PORTFOLIO_ACTION_PATTERN = '^(estimate|leave|reset|keep|take_excel|keep_app|booking:(\\d+|row:.+))$';
+const portfolioAction = { type: 'string', pattern: PORTFOLIO_ACTION_PATTERN } as const;
+
+const positionTarget = {
+  $id: 'PositionTarget',
+  oneOf: [
+    {
+      type: 'object',
+      required: ['securityId'],
+      additionalProperties: false,
+      properties: { securityId: { type: 'integer' } },
+    },
+    {
+      type: 'object',
+      required: ['create'],
+      additionalProperties: false,
+      properties: {
+        create: {
+          type: 'object',
+          required: ['name', 'depot'],
+          additionalProperties: false,
+          properties: {
+            name: { type: 'string' },
+            depot: { anyOf: [{ type: 'integer' }, { type: 'string', pattern: '^new:.+$' }, { type: 'null' }] },
+          },
+        },
+      },
+    },
+    {
+      type: 'object',
+      required: ['skip'],
+      additionalProperties: false,
+      properties: { skip: { const: true } },
+    },
+  ],
+} as const;
+
+const positionProposal = {
+  $id: 'PositionProposal',
+  type: 'object',
+  required: ['key', 'name', 'code', 'sheets', 'target', 'source'],
+  additionalProperties: false,
+  properties: {
+    key: { type: 'string' },
+    name: { type: 'string' },
+    code: nullableString,
+    sheets: { type: 'array', items: { type: 'string' } },
+    target: { $ref: 'PositionTarget#' },
+    source: { type: 'string', enum: ['saved', 'name', 'new'] },
+  },
+} as const;
+
+const quantityRow = {
+  $id: 'QuantityRow',
+  type: 'object',
+  required: ['key', 'month', 'side', 'from', 'to', 'rest', 'priceMicro', 'amountCents', 'evidence', 'note', 'defaultAction', 'allowed'],
+  additionalProperties: false,
+  properties: {
+    key: { type: 'string' },
+    month: { type: 'string' },
+    side: { type: 'string', enum: ['buy', 'sell'] },
+    from: { type: 'integer' },
+    to: { type: 'integer' },
+    rest: { type: 'integer' },
+    priceMicro: nullableInt,
+    amountCents: nullableInt,
+    evidence: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['ref', 'date', 'text', 'cents'],
+        additionalProperties: false,
+        properties: {
+          ref: { anyOf: [{ type: 'integer' }, { type: 'string', pattern: '^row:.+$' }] },
+          date: { type: 'string' },
+          text: { type: 'string' },
+          cents: { type: 'integer' },
+        },
+      },
+    },
+    note: { type: ['string', 'null'], enum: ['bridge', 'maybe_sold', 'left', null] },
+    defaultAction: { anyOf: [portfolioAction, { type: 'null' }] },
+    allowed: { type: 'array', items: portfolioAction },
+  },
+} as const;
+
+const priceRow = {
+  $id: 'PriceRow',
+  type: 'object',
+  required: ['key', 'month', 'status', 'excelMicro', 'appMicro', 'defaultAction', 'allowed'],
+  additionalProperties: false,
+  properties: {
+    key: { type: 'string' },
+    month: { type: 'string' },
+    status: { type: 'string', enum: diffStatuses },
+    excelMicro: { type: 'integer' },
+    appMicro: nullableInt,
+    defaultAction: { type: ['string', 'null'], enum: ['take_excel', 'keep_app', null] },
+    allowed: { type: 'array', items: { type: 'string', enum: ['take_excel', 'keep_app'] } },
+  },
+} as const;
+
+const positionReview = {
+  $id: 'PositionReview',
+  type: 'object',
+  required: ['id', 'name', 'opening', 'openingMove', 'quantities', 'prices', 'problem'],
+  additionalProperties: false,
+  properties: {
+    id: { type: 'string' },
+    name: { type: 'string' },
+    opening: {
+      anyOf: [
+        {
+          type: 'object',
+          required: ['month', 'quantity'],
+          additionalProperties: false,
+          properties: { month: { type: 'string' }, quantity: { type: 'integer' } },
+        },
+        { type: 'null' },
+      ],
+    },
+    openingMove: {
+      anyOf: [
+        {
+          type: 'object',
+          required: ['key', 'from', 'to', 'allowed'],
+          additionalProperties: false,
+          properties: {
+            key: { type: 'string' },
+            from: { type: 'string' },
+            to: { type: 'string' },
+            allowed: { type: 'array', items: { type: 'string', enum: ['reset', 'keep'] } },
+          },
+        },
+        { type: 'null' },
+      ],
+    },
+    quantities: { type: 'array', items: { $ref: 'QuantityRow#' } },
+    prices: { type: 'array', items: { $ref: 'PriceRow#' } },
+    problem: {
+      anyOf: [
+        {
+          type: 'object',
+          required: ['code', 'date'],
+          additionalProperties: false,
+          properties: { code: { const: 'oversold' }, date: { type: 'string' } },
+        },
+        { type: 'null' },
+      ],
+    },
+  },
+} as const;
+
+const portfolioReview = {
+  $id: 'PortfolioReview',
+  type: 'object',
+  required: ['positions', 'trades', 'prices'],
+  additionalProperties: false,
+  properties: {
+    positions: { type: 'array', items: { $ref: 'PositionReview#' } },
+    trades: { type: 'integer' },
+    prices: { type: 'integer' },
+  },
+} as const;
+
 const commitResult = {
   $id: 'CommitResult',
   type: 'object',
-  required: ['created', 'updated', 'deleted', 'ignored', 'skipped', 'balances', 'deposits', 'backupFile', 'canUndo', 'canRedo'],
+  required: ['created', 'updated', 'deleted', 'ignored', 'skipped', 'balances', 'deposits', 'trades', 'prices', 'backupFile', 'canUndo', 'canRedo'],
   additionalProperties: false,
   properties: {
     created: { type: 'integer' },
@@ -727,6 +915,8 @@ const commitResult = {
     skipped: { type: 'integer' },
     balances: { type: 'integer' },
     deposits: { type: 'integer' },
+    trades: { type: 'integer' },
+    prices: { type: 'integer' },
     backupFile: { type: 'string' },
     canUndo: { type: 'boolean' },
     canRedo: { type: 'boolean' },
@@ -2168,7 +2358,8 @@ export const SCHEMAS = [
   error, bookInfo, account, category, categoryNode, line, transaction, ledgerOp, batchResult, historyState,
   categoryKeySchema, accountKeySchema, sheetIssue, categoryTarget, accountTarget, columnProposal, accountProposal,
   bankTarget, bankProposal, depositTarget, depositProposal, balanceValue, balanceDiffRow, depositDiffRow,
-  importSheet, importSession, canonLine, canonRow, diffRow, sheetDiff, commitResult,
+  importSheet, importSession, canonLine, canonRow, diffRow, sheetDiff, positionTarget, positionProposal, quantityRow, priceRow,
+  positionReview, portfolioReview, commitResult,
   totals, monthTotals, breakdownGroup, overviewReport, trendPoint, trendReport, wealthItem, wealthPoint, wealthChange, wealthReport, cashFlow, dataMonths,
   exportWarning, exportSummarySchema,
   bankAccount, balanceSummary, bankRow, balanceCorrection, balanceGroup, pendingCorrection, balanceReport, splitProposal, mergePreview, transferCategory,
