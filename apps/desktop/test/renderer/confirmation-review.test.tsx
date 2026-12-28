@@ -23,6 +23,9 @@ const item = (key: string, over: Partial<ConfirmationItem> = {}): ConfirmationIt
   ...over,
 });
 
+// Erst beim Aufruf: die Sprache steht beim Laden der Datei noch nicht fest.
+const asName = () => new RegExp(`^${t('statements.confirmation.as')}:`);
+
 const PLAN: ConfirmationPlan = {
   items: [item('new-one')],
   targets: [
@@ -39,26 +42,30 @@ function renderReview(plan: ConfirmationPlan, drafts: ConfirmationDrafts, check:
 
 describe('ConfirmationReview: Karte', () => {
   test('Auswahl hat die Gruppen „Vorhandenes ergänzen“ und „Teil von“, Teil nur mit canSplit', async () => {
+    const user = userEvent.setup();
     renderReview(PLAN, initialDrafts(PLAN));
-    const select = screen.getByLabelText(t('statements.confirmation.as'));
-    const groups = within(select).getAllByRole('group');
-    expect(groups.map((g) => g.getAttribute('label'))).toEqual([t('statements.confirmation.fill'), t('statements.confirmation.part')]);
-    expect(within(groups[0]!).getAllByRole('option').map((o) => o.textContent)).toEqual(['Tagesgeld Alt', 'Großes Festgeld']);
-    expect(within(groups[1]!).getAllByRole('option').map((o) => o.textContent)).toEqual(['Großes Festgeld']);
+    await user.click(screen.getByRole('button', { name: asName() }));
+    const list = screen.getByRole('listbox');
+    expect([...list.querySelectorAll('.select-group')].map((g) => g.textContent))
+      .toEqual([t('statements.confirmation.fill'), t('statements.confirmation.part')]);
+    expect(within(list).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      t('statements.confirmation.new'), t('statements.confirmation.skip'), 'Tagesgeld Alt', 'Großes Festgeld', 'Großes Festgeld',
+    ]);
   });
 
   test('bekannte Bestätigung zeigt „schon importiert als …“ ohne Auswahl', () => {
     const plan: ConfirmationPlan = { items: [item('known', { known: 'Altes Festgeld', preset: { as: 'skip' } })], targets: [] };
     renderReview(plan, initialDrafts(plan));
     expect(screen.getByText(t('statements.confirmation.known', { name: 'Altes Festgeld' }))).toBeTruthy();
-    expect(screen.queryByLabelText(t('statements.confirmation.as'))).toBeNull();
+    expect(screen.queryByRole('button', { name: asName() })).toBeNull();
   });
 
   test('Namensfeld fehlt bei ergänzen und überspringen', async () => {
     const user = userEvent.setup();
     const onChange = renderReview(PLAN, initialDrafts(PLAN));
     expect(screen.getByLabelText(t('statements.confirmation.name'))).toBeTruthy();
-    await user.selectOptions(screen.getByLabelText(t('statements.confirmation.as')), 'fill:3');
+    await user.click(screen.getByRole('button', { name: asName() }));
+    await user.click(screen.getByRole('option', { name: 'Tagesgeld Alt' }));
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ 'new-one': expect.objectContaining({ as: 'fill', depositId: 3, mode: 'compound' }) }));
   });
 

@@ -294,7 +294,8 @@ describe('StatementImport: Einlagebestätigungen im Ablauf', () => {
     expect(await screen.findByText(t('statements.confirmation.modeHint'))).toBeTruthy();
     expect(nextButton().disabled).toBe(true);
 
-    await user.selectOptions(screen.getByLabelText(t('statements.confirmation.mode')), 'end');
+    await user.click(screen.getByRole('button', { name: `${t('statements.confirmation.mode')}: ${t('statements.confirmation.modeChoose')}` }));
+    await user.click(screen.getByRole('option', { name: t('deposits.mode.end') }));
     await waitFor(() => expect(nextButton().disabled).toBe(false));
   });
 

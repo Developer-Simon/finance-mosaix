@@ -10,6 +10,7 @@ import type {
 import { formatDate, formatRate } from '../deposits/format';
 import { t, useLocale } from '../i18n';
 import { formatEuro, formatMonthShort } from '../reports/format';
+import { SelectMenu } from '../ui/SelectMenu';
 import { type ConfirmationDraft, type ConfirmationDrafts, choiceValue, choose } from './confirmationModel';
 
 const MODES: InterestMode[] = ['end', 'compound', 'payout'];
@@ -86,25 +87,18 @@ function ConfirmationCard({ plan, item, draft, targets, targetsById, reasons, on
         <p className="confirmation-known">{t('statements.confirmation.known', { name: item.known })}</p>
       ) : (
         <div className="confirmation-fields">
-          <label className="confirmation-field">
-            <span>{t('statements.confirmation.as')}</span>
-            <select value={choiceValue(draft)} onChange={(e) => onChange(choose(plan, item.key, draft, e.target.value))}>
-              <option value="new">{t('statements.confirmation.new')}</option>
-              <option value="skip">{t('statements.confirmation.skip')}</option>
-              <optgroup label={t('statements.confirmation.fill')}>
-                {targets.map((target) => (
-                  <option key={target.depositId} value={`fill:${target.depositId}`}>{target.name}</option>
-                ))}
-              </optgroup>
-              {partTargets.length > 0 && (
-                <optgroup label={t('statements.confirmation.part')}>
-                  {partTargets.map((target) => (
-                    <option key={target.depositId} value={`part:${target.depositId}`}>{target.name}</option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
-          </label>
+          <SelectMenu<string>
+            label={t('statements.confirmation.as')}
+            className="stacked fill"
+            value={choiceValue(draft)}
+            choices={[
+              { value: 'new', label: t('statements.confirmation.new') },
+              { value: 'skip', label: t('statements.confirmation.skip') },
+              ...targetChoices('fill', t('statements.confirmation.fill'), targets),
+              ...targetChoices('part', t('statements.confirmation.part'), partTargets),
+            ]}
+            onChange={(value) => onChange(choose(plan, item.key, draft, value))}
+          />
 
           {askName && (
             <label className="confirmation-field">
@@ -114,13 +108,16 @@ function ConfirmationCard({ plan, item, draft, targets, targetsById, reasons, on
           )}
 
           {askMode && (
-            <label className="confirmation-field">
-              <span>{t('statements.confirmation.mode')}</span>
-              <select value={draft.mode ?? ''} onChange={(e) => onChange({ ...draft, mode: e.target.value === '' ? null : (e.target.value as InterestMode) })}>
-                {draft.mode === null && <option value="">{t('statements.confirmation.modeChoose')}</option>}
-                {MODES.map((mode) => <option key={mode} value={mode}>{t(`deposits.mode.${mode}`)}</option>)}
-              </select>
-            </label>
+            <SelectMenu<string>
+              label={t('statements.confirmation.mode')}
+              className="stacked fill"
+              value={draft.mode ?? ''}
+              choices={[
+                ...(draft.mode === null ? [{ value: '', label: t('statements.confirmation.modeChoose') }] : []),
+                ...MODES.map((mode) => ({ value: mode as string, label: t(`deposits.mode.${mode}`) })),
+              ]}
+              onChange={(value) => onChange({ ...draft, mode: value === '' ? null : (value as InterestMode) })}
+            />
           )}
           {!askMode && draft.mode !== null && (
             <p className="confirmation-hint">{t('statements.confirmation.mode')}: {t(`deposits.mode.${draft.mode}`)}</p>
@@ -158,7 +155,7 @@ function ConfirmationCard({ plan, item, draft, targets, targetsById, reasons, on
 
       {draft.as === 'fill' && (reasons.includes('differs') || draft.overwrite) && (
         <label className="confirmation-check">
-          <input type="checkbox" checked={draft.overwrite} onChange={(e) => onChange({ ...draft, overwrite: e.target.checked })} />
+          <input type="checkbox" className="checkbox" checked={draft.overwrite} onChange={(e) => onChange({ ...draft, overwrite: e.target.checked })} />
           <span>{t('statements.confirmation.overwrite')}</span>
         </label>
       )}
@@ -168,6 +165,11 @@ function ConfirmationCard({ plan, item, draft, targets, targetsById, reasons, on
       ))}
     </article>
   );
+}
+
+/** Die Ziele als Menüeinträge einer Gruppe; im Auslöser steht die Gruppe mit dabei. */
+function targetChoices(as: 'fill' | 'part', group: string, targets: ConfirmationTarget[]) {
+  return targets.map((target) => ({ value: `${as}:${target.depositId}`, label: target.name, group, shown: `${group}: ${target.name}` }));
 }
 
 /** Felder, in denen die Vertragsdaten vom Dokument abweichen: alter und neuer Wert als Text. */

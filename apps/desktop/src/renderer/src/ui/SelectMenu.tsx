@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Icon, type IconName } from '../shell/icons';
 import { Popover, useDismiss } from './Popover';
 
@@ -10,6 +10,10 @@ export interface MenuChoice<T> {
   icon?: IconName;
   /** Zweite Zeile in der Liste. */
   detail?: string;
+  /** Überschrift über der ersten Wahl mit diesem Wert; gleiche Gruppen stehen hintereinander. */
+  group?: string;
+  /** Text im Auslöser, falls die Beschriftung ohne ihre Gruppe nicht reicht. */
+  shown?: string;
 }
 
 /** Auswahlmenü für längere Listen (Konto, Kategorie), vollständig per Tastatur bedienbar. */
@@ -70,7 +74,7 @@ export function SelectMenu<T extends string | number>({ label, value, choices, o
 
   useEffect(() => {
     if (!open) return;
-    const item = list.current?.children[active] as HTMLElement | undefined;
+    const item = list.current?.querySelectorAll<HTMLElement>('[role="option"]')[active];
     item?.focus();
   }, [open, active]);
 
@@ -106,6 +110,9 @@ export function SelectMenu<T extends string | number>({ label, value, choices, o
     }
   };
 
+  const current = choices[selected];
+  const currentText = current?.shown ?? current?.label ?? '';
+
   return (
     <div className={`select-menu ${hideLabel ? 'bare' : ''} ${className}`} ref={root}>
       <span className="select-label" id={id}>{label}</span>
@@ -115,7 +122,7 @@ export function SelectMenu<T extends string | number>({ label, value, choices, o
         className="select-trigger"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`${label}: ${choices[selected]?.label ?? ''}`}
+        aria-label={`${label}: ${currentText}`}
         onClick={(e) => (open ? close(false) : show(e.detail === 0))}
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown' && !open) {
@@ -125,7 +132,7 @@ export function SelectMenu<T extends string | number>({ label, value, choices, o
         }}
       >
         {choices[selected]?.icon && <Icon name={choices[selected].icon} className="select-icon" />}
-        <span className="select-value">{choices[selected]?.label}</span>
+        <span className="select-value">{currentText}</span>
         <svg viewBox="0 0 10 14" aria-hidden="true"><path d="M2 5l3-3 3 3M2 9l3 3 3-3" /></svg>
       </button>
       <Popover
@@ -138,8 +145,11 @@ export function SelectMenu<T extends string | number>({ label, value, choices, o
       >
         <ul ref={list} role="listbox" aria-labelledby={id} onKeyDown={onListKey}>
           {choices.map((c, i) => (
+            <Fragment key={c.value}>
+            {c.group !== undefined && c.group !== choices[i - 1]?.group && (
+              <li role="presentation" className="select-group">{c.group}</li>
+            )}
             <li
-              key={c.value}
               role="option"
               aria-selected={c.value === value}
               tabIndex={i === active ? 0 : -1}
@@ -154,6 +164,7 @@ export function SelectMenu<T extends string | number>({ label, value, choices, o
                 {c.detail && <small>{c.detail}</small>}
               </span>
             </li>
+            </Fragment>
           ))}
         </ul>
       </Popover>
