@@ -128,6 +128,8 @@ export function WealthChart({ points, kind, table, selected, onHot, onPick, tool
     const next = selectedIndex + step;
     if (next < 0 || next >= count) return;
     event.preventDefault();
+    // Mit der Tastatur verlässt der Zeiger den Monat, wie im Entwurf.
+    setHotMonth(null);
     onPick(points[next]!.month);
   };
 
@@ -138,11 +140,16 @@ export function WealthChart({ points, kind, table, selected, onHot, onPick, tool
     hasCarried ? t(kind === 'lines' ? 'wealth.carriedLines' : 'wealth.carriedBars') : '',
   ].filter(Boolean).join(' ');
 
-  const selectedAmount = selectedIndex >= 0 ? wealthTotal(points[selectedIndex]!) : null;
-  const valueText = selectedIndex >= 0 && selectedAmount !== null
-    ? `${monthLabel(selected)}, ${formatEuro(selectedAmount)}`
-    : undefined;
+  // Monat und Betrag kommen vom selben Punkt, also dem, der gezeigt wird.
+  const shown = selectedIndex >= 0 ? points[selectedIndex]! : null;
+  const valueText = shown ? `${monthLabel(shown.month)}, ${formatEuro(wealthTotal(shown))}` : undefined;
   const tipRight = hotIndex >= count / 2;
+  // Rechts: linke Kante hinter der rechten Kante der Spalte, +30 px. Gekippt: rechte Kante vor der linken Kante der Spalte, +10 px.
+  const tipPlacement = hotIndex < 0
+    ? {}
+    : tipRight
+      ? { right: `calc(100% - ${xAt(hotIndex / count)} - 10px)`, left: 'auto' }
+      : { left: `calc(${xAt((hotIndex + 1) / count)} + 30px)`, right: 'auto' };
 
   return (
     <div className="wl-plot">
@@ -162,7 +169,7 @@ export function WealthChart({ points, kind, table, selected, onHot, onPick, tool
         onPointerLeave={() => setHotMonth(null)}
         onKeyDown={onKeyDown}
       >
-        {kind === 'bars' && selectedIndex >= 0 && (
+        {selectedIndex >= 0 && (
           <div className="wl-band" style={{ left: `calc(${xAt(selectedIndex / count)} + 1px)`, width: `calc(${colWidth(count)} - 2px)` }} />
         )}
         {kind === 'bars' && hotIndex >= 0 && (
@@ -200,10 +207,7 @@ export function WealthChart({ points, kind, table, selected, onHot, onPick, tool
           <div
             data-testid="wealth-tip"
             className={`wl-tip${hotPoint ? ' on' : ''}`}
-            style={hotPoint ? {
-              left: tipRight ? `calc(${hotCenter} - ${colWidth(count)} / 2 - 14px)` : `calc(${hotCenter} + ${colWidth(count)} / 2 + 14px)`,
-              transform: tipRight ? 'translateX(-100%)' : undefined,
-            } : undefined}
+            style={tipPlacement}
           >
             {hotPoint && (
               <>

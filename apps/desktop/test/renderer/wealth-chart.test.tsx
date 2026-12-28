@@ -64,6 +64,24 @@ test('click and arrow keys pick a month and stop at the ends', () => {
   expect(onPick).not.toHaveBeenCalled();
 });
 
+test('the selected month gets its band for bars and for lines', () => {
+  const { rerender } = render(<WealthChart points={points} kind="bars" table={false} selected="2026-02" />);
+  expect(document.querySelectorAll('.wl-band')).toHaveLength(1);
+  rerender(<WealthChart points={points} kind="lines" table={false} selected="2026-02" />);
+  expect(document.querySelectorAll('.wl-band')).toHaveLength(1);
+});
+
+test('an arrow key clears the pointer month before picking', () => {
+  const onHot = vi.fn();
+  const onPick = vi.fn();
+  render(<WealthChart points={points} kind="bars" table={false} selected="2026-03" onHot={onHot} onPick={onPick} />);
+  fireEvent.pointerMove(stage(), { clientX: 70 });
+  expect(onHot).toHaveBeenLastCalledWith('2026-01');
+  fireEvent.keyDown(stage(), { key: 'ArrowLeft' });
+  expect(onHot).toHaveBeenLastCalledWith(null);
+  expect(onPick).toHaveBeenLastCalledWith('2026-02');
+});
+
 test('without onPick the chart is no control', () => {
   render(<WealthChart points={points} kind="bars" table={false} selected="2026-03" />);
   expect(screen.queryByRole('slider')).toBeNull();
