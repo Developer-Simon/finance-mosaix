@@ -128,5 +128,8 @@ export function mergeDuplicate(db: Db, history: LedgerHistory, ids: readonly num
   ];
   if (mark !== null) ops.push({ type: 'markInterest', id: keep.tx.id, mark });
   if (rebook.length > 0) ops.push({ type: 'importStatements', statements: [], rebook, pairs: [] });
+  // Vorgänge des Depots zeigen danach auf die bleibende Buchung. Eine Buchung darf mehrere Vorgänge haben.
+  const trades = db.prepare('SELECT id FROM trades WHERE transaction_id = ? ORDER BY id').all(drop.tx.id) as { id: number }[];
+  ops.push(...trades.map((t): LedgerOp => ({ type: 'linkTrade', tradeId: t.id, transactionId: keep.tx.id })));
   return history.apply(ops);
 }
