@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react';
-import type { CommitBody, RowAction, ImportSession, ImportsApi, CommitResult, SheetDiff } from '../api/imports';
+import type { CommitBody, RowAction, ImportSession, ImportsApi, CommitResult, PortfolioReview, SheetDiff } from '../api/imports';
 import { errorText, t } from '../i18n';
 import { isLinkAction } from './labels';
 import { Icon, type IconName } from '../shell/icons';
@@ -12,6 +12,8 @@ interface Props {
   body: CommitBody;
   diffs: SheetDiff[];
   decisions: Record<string, RowAction>;
+  /** Depot-Vorschau mit Vorgängen und Kursen; ohne Excel-Depot fehlt sie. */
+  portfolio?: PortfolioReview | null;
   bookId: string;
   onNavigate(screen: ScreenId, month: string): void;
   onAnother(): void;
@@ -42,13 +44,13 @@ function tally(diffs: SheetDiff[], decisions: Record<string, RowAction>) {
   return counts;
 }
 
-export function CommitStep({ api, session, body, diffs, decisions, bookId, onNavigate, onAnother }: Props) {
+export function CommitStep({ api, session, body, diffs, decisions, portfolio = null, bookId, onNavigate, onAnother }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<CommitResult | null>(null);
 
   const counts = tally(diffs, decisions);
-  const changes = counts.added + counts.updated + counts.deleted + counts.balances + counts.deposits;
+  const changes = counts.added + counts.updated + counts.deleted + counts.balances + counts.deposits + (portfolio?.trades ?? 0) + (portfolio?.prices ?? 0);
 
   async function onCommit() {
     setBusy(true);
@@ -96,6 +98,8 @@ export function CommitStep({ api, session, body, diffs, decisions, bookId, onNav
     { key: 'ignored', icon: 'ban', value: counts.ignored, label: t('import.tile.ignored') },
     ...(counts.balances > 0 ? [{ key: 'balances', icon: 'bank' as const, value: counts.balances, label: t('import.tile.balances') }] : []),
     ...(counts.deposits > 0 ? [{ key: 'deposits', icon: 'ledger' as const, value: counts.deposits, label: t('import.tile.deposits') }] : []),
+    ...(portfolio && portfolio.trades > 0 ? [{ key: 'trades', icon: 'trend' as const, value: portfolio.trades, label: t('import.tile.trades') }] : []),
+    ...(portfolio && portfolio.prices > 0 ? [{ key: 'prices', icon: 'chart' as const, value: portfolio.prices, label: t('import.tile.prices') }] : []),
   ];
 
   return (
