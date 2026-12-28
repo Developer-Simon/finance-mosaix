@@ -87,22 +87,23 @@ const stage = () => screen.getByTestId('wealth-stage');
 const headline = () => document.querySelector('.wealth-sum')!.textContent;
 
 test('the page asks for twelve months ending with the header month', async () => {
-  const { api } = renderWealth({ month: '2026-06', report: { points: [], change: null } });
-  expect(await screen.findByText('Für diesen Zeitraum sind keine Stände erfasst.')).toBeTruthy();
+  const { api } = renderWealth({ month: '2026-06', report: { points: [], change: null, recorded: true } });
+  // Vor dem ersten Stand steht jeder Monat mit 0 da.
+  await screen.findByText('0,00 €', { selector: '.wealth-sum' });
   expect(api.wealth).toHaveBeenLastCalledWith({ from: '2025-07', to: '2026-06' });
 });
 
 test('a header month in the future asks up to the current month and shows the last point', async () => {
-  const { api } = renderWealth({ month: '2030-01', report: { points, change: null } });
+  const { api } = renderWealth({ month: '2030-01', report: { recorded: true, points, change: null } });
   expect(await screen.findByText('Vermögen ohne Depot · Dezember 2026')).toBeTruthy();
   expect(api.wealth).toHaveBeenLastCalledWith({ from: '2026-01', to: '2026-12' });
-  expect(headline()).toBe('30.000,00 €');
+  await screen.findByText('30.000,00 €', { selector: '.wealth-sum' });
 });
 
 test('pointing at a month changes the headline, leaving restores it', async () => {
-  const { rerenderMonth } = renderWealth({ report: { points, change } });
+  const { rerenderMonth } = renderWealth({ report: { recorded: true, points, change } });
   await screen.findByText('30.000,00 €', { selector: '.wealth-sum' });
-  fireEvent.pointerMove(stage(), { clientX: 70 });
+  fireEvent.pointerMove(stage(), { clientX: 520 });
   expect(headline()).toBe('10.000,00 €');
   expect(screen.getByText('6 Monate')).toBeTruthy();
   expect(screen.getByText('Veränderung')).toBeTruthy();
@@ -111,9 +112,9 @@ test('pointing at a month changes the headline, leaving restores it', async () =
 });
 
 test('picking a month inside the window keeps the period', async () => {
-  const { api, setMonth, rerenderMonth } = renderWealth({ report: { points, change: null } });
+  const { api, setMonth, rerenderMonth } = renderWealth({ report: { recorded: true, points, change: null } });
   await screen.findByText('30.000,00 €', { selector: '.wealth-sum' });
-  fireEvent.click(stage(), { clientX: 70 });
+  fireEvent.click(stage(), { clientX: 520 });
   expect(setMonth).toHaveBeenLastCalledWith('2026-10');
   rerenderMonth('2026-10');
   await screen.findByText('10.000,00 €', { selector: '.wealth-sum' });
@@ -121,45 +122,45 @@ test('picking a month inside the window keeps the period', async () => {
 });
 
 test('a header month outside the window moves the period', async () => {
-  const { api, rerenderMonth } = renderWealth({ month: '2026-06', report: { points, change: null } });
-  // Ohne Monat im Zeitraum zeigt die Kopfzeile den nächsten Punkt, also Oktober.
-  await screen.findByText('10.000,00 €', { selector: '.wealth-sum' });
+  const { api, rerenderMonth } = renderWealth({ month: '2026-06', report: { recorded: true, points, change: null } });
+  // Vor dem ersten Stand steht der Monat mit 0 da.
+  await screen.findByText('0,00 €', { selector: '.wealth-sum' });
   rerenderMonth('2025-01');
   expect(api.wealth).toHaveBeenLastCalledWith({ from: '2024-02', to: '2025-01' });
 });
 
 test('while a new period loads, the old figures stay', async () => {
-  const { api } = renderWealth({ report: { points, change: null } });
+  const { api } = renderWealth({ report: { recorded: true, points, change: null } });
   await screen.findByText('30.000,00 €', { selector: '.wealth-sum' });
   let resolve!: (r: WealthReport) => void;
   api.wealth.mockImplementationOnce(() => new Promise<WealthReport>((r) => { resolve = r; }));
   fireEvent.click(screen.getByRole('button', { name: '24 Monate' }));
   expect(headline()).toBe('30.000,00 €');
   expect(screen.queryByRole('alert')).toBeNull();
-  await act(async () => resolve({ points, change: null }));
+  await act(async () => resolve({ recorded: true, points, change: null }));
 });
 
 test('the delta gives its reason when a balance is carried', async () => {
   const carried = point('2026-12', 3000000, { cashCarried: true, deltaCents: null });
-  renderWealth({ report: { points: [point('2026-11', 2000000), carried], change: null } });
+  renderWealth({ report: { recorded: true, points: [point('2026-11', 2000000), carried], change: null } });
   expect(await screen.findByText('Kontostände fehlen, letzter Stand gilt weiter')).toBeTruthy();
 });
 
 test('the delta gives its reason when the previous month is incomplete', async () => {
-  renderWealth({ report: { points: [point('2026-12', 3000000, { deltaCents: null })], change: null } });
+  renderWealth({ report: { recorded: true, points: [point('2026-12', 3000000, { deltaCents: null })], change: null } });
   expect(await screen.findByText('Vormonat unvollständig')).toBeTruthy();
 });
 
 test('an unknown reach shows a dash', async () => {
   const { container } = renderWealth({
-    report: { points: [point('2026-12', 3000000, { averageExpenseCents: null })], change: null },
+    report: { recorded: true, points: [point('2026-12', 3000000, { averageExpenseCents: null })], change: null },
   });
   await screen.findByText('30.000,00 €', { selector: '.wealth-sum' });
   expect(container.querySelector('.wealth-reach b')!.textContent).toBe('–');
 });
 
 test('change rows add up and unexplained leads to the balances', async () => {
-  const { container, onOpenBalances } = renderWealth({ report: { points, change } });
+  const { container, onOpenBalances } = renderWealth({ report: { recorded: true, points, change } });
   await screen.findByText('30.000,00 €', { selector: '.wealth-sum' });
   const card = container.querySelector('.wealth-change') as HTMLElement;
   expect(card.querySelectorAll('.wealth-ln')).toHaveLength(4);
@@ -169,9 +170,9 @@ test('change rows add up and unexplained leads to the balances', async () => {
 });
 
 test('the page shows no chart tooltip, pointing at a month leaves the figures to the header', async () => {
-  renderWealth({ report: { points, change: null } });
+  renderWealth({ report: { recorded: true, points, change: null } });
   await screen.findByText('30.000,00 €', { selector: '.wealth-sum' });
-  fireEvent.pointerMove(stage(), { clientX: 70 });
+  fireEvent.pointerMove(stage(), { clientX: 520 });
   expect(headline()).toBe('10.000,00 €');
   expect(document.querySelector('[data-testid="wealth-tip"]')).toBeNull();
 });
@@ -179,6 +180,7 @@ test('the page shows no chart tooltip, pointing at a month leaves the figures to
 test('newly recorded names its accounts', async () => {
   renderWealth({
     report: {
+      recorded: true,
       points,
       change: { ...change, newCents: 150000, newNames: ['A', 'B'], totalCents: 570000 },
     },
@@ -187,7 +189,7 @@ test('newly recorded names its accounts', async () => {
 });
 
 test('without two complete months a note replaces the change', async () => {
-  renderWealth({ report: { points, change: null } });
+  renderWealth({ report: { recorded: true, points, change: null } });
   expect(await screen.findByText('Für den Vergleich fehlen zwei Monate mit vollständigen Kontoständen.')).toBeTruthy();
 });
 
@@ -196,7 +198,7 @@ test('the composition explains carried balances', async () => {
     { layer: 'cash', id: 1, name: 'Girokonto', cents: 100000, carried: 'booked', dueSince: null },
     { layer: 'cash', id: 2, name: 'Verrechnungskonto', cents: 200000, carried: '2026-10', dueSince: null },
   ];
-  renderWealth({ report: { points: [point('2026-12', 300000, { items })], change: null } });
+  renderWealth({ report: { recorded: true, points: [point('2026-12', 300000, { items })], change: null } });
   expect(await screen.findByText('laut Buchungen')).toBeTruthy();
   expect(screen.getByText('Stand von Oktober 2026')).toBeTruthy();
 });
@@ -206,7 +208,7 @@ test('a due deposit shows the hint and leads to the deposits', async () => {
     { layer: 'deposit', id: 3, name: 'Festgeld Südbank', cents: 1500000, carried: null, dueSince: '2026-12-15' },
   ];
   const { container, onOpenDeposits } = renderWealth({
-    report: { points: [point('2026-12', 1500000, { items })], change: null },
+    report: { recorded: true, points: [point('2026-12', 1500000, { items })], change: null },
   });
   expect(await screen.findByText('Festgeld Südbank ist seit 15.12.2026 fällig.')).toBeTruthy();
   fireEvent.click(within(container).getByRole('button', { name: 'Prüfen' }));
@@ -214,7 +216,7 @@ test('a due deposit shows the hint and leads to the deposits', async () => {
 });
 
 test('an empty book leads to the balances', async () => {
-  const { onOpenBalances } = renderWealth({ report: { points: [], change: null } });
+  const { onOpenBalances } = renderWealth({ report: { points: [], change: null, recorded: false } });
   expect(await screen.findByText('Das Vermögen ergibt sich aus Kontoständen und Festgeld. Ein Kontostand je Monat genügt für den Anfang.')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Kontostände öffnen' }));
   expect(onOpenBalances).toHaveBeenCalledTimes(1);

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import type { WealthPoint } from '@mosaix/core';
 import { t } from '../i18n';
 import { monthLabel } from '../deposits/format';
@@ -14,10 +14,13 @@ import {
   wealthScale,
   wealthTotal,
   yOf,
+  type ChartPoint,
   type WealthKind,
 } from './wealthModel';
 
 const KINDS: WealthKind[] = ['bars', 'lines'];
+/** So lange nach dem ersten Anzeigen darf ECharts animieren. */
+const ENTER_MS = 900;
 const PLOT_WIDTH_OFFSET = PLOT.left + PLOT.right;
 
 /** Position in der Zeichenfläche als CSS-Ausdruck; `frac` ist der Anteil der Plotbreite (0 bis 1), ohne Breite in JavaScript. */
@@ -41,7 +44,7 @@ const isCarried = (p: WealthPoint): boolean => p.cashCarried || p.savingsCarried
 
 /** Diagramm des Vermögens: Balken und Linien liegen übereinander, die gewählte Darstellung ist sichtbar. */
 export function WealthChart({ points, kind, table, selected, onHot, onPick, tooltip }: {
-  points: WealthPoint[];
+  points: ChartPoint[];
   kind: WealthKind;
   table: boolean;
   selected: string;
@@ -55,19 +58,28 @@ export function WealthChart({ points, kind, table, selected, onHot, onPick, tool
   const [hot, setHot] = useState<string | null>(null);
   const hotRef = useRef<string | null>(null);
 
+  // Beim ersten Anzeigen wachsen Balken und Linien; danach bewegt sich nichts mehr.
+  const [entering, setEntering] = useState(true);
+  useEffect(() => {
+    const id = setTimeout(() => setEntering(false), ENTER_MS);
+    return () => clearTimeout(id);
+  }, []);
+
   const scale = useMemo(() => wealthScale(points), [points]);
   const bars = useMemo(
-    () => wealthOption(points, 'bars', palette, selected, scale),
-    [points, palette, selected, scale],
+    () => wealthOption(points, 'bars', palette, selected, scale, entering),
+    [points, palette, selected, scale, entering],
   );
   const lines = useMemo(
-    () => wealthOption(points, 'lines', palette, selected, scale),
-    [points, palette, selected, scale],
+    () => wealthOption(points, 'lines', palette, selected, scale, entering),
+    [points, palette, selected, scale, entering],
   );
 
   const count = points.length;
+  // Künftige Monate stehen nur auf der Achse: nicht wählbar, nicht unter dem Zeiger.
+  const past = useMemo(() => points.filter((p) => !p.future), [points]);
   const selectedIndex = (() => {
-    const point = selectedPoint(points, selected);
+    const point = selectedPoint(past, selected);
     return point ? points.indexOf(point) : -1;
   })();
   const hotIndex = hot === null ? -1 : points.findIndex((p) => p.month === hot);
@@ -85,7 +97,7 @@ export function WealthChart({ points, kind, table, selected, onHot, onPick, tool
             </tr>
           </thead>
           <tbody>
-            {points.map((p) => (
+            {past.map((p) => (
               <tr key={p.month}>
                 <td>
                   {monthLabel(p.month)}
@@ -111,7 +123,7 @@ export function WealthChart({ points, kind, table, selected, onHot, onPick, tool
   const monthAt = (event: PointerEvent<HTMLDivElement>): string | null => {
     const rect = event.currentTarget.getBoundingClientRect();
     const index = indexAt(event.clientX - rect.left, rect.width, count);
-    return index === null ? null : points[index]!.month;
+    return index === null || points[index]!.future ? null : points[index]!.month;
   };
 
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => setHotMonth(monthAt(event));
@@ -126,7 +138,7 @@ export function WealthChart({ points, kind, table, selected, onHot, onPick, tool
     const step = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
     if (step === 0 || selectedIndex < 0) return;
     const next = selectedIndex + step;
-    if (next < 0 || next >= count) return;
+    if (next < 0 || next >= past.length) return;
     event.preventDefault();
     // Mit der Tastatur verlässt der Zeiger den Monat, wie im Entwurf.
     setHotMonth(null);
@@ -160,7 +172,7 @@ export function WealthChart({ points, kind, table, selected, onHot, onPick, tool
         role={onPick ? 'slider' : undefined}
         aria-label={onPick ? t('wealth.stage') : undefined}
         aria-valuemin={onPick ? 0 : undefined}
-        aria-valuemax={onPick ? count - 1 : undefined}
+        aria-valuemax={onPick ? past.length - 1 : undefined}
         aria-valuenow={onPick ? Math.max(0, selectedIndex) : undefined}
         aria-valuetext={onPick ? valueText : undefined}
         onPointerMove={onPointerMove}

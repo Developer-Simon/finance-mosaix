@@ -1107,7 +1107,6 @@ export const de = {
   'wealth.empty': 'Noch keine Stände erfasst',
   'wealth.emptyHint':
     'Das Vermögen ergibt sich aus Kontoständen und Festgeld. Ein Kontostand je Monat genügt für den Anfang.',
-  'wealth.emptyRange': 'Für diesen Zeitraum sind keine Stände erfasst.',
   'wealth.openBalances': 'Kontostände öffnen',
   'wealth.filtered':
     'Das Diagramm erscheint nur ohne Konto- und Kategoriefilter, weil Festgeld zu keinem von beiden gehört.',

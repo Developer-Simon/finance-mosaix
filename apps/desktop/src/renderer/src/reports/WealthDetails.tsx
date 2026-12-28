@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { WealthChange, WealthPoint } from '@mosaix/core';
 import { monthLabel } from '../deposits/format';
 import { t, type MessageKey } from '../i18n';
@@ -7,6 +7,9 @@ import { formatEuro, formatEuroSigned } from './format';
 import { changeRows, wealthTotal, type ChangeKey, type ChangeRow } from './wealthModel';
 
 /** Erläuterung unter der Bezeichnung einer Zeile, wo der Entwurf eine hat. */
+/** Platz der Zeile in der gestaffelten Einblendung; ab der elften ohne weiteren Versatz. */
+const step = (index: number) => ({ '--i': Math.min(index, 10) }) as CSSProperties;
+
 const HINTS: Partial<Record<ChangeKey, MessageKey>> = {
   saved: 'wealth.change.savedHint',
   invested: 'wealth.change.investedHint',
@@ -45,8 +48,8 @@ export function WealthChangeCard({ change, onOpenBalances }: {
           <span className="wealth-sub">
             {t('wealth.changeRange', { from: monthLabel(change.from), to: monthLabel(change.to) })}
           </span>
-          {changeRows(change).map((row) => (
-            <div className="wealth-ln" key={row.key}>
+          {changeRows(change).map((row, index) => (
+            <div className="wealth-ln" key={row.key} style={step(index)}>
               <span>
                 {t(`wealth.change.${row.key}`)}
                 <RowHint row={row} change={change} onOpenBalances={onOpenBalances} />
@@ -57,7 +60,7 @@ export function WealthChangeCard({ change, onOpenBalances }: {
               <span className="num">{formatEuroSigned(row.cents)}</span>
             </div>
           ))}
-          <div className="wealth-ln sum">
+          <div className="wealth-ln sum" style={step(changeRows(change).length)}>
             <span>{t('wealth.sum')}</span>
             <span />
             <span className="num">{formatEuroSigned(change.totalCents)}</span>
@@ -80,8 +83,8 @@ export function WealthComposition({ point }: { point: WealthPoint }): ReactNode 
     <section className="card wealth-card wealth-comp">
       <h2>{t('wealth.composition')}</h2>
       <span className="wealth-sub">{t('wealth.atEnd', { month: monthLabel(point.month) })}</span>
-      {point.items.filter((item) => item.cents !== 0).map((item) => (
-        <div className="wealth-ln" key={`${item.layer}-${item.id}`}>
+      {point.items.filter((item) => item.cents !== 0).map((item, index) => (
+        <div className="wealth-ln" key={`${item.layer}-${item.id}`} style={step(index)}>
           <span>
             <span className="wealth-sw" style={{ background: colorOf(item.layer) }} />
             {item.name}
@@ -97,7 +100,7 @@ export function WealthComposition({ point }: { point: WealthPoint }): ReactNode 
           <span className="num">{formatEuro(item.cents)}</span>
         </div>
       ))}
-      <div className="wealth-ln sum">
+      <div className="wealth-ln sum" style={step(point.items.filter((item) => item.cents !== 0).length)}>
         <span>{t('wealth.sum')}</span>
         <span className="num">{formatEuro(wealthTotal(point))}</span>
       </div>

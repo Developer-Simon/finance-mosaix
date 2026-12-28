@@ -148,5 +148,5 @@ test('wealth rejects a reversed period and answers an empty book with no points'
   const app = await make();
   const id = await book(app);
   expect((await req(app, 'GET', `/api/books/${id}/reports/wealth?from=2026-06&to=2026-01`)).statusCode).toBe(400);
-  expect((await req(app, 'GET', `/api/books/${id}/reports/wealth?from=2026-01&to=2026-06`)).json()).toEqual({ points: [], change: null });
+  expect((await req(app, 'GET', `/api/books/${id}/reports/wealth?from=2026-01&to=2026-06`)).json()).toEqual({ points: [], change: null, recorded: false });
 });

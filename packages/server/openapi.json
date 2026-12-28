@@ -2203,10 +2203,14 @@
         "type": "object",
         "required": [
           "points",
-          "change"
+          "change",
+          "recorded"
         ],
         "additionalProperties": false,
         "properties": {
+          "recorded": {
+            "type": "boolean"
+          },
           "points": {
             "type": "array",
             "items": {

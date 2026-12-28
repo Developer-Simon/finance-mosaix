@@ -1,5 +1,6 @@
 import type { EChartsCoreOption } from 'echarts/core';
 import type { WealthChange, WealthPoint } from '@mosaix/core';
+import { monthsBetween } from '@mosaix/core/months';
 import { getLocale } from '../i18n';
 import type { Palette } from './chartTheme';
 import { formatEuroWhole } from './format';
@@ -49,6 +50,26 @@ const CHANGE_FIELDS: [ChangeKey, keyof WealthChange][] = [
   ['new', 'newCents'],
   ['unexplained', 'unexplainedCents'],
 ];
+
+/** Punkt des Diagramms; `empty` steht für einen Monat ohne Stände, `future` liegt nach dem laufenden Monat. */
+export type ChartPoint = WealthPoint & { empty?: boolean; future?: boolean };
+
+/** Alle Monate des Zeitraums, wie in den anderen Diagrammen: ohne Stände 0, nach `today` leer. */
+export function fillRange(points: WealthPoint[], from: string, to: string, today: string): ChartPoint[] {
+  const known = new Map(points.map((p) => [p.month, p]));
+  const first = points[0]?.month;
+  return monthsBetween(from, to).flatMap((month): ChartPoint[] => {
+    const point = known.get(month);
+    if (point) return [point];
+    // Ab dem ersten Stand liefert der Bericht jeden Monat bis heute; ergänzt wird nur davor und danach.
+    const future = month > today;
+    if (!future && first !== undefined && month > first) return [];
+    return [{
+      month, cashCents: 0, savingsCents: 0, depositCents: 0, cashCarried: false, savingsCarried: false,
+      deltaCents: null, averageExpenseCents: null, items: [], empty: true, future,
+    }];
+  });
+}
 
 export const wealthTotal = (p: WealthPoint): number => p.cashCents + p.savingsCents + p.depositCents;
 
@@ -104,7 +125,7 @@ export function indexAt(x: number, width: number, count: number): number | null 
 }
 
 /** Der Punkt des Monats; fehlt er, der nächste gezeigte. */
-export function selectedPoint(points: WealthPoint[], month: string): WealthPoint | null {
+export function selectedPoint<T extends WealthPoint>(points: T[], month: string): T | null {
   if (points.length === 0) return null;
   const exact = points.find((p) => p.month === month);
   if (exact) return exact;
@@ -175,15 +196,19 @@ function monthAxis(months: string[], selected: string, p: Palette) {
 
 /** Diagramm des Vermögens: gestapelte Balken oder Linien je Schicht, Konten unten. */
 export function wealthOption(
-  points: WealthPoint[],
+  points: ChartPoint[],
   kind: WealthKind,
   p: Palette,
   selected: string,
   scale: Scale,
+  animate = false,
 ): EChartsCoreOption {
   const colors: Record<LayerId, string> = { cash: p.cash, savings: p.liquid, deposit: p.fixed };
   const base = {
-    animation: false,
+    // Nur beim Betreten der Seite wachsen Balken und Linien.
+    animation: animate,
+    animationDuration: 500,
+    animationEasing: 'cubicOut' as const,
     grid: { left: PLOT.left, right: PLOT.right, top: PLOT.top, bottom: PLOT.bottom, containLabel: false },
     xAxis: monthAxis(points.map((x) => x.month), selected, p),
     yAxis: {
@@ -208,7 +233,7 @@ export function wealthOption(
         barWidth: '60%',
         itemStyle: { color: colors[layer.id], borderColor: p.surface, borderWidth: 1, borderRadius: 2.5 },
         data: points.map((x) => ({
-          value: centsOf(x, layer.id),
+          value: x.future ? null : centsOf(x, layer.id),
           itemStyle: carriedOf(x, layer.id) ? { decal: HATCH } : undefined,
         })),
       })),
@@ -231,7 +256,7 @@ export function wealthOption(
       symbol: 'none',
       lineStyle: { opacity: 0 },
       areaStyle: { color, opacity: 0.12 },
-      data: points.map((x) => centsOf(x, layer.id)),
+      data: points.map((x) => (x.future ? null : centsOf(x, layer.id))),
     });
     if (carried.some(Boolean)) {
       series.push({
@@ -240,7 +265,7 @@ export function wealthOption(
         z: layer.z,
         symbol: 'none',
         lineStyle: { color, width: 2, type: [3, 5] },
-        data: sums,
+        data: sums.map((sum, i) => (points[i]!.future ? null : sum)),
       });
     }
     series.push({
@@ -250,7 +275,7 @@ export function wealthOption(
       symbol: 'none',
       connectNulls: false,
       lineStyle: { color, width: 2 },
-      data: sums.map((sum, i) => (carried[i] ? null : sum)),
+      data: sums.map((sum, i) => (carried[i] || points[i]!.future ? null : sum)),
     });
   });
 

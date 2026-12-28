@@ -4,6 +4,7 @@ import type { ReportsApi } from '../api/reports';
 import { formatDate, monthLabel } from '../deposits/format';
 import { currentMonth } from '../ledger/shortcuts';
 import { t } from '../i18n';
+import { AnimatedNumber } from '../ui/AnimatedNumber';
 import { Icon } from '../shell/icons';
 import { Segmented } from '../ui/Segmented';
 import { usePalette } from './chartTheme';
@@ -12,11 +13,11 @@ import { trendRange, type TrendPreset } from './trendModel';
 import { useReport } from './useReport';
 import { WealthChart, WealthKindSwitch } from './WealthChart';
 import { WealthChangeCard, WealthComposition } from './WealthDetails';
-import { reachMonths, selectedPoint, wealthTotal, type WealthKind } from './wealthModel';
+import { fillRange, reachMonths, selectedPoint, wealthTotal, type WealthKind } from './wealthModel';
 
 const PRESETS: TrendPreset[] = ['12', '24', 'year'];
 /** Dauer der Einblendung beim ersten Laden; danach entfällt die Klasse `intro`. */
-const INTRO_MS = 600;
+const INTRO_MS = 900;
 
 /** Der Zeitraum endet am Monat der Kopfzeile, höchstens am laufenden Monat. */
 const clampToCurrent = (end: string, current: string): string => (end > current ? current : end);
@@ -65,8 +66,10 @@ export function WealthScreen({ api, month, setMonth, kind, onKind, onOpenBalance
 
   if (error) return <p className="hint" role="alert">{error}</p>;
 
-  const points: WealthPoint[] = report?.points ?? [];
-  const selected = selectedPoint(points, month);
+  const known = report?.points ?? [];
+  // Ohne jeden Stand zeigt die Seite den Hinweis, sonst jeden Monat des Zeitraums.
+  const points = report?.recorded ? fillRange(known, from, to, current) : [];
+  const selected = selectedPoint(points.filter((p) => !p.future), month);
   const shown = (hot !== null ? points.find((p) => p.month === hot) : undefined) ?? selected;
   const reach = selected ? reachMonths(selected) : null;
   const periodSwitch = (
@@ -81,7 +84,6 @@ export function WealthScreen({ api, month, setMonth, kind, onKind, onOpenBalance
     />
   );
 
-  const periodEndsNow = endMonth === current;
   const due = selected ? selected.items.filter((item) => item.dueSince !== null) : [];
   const layers: { key: 'cash' | 'savings' | 'deposit'; color: string; cents: number }[] = shown
     ? [
@@ -94,19 +96,12 @@ export function WealthScreen({ api, month, setMonth, kind, onKind, onOpenBalance
   return (
     <div className={`wealth-page${intro ? ' intro' : ''}`}>
       {report && points.length === 0 ? (
-        periodEndsNow ? (
-          <section className="card wealth-card wealth-empty">
-            <Icon name="balances" />
-            <b>{t('wealth.empty')}</b>
-            <p>{t('wealth.emptyHint')}</p>
-            <button type="button" className="btn primary" onClick={onOpenBalances}>{t('wealth.openBalances')}</button>
-          </section>
-        ) : (
-          <>
-            <p className="empty">{t('wealth.emptyRange')}</p>
-            <div className="wealth-bar">{periodSwitch}</div>
-          </>
-        )
+        <section className="card wealth-card wealth-empty">
+          <Icon name="balances" />
+          <b>{t('wealth.empty')}</b>
+          <p>{t('wealth.emptyHint')}</p>
+          <button type="button" className="btn primary" onClick={onOpenBalances}>{t('wealth.openBalances')}</button>
+        </section>
       ) : null}
 
       {points.length > 0 && shown && (
@@ -114,9 +109,13 @@ export function WealthScreen({ api, month, setMonth, kind, onKind, onOpenBalance
           <div className="wealth-top">
             <div>
               <span className="lab">{t('wealth.title')} · {monthLabel(shown.month)}</span>
-              <div className="wealth-sum num">{formatEuro(wealthTotal(shown))}</div>
+              <div className="wealth-sum num">
+                <AnimatedNumber value={wealthTotal(shown)} format={formatEuro} from={intro ? 0 : undefined} instant={hot !== null} />
+              </div>
               <div className="wealth-delta num">
-                {shown.cashCarried || shown.savingsCarried
+                {shown.empty
+                  ? null
+                  : shown.cashCarried || shown.savingsCarried
                   ? t('wealth.missing')
                   : shown.deltaCents === null
                     ? t('wealth.previousIncomplete')
@@ -142,7 +141,9 @@ export function WealthScreen({ api, month, setMonth, kind, onKind, onOpenBalance
             {layers.map((layer) => (
               <div key={layer.key}>
                 <span className="lab"><span className="wealth-sw" style={{ background: layer.color }} />{t(`wealth.layer.${layer.key}`)}</span>
-                <b className="num">{formatEuro(layer.cents)}</b>
+                <b className="num">
+                  <AnimatedNumber value={layer.cents} format={formatEuro} from={intro ? 0 : undefined} instant={hot !== null} />
+                </b>
               </div>
             ))}
           </div>

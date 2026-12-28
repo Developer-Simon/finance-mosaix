@@ -49,7 +49,8 @@ export interface WealthChange {
   unexplainedCents: number;
   totalCents: number;
 }
-export interface WealthReport { points: WealthPoint[]; change: WealthChange | null }
+/** recorded: Das Buch hat überhaupt Stände, auch wenn keiner im Zeitraum liegt. */
+export interface WealthReport { points: WealthPoint[]; change: WealthChange | null; recorded: boolean }
 
 const total = (p: WealthPoint): number => p.cashCents + p.savingsCents + p.depositCents;
 const isComplete = (p: WealthPoint): boolean => !p.cashCarried && !p.savingsCarried;
@@ -110,7 +111,7 @@ export function wealthReport(db: Db, range: MonthRange, today: string): WealthRe
   const bankMonths = [...recorded.values()].flatMap((m) => [...m.keys()]).sort();
   const first = bankMonths[0] ?? deposits.map(depositSince).filter((m) => m !== null).sort()[0];
   const last = range.to < monthOf(today) ? range.to : monthOf(today);
-  if (first === undefined || first > last || range.from > last) return { points: [], change: null };
+  if (first === undefined || first > last || range.from > last) return { points: [], change: null, recorded: first !== undefined };
 
   const months = monthsBetween(first, last);
   const { balances, standOf } = bankStands(db, banks, months, recorded);
@@ -152,7 +153,7 @@ export function wealthReport(db: Db, range: MonthRange, today: string): WealthRe
   const points = all.filter((p) => p.month >= range.from);
   const end = points.filter(isComplete).pop();
   const start = all.filter((p) => p.month < range.from && isComplete(p)).pop() ?? points.find(isComplete);
-  if (!start || !end || start.month >= end.month) return { points, change: null };
+  if (!start || !end || start.month >= end.month) return { points, change: null, recorded: true };
 
   const inside = (month: string): boolean => month > start.month && month <= end.month;
   const flow = totals.filter((t) => inside(t.month))
@@ -240,6 +241,7 @@ export function wealthReport(db: Db, range: MonthRange, today: string): WealthRe
   const depositDelta = end.depositCents - start.depositCents;
   const totalCents = total(end) - total(start);
   return {
+    recorded: true,
     points,
     change: {
       from: start.month,

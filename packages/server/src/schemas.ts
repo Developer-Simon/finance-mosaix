@@ -853,9 +853,10 @@ const wealthChange = {
 const wealthReport = {
   $id: 'WealthReport',
   type: 'object',
-  required: ['points', 'change'],
+  required: ['points', 'change', 'recorded'],
   additionalProperties: false,
   properties: {
+    recorded: { type: 'boolean' },
     points: { type: 'array', items: { $ref: 'WealthPoint#' } },
     change: { anyOf: [{ $ref: 'WealthChange#' }, { type: 'null' }] },
   },

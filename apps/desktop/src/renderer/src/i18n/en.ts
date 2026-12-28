@@ -1109,7 +1109,6 @@ export const en: Messages = {
   'wealth.empty': 'No balances recorded yet',
   'wealth.emptyHint':
     'Net worth adds up balances and fixed-term deposits. One balance per month is enough to start.',
-  'wealth.emptyRange': 'No balances are recorded for this period.',
   'wealth.openBalances': 'Open balances',
   'wealth.filtered':
     'The chart is shown only without an account or category filter, because fixed-term deposits belong to neither.',

@@ -101,7 +101,8 @@ function DiffPill({ diffCents, recorded, expected }: { diffCents: number | null;
 
 /** Drei Kennzahlen über der Tabelle: Laut Bank, Laut Buchungen, Differenz bzw. Fortschritt. */
 function Summary({ report, animate }: { report: BalanceReport; animate: boolean }) {
-  const num = (value: number) => (animate ? <AnimatedNumber value={value} format={formatEuro} /> : formatEuro(value));
+  // Beim Betreten zählen die Zahlen von 0 hoch, beim Monatswechsel zum neuen Wert.
+  const num = (value: number) => <AnimatedNumber value={value} format={formatEuro} from={animate ? 0 : undefined} />;
   const { total } = report;
   const diff = total.diffCents;
   const share = total.expected === 0 ? 0 : total.recorded / total.expected;
@@ -256,8 +257,8 @@ export function BalancesScreen({ bookId = '', api, ledger, month, registerAction
             const reconcile = () => setDialog({ kind: 'correction', accountId: group.accountId });
             if (only !== undefined) {
               return (
-                <tbody key={group.accountId}>
-                  <tr className="balances-group balances-single" style={{ '--i': index } as CSSProperties}>
+                <tbody key={group.accountId} style={{ '--i': Math.min(index, 10) } as CSSProperties}>
+                  <tr className="balances-group balances-single">
                     <th scope="rowgroup">
                       {group.name}
                       {only.name.toLowerCase() !== group.name.toLowerCase() && (
@@ -280,8 +281,8 @@ export function BalancesScreen({ bookId = '', api, ledger, month, registerAction
               );
             }
             return (
-              <tbody key={group.accountId}>
-                <tr className="balances-group" style={{ '--i': index } as CSSProperties}>
+              <tbody key={group.accountId} style={{ '--i': Math.min(index, 10) } as CSSProperties}>
+                <tr className="balances-group">
                   <th scope="rowgroup">{group.name}</th>
                   <td className="num">{formatEuro(group.bankCents)}</td>
                   <td />

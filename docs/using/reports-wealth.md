@@ -38,7 +38,7 @@ The period ends with the month chosen in the header of the app, and never after 
 - **12 months** and **24 months** end with the chosen month.
 - **Calendar year** is the calendar year of the chosen month.
 
-The default is **12 months**. The period does not start before the first recorded balance. Without one, it does not start before the first month of a fixed-term deposit.
+The default is **12 months**. The chart shows every month of the period. Months before the first recorded balance or fixed-term deposit show 0, and months after the current one stay empty.
 
 The period stays where it is while you hover over or click in the chart. It moves only when the month chosen in the header lies outside it.
 
@@ -103,7 +103,7 @@ The following rules keep the rows from counting an amount twice:
 
 ## Empty states
 
-Without any recorded balance, the page explains that net worth adds up balances and fixed-term deposits, and offers **Open balances**. A period without recorded balances shows **No balances are recorded for this period.**
+Without any recorded balance or fixed-term deposit, the page explains that net worth adds up both, and offers **Open balances**.
 
 ## Known limits
 

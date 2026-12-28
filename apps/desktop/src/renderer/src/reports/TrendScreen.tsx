@@ -12,7 +12,8 @@ import { formatEuro } from './format';
 import { useReport } from './useReport';
 import { WealthChart, WealthKindSwitch, WealthLegend } from './WealthChart';
 import { categoryOptions, flowAndRateOptions, trendRange, type TrendPreset } from './trendModel';
-import type { WealthKind } from './wealthModel';
+import { fillRange, type WealthKind } from './wealthModel';
+import { currentMonth } from '../ledger/shortcuts';
 
 const CHART_HEIGHT = 260;
 const PRESETS: TrendPreset[] = ['12', '24', 'year'];
@@ -54,10 +55,11 @@ function Totals({ report }: { report: TrendReport }) {
   );
 }
 
-export function TrendScreen({ api, ledger, month, kind, onKind }: {
+export function TrendScreen({ api, ledger, month, setMonth, kind, onKind }: {
   api: ReportsApi;
   ledger: LedgerApi;
   month: string;
+  setMonth(month: string): void;
   kind: WealthKind;
   onKind(kind: WealthKind): void;
 }) {
@@ -67,7 +69,14 @@ export function TrendScreen({ api, ledger, month, kind, onKind }: {
   const [accountId, setAccountId] = useState<number | null>(null);
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [table, setTable] = useState(false);
-  const { from, to } = useMemo(() => trendRange(preset, month), [preset, month]);
+  // Ein im Diagramm gewählter Monat lässt den Zeitraum stehen; die Kopfzeile verschiebt ihn wie bisher.
+  const [pin, setPin] = useState<{ month: string; end: string } | null>(null);
+  const end = pin !== null && pin.month === month ? pin.end : month;
+  const { from, to } = useMemo(() => trendRange(preset, end), [preset, end]);
+  const pick = (picked: string) => {
+    setPin({ month: picked, end });
+    setMonth(picked);
+  };
 
   const accounts = useReport(() => ledger.accounts(), [ledger]);
   const categories = useReport(() => ledger.categories(), [ledger]);
@@ -87,7 +96,10 @@ export function TrendScreen({ api, ledger, month, kind, onKind }: {
     () => (filtered ? Promise.resolve(null) : api.wealth({ from, to })),
     [api, from, to, filtered],
   );
-  const wealthPoints = wealth.data?.points ?? [];
+  const today = currentMonth();
+  const known = wealth.data?.points ?? [];
+  // Ohne jeden Stand entfällt das Diagramm, sonst zeigt es jeden Monat des Zeitraums.
+  const wealthPoints = wealth.data?.recorded ? fillRange(known, from, to, today) : [];
 
   const showRate = categoryId === null;
   const charts = useMemo(
@@ -117,7 +129,7 @@ export function TrendScreen({ api, ledger, month, kind, onKind }: {
         <WealthKindSwitch kind={kind} onKind={onKind} table={table} onTable={setTable} />
       </div>
       <div className="trend-wealth-plot">
-        <WealthChart points={wealthPoints} kind={kind} table={table} selected={month} tooltip />
+        <WealthChart points={wealthPoints} kind={kind} table={table} selected={month} onPick={pick} tooltip />
       </div>
     </section>
   ) : null;
@@ -129,7 +141,10 @@ export function TrendScreen({ api, ledger, month, kind, onKind }: {
           label={t('trend.range')}
           value={preset}
           choices={PRESETS.map((p) => ({ value: p, label: t(`trend.preset.${p}`) }))}
-          onChange={setPreset}
+          onChange={(p) => {
+            setPreset(p);
+            setPin(null);
+          }}
         />
         <SelectMenu<number | 'all'>
           label={t('trend.account')}

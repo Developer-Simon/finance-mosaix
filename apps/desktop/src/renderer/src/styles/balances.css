@@ -84,6 +84,9 @@
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .balances.intro .balances-stats { animation: rise 320ms var(--ease-out) backwards; }
 .balances.intro .balances-card { animation: rise 340ms var(--ease-out) 60ms backwards; }
+.balances.intro .balances-table tbody { animation: rise 280ms var(--ease-out) calc(100ms + var(--i, 0) * 45ms) backwards; }
+.balances.intro .stat-bar i { animation: stat-fill 500ms var(--ease-out) 100ms backwards; }
+@keyframes stat-fill { from { transform: scaleX(0); } }
 /* Während des Monatswechsels bleibt der alte Stand unverändert sichtbar (kein Flackern), ist aber nicht bedienbar */
 .balances.stale { pointer-events: none; }
 
@@ -204,7 +207,7 @@
   .balances-account-fields { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .balances.intro .balances-stats .stat, .balances.intro .balances-card, .dlg-row, .balances-account { animation: none; }
+  .balances.intro .balances-stats .stat, .balances.intro .balances-card, .balances.intro .balances-table tbody, .balances.intro .stat-bar i, .dlg-row, .balances-account { animation: none; }
   .acct-edit { transition: none; }
   .stat-bar i { transition: none; }
 }

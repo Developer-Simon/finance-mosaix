@@ -202,11 +202,11 @@ test('the period starts with the first balance and never reaches into the future
   stand(giro, '2026-03', -5_000);
   expect(report('2026-01', '2026-12').points.map((p) => p.month)).toEqual(['2026-03', '2026-04', '2026-05', '2026-06']);
   expect(report('2026-01', '2026-12').points[0]!.cashCents).toBe(-5_000);
-  expect(report('2026-07', '2026-12')).toEqual({ points: [], change: null });
+  expect(report('2026-07', '2026-12')).toMatchObject({ points: [], change: null });
 });
 
 test('without balances the report starts with the first deposit, an empty book has no points', () => {
-  expect(report('2026-01', '2026-12')).toEqual({ points: [], change: null });
+  expect(report('2026-01', '2026-12')).toMatchObject({ points: [], change: null });
   deposit(1, TERMS);
   expect(report('2026-01', '2026-12').points[0]).toMatchObject({ month: '2026-02', cashCents: 0, depositCents: 1_000_000 });
 });

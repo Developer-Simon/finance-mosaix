@@ -164,6 +164,9 @@
   @keyframes wealth-rise { from { opacity: 0; } }
 }
 
+/* Zeilen nacheinander, nach den Karten. */
+.wealth-page.intro .wealth-ln { animation: wealth-rise 280ms var(--ease-out) calc(120ms + var(--i, 0) * 40ms) backwards; }
+
 /* Klassen aus dem Entwurf, nur innerhalb der Seite. */
 .wealth-page .lab { font-size: 12px; font-weight: 500; letter-spacing: 0.005em; color: var(--text-2); }
 .wealth-page .num { font-variant-numeric: tabular-nums; white-space: nowrap; }

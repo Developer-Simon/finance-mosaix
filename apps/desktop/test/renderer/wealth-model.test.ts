@@ -4,6 +4,7 @@ import { expect, test } from 'vitest';
 import type { Palette } from '../../src/renderer/src/reports/chartTheme';
 import {
   changeRows,
+  fillRange,
   indexAt,
   reachMonths,
   selectedPoint,
@@ -109,4 +110,14 @@ test('beyond twelve months every other label shows, the selected one always', ()
   expect(shown).toContain(23);
   expect(shown).not.toContain(3);
   expect(shown).not.toContain(5);
+});
+
+test('the period is filled with zeros before the first stand and with future months', () => {
+  const filled = fillRange([pt('2026-03', 1, 0, 0)], '2026-01', '2026-05', '2026-03');
+  expect(filled.map((p) => [p.month, p.cashCents, p.empty ?? false, p.future ?? false])).toEqual([
+    ['2026-01', 0, true, false], ['2026-02', 0, true, false], ['2026-03', 1, false, false],
+    ['2026-04', 0, true, true], ['2026-05', 0, true, true],
+  ]);
+  const bars = byId(wealthOption(filled, 'bars', palette, '2026-03', wealthScale(filled)));
+  expect(bars.get('cash').data.map((d: any) => d.value)).toEqual([0, 0, 1, null, null]);
 });
