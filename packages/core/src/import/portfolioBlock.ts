@@ -28,8 +28,11 @@ export function positionKey(name: string, code: string | null): string {
   return keyOf(name) + '|' + keyOf(code ?? '');
 }
 
+// `cell.text` wirft bei verbundenen Zellen, deren erste Zelle leer ist.
+const cellText = (cell: { value: unknown; readonly text: string }): string => (cell.value === null || cell.value === undefined ? '' : cell.text);
+
 function textAt(ws: Worksheet, row: number, col: number): string {
-  return ws.getCell(row, col).text;
+  return cellText(ws.getCell(row, col));
 }
 
 /** Erste Zeile von `from` bis `to`, in der eine Zelle eine der Marken trägt. */
@@ -78,7 +81,7 @@ function readNumber(ws: Worksheet, row: number, col: number): NumberCell {
     const stored = typeof f.result === 'number' ? f.result : (cell as unknown as { result?: unknown }).result;
     return { value: typeof stored === 'number' ? stored : null, invalid: false };
   }
-  const text = cell.text.trim();
+  const text = cellText(cell).trim();
   if (text === '') return { value: null, invalid: false };
   const value = decimalOf(text);
   return value === null ? { value: null, invalid: true } : { value, invalid: false };
