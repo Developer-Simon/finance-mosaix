@@ -51,7 +51,7 @@ Synthetische Beispiele erzeugt `node scripts/pdf-anonymize/make-sample.ts` unter
 
 ## Synthetische Fixtures
 
-Die committeten Testfixtures unter `packages/core/test/fixtures/statements/` (`comdirect/`, `trade-republic/`, `scalable/`) stammen **nicht** aus echten Auszügen. Sie werden vollständig aus erfundenen Daten erzeugt (`synthetic/*.ts`), mit Platzhaltern wie „Beispiel GmbH“, „Erika Mustermann“ und Testreferenzen `TEST…`.
+Die committeten Testfixtures unter `packages/core/test/fixtures/statements/` (`comdirect/`, `trade-republic/`, `scalable/`, `raisin/`) stammen **nicht** aus echten Auszügen. Sie werden vollständig aus erfundenen Daten erzeugt (`synthetic/*.ts`), mit Platzhaltern wie „Beispiel GmbH“, „Erika Mustermann“ und Testreferenzen `TEST…`.
 
 Neu erzeugen, vom Repo-Root aus:
 
@@ -62,7 +62,7 @@ node scripts/pdf-anonymize/synthetic/make-fixtures.ts [--out <ordner>] [--name "
 - `--out`: Ausgabeordner, Standard `packages/core/test/fixtures/statements`. Der Ordner muss nicht git-ignoriert sein, die Fixtures werden committet.
 - `--name`: prüft die erzeugten Seiten mit dem Leak-Check auf diesen Namen (kann mehrfach angegeben werden). Bei einem Fund Exit-Code `2` und es wird nichts geschrieben.
 - Pro Fixture entstehen `<pfad>.pdf`, `<pfad>.items.json` und `<pfad>.layout.txt`. Der Lauf ist deterministisch: zweimal ausgeführt ändert sich kein Byte.
-- Insgesamt 14 Fixtures: comdirect März (`ok`, `truncated`, `balance-error`), comdirect April und Mai (`ok`), Trade Republic und Scalable je drei Varianten pro Dokumenttyp.
+- Insgesamt 18 Fixtures: comdirect März (`ok`, `truncated`, `balance-error`), comdirect April und Mai (`ok`), Trade Republic und Scalable je drei Varianten pro Dokumenttyp, Raisin Einlagebestätigungen (`einlage-60-ok`, `einlage-60-truncated`, `einlage-60-term-mismatch`, `einlage-12-ok`).
 
 Varianten:
 

@@ -126,7 +126,7 @@ test('rejections and server output carry no document content', async () => {
   for (const res of [bad, rejected]) {
     expect(res.body).not.toContain(iban);
     expect(res.body).not.toContain(name);
-    expect(Object.keys(res.json()).sort()).toEqual(['accepted', 'accounts', 'draft', 'fileName', 'rejection']);
+    expect(Object.keys(res.json()).sort()).toEqual(['accepted', 'accounts', 'confirmation', 'draft', 'fileName', 'rejection']);
   }
   expect(rejected.json().rejection).toEqual({ reason: 'not_pdf', page: null, line: null });
   expect(JSON.stringify(logs)).not.toContain(iban);
@@ -377,4 +377,148 @@ test('the preview answers with group suggestions', async () => {
   expect(groups).toHaveLength(1);
   expect(groups[0]).toMatchObject({ month: '2025-04', sourceMonth: '2025-03', text: 'Sammelbuchung', sumCents: 125000 });
   expect(groups[0]!.keys).toHaveLength(2);
+});
+
+// Einlagebestätigungen (Raisin) im selben Import wie Auszüge.
+const RAISIN = path.join(__dirname, '../../core/test/fixtures/statements/raisin');
+const confirmationPdf = (name: string) => fs.readFileSync(path.join(RAISIN, name));
+const CONFIRMATION_BASE = (id: string, importId: string) => `/api/books/${id}/statement-imports/${importId}`;
+
+test('confirmations go next to statements and never into the statement list', async () => {
+  const app = await make();
+  const id = await book(app);
+  const importId = await start(app, id);
+  const base = CONFIRMATION_BASE(id, importId);
+  const statement = (await upload(app, id, importId, pdf('finanzreport-2025-03-ok.pdf'), 'maerz.pdf')).json();
+  const first = (await upload(app, id, importId, confirmationPdf('einlage-60-ok.pdf'), 'einlage-60.pdf')).json();
+  const second = (await upload(app, id, importId, confirmationPdf('einlage-12-ok.pdf'), 'einlage-12.pdf')).json();
+  expect(first).toMatchObject({ accepted: true, accounts: [], rejection: null, draft: null, confirmation: { bank: 'Beispiel Bank', principalCents: 2_500_000 } });
+  expect(first.confirmation.key).toEqual(expect.any(String));
+  expect(second.confirmation.key).not.toBe(first.confirmation.key);
+  expect(statement.confirmation).toBeNull();
+
+  // Der Auszug allein bestimmt Konten, Vorschau und Löschindex.
+  const accounts = (await req(app, 'GET', `${base}/accounts`)).json() as { iban: string }[];
+  expect(accounts.map((a) => a.iban).sort()).toEqual(statement.accounts.map((a: { iban: string }) => a.iban).sort());
+  const preview = (await req(app, 'POST', `${base}/preview`, { accounts: await choicesFor(app, id, importId) })).json();
+  expect(preview.statements).toHaveLength(2);
+
+  expect((await req(app, 'DELETE', `${base}/files/0`)).statusCode).toBe(204);
+  const plan = (await req(app, 'GET', `${base}/confirmations`)).json();
+  expect(plan.items).toHaveLength(2);
+});
+
+test('the same confirmation twice is one entry', async () => {
+  const app = await make();
+  const id = await book(app);
+  const importId = await start(app, id);
+  const once = (await upload(app, id, importId, confirmationPdf('einlage-60-ok.pdf'), 'a.pdf')).json();
+  const twice = (await upload(app, id, importId, confirmationPdf('einlage-60-ok.pdf'), 'a.pdf')).json();
+  expect(twice).toEqual(once);
+  expect((await req(app, 'GET', `${CONFIRMATION_BASE(id, importId)}/confirmations`)).json().items).toHaveLength(1);
+});
+
+test('one confirmation commits as a deposit and undo removes it', async () => {
+  const app = await make();
+  const id = await book(app);
+  const importId = await start(app, id);
+  const base = CONFIRMATION_BASE(id, importId);
+  const up = (await upload(app, id, importId, confirmationPdf('einlage-60-ok.pdf'), 'einlage-60.pdf')).json();
+  const decisions = { [up.confirmation.key]: { as: 'new', name: 'Beispiel Bank 60 Monate', mode: 'end' } };
+
+  const done = await req(app, 'POST', `${base}/commit`, { accounts: {}, decisions: {}, confirmations: decisions });
+  expect(done.statusCode, done.body).toBe(200);
+  expect(done.json()).toMatchObject({ deposits: 1 });
+  expect(JSON.stringify((await req(app, 'GET', `/api/books/${id}/deposits?month=2025-12`)).json())).toContain('Beispiel Bank 60 Monate');
+  expect((await req(app, 'POST', `/api/books/${id}/undo`)).statusCode).toBe(200);
+  expect(JSON.stringify((await req(app, 'GET', `/api/books/${id}/deposits?month=2025-12`)).json())).not.toContain('Beispiel Bank 60 Monate');
+});
+
+test('a commit without the confirmation decisions answers 409 and writes nothing', async () => {
+  const app = await make();
+  const id = await book(app);
+  const importId = await start(app, id);
+  await upload(app, id, importId, confirmationPdf('einlage-60-ok.pdf'), 'einlage-60.pdf');
+  const done = await req(app, 'POST', `${CONFIRMATION_BASE(id, importId)}/commit`, { accounts: {}, decisions: {} });
+  expect(done.statusCode).toBe(409);
+  expect(JSON.stringify((await req(app, 'GET', `/api/books/${id}/deposits?month=2025-12`)).json())).not.toContain('Beispiel Bank');
+});
+
+test('check reports a differing fill, and the commit with it answers 409', async () => {
+  const app = await make();
+  const id = await book(app);
+  const importId = await start(app, id);
+  const base = CONFIRMATION_BASE(id, importId);
+  const up = (await upload(app, id, importId, confirmationPdf('einlage-60-ok.pdf'), 'einlage-60.pdf')).json();
+  const key = up.confirmation.key as string;
+  // Ein bestehendes Festgeld mit anderen Vertragsdaten als Ziel.
+  const target = await req(app, 'POST', `/api/books/${id}/deposits`, {
+    name: 'Festgeld Alt',
+    terms: { principalCents: 1_000_000, rateMilli: 2000, start: '2024-01-01', months: 12, mode: 'end' },
+  });
+  expect(target.statusCode, target.body).toBe(201);
+  const depositId = target.json().id as number;
+  const decisions = { [key]: { as: 'fill', depositId, mode: 'end' } };
+
+  const check = await req(app, 'POST', `${base}/confirmations/check`, { decisions });
+  expect(check.statusCode, check.body).toBe(200);
+  expect(check.json().problems).toEqual([{ key, reason: 'differs' }]);
+  const done = await req(app, 'POST', `${base}/commit`, { accounts: {}, decisions: {}, confirmations: decisions });
+  expect(done.statusCode).toBe(409);
+});
+
+test('a confirmation can be removed by its key, an unknown key answers 404', async () => {
+  const app = await make();
+  const id = await book(app);
+  const importId = await start(app, id);
+  const base = CONFIRMATION_BASE(id, importId);
+  const up = (await upload(app, id, importId, confirmationPdf('einlage-60-ok.pdf'), 'einlage-60.pdf')).json();
+  expect((await req(app, 'DELETE', `${base}/confirmations/${up.confirmation.key}`)).statusCode).toBe(204);
+  expect((await req(app, 'DELETE', `${base}/confirmations/${up.confirmation.key}`)).statusCode).toBe(404);
+  expect((await req(app, 'GET', `${base}/confirmations`)).json().items).toEqual([]);
+});
+
+test('statements and confirmations together count against one limit of 24 files', async () => {
+  const app = await make();
+  const id = await book(app);
+  const importId = await start(app, id);
+  const statement = await upload(app, id, importId, pdf('finanzreport-2025-03-ok.pdf'), 'maerz.pdf');
+  expect(statement.statusCode).toBe(200);
+  for (let i = 0; i < 23; i++) {
+    const body = Buffer.concat([confirmationPdf('einlage-60-ok.pdf'), Buffer.from(String(i))]);
+    await upload(app, id, importId, body, `c${i}.pdf`);
+  }
+  const over = await upload(app, id, importId, confirmationPdf('einlage-12-ok.pdf'), 'zuviel.pdf');
+  expect(over.statusCode).toBe(400);
+  expect(over.json().message).toBe('Es sind höchstens 24 Dateien je Import erlaubt.');
+});
+
+test('personal data of a confirmation reaches neither answers nor the book', async () => {
+  const registry = new BookRegistry(dataDir);
+  const app = await make({ registry });
+  const id = await book(app);
+  const importId = await start(app, id);
+  const base = CONFIRMATION_BASE(id, importId);
+  const seen: string[] = [];
+  const track = async (promise: Promise<{ body: string; json: () => unknown }>) => {
+    const res = await promise;
+    seen.push(res.body);
+    return res;
+  };
+  const up = (await track(upload(app, id, importId, confirmationPdf('einlage-60-ok.pdf'), 'einlage-60.pdf'))).json() as { confirmation: { key: string } };
+  await track(req(app, 'GET', `${base}/confirmations`));
+  const decisions = { [up.confirmation.key]: { as: 'new', name: 'Beispiel Bank 60 Monate', mode: 'end' } };
+  await track(req(app, 'POST', `${base}/confirmations/check`, { decisions }));
+  await track(req(app, 'POST', `${base}/commit`, { accounts: {}, decisions: {}, confirmations: decisions }));
+
+  const { db } = registry.get(id);
+  const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => t.name);
+  const stored = tables.map((t) => JSON.stringify(db.prepare(`SELECT * FROM "${t}"`).all())).join('\n');
+  for (const secret of ['Mustermann', '01.02.1980', '1980-02-01', 'BAC_', '0000024680', 'Beispielallee']) {
+    expect(seen.join('\n')).not.toContain(secret);
+    expect(stored).not.toContain(secret);
+  }
+  expect(seen.join('\n')).not.toContain('FDA_');
+  expect(stored).toContain('FDA_111_222_333_444');
+  expect(db.prepare('SELECT COUNT(*) AS n FROM import_files').get()).toEqual({ n: 0 });
 });

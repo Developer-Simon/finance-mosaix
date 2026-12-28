@@ -5,7 +5,7 @@ import { addDays, creditsOf, maturityOf, monthOf, standAt, standBefore } from '.
 import { assertTerms, getDeposit, nextDepositId } from './store';
 import type { DepositData, DepositOp, DepositRole, DepositTerms } from './types';
 
-export interface SplitPart { name: string; terms: DepositTerms }
+export interface SplitPart { name: string; terms: DepositTerms; contractRef?: string }
 export interface SplitInput { month: string; parts: SplitPart[]; keepRest: boolean }
 export interface SplitBooking { transactionId: number; role: DepositRole; date: string; text: string; cents: number; shares: number[] }   // shares: je Teil, bei keepRest zuletzt der Rest; 0 = nicht verknüpfen
 export interface SplitPreview { standCents: number; partsCents: number; restCents: number; deviations: { month: string; oldCents: number; newCents: number }[]; bookings: SplitBooking[] }
@@ -185,7 +185,7 @@ export function splitOps(db: Db, depositId: number, input: SplitInput & { shares
 
   const ops: DepositOp[] = [{ type: 'deleteDeposit', depositId }];
   input.parts.forEach((part, i) => {
-    ops.push({ type: 'saveDeposit', depositId: ids[i]!, name: part.name, terms: part.terms, closedOn: plan.closes[i]! });
+    ops.push({ type: 'saveDeposit', depositId: ids[i]!, name: part.name, terms: part.terms, closedOn: plan.closes[i]!, contractRef: part.contractRef });
   });
   if (plan.keepRest) ops.push({ type: 'saveDeposit', depositId: restId, name: old.deposit.name, terms: null, closedOn: old.deposit.closedOn });
   for (const [month, cents] of plan.restStands) {

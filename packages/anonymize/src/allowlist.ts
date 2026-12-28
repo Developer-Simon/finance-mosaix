@@ -13,6 +13,12 @@ incoming outgoing card payment transfer interest page booking value from total
 buchung beschreibung zusammenfassung typ erstellt am wertpapiere umsatzübersicht zahlungseingang zahlungsausgang
 januar februar märz april mai juni juli august september oktober november dezember
 jan feb mär apr jun jul aug sep sept okt nov dez
+raisin weltsparen einlagebestätigung einlagenbestätigung einlage anlage anlagebetrag anlagebeginn anlageende
+einlagebetrag anlagekonto festgeld festgeldanlage festgeldkonto termingeld partnerbank anlagebank
+laufzeit monat monate monaten jahr jahre jahren zinssatz zinsbetrag zinsertrag zinszahlung zinsgutschrift
+nominalzins effektivzins jährlich fällig fälligkeit fälligkeitsdatum rückzahlung rückzahlungsbetrag
+beginn start term maturity deposit confirmation principal rate month months year years day days tag tage tagen
+startdatum enddatum verlängerung währung kontonummer kontoinhaber geburtsdatum vertragsnummer
 `;
 
 export const BASE_ALLOW: readonly string[] = BASE_TEXT.split(/\s+/).filter((w) => w.length > 0);

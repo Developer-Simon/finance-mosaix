@@ -272,7 +272,7 @@ describe('Seitenblatt: Ende und Löschen', () => {
     const dialog = within(screen.getByRole('dialog'));
     expect((dialog.getByLabelText('Bezeichnung') as HTMLInputElement).value).toBe('Südbank 2');
     expect((dialog.getByLabelText('Betrag in €') as HTMLInputElement).value).toContain('15.420');
-    expect((dialog.getByLabelText('Beginn') as HTMLInputElement).value).toBe('2026-12-16');
+    expect((dialog.getByLabelText('Beginn') as HTMLInputElement).value).toBe('16.12.2026');
   });
 
   test('„Als beendet markieren …“ fragt nach dem Datum, belegt mit heute, und schickt closedOn', async () => {
@@ -282,7 +282,7 @@ describe('Seitenblatt: Ende und Löschen', () => {
     const s = within(await openSheet(user));
     await user.click(s.getByRole('button', { name: 'Als beendet markieren …' }));
     const dialog = within(screen.getByRole('dialog', { name: 'Als beendet markieren …' }));
-    expect((dialog.getByLabelText('Beendet am') as HTMLInputElement).value).toBe('2026-12-23');
+    expect((dialog.getByLabelText('Beendet am') as HTMLInputElement).value).toBe('23.12.2026');
     await user.click(dialog.getByRole('button', { name: 'Speichern' }));
     expect(api.update).toHaveBeenCalledWith(1, { name: 'Südbank', terms: TERMS, closedOn: '2026-12-23' });
   });
@@ -295,7 +295,7 @@ describe('Seitenblatt: Ende und Löschen', () => {
     const s = within(await openSheet(user));
     await user.click(s.getByRole('button', { name: 'Als beendet markieren …' }));
     const dialog = within(screen.getByRole('dialog', { name: 'Als beendet markieren …' }));
-    expect((dialog.getByLabelText('Beendet am') as HTMLInputElement).value).toBe('2026-12-16');
+    expect((dialog.getByLabelText('Beendet am') as HTMLInputElement).value).toBe('16.12.2026');
   });
 
   test('von Hand beendet: „Ende aufheben“ schickt closedOn null', async () => {

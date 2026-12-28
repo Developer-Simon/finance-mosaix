@@ -13,11 +13,16 @@ import type { BookingRef, LedgerOp, SourceRef, StateOp, StatementInput, Statemen
 import { dropIgnored, proposeStatementAccounts, type AccountChoices, type ResolvedChoices, type LedgerTarget, type StatementFile } from './accounts.ts';
 import { groupCheck, rowPart, type StatementGroup } from './groups.ts';
 import { monthStands, planStatements, type BookingChoice, type RowDecision, type StatementRow } from './plan.ts';
+import { confirmationOps, type ConfirmationDecisions, type ConfirmationFile } from './confirmations.ts';
 
 export type { RowDecision };
-export interface StatementCommitRequest { files: StatementFile[]; accounts: AccountChoices; decisions: Record<string, RowDecision>; groups?: StatementGroup[] }
+export interface StatementCommitRequest {
+  files: StatementFile[]; accounts: AccountChoices; decisions: Record<string, RowDecision>; groups?: StatementGroup[];
+  confirmations?: { files: ConfirmationFile[]; decisions: ConfirmationDecisions };
+}
 export interface StatementCommitResult {
   created: number; linked: number; skipped: number; pairs: number; balances: number; conflicts: number;
+  deposits: number;                                   // übernommene Bestätigungen (Festgelder neu, ergänzt oder aufgeteilt)
   needsSplit: boolean; month: string | null;          // letzter Monat mit Umsatz oder Stand
   backupFile: string; canUndo: boolean; canRedo: boolean;
 }
@@ -127,6 +132,11 @@ export function commitStatements(db: Db, history: LedgerHistory, backup: () => s
   // Übertragskategorie nur, wenn eine neue Buchung oder eine gespeicherte Paarhälfte sie braucht. Gruppenzeilen zählen nicht mit.
   const needsTransfer = pairKeys.length > 0 || rows.some(({ row }) => choiceOf.get(row.key) === 'new'
     && !groupByKey.has(row.key) && decisionOf(row.key).categoryId === undefined && (row.ownTransfer || paired(row.key)));
+
+  // Bestätigungen werden vor der Sicherung geprüft und in Operationen übersetzt; sie werfen bei Problemen, bevor etwas geschrieben wird.
+  const confirmed = request.confirmations
+    ? confirmationOps(db, request.confirmations.files, request.confirmations.decisions)
+    : { ops: [], count: 0 };
 
   // 2. Sicherung vor jedem Schreiben.
   const backupFile = backup();
@@ -359,7 +369,8 @@ export function commitStatements(db: Db, history: LedgerHistory, backup: () => s
   ].sort();
   const month = months.length > 0 ? months[months.length - 1]! : null;
 
-  const result = history.apply([...ops, ...stateOps]);
+  // Auszüge und Bestätigungen zusammen in einem Batch: ein Undo-Schritt.
+  const result = history.apply([...ops, ...stateOps, ...confirmed.ops]);
   return {
     created: result.created.length,
     linked,
@@ -367,6 +378,7 @@ export function commitStatements(db: Db, history: LedgerHistory, backup: () => s
     pairs: pairKeys.length,
     balances,
     conflicts,
+    deposits: confirmed.count,
     needsSplit: month !== null && balanceReport(db, month).needsSplit,
     month,
     backupFile,

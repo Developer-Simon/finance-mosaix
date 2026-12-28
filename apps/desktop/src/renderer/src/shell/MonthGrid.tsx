@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { getLocale, t } from '../i18n';
 
 export const toMonthKey = (year: number, mon: number) => `${year}-${String(mon).padStart(2, '0')}`;
@@ -23,6 +23,8 @@ export function MonthGrid({ month, filled, onPick, autoFocus = false }: {
   // Nur nach Öffnen und Pfeiltasten im Raster springt der Fokus, nicht beim Blättern mit ‹ ›.
   const focusPending = useRef(autoFocus);
   const year = parseMonth(focused)[0];
+  // Richtung des letzten Jahreswechsels mit der Maus; 0: per Tastatur, ohne Bewegung.
+  const [slide, setSlide] = useState(0);
 
   useEffect(() => {
     if (!focusPending.current) return;
@@ -36,6 +38,7 @@ export function MonthGrid({ month, filled, onPick, autoFocus = false }: {
     const [y, m] = parseMonth(focused);
     const total = y * 12 + (m - 1) + delta;
     focusPending.current = true;
+    setSlide(0);
     setFocused(toMonthKey(Math.floor(total / 12), (total % 12) + 1));
   };
 
@@ -47,16 +50,25 @@ export function MonthGrid({ month, filled, onPick, autoFocus = false }: {
     move(step);
   };
 
-  const stepYear = (delta: number) => setFocused(toMonthKey(year + delta, parseMonth(focused)[1]));
+  const stepYear = (delta: number, byKey: boolean) => {
+    setSlide(byKey ? 0 : delta);
+    setFocused(toMonthKey(year + delta, parseMonth(focused)[1]));
+  };
 
   return (
     <>
-      <div className="year-row">
-        <button type="button" className="btn" aria-label={t('month.prevYear')} onClick={() => stepYear(-1)}>‹</button>
+      <div className="date-head">
+        <button type="button" className="date-nav" aria-label={t('month.prevYear')} onClick={(e) => stepYear(-1, e.detail === 0)}>‹</button>
         <span aria-live="polite">{year}</span>
-        <button type="button" className="btn" aria-label={t('month.nextYear')} onClick={() => stepYear(1)}>›</button>
+        <button type="button" className="date-nav" aria-label={t('month.nextYear')} onClick={(e) => stepYear(1, e.detail === 0)}>›</button>
       </div>
-      <div className="month-grid" ref={grid} onKeyDown={onGridKey}>
+      <div
+        key={year}
+        className={`month-grid${slide === 0 ? '' : ' slide'}`}
+        style={{ '--from': `${slide * 14}px` } as CSSProperties}
+        ref={grid}
+        onKeyDown={onGridKey}
+      >
         {Array.from({ length: 12 }, (_, i) => toMonthKey(year, i + 1)).map((key) => {
           const full = formatMonth(key, { month: 'long', year: 'numeric' });
           const hasData = filled.has(key);

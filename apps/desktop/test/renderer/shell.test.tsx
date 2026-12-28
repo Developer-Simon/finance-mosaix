@@ -36,6 +36,8 @@ test('the import screen has two tabs and keeps the state of each', async () => {
       accepted: true,
       accounts: [{ iban: 'DE00', name: 'Girokonto', from: '2026-01-01', to: '2026-01-31', lines: 3 }],
       rejection: null,
+      draft: null,
+      confirmation: null,
     })),
     removeFile: vi.fn(async () => {}),
   };

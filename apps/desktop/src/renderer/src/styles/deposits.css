@@ -282,3 +282,6 @@ p.dep-split-total.num { font-size: 14px; font-weight: 600; }
 .dep-share { display: grid; gap: 8px; margin-top: 8px; }
 .dep-share .dep-share-field { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; color: var(--text); }
 .dep-share .dep-share-field input { width: 9em; text-align: right; }
+
+.dep-form .dep-split-row .date-box { background: var(--surface); box-shadow: 0 0 0 1px var(--line-strong); }
+.dep-form .dep-split-row .date-box:focus-within { box-shadow: 0 0 0 2px var(--accent); }

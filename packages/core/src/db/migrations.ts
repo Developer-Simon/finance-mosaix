@@ -14,6 +14,7 @@ import { DEPOSIT_STAND_KIND_SQL } from './schema/010-deposit-stand-kind';
 import { DEPOSIT_SAVING_SQL } from './schema/011-deposit-saving';
 import { DEPOSIT_SPLIT_SQL } from './schema/012-deposit-split';
 import { INTEREST_SQL } from './schema/013-interest';
+import { DEPOSIT_CONTRACT_REF_SQL } from './schema/014-deposit-contract-ref';
 
 export interface Migration { version: number; sql: string }
 
@@ -33,6 +34,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 11, sql: DEPOSIT_SAVING_SQL },
   { version: 12, sql: DEPOSIT_SPLIT_SQL },
   { version: 13, sql: INTEREST_SQL },
+  { version: 14, sql: DEPOSIT_CONTRACT_REF_SQL },
 ];
 
 export const LATEST_SCHEMA_VERSION = Math.max(...MIGRATIONS.map((m) => m.version));

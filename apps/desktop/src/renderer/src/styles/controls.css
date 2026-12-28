@@ -81,6 +81,8 @@
 .select-menu.fill .select-trigger { width:100%; box-sizing:border-box; justify-content:space-between; }
 .select-menu.fill .select-trigger > .select-value { flex:1; text-align:left; }
 .select-list { z-index:80; }
+.select-list li.select-group { padding:8px 10px 3px 24px; font-size:11px; font-weight:600; color:var(--text-2); }
+.select-list li.select-group ~ li[role="option"] { padding-left:14px; }
 @media (hover: hover) and (pointer: fine) {
   .select-trigger { transition: transform 100ms var(--ease-out), box-shadow 150ms ease; }
   .select-trigger:hover { box-shadow:0 0 0 1px var(--accent), 0 1px 2px rgba(0,0,0,.06); }
@@ -89,17 +91,18 @@
 .month-picker { position:relative; }
 .month-trigger { min-width:128px; text-align:center; font-weight:600; font-variant-numeric:tabular-nums; }
 .month-nav .month-picker .month-trigger { font-size:13px; padding:4px 10px; }
-.month-popover { background:var(--surface); backdrop-filter:none; left:50%; translate:-50% 0; width:248px; padding:10px; font-weight:500; }
-.year-row { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; font-weight:600;
-  font-variant-numeric:tabular-nums; }
+.month-popover { overflow:hidden; background:var(--surface); backdrop-filter:none; left:50%; translate:-50% 0; width:248px; padding:10px; font-weight:500; }
 .month-grid { display:grid; grid-template-columns: repeat(3, 1fr); gap:4px; }
-.month-grid button { all:unset; position:relative; padding:8px 0 11px; text-align:center; border-radius:8px; cursor:default;
+.month-grid.slide { transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out); }
+@starting-style { .month-grid.slide { opacity:0; transform:translateX(var(--from)); } }
+.month-grid button { all:unset; position:relative; transition: transform 100ms var(--ease-out); padding:8px 0 11px; text-align:center; border-radius:8px; cursor:default;
   color:var(--text-2); }
 .month-grid button.filled { color:var(--text); font-weight:600; }
 .month-grid button.filled::after, .month-legend .dot { content:""; width:5px; height:5px; border-radius:50%; background:var(--accent); }
 .month-grid button.filled::after { position:absolute; bottom:4px; left:calc(50% - 2.5px); }
 .month-grid button[aria-current="date"] { background:var(--accent); color:#fff; }
 .month-grid button[aria-current="date"]::after { background:#fff; }
+.month-grid button:active { transform:scale(.96); }
 .month-grid button:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 .month-legend { display:flex; align-items:center; gap:6px; margin:8px 2px 0; font-size:11px; font-weight:400; color:var(--text-2); }
 .month-legend .dot { display:inline-block; }
@@ -118,4 +121,51 @@
 }
 @media (prefers-contrast: more) {
   .float { backdrop-filter:none; background:var(--surface); border:1px solid var(--line-strong); }
+}
+
+/* Datumsfeld (ui/DateField.tsx) */
+.date-field { display:grid; gap:4px; align-content:start; font-size:12px; color:var(--text-2); }
+.date-box { display:flex; align-items:center; border-radius:9px; background:var(--bg); }
+.date-box:focus-within { box-shadow:0 0 0 2px var(--accent); }
+.date-box:has(input[aria-invalid="true"]) { box-shadow:0 0 0 2px var(--danger); }
+.date-box input { flex:1; min-width:0; font:inherit; font-size:13px; font-variant-numeric:tabular-nums; color:var(--text);
+  padding:7px 4px 7px 10px; border:0; background:none; outline:none; }
+.date-open { all:unset; display:grid; place-items:center; width:28px; height:26px; margin-right:3px; border-radius:7px; cursor:default;
+  color:var(--text-2); transition: transform 100ms var(--ease-out); }
+.date-open svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.4; }
+.date-open:active { transform:scale(.94); }
+.date-open:focus-visible { outline:2px solid var(--accent); }
+.date-open[aria-expanded="true"] { color:var(--accent); background:var(--accent-soft); }
+.date-popover { z-index:80; width:252px; box-sizing:border-box; padding:10px; overflow:hidden; font-size:13px; color:var(--text); }
+.date-head { display:flex; align-items:center; gap:2px; margin-bottom:6px; }
+.date-head > span { flex:1; text-align:center; font-weight:600; letter-spacing:-0.01em; }
+.date-nav { all:unset; width:24px; height:24px; text-align:center; border-radius:7px; cursor:default; color:var(--text-2);
+  transition: transform 100ms var(--ease-out); }
+.date-nav:active { transform:scale(.92); }
+.date-nav:focus-visible { outline:2px solid var(--accent); }
+.date-week, .date-days { display:grid; grid-template-columns:repeat(7, 1fr); justify-items:center; }
+.date-week { font-size:11px; color:var(--text-3); margin-bottom:2px; }
+.date-days { grid-auto-rows:32px; height:192px; }
+.date-days.slide { transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out); }
+@starting-style { .date-days.slide { opacity:0; transform:translateX(var(--from)); } }
+.date-days button { all:unset; box-sizing:border-box; width:30px; height:30px; text-align:center; border-radius:50%; cursor:default;
+  font-variant-numeric:tabular-nums; transition: transform 100ms var(--ease-out); }
+.date-days button:active { transform:scale(.92); }
+.date-days button.today { color:var(--accent); font-weight:700; }
+.date-days button[aria-current="date"] { background:var(--accent); color:#fff; font-weight:600; }
+.date-days button:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.date-today { all:unset; display:block; margin:6px auto 0; padding:3px 10px; border-radius:7px; cursor:default; color:var(--accent); font-weight:500; }
+.date-today:focus-visible { outline:2px solid var(--accent); }
+@media (hover: hover) and (pointer: fine) {
+  .date-open:hover, .date-nav:hover, .date-today:hover, .date-days button:not([aria-current="date"]):hover { background:var(--line); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .date-open:active, .date-nav:active, .date-days button:active { transform:none; }
+  .date-days.slide { transition: opacity 150ms ease; }
+  @starting-style { .date-days.slide { transform:none; } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .month-grid button:active { transform:none; }
+  .month-grid.slide { transition: opacity 150ms ease; }
+  @starting-style { .month-grid.slide { transform:none; } }
 }

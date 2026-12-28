@@ -56,7 +56,7 @@ function takenLinksOf(plan: StatementPlan, decisions: Decisions, groups: readonl
 }
 
 /** Prüfung: links die Auszüge, rechts die Umsätze. Weiter erst, wenn nichts offen ist. */
-export function StatementReview({ plan, decisions, categories, groups, kept, onKeep, mode = 'uncategorised', onChange, onGroups, checkGroup, onBack, onNext, onAsk }: {
+export function StatementReview({ plan, decisions, categories, groups, kept, onKeep, mode = 'uncategorised', onChange, onGroups, checkGroup, blocked = false, onBack, onNext, onAsk }: {
   plan: StatementPlan;
   decisions: Decisions;
   categories: CategoryNode[];
@@ -71,6 +71,8 @@ export function StatementReview({ plan, decisions, categories, groups, kept, onK
   onGroups(next: DraftGroup[]): void;
   /** Prüft die Auswahl beim Server; ohne Sperrgrund kommen die Kandidaten für die Buchung. */
   checkGroup(keys: string[]): Promise<{ block: CombineBlock | null; candidates: BookingCandidate[] }>;
+  /** Sperrt „Weiter“, etwa solange die Bestätigungen darüber offen sind. */
+  blocked?: boolean;
   onBack(): void;
   onNext(): void;
   onAsk?: (count: number, byKey: boolean) => void;
@@ -351,7 +353,7 @@ export function StatementReview({ plan, decisions, categories, groups, kept, onK
           {open > 0 && (
             <span className="review-warn review-open"><Icon name="alert" />{t('statements.review.open', { n: open })}</span>
           )}
-          <button type="button" className="btn primary with-icon" disabled={open > 0 || busy} onClick={onNext}>
+          <button type="button" className="btn primary with-icon" disabled={open > 0 || busy || blocked} onClick={onNext}>
             {t('import.next')}<Icon name="chevron" />
           </button>
         </footer>

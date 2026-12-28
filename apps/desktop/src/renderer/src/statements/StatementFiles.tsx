@@ -3,6 +3,7 @@ import { formatCents, parseAmountInput } from '@mosaix/core/money';
 import type { DraftBalances, StatementDraft, UploadedStatement, StatementRejection } from '../api/statements';
 import { t, type MessageKey } from '../i18n';
 import { formatEuro } from '../reports/format';
+import { formatDate } from '../deposits/format';
 
 /** Ablehnungsgrund mit Seite und Zeile, nur wenn vorhanden. */
 function rejectionText(rejection: StatementRejection): string {
@@ -215,7 +216,15 @@ export function StatementFiles({ files, busy, error, onAdd, onRemove, onAcceptDr
                   </button>
                 )}
               </div>
-              {file.accepted ? (
+              {file.accepted && file.confirmation !== null ? (
+                <ul className="statement-accounts">
+                  <li>
+                    <span>{file.confirmation.bank}</span>
+                    <span className="statement-period">{formatEuro(file.confirmation.principalCents)}</span>
+                    <span className="statement-lines">{t('statements.confirmation.due', { date: formatDate(file.confirmation.maturity) })}</span>
+                  </li>
+                </ul>
+              ) : file.accepted ? (
                 <ul className="statement-accounts">
                   {file.accounts.map((account) => (
                     <li key={account.iban}>

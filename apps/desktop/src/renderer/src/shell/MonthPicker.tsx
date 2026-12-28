@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import type { ReportsApi } from '../api/reports';
 import { t, useLocale } from '../i18n';
+import { currentMonth } from '../ledger/shortcuts';
 import { Popover, useDismiss } from '../ui/Popover';
 import { formatMonth, MonthGrid } from './MonthGrid';
 
@@ -60,6 +61,16 @@ export function MonthPicker({ month, onChange, reports }: {
               close(true);
             }}
           />
+          <button
+            type="button"
+            className="date-today"
+            onClick={() => {
+              onChange(currentMonth());
+              close(true);
+            }}
+          >
+            {t('date.today')}
+          </button>
           <p className="month-legend"><span className="dot" aria-hidden="true" />{t('month.legend')}</p>
         </div>
       </Popover>

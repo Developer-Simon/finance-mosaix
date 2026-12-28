@@ -5,6 +5,7 @@ import type { DepositsApi } from '../api/deposits';
 import { DialogHead } from '../balances/DialogHead';
 import { errorText, t, useLocale } from '../i18n';
 import { formatEuro } from '../reports/format';
+import { DateField } from '../ui/DateField';
 import { Modal } from '../ui/Modal';
 import { Segmented } from '../ui/Segmented';
 import { type MenuChoice, SelectMenu } from '../ui/SelectMenu';
@@ -243,10 +244,7 @@ export function SplitDialog({ api, deposit, month, standCents, today, names, onS
                 {t('deposits.dlg.rate')}
                 <input inputMode="decimal" value={row.form.rate} onChange={(e) => update(row.id, { rate: e.target.value })} />
               </label>
-              <label>
-                {t('deposits.dlg.start')}
-                <input type="date" value={row.form.start} onChange={(e) => update(row.id, { start: e.target.value })} />
-              </label>
+              <DateField label={t('deposits.dlg.start')} value={row.form.start} onChange={(start) => update(row.id, { start })} />
               <label>
                 {t(plan ? 'deposits.dlg.monthsOptional' : 'deposits.dlg.months')}
                 <input inputMode="numeric" value={row.form.months} onChange={(e) => update(row.id, { months: e.target.value })} />

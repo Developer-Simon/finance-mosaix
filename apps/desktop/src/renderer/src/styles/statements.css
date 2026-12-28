@@ -259,6 +259,33 @@
 /* Übernehmen */
 .statement-commit .commit-tiles { margin: 4px 0; }
 
+/* Karten der Einlagebestätigungen (ConfirmationReview.tsx). */
+.confirmation-review { display: flex; flex-direction: column; gap: 12px; }
+.confirmation-title { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.confirmation-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.confirmation-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.confirmation-card.is-skipped { opacity: .6; }
+.confirmation-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.confirmation-head strong { font-weight: 600; }
+.confirmation-due, .confirmation-hint { color: var(--text-2); font-size: 13px; margin: 0; }
+.confirmation-known { margin: 0; color: var(--text-2); }
+.confirmation-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 14px; align-items: end; }
+.confirmation-fields > p { grid-column: 1 / -1; }
+.confirmation-fields .select-menu.stacked { flex-direction: column; align-items: stretch; gap: 4px; min-width: 0; }
+.confirmation-fields .select-label, .confirmation-field { font-size: 12px; color: var(--text-2); }
+.confirmation-field { display: grid; gap: 4px; min-width: 0; }
+.confirmation-fields .select-trigger, .confirmation-field input { min-height: 30px; box-sizing: border-box; font-size: 13px; }
+.confirmation-field input { font-family: inherit; color: var(--text); padding: 5px 11px; border: 0; border-radius: 8px; background: var(--surface); box-shadow: 0 0 0 1px var(--line-strong), 0 1px 2px rgba(0,0,0,.06); }
+.confirmation-field input:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--accent); }
+.confirmation-diff { width: 100%; border-collapse: collapse; font-size: 13px; }
+.confirmation-diff th, .confirmation-diff td { text-align: left; padding: 4px 12px 4px 0; border-top: 1px solid var(--line); font-weight: 400; }
+.confirmation-diff thead th { font-weight: 500; color: var(--text-2); border-top: 0; }
+.confirmation-check { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.confirmation-problem { margin: 0; color: var(--warn); font-size: 13px; }
+.confirmation-split { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; }
+.confirmation-split p { margin: 0; }
+.confirmation-deviations { margin: 0; padding-left: 18px; font-size: 13px; }
+
 @media (prefers-reduced-motion: reduce) {
   .statement-accounts-step, .statement-review, .statement-commit { transition: opacity 160ms ease; @starting-style { opacity: 0; transform: none; } }
   .category-trigger:active { transform: none; }

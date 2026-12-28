@@ -3,6 +3,7 @@ import type { RateChange } from '@mosaix/core';
 import { t } from '../i18n';
 import { formatDate, formatRate, formatRateInput, parseRateMilli } from '../deposits/format';
 import { Icon } from '../shell/icons';
+import { DateField } from '../ui/DateField';
 import { TextField } from './AccountEntry';
 
 /**
@@ -19,7 +20,6 @@ export function RateField({ saved, onSave, hint, changes, onChanges }: {
   /** Speichert die ganze Liste; liefert false bei Fehler. */
   onChanges(next: RateChange[]): Promise<boolean>;
 }) {
-  const dateId = useId();
   const rateId = useId();
   const [date, setDate] = useState('');
   const [rate, setRate] = useState('');
@@ -62,10 +62,7 @@ export function RateField({ saved, onSave, hint, changes, onChanges }: {
           </ul>
         )}
         <div className="acct-rate-add">
-          <div className="field">
-            <label htmlFor={dateId}>{t('accounts.rateChange.date')}</label>
-            <input id={dateId} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          </div>
+          <DateField className="field" label={t('accounts.rateChange.date')} value={date} onChange={setDate} />
           <div className="field">
             <label htmlFor={rateId}>{t('accounts.rateChange.rate')}</label>
             <input id={rateId} inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} />

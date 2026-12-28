@@ -26,7 +26,8 @@ export interface InterestEntry { month: string; cents: number; received: boolean
 
 /** Operationen auf Festgeld. Neue Festgelder bekommen ihre Id vorab von nextDepositId. */
 export type DepositOp =
-  | { type: 'saveDeposit'; depositId: number; name: string; terms: DepositTerms | null; closedOn: string | null }
+  // contractRef fehlt: unverändert. null: entfernen.
+  | { type: 'saveDeposit'; depositId: number; name: string; terms: DepositTerms | null; closedOn: string | null; contractRef?: string | null }
   | { type: 'deleteDeposit'; depositId: number }
   | { type: 'setDepositStand'; depositId: number; month: string; value: BalanceValue | null; source: StandSource; excel?: BalanceValue | null; kind?: StandKind | null }
   // cents fehlt oder null: ganze Buchung. Sonst Anteil mit dem Vorzeichen der Buchung.

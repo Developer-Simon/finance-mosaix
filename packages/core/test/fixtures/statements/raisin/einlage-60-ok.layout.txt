@@ -1,0 +1,28 @@
+          Einlagebestätigung
+          Deposit Confirmation
+          Beispiel Bank
+                                                                                             BAC_555_666_777_888
+                                                                                             FDA_111_222_333_444
+            Persönliche Angaben
+            Personal Details
+            Name                                               Erika Mustermann
+            Name  
+            Geburtsdatum                                       01.02.1980
+            Date of Birth  
+            IBAN Raisin-Konto                                  DE74 1234 5678 0000 0246 80
+            IBAN Raisin Bank Account  
+            Angaben zur Einlage
+            Deposit Details
+            Einlagebetrag in EUR                      25.000,00
+            Deposit Amount in EUR  
+            Laufzeit der Einlage (in Monaten)         60
+            Term (in months)  
+            Fester Zinssatz                           3.1 %
+            Fixed Interest Rate  
+            Startdatum der Einlage                    04.12.2025
+            Start Date  
+            Fälligkeitsdatum der Einlage              04.12.2030
+            Maturity Date  
+            Diese Bestätigung wurde am 05.12.2025 erstellt.
+          Beispiel Bank • Beispielallee 1, 12345 Musterstadt
+                                                                                                    Seite 1 von 1

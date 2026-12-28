@@ -9,6 +9,7 @@ import { findProfile } from './profiles/index.ts';
 import { renderPdf } from './render.ts';
 import { buildReport } from './report.ts';
 import type { Context, Replacement, Secrets } from './rules.ts';
+import { planTerms } from './terms.ts';
 import type { PageText, TextItem } from './types.ts';
 
 export type AnonymizeOptions = {
@@ -46,6 +47,9 @@ async function readPages(bytes: Uint8Array): Promise<PageText[] | 'no-text' | 'u
     return errorMessage(err) === 'keine Textebene' ? 'no-text' : 'unreadable';
   }
 }
+
+// Ab diesem Alter gilt ein Datum ohne Beschriftung als Geburtsdatum.
+const MIN_AGE = 16;
 
 // Höchstens so viele Versuche mit frischen Schlüsseln, wenn der Leck-Test ohne echtes Leck anschlägt.
 const MAX_ATTEMPTS = 5;
@@ -87,16 +91,19 @@ async function attempt(
   const lines = pages.flatMap((page, i) => groupLines(page, i + 1));
   const profile = findProfile(lines);
 
-  const ctx: Context = { secrets, allow, log: new Map() };
+  const ctx: Context = { secrets, allow, log: new Map(), birthYearMax: new Date().getFullYear() - MIN_AGE };
   let overrides: Map<number, Map<number, number>> | undefined;
   if (profile) {
     const key = secrets.key;
     ctx.mapAmount = (cents) => jitterAmount(cents, key);
     overrides = computeOverrides(profile.plan(lines), secrets.key, chain);
+  } else {
+    Object.assign(ctx, planTerms(lines.map((line) => line.text), secrets));
   }
 
   const itemsPerPage: TextItem[][] = pages.map(() => []);
   lines.forEach((line, index) => {
+    ctx.bareTerms = ctx.bareTermLines?.get(index);
     for (const item of anonymizeLine(line, ctx, overrides?.get(index))) {
       if (item.str !== '') itemsPerPage[line.page - 1]!.push(item);
     }

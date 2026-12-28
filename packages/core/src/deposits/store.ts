@@ -106,6 +106,13 @@ export function getDeposit(db: Db, id: number): DepositData {
   return loadDeposit(db, row);
 }
 
+/** Kennung → Festgeld. `Deposit` selbst trägt sie nicht, damit sie nicht über HTTP geht. */
+export function depositsByContractRef(db: Db): Map<string, { id: number; name: string }> {
+  const rows = db.prepare('SELECT id, name, contract_ref FROM deposits WHERE contract_ref IS NOT NULL')
+    .all() as { id: number; name: string; contract_ref: string }[];
+  return new Map(rows.map((r) => [r.contract_ref, { id: r.id, name: r.name }]));
+}
+
 /** Alle Festgelder zu einem Excel-Namen: die Aliase, sonst die Festgelder mit gleichem Namen. */
 export function depositsByExcelName(db: Db, name: string): Deposit[] {
   const clean = name.trim();
@@ -257,10 +264,13 @@ function saveDeposit(db: Db, op: Extract<DepositOp, { type: 'saveDeposit' }>): v
     terms?.saving?.cents ?? null, terms?.saving?.everyMonths ?? null,
   ];
   if (current) {
+    // Ohne contractRef bleibt die Kennung unverändert.
+    const refSql = op.contractRef === undefined ? '' : ', contract_ref = ?';
+    const refValues = op.contractRef === undefined ? [] : [op.contractRef];
     db.prepare(
       `UPDATE deposits SET name = ?, principal_cents = ?, rate_milli = ?, start_date = ?, term_months = ?,
-              interest_mode = ?, closed_on = ?, saving_cents = ?, saving_every = ? WHERE id = ?`,
-    ).run(...values, op.depositId);
+              interest_mode = ?, closed_on = ?, saving_cents = ?, saving_every = ?${refSql} WHERE id = ?`,
+    ).run(...values, ...refValues, op.depositId);
     if (current.name !== name) {
       // Der alte Name bleibt als Alias erhalten, damit alte Excel-Zeilen zugeordnet werden.
       saveDepositAlias(db, current.name, op.depositId);
@@ -268,9 +278,9 @@ function saveDeposit(db: Db, op: Extract<DepositOp, { type: 'saveDeposit' }>): v
   } else {
     const sortOrder = (db.prepare('SELECT COALESCE(MAX(sort_order), 0) + 1 AS next FROM deposits').get() as { next: number }).next;
     db.prepare(
-      `INSERT INTO deposits (id, name, principal_cents, rate_milli, start_date, term_months, interest_mode, closed_on, saving_cents, saving_every, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(op.depositId, ...values, sortOrder);
+      `INSERT INTO deposits (id, name, principal_cents, rate_milli, start_date, term_months, interest_mode, closed_on, saving_cents, saving_every, sort_order, contract_ref)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(op.depositId, ...values, sortOrder, op.contractRef ?? null);
   }
   // Ein Alias, der jetzt dem Namen entspricht, wird entfernt. Nur bei Neuanlage oder geändertem Namen,
   // sonst löscht ein Speichern (etwa das Beenden im Import) einen gerade gesetzten Alias.

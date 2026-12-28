@@ -35,7 +35,7 @@ const category = (categoryId: number) => new Map([['a', { categoryId }]]);
 function setup(withContext = true, plan: StatementPlan = PLAN) {
   const api = {
     start: vi.fn(async () => ({ importId: 'imp-1' })),
-    addFile: vi.fn(async () => ({ fileName: 'a.pdf', accepted: true, accounts: [], rejection: null, draft: null })),
+    addFile: vi.fn(async () => ({ fileName: 'a.pdf', accepted: true, accounts: [], rejection: null, draft: null, confirmation: null })),
     accounts: vi.fn(async () => []),
     preview: vi.fn(async () => plan),
     commit: vi.fn(async () => ({
