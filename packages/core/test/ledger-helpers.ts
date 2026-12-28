@@ -28,12 +28,12 @@ export function line(over: Partial<StatementLine> = {}): StatementLine {
 }
 
 // Importiert Auszugszeilen auf das Giro-Konto. Mit `categories` bekommt jede Zeile eine Kategorie (nach Text).
-export function commitFile(db: Db, history: LedgerHistory, fileName: string, lines: StatementLine[], categories: Record<string, number | null> = {}) {
+export function commitFile(db: Db, history: LedgerHistory, fileName: string, lines: StatementLine[], categories: Record<string, number | null> = {}, target?: number) {
   const files: StatementFile[] = [statementFile(fileName, [account({ iban: GIRO, lines })])];
   const accounts: AccountChoices = {};
   for (const p of proposeStatementAccounts(db, files)) {
     if (p.settled) continue;
-    accounts[p.iban] = { bank: p.bank, account: p.account ?? 'new:Giro' };
+    accounts[p.iban] = { bank: p.bank, account: target ?? p.account ?? 'new:Giro' };
   }
   const decisions: Record<string, RowDecision> = {};
   for (const l of lines) {
