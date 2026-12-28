@@ -24,6 +24,9 @@
           },
           "message": {
             "type": "string"
+          },
+          "date": {
+            "type": "string"
           }
         }
       },
@@ -6474,6 +6477,736 @@
             "type": "boolean"
           }
         }
+      },
+      "Security": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "isin",
+          "symbol",
+          "excelCode",
+          "sortOrder"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isin": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "symbol": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "excelCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sortOrder": {
+            "type": "integer"
+          }
+        }
+      },
+      "Depot": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "bankAccountId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "bankAccountId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "PriceAt": {
+        "type": "object",
+        "required": [
+          "micro",
+          "month",
+          "kind"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "micro": {
+            "type": "integer"
+          },
+          "month": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "actual",
+              "carried",
+              "trade",
+              "later"
+            ]
+          }
+        }
+      },
+      "PerformanceParts": {
+        "type": "object",
+        "required": [
+          "gainCents",
+          "realisedCents",
+          "dividendCents",
+          "investCents",
+          "soldInvestCents"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "gainCents": {
+            "type": "integer"
+          },
+          "realisedCents": {
+            "type": "integer"
+          },
+          "dividendCents": {
+            "type": "integer"
+          },
+          "investCents": {
+            "type": "integer"
+          },
+          "soldInvestCents": {
+            "type": "integer"
+          }
+        }
+      },
+      "PositionDepot": {
+        "type": "object",
+        "required": [
+          "depotId",
+          "name",
+          "quantity",
+          "investCents"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "depotId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quantity": {
+            "type": "integer"
+          },
+          "investCents": {
+            "type": "integer"
+          }
+        }
+      },
+      "PortfolioMonth": {
+        "type": "object",
+        "required": [
+          "month",
+          "valueCents",
+          "investCents",
+          "flowCents",
+          "priceChangeCents",
+          "dividendCents",
+          "performance",
+          "unpriced",
+          "withoutInvest"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "valueCents": {
+            "type": "integer"
+          },
+          "investCents": {
+            "type": "integer"
+          },
+          "flowCents": {
+            "type": "integer"
+          },
+          "priceChangeCents": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "dividendCents": {
+            "type": "integer"
+          },
+          "performance": {
+            "$ref": "#/components/schemas/PerformanceParts"
+          },
+          "unpriced": {
+            "type": "integer"
+          },
+          "withoutInvest": {
+            "type": "integer"
+          }
+        }
+      },
+      "PortfolioPosition": {
+        "type": "object",
+        "required": [
+          "security",
+          "quantity",
+          "price",
+          "valueCents",
+          "investCents",
+          "performance",
+          "dividends12Cents",
+          "estimated",
+          "depots",
+          "history",
+          "lastSale",
+          "priceExpression"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "security": {
+            "$ref": "#/components/schemas/Security"
+          },
+          "quantity": {
+            "type": "integer"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PriceAt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "valueCents": {
+            "type": "integer"
+          },
+          "investCents": {
+            "type": "integer"
+          },
+          "performance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PerformanceParts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dividends12Cents": {
+            "type": "integer"
+          },
+          "estimated": {
+            "type": "boolean"
+          },
+          "depots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PositionDepot"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "month",
+                "micro"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "month": {
+                  "type": "string"
+                },
+                "micro": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "lastSale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "priceExpression": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PortfolioReport": {
+        "type": "object",
+        "required": [
+          "months",
+          "positions",
+          "missingPrices",
+          "withoutInvest",
+          "today"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortfolioMonth"
+            }
+          },
+          "positions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortfolioPosition"
+            }
+          },
+          "missingPrices": {
+            "type": "integer"
+          },
+          "withoutInvest": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "today": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          }
+        }
+      },
+      "PortfolioOptions": {
+        "type": "object",
+        "required": [
+          "securities",
+          "depots"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "securities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Security"
+            }
+          },
+          "depots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "bankAccountId",
+                "used"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "bankAccountId": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "used": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      },
+      "PriceValue": {
+        "type": "object",
+        "required": [
+          "micro",
+          "expression"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "micro": {
+            "type": "integer"
+          },
+          "expression": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "MonthPrice": {
+        "type": "object",
+        "required": [
+          "month",
+          "value",
+          "date",
+          "source",
+          "provider",
+          "excel"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PriceValue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "excel",
+              "online",
+              "statement"
+            ]
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "excel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PriceValue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "TradeLinkCandidate": {
+        "type": "object",
+        "required": [
+          "transactionId",
+          "date",
+          "text",
+          "accountId",
+          "cents"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "transactionId": {
+            "type": "integer"
+          },
+          "date": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "accountId": {
+            "type": "integer"
+          },
+          "cents": {
+            "type": "integer"
+          }
+        }
+      },
+      "TradeRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "securityId",
+          "depotId",
+          "kind",
+          "date",
+          "quantity",
+          "amountCents",
+          "feeCents",
+          "priceMicro",
+          "split",
+          "source",
+          "estimated",
+          "transactionId",
+          "booking"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "securityId": {
+            "type": "integer"
+          },
+          "depotId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "open",
+              "buy",
+              "sell",
+              "dividend",
+              "split"
+            ]
+          },
+          "date": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer"
+          },
+          "amountCents": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "feeCents": {
+            "type": "integer"
+          },
+          "priceMicro": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "split": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "new",
+                  "old"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "new": {
+                    "type": "integer"
+                  },
+                  "old": {
+                    "type": "integer"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "excel",
+              "statement",
+              "note"
+            ]
+          },
+          "estimated": {
+            "type": "boolean"
+          },
+          "transactionId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "booking": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TradeLinkCandidate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "SecurityDetail": {
+        "type": "object",
+        "required": [
+          "security",
+          "month",
+          "quantity",
+          "price",
+          "valueCents",
+          "investCents",
+          "performance",
+          "dividendsByYear",
+          "depots",
+          "trades",
+          "prices",
+          "chart"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "security": {
+            "$ref": "#/components/schemas/Security"
+          },
+          "month": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PriceAt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "valueCents": {
+            "type": "integer"
+          },
+          "investCents": {
+            "type": "integer"
+          },
+          "performance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PerformanceParts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dividendsByYear": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "year",
+                "cents"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "year": {
+                  "type": "integer"
+                },
+                "cents": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "depots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PositionDepot"
+            }
+          },
+          "trades": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TradeRow"
+            }
+          },
+          "prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MonthPrice"
+            }
+          },
+          "chart": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "month",
+                "micro"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "month": {
+                  "type": "string"
+                },
+                "micro": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      },
+      "TradeCreated": {
+        "type": "object",
+        "required": [
+          "id",
+          "securityId",
+          "canUndo",
+          "canRedo"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "securityId": {
+            "type": "integer"
+          },
+          "canUndo": {
+            "type": "boolean"
+          },
+          "canRedo": {
+            "type": "boolean"
+          }
+        }
       }
     }
   },
@@ -12901,6 +13634,1819 @@
             },
             "in": "path",
             "name": "transactionId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Der Historienzustand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/portfolio": {
+      "get": {
+        "operationId": "getPortfolioReport",
+        "summary": "Liefert den Depot-Bericht: alle Monate bis zum laufenden Monat, Positionen für den gewählten Monat.",
+        "tags": [
+          "portfolio"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            },
+            "in": "query",
+            "name": "month",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Der Depot-Bericht mit heutigem Datum",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/portfolio/missing": {
+      "get": {
+        "operationId": "getMissingPrices",
+        "summary": "Zählt die Positionen mit Bestand ohne Kurs im laufenden Monat.",
+        "tags": [
+          "portfolio"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Die Anzahl",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Die Anzahl",
+                  "type": "object",
+                  "required": [
+                    "count"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "count": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/portfolio/options": {
+      "get": {
+        "operationId": "getPortfolioOptions",
+        "summary": "Liefert die Wertpapiere und Depots für die Formulare.",
+        "tags": [
+          "portfolio"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Die Auswahl",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioOptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/portfolio/securities/{securityId}": {
+      "get": {
+        "operationId": "getSecurity",
+        "summary": "Liefert ein Wertpapier mit Stand, Vorgängen, Kursen und Dividenden für einen Monat.",
+        "tags": [
+          "portfolio"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            },
+            "in": "query",
+            "name": "month",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "securityId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Die Einzelheiten des Wertpapiers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateSecurity",
+        "summary": "Ändert Name, ISIN und Kürzel eines Wertpapiers.",
+        "tags": [
+          "portfolio"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "isin",
+                  "symbol"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  "isin": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 200
+                  },
+                  "symbol": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 200
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "securityId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Der Historienzustand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteSecurity",
+        "summary": "Löscht ein Wertpapier samt Kursen. Vorgänge und Buchungen bleiben.",
+        "tags": [
+          "portfolio"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "securityId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Der Historienzustand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/portfolio/securities/{securityId}/merge": {
+      "post": {
+        "operationId": "mergeSecurity",
+        "summary": "Führt ein Wertpapier in ein anderes zusammen. Ein Undo-Schritt.",
+        "tags": [
+          "portfolio"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "intoId"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "intoId": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "securityId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Der Historienzustand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/portfolio/securities/{securityId}/invest": {
+      "put": {
+        "operationId": "fillInvest",
+        "summary": "Trägt das Invest der Anfangsbestände eines Wertpapiers nach.",
+        "tags": [
+          "portfolio"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "amounts"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "amounts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "tradeId",
+                        "amountCents"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "tradeId": {
+                          "type": "integer"
+                        },
+                        "amountCents": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "securityId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Der Historienzustand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/portfolio/securities/{securityId}/prices/{month}": {
+      "put": {
+        "operationId": "setSecurityPrice",
+        "summary": "Setzt den Kurs eines Wertpapiers im Monat. Ein leerer Betrag nimmt den Kurs weg.",
+        "tags": [
+          "portfolio"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "input"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "input": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "securityId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            },
+            "in": "path",
+            "name": "month",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Der Historienzustand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/portfolio/trades": {
+      "post": {
+        "operationId": "createTrade",
+        "summary": "Legt einen Vorgang an, optional mit neuem Wertpapier und neuem Depot. Ein Undo-Schritt.",
+        "tags": [
+          "portfolio"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "security",
+                  "depot",
+                  "date",
+                  "quantity",
+                  "amountCents",
+                  "feeCents",
+                  "priceMicro",
+                  "split"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "buy",
+                      "sell",
+                      "dividend",
+                      "split"
+                    ]
+                  },
+                  "security": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "id"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "create"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "create": {
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "isin",
+                              "symbol"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "name": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 60
+                              },
+                              "isin": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 200
+                              },
+                              "symbol": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 200
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "depot": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "id"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "create"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "create": {
+                            "type": "object",
+                            "required": [
+                              "name"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "name": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 60
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "date": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "quantity": {
+                    "type": "integer"
+                  },
+                  "amountCents": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "feeCents": {
+                    "type": "integer"
+                  },
+                  "priceMicro": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "split": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "new",
+                          "old"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "new": {
+                            "type": "integer"
+                          },
+                          "old": {
+                            "type": "integer"
+                          }
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Der angelegte Vorgang mit Wertpapier",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradeCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/portfolio/trades/{tradeId}": {
+      "put": {
+        "operationId": "updateTrade",
+        "summary": "Ändert einen Vorgang. Wertpapier, Art, Quelle und Verknüpfung bleiben.",
+        "tags": [
+          "portfolio"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "depot",
+                  "date",
+                  "quantity",
+                  "amountCents",
+                  "feeCents",
+                  "priceMicro",
+                  "split"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "depot": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "id"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "create"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "create": {
+                            "type": "object",
+                            "required": [
+                              "name"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "name": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 60
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "date": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "quantity": {
+                    "type": "integer"
+                  },
+                  "amountCents": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "feeCents": {
+                    "type": "integer"
+                  },
+                  "priceMicro": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "split": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "new",
+                          "old"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "new": {
+                            "type": "integer"
+                          },
+                          "old": {
+                            "type": "integer"
+                          }
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "tradeId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Der Historienzustand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteTrade",
+        "summary": "Löscht einen Vorgang. Die Buchung bleibt.",
+        "tags": [
+          "portfolio"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "tradeId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Der Historienzustand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/portfolio/trades/{tradeId}/candidates": {
+      "get": {
+        "operationId": "searchTradeBookings",
+        "summary": "Schlägt Buchungen für einen Vorgang vor. Mit Suchtext: Suche nach Text, Notiz oder Betrag.",
+        "tags": [
+          "portfolio"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "q",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "tradeId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Die Buchungen, neueste zuerst",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Die Buchungen, neueste zuerst",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TradeLinkCandidate"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/portfolio/trades/{tradeId}/link": {
+      "put": {
+        "operationId": "linkTrade",
+        "summary": "Verknüpft einen Vorgang mit einer Buchung. Null löst die Verknüpfung.",
+        "tags": [
+          "portfolio"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "transactionId"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "transactionId": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "tradeId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Der Historienzustand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/portfolio/depots/{depotId}": {
+      "put": {
+        "operationId": "renameDepot",
+        "summary": "Benennt ein Depot um.",
+        "tags": [
+          "portfolio"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "depotId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Der Historienzustand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteDepot",
+        "summary": "Löscht ein Depot, das kein Vorgang benutzt.",
+        "tags": [
+          "portfolio"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "depotId",
             "required": true
           }
         ],

@@ -1,5 +1,5 @@
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { MosaixError, type MosaixErrorCode } from '@mosaix/core';
+import { MosaixError, OversoldError, type MosaixErrorCode } from '@mosaix/core';
 
 const STATUS_BY_CODE: Record<MosaixErrorCode, number> = {
   wrong_password: 401,
@@ -48,6 +48,9 @@ export function statusForCode(code: MosaixErrorCode): number {
 
 export function registerErrorHandler(app: FastifyInstance): void {
   app.setErrorHandler((error: FastifyError | Error, _request: FastifyRequest, reply: FastifyReply) => {
+    if (error instanceof OversoldError) {
+      return reply.status(statusForCode(error.code)).send({ error: error.code, message: error.message, date: error.date });
+    }
     if (error instanceof MosaixError) {
       return reply.status(statusForCode(error.code)).send({ error: error.code, message: error.message });
     }
