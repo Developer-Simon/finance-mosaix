@@ -644,6 +644,8 @@ export const en: Messages = {
   'import.pf.estimatedOnly': 'estimated',
   'import.pf.kind.quantity': 'Quantity',
   'import.pf.kind.price': 'Price',
+  'import.pf.priceExcel': 'Excel {price}',
+  'import.pf.priceApp': 'App {price}',
   'import.pf.kind.opening': 'Opening holdings',
   'import.pf.bridge': 'Keeps the holdings from {month} unchanged',
   'import.pf.maybeSold': 'An income fits a complete sale',

@@ -80,7 +80,7 @@ describe('PortfolioStep: Liste', () => {
       ]),
     });
     const section = screen.getByRole('region', { name: 'Alpha' });
-    expect(within(section).getByText('2026-05')).toBeTruthy();
+    expect(within(section).getByText('Mai 2026')).toBeTruthy();
     expect(within(section).getByText('10 → 4')).toBeTruthy();
     expect(within(section).getByText('−6')).toBeTruthy();
   });
@@ -102,7 +102,7 @@ describe('PortfolioStep: Weiter und Sammelaktion', () => {
       ]),
     });
     expect((next() as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByRole('alert').textContent).toContain('2026-04-12');
+    expect(screen.getByRole('alert').textContent).toContain('12.04.2026');
   });
 
   test('Weiter ist während einer Anfrage gesperrt, auch wenn alles entschieden ist', () => {
@@ -152,8 +152,8 @@ describe('PortfolioStep: Auswahl und Kurse', () => {
         }),
       ]),
     });
-    expect(screen.getByText('Hält den Bestand ab 2026-03 unverändert')).toBeTruthy();
-    await user.click(within(screen.getByRole('region', { name: 'Alpha' })).getByRole('button', { name: /Alpha, Stückzahl 2026-03/ }));
+    expect(screen.getByText('Hält den Bestand ab März 2026 unverändert')).toBeTruthy();
+    await user.click(within(screen.getByRole('region', { name: 'Alpha' })).getByRole('button', { name: /Alpha, Stückzahl März 2026/ }));
     expect(screen.queryByRole('option', { name: 'Lassen' })).toBeNull();
     expect(screen.getByRole('option', { name: 'Als Kauf ergänzen (geschätzt)' })).toBeTruthy();
   });
@@ -197,9 +197,9 @@ describe('PortfolioStep: Vorlesenamen und Anzeige', () => {
         }),
       ]),
     });
-    expect(screen.getByRole('button', { name: /Alpha, Stückzahl 2026-03/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Alpha, Kurs 2026-03/ })).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: /Alpha, Kurs 2026-03/ }));
+    expect(screen.getByRole('button', { name: /Alpha, Stückzahl März 2026/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Alpha, Kurs März 2026/ })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /Alpha, Kurs März 2026/ }));
     expect(screen.getByRole('option', { name: 'Bitte wählen' })).toBeTruthy();
   });
 
@@ -225,7 +225,7 @@ describe('PortfolioStep: Vorlesenamen und Anzeige', () => {
         }),
       ]),
     });
-    await user.click(screen.getByRole('button', { name: /Alpha, Anfangsbestand 2026-03/ }));
+    await user.click(screen.getByRole('button', { name: /Alpha, Anfangsbestand März 2026/ }));
     expect(screen.getByRole('option', { name: 'Bitte wählen' })).toBeTruthy();
   });
 });

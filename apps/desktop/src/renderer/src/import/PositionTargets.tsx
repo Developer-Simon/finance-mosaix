@@ -104,7 +104,7 @@ export function PositionTargets({ proposals, chosen, securities, depots, onPick 
   ];
   return (
     <>
-      <table className="import-table position-table">
+      <table className="import-table deposit-table">
         <thead>
           <tr>
             <th>{t('import.position.excel')}</th>

@@ -642,6 +642,8 @@ export const de = {
   'import.pf.estimatedOnly': 'geschätzt',
   'import.pf.kind.quantity': 'Stückzahl',
   'import.pf.kind.price': 'Kurs',
+  'import.pf.priceExcel': 'Excel {price}',
+  'import.pf.priceApp': 'App {price}',
   'import.pf.kind.opening': 'Anfangsbestand',
   'import.pf.bridge': 'Hält den Bestand ab {month} unverändert',
   'import.pf.maybeSold': 'Eine Einnahme passt zu einem vollständigen Verkauf',
