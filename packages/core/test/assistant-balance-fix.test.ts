@@ -167,3 +167,40 @@ test('fixIsStale: nach Betragsänderung und nach Löschen wahr, nach Textänderu
   new LedgerHistory(db).apply([{ type: 'delete', id: fix.bookings[1]!.id }]);
   expect(fixIsStale(db, fix)).toBe(true);
 });
+
+test('Buchung nach loadBalanceCase gelöscht: der Eintrag wird mit not_possible abgelehnt', () => {
+  const { db, giro } = base();
+  book(db, '2026-06-10', BANK, -5000);
+  book(db, '2026-06-11', BANK, -5000);
+  diffTo(db, giro, BANK, '2026-06', 5000);
+  const c = caseOf(db);
+  new LedgerHistory(db).apply([{ type: 'delete', id: c.bookings[0]!.id }]);
+  const result = suggestBalanceFixes(db, c, names(), { fixes: [{ kind: 'duplicate', refs: ['b1', 'b2'] }] });
+  expect(JSON.parse(result!.payload)).toEqual({ results: [{ position: 0, accepted: false, reason: 'not_possible' }] });
+  expect(result!.fixes).toEqual([]);
+});
+
+test('Buchung nach loadBalanceCase geändert: der Eintrag wird mit not_possible abgelehnt', () => {
+  const { db, giro } = base();
+  book(db, '2026-06-10', BANK, -5000);
+  diffTo(db, giro, BANK, '2026-06', 5000);
+  const c = caseOf(db);
+  db.prepare('UPDATE transaction_lines SET amount_cents = -4000 WHERE transaction_id = ?').run(c.bookings[0]!.id);
+  const result = suggestBalanceFixes(db, c, names(), { fixes: [{ kind: 'edit', field: 'amount', refs: ['b1'] }] });
+  expect(JSON.parse(result!.payload)).toEqual({ results: [{ position: 0, accepted: false, reason: 'not_possible' }] });
+  expect(result!.fixes).toEqual([]);
+});
+
+test('Umsatz nach loadBalanceCase gebucht: fehlender Umsatz wird mit not_possible abgelehnt, ohne Buchung', () => {
+  const { db, giro } = base();
+  unbooked(db, giro, '2026-06-10', -300, 'Shop');
+  diffTo(db, giro, BANK, '2026-06', -300);
+  const c = caseOf(db);
+  book(db, '2026-06-10', BANK, -300);
+  db.prepare('UPDATE statement_sources SET transaction_id = (SELECT MAX(id) FROM transactions)').run();
+  const txBefore = countOf(db, 'transactions');
+  const result = suggestBalanceFixes(db, c, names(), { fixes: [{ kind: 'missing', refs: ['s1'] }] });
+  expect(JSON.parse(result!.payload)).toEqual({ results: [{ position: 0, accepted: false, reason: 'not_possible' }] });
+  expect(result!.fixes).toEqual([]);
+  expect(countOf(db, 'transactions')).toBe(txBefore);
+});

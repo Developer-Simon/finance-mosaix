@@ -95,6 +95,24 @@ const fixBooking = (b: CaseBooking): FixBooking => ({
   id: b.id, date: b.date, cents: b.cents, text: b.text, accountId: b.accountId, accountName: b.accountName, source: b.source,
 });
 
+/** Wahr, wenn eine Buchung seit der Auswahl gelöscht oder in Datum, Betrag oder Konto geändert ist. Der Text zählt nicht. */
+function bookingStale(db: Db, b: FixBooking): boolean {
+  const row = db.prepare(
+    `SELECT t.date AS date, t.account_id AS accountId,
+            (SELECT COALESCE(SUM(l.amount_cents), 0) FROM transaction_lines l WHERE l.transaction_id = t.id) AS cents
+       FROM transactions t WHERE t.id = ?`,
+  ).get(b.id) as { date: string; accountId: number; cents: number } | undefined;
+  return !row || row.date !== b.date || row.cents !== b.cents || row.accountId !== b.accountId;
+}
+
+/** Wahr, wenn ein Umsatz seit der Auswahl gebucht, gelöscht oder in Datum oder Betrag geändert ist. */
+function sourceStale(db: Db, m: NonNullable<BalanceFix['missing']>): boolean {
+  const row = db.prepare(
+    'SELECT booking_date AS date, amount_cents AS cents, transaction_id AS txId FROM statement_sources WHERE id = ?',
+  ).get(m.sourceId) as { date: string; cents: number; txId: number | null } | undefined;
+  return !row || row.txId !== null || row.date !== m.date || row.cents !== m.cents;
+}
+
 /**
  * Prüft die Vorschläge des Sprachmodells je Eintrag und berechnet die Wirkung. Die Antwort trägt nur
  * Position, Annahme und Grund. Gültig sind nur Kürzel des laufenden Falls.
@@ -122,6 +140,11 @@ export function suggestBalanceFixes(db: Db, c: BalanceCase, names: Anonymizer, i
     if (resolved.some((t) => t === undefined)) return reject('unknown_ref');
     const found = resolved as Target[];
     if (!shapeOk(entry.kind, found)) return reject('wrong_refs');
+    // Ziele, die seit dem Laden des Falls geändert wurden, lehnen nur diesen Eintrag ab, vor allen anderen Prüfungen.
+    const stale = found.some((t) => (t.type === 'booking'
+      ? bookingStale(db, fixBooking(t.booking))
+      : sourceStale(db, { sourceId: t.source.id, accountId: t.source.accountId, date: t.source.date, cents: t.source.cents, name: t.source.name, accountName: t.source.accountName })));
+    if (stale) return reject('not_possible');
     if (entry.reason !== undefined && ([...entry.reason].length > MAX_REASON || CONTROL.test(entry.reason))) {
       return reject('invalid_reason');
     }
@@ -167,19 +190,6 @@ export function suggestBalanceFixes(db: Db, c: BalanceCase, names: Anonymizer, i
 
 /** Wahr, wenn sich ein Umsatz oder eine Buchung des Vorschlags seit dem Vorschlag geändert hat oder fehlt. Der Text zählt nicht. */
 export function fixIsStale(db: Db, fix: BalanceFix): boolean {
-  for (const b of fix.bookings) {
-    const row = db.prepare(
-      `SELECT t.date AS date, t.account_id AS accountId,
-              (SELECT COALESCE(SUM(l.amount_cents), 0) FROM transaction_lines l WHERE l.transaction_id = t.id) AS cents
-         FROM transactions t WHERE t.id = ?`,
-    ).get(b.id) as { date: string; accountId: number; cents: number } | undefined;
-    if (!row || row.date !== b.date || row.cents !== b.cents || row.accountId !== b.accountId) return true;
-  }
-  if (fix.missing) {
-    const row = db.prepare(
-      'SELECT booking_date AS date, amount_cents AS cents, transaction_id AS txId FROM statement_sources WHERE id = ?',
-    ).get(fix.missing.sourceId) as { date: string; cents: number; txId: number | null } | undefined;
-    if (!row || row.txId !== null || row.date !== fix.missing.date || row.cents !== fix.missing.cents) return true;
-  }
-  return false;
+  if (fix.bookings.some((b) => bookingStale(db, b))) return true;
+  return fix.missing !== null && sourceStale(db, fix.missing);
 }
