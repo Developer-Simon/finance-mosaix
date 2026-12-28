@@ -9,6 +9,7 @@ import { errorText, getLocale, t, useLocale } from '../i18n';
 import { formatEuro, formatEuroSigned } from '../reports/format';
 import { Icon } from '../shell/icons';
 import { formatPrice, formatQuantity } from './format';
+import { LinkTradeDialog, TradeLink } from './LinkTradeDialog';
 
 /** Stück in Hundertmillionsteln. */
 const UNITS = 100_000_000;
@@ -69,6 +70,8 @@ export function SecuritySheet({ selected, api, month, revision, commit, onClose,
   const [expanded, setExpanded] = useState<number | null>(null);
   const [allTrades, setAllTrades] = useState(false);
   const [allPrices, setAllPrices] = useState(false);
+  // Der Vorgang, dessen Buchung die Suche „Buchung wählen“ sucht; null, wenn sie zu ist.
+  const [linkingId, setLinkingId] = useState<number | null>(null);
   // Die Ablehnung eines Löschens steht am Vorgang, der sie ausgelöst hat.
   const [failure, setFailure] = useState<{ tradeId: number; text: string } | null>(null);
   // Läuft gerade ein Löschen? Dann wird nichts Weiteres gestartet (kein Doppelklick).
@@ -77,6 +80,7 @@ export function SecuritySheet({ selected, api, month, revision, commit, onClose,
     setExpanded(null);
     setAllTrades(false);
     setAllPrices(false);
+    setLinkingId(null);
     setFailure(null);
   }, [id, month]);
 
@@ -153,158 +157,180 @@ export function SecuritySheet({ selected, api, month, revision, commit, onClose,
     : security.symbol !== null ? `${t('portfolio.sheet.symbol')} ${security.symbol}` : '';
 
   return (
-    <aside
-      ref={asideRef}
-      className={`dep-sheet pf-sheet${open ? ' on' : ''}`}
-      aria-label={t('portfolio.sheet.label')}
-      {...(open ? {} : ({ inert: '' } as object))}
-    >
-      <header className="dep-sheet-head">
-        <div className="dep-sheet-title">
-          <h2 title={security?.name ?? undefined}>{security?.name ?? ''}</h2>
-          <span className="dep-sub num">{[code, monthLabel(month)].filter((s) => s !== '').join(' · ')}</span>
-        </div>
-        <button
-          type="button"
-          className="btn ghost icon-only dep-sheet-close"
-          aria-label={t('portfolio.close')}
-          title={t('portfolio.close')}
-          onClick={dismiss}
-        >
-          <Icon name="close" />
-        </button>
-      </header>
+    <>
+      <aside
+        ref={asideRef}
+        className={`dep-sheet pf-sheet${open ? ' on' : ''}`}
+        aria-label={t('portfolio.sheet.label')}
+        {...(open ? {} : ({ inert: '' } as object))}
+      >
+        <header className="dep-sheet-head">
+          <div className="dep-sheet-title">
+            <h2 title={security?.name ?? undefined}>{security?.name ?? ''}</h2>
+            <span className="dep-sub num">{[code, monthLabel(month)].filter((s) => s !== '').join(' · ')}</span>
+          </div>
+          <button
+            type="button"
+            className="btn ghost icon-only dep-sheet-close"
+            aria-label={t('portfolio.close')}
+            title={t('portfolio.close')}
+            onClick={dismiss}
+          >
+            <Icon name="close" />
+          </button>
+        </header>
 
-      <div className="dep-sheet-body">
-        {shownError !== null && <p className="dep-alert" role="alert">{shownError}</p>}
-        {d !== null && d !== undefined && (
-          <>
-            <div className="dep-sheet-stand num">{formatEuro(d.valueCents)}</div>
-            {d.quantity > 0 && d.price !== null && (
-              <span className="dep-sub num">
-                {`${t('portfolio.sheet.shares', { n: formatQuantity(d.quantity) })} ${t('portfolio.sheet.perShare', { price: formatPrice(d.price.micro) })}`}
-                {note !== null && ` · ${note}`}
-              </span>
-            )}
-
-            <section className="pf-sheet-sec">
-              <h3>{t('portfolio.sheet.performance')}</h3>
-              {perf === null ? (
-                <div className="pf-sheet-missing">
-                  <span>{t('portfolio.sheet.investMissing')}</span>
-                  <button type="button" className="btn" onClick={() => id !== null && onInvest(id)}>{t('portfolio.invest.add')}</button>
-                </div>
-              ) : (
-                <dl className="pf-facts num">
-                  <dt>{t('portfolio.sheet.investPerShare')}</dt>
-                  <dd>{perShare ?? '–'}</dd>
-                  <dt>{t('portfolio.sheet.gain')}</dt>
-                  <dd>
-                    {formatEuroSigned(perf.gainCents)}
-                    {perf.investCents > 0 && ` · ${percent(perf.gainCents, perf.investCents)}`}
-                  </dd>
-                  {perf.realisedCents !== 0 && (
-                    <>
-                      <dt>{t('portfolio.sheet.realised')}</dt>
-                      <dd>{formatEuroSigned(perf.realisedCents)}</dd>
-                    </>
-                  )}
-                  <dt>{t('portfolio.sheet.dividends')}</dt>
-                  <dd>{formatEuro(dividends)}</dd>
-                  <dt className="pf-facts-total">{t('portfolio.sheet.total')}</dt>
-                  <dd className="pf-facts-total">{total === null ? '–' : formatEuroSigned(total)}</dd>
-                </dl>
+        <div className="dep-sheet-body">
+          {shownError !== null && <p className="dep-alert" role="alert">{shownError}</p>}
+          {d !== null && d !== undefined && (
+            <>
+              <div className="dep-sheet-stand num">{formatEuro(d.valueCents)}</div>
+              {d.quantity > 0 && d.price !== null && (
+                <span className="dep-sub num">
+                  {`${t('portfolio.sheet.shares', { n: formatQuantity(d.quantity) })} ${t('portfolio.sheet.perShare', { price: formatPrice(d.price.micro) })}`}
+                  {note !== null && ` · ${note}`}
+                </span>
               )}
-            </section>
 
-            {d.dividendsByYear.length > 0 && (
               <section className="pf-sheet-sec">
-                <h3>{t('portfolio.sheet.dividends')}</h3>
-                {d.dividendsByYear.map((y) => (
-                  <div key={y.year} className="pf-sheet-line num">
-                    <span>{y.year}</span>
-                    <span>{formatEuro(y.cents)}</span>
+                <h3>{t('portfolio.sheet.performance')}</h3>
+                {perf === null ? (
+                  <div className="pf-sheet-missing">
+                    <span>{t('portfolio.sheet.investMissing')}</span>
+                    <button type="button" className="btn" onClick={() => id !== null && onInvest(id)}>{t('portfolio.invest.add')}</button>
+                  </div>
+                ) : (
+                  <dl className="pf-facts num">
+                    <dt>{t('portfolio.sheet.investPerShare')}</dt>
+                    <dd>{perShare ?? '–'}</dd>
+                    <dt>{t('portfolio.sheet.gain')}</dt>
+                    <dd>
+                      {formatEuroSigned(perf.gainCents)}
+                      {perf.investCents > 0 && ` · ${percent(perf.gainCents, perf.investCents)}`}
+                    </dd>
+                    {perf.realisedCents !== 0 && (
+                      <>
+                        <dt>{t('portfolio.sheet.realised')}</dt>
+                        <dd>{formatEuroSigned(perf.realisedCents)}</dd>
+                      </>
+                    )}
+                    <dt>{t('portfolio.sheet.dividends')}</dt>
+                    <dd>{formatEuro(dividends)}</dd>
+                    <dt className="pf-facts-total">{t('portfolio.sheet.total')}</dt>
+                    <dd className="pf-facts-total">{total === null ? '–' : formatEuroSigned(total)}</dd>
+                  </dl>
+                )}
+              </section>
+
+              {d.dividendsByYear.length > 0 && (
+                <section className="pf-sheet-sec">
+                  <h3>{t('portfolio.sheet.dividends')}</h3>
+                  {d.dividendsByYear.map((y) => (
+                    <div key={y.year} className="pf-sheet-line num">
+                      <span>{y.year}</span>
+                      <span>{formatEuro(y.cents)}</span>
+                    </div>
+                  ))}
+                </section>
+              )}
+
+              <section className="pf-sheet-sec">
+                <h3>{t('portfolio.sheet.depots')}</h3>
+                {d.depots.map((dep) => (
+                  <div key={dep.depotId ?? 'none'} className="pf-sheet-line num">
+                    <span>{dep.name ?? t('portfolio.form.noDepot')}</span>
+                    <span>{t('portfolio.sheet.shares', { n: formatQuantity(dep.quantity) })}</span>
                   </div>
                 ))}
               </section>
-            )}
 
-            <section className="pf-sheet-sec">
-              <h3>{t('portfolio.sheet.depots')}</h3>
-              {d.depots.map((dep) => (
-                <div key={dep.depotId ?? 'none'} className="pf-sheet-line num">
-                  <span>{dep.name ?? t('portfolio.form.noDepot')}</span>
-                  <span>{t('portfolio.sheet.shares', { n: formatQuantity(dep.quantity) })}</span>
-                </div>
-              ))}
-            </section>
-
-            <section className="pf-sheet-sec">
-              <h3>{t('portfolio.sheet.trades')}</h3>
-              <ul className="pf-trades">
-                {tradeRows.map((tr) => {
-                  const isOpen = expanded === tr.id;
-                  const kind = t(`portfolio.kind.${tr.kind}`);
-                  const quantity = tr.kind === 'split' && tr.split !== null
-                    ? `${tr.split.old} → ${tr.split.new}`
-                    : tr.kind === 'dividend' || tr.kind === 'split' ? '' : t('portfolio.sheet.shares', { n: formatQuantity(tr.quantity) });
-                  const amount = tr.kind === 'split' ? '' : tr.amountCents === null ? '–' : formatEuro(tr.amountCents);
-                  return (
-                    <li key={tr.id} className="pf-trade">
-                      <button
-                        type="button"
-                        className="pf-trade-head"
-                        aria-expanded={isOpen}
-                        onClick={() => setExpanded(isOpen ? null : tr.id)}
-                      >
-                        <span className="pf-trade-main">
-                          <span>{quantity === '' ? kind : `${kind} · ${quantity}`}</span>
-                          <span className="dep-sub num">
-                            {formatDate(tr.date)}
-                            {tr.estimated && ` · ${t('portfolio.estimated')}`}
+              <section className="pf-sheet-sec">
+                <h3>{t('portfolio.sheet.trades')}</h3>
+                <ul className="pf-trades">
+                  {tradeRows.map((tr) => {
+                    const isOpen = expanded === tr.id;
+                    const kind = t(`portfolio.kind.${tr.kind}`);
+                    const quantity = tr.kind === 'split' && tr.split !== null
+                      ? `${tr.split.old} → ${tr.split.new}`
+                      : tr.kind === 'dividend' || tr.kind === 'split' ? '' : t('portfolio.sheet.shares', { n: formatQuantity(tr.quantity) });
+                    const amount = tr.kind === 'split' ? '' : tr.amountCents === null ? '–' : formatEuro(tr.amountCents);
+                    return (
+                      <li key={tr.id} className="pf-trade">
+                        <button
+                          type="button"
+                          className="pf-trade-head"
+                          aria-expanded={isOpen}
+                          onClick={() => setExpanded(isOpen ? null : tr.id)}
+                        >
+                          <span className="pf-trade-main">
+                            <span>{quantity === '' ? kind : `${kind} · ${quantity}`}</span>
+                            <span className="dep-sub num">
+                              {formatDate(tr.date)}
+                              {tr.estimated && ` · ${t('portfolio.estimated')}`}
+                            </span>
                           </span>
-                        </span>
-                        <b className="num">{amount}</b>
-                      </button>
-                      {isOpen && (
-                        <div className="pf-trade-actions">
-                          <button type="button" className="btn with-icon" onClick={() => onTrade({ mode: 'edit', trade: tr })}>
-                            <Icon name="edit" />{t('portfolio.edit')}
-                          </button>
-                          <button type="button" className="btn danger with-icon" onClick={() => void remove(tr)}>
-                            <Icon name="trash" />{t('portfolio.delete')}
-                          </button>
-                        </div>
-                      )}
-                      {failure !== null && failure.tradeId === tr.id && <p className="dep-alert" role="alert">{failure.text}</p>}
-                    </li>
-                  );
-                })}
-              </ul>
-              {!allTrades && trades.length > SHOWN && (
-                <p><button type="button" className="btn" onClick={() => setAllTrades(true)}>{t('portfolio.sheet.allTrades', { n: trades.length })}</button></p>
-              )}
-            </section>
+                          <b className="num">{amount}</b>
+                        </button>
+                        {isOpen && (
+                          <div className="pf-trade-actions">
+                            <button type="button" className="btn with-icon" onClick={() => onTrade({ mode: 'edit', trade: tr })}>
+                              <Icon name="edit" />{t('portfolio.edit')}
+                            </button>
+                            <button type="button" className="btn danger with-icon" onClick={() => void remove(tr)}>
+                              <Icon name="trash" />{t('portfolio.delete')}
+                            </button>
+                          </div>
+                        )}
+                        {isOpen && tr.kind !== 'open' && tr.kind !== 'split' && (
+                          <TradeLink
+                            api={api}
+                            tradeId={tr.id}
+                            booking={tr.booking}
+                            onLink={(transactionId) => commit(() => api.link(tr.id, transactionId))}
+                            onChoose={() => setLinkingId(tr.id)}
+                          />
+                        )}
+                        {failure !== null && failure.tradeId === tr.id && <p className="dep-alert" role="alert">{failure.text}</p>}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {!allTrades && trades.length > SHOWN && (
+                  <p><button type="button" className="btn" onClick={() => setAllTrades(true)}>{t('portfolio.sheet.allTrades', { n: trades.length })}</button></p>
+                )}
+              </section>
 
-            <section className="pf-sheet-sec">
-              <h3>{t('portfolio.sheet.prices')}</h3>
-              {priceLines.map((p) => (
-                <div key={p.month} className="pf-sheet-line num">
-                  <span>{monthLabel(p.month)}</span>
-                  <span>
-                    <span className="pf-source">{t(`portfolio.source.${p.source ?? 'missing'}`)}</span>
-                    {' '}
-                    {p.micro === null ? '–' : `${formatPrice(p.micro)} €`}
-                  </span>
-                </div>
-              ))}
-              {!allPrices && allLines.length > SHOWN && (
-                <p><button type="button" className="btn" onClick={() => setAllPrices(true)}>{t('portfolio.sheet.allPrices')}</button></p>
-              )}
-            </section>
-          </>
-        )}
-      </div>
-    </aside>
+              <section className="pf-sheet-sec">
+                <h3>{t('portfolio.sheet.prices')}</h3>
+                {priceLines.map((p) => (
+                  <div key={p.month} className="pf-sheet-line num">
+                    <span>{monthLabel(p.month)}</span>
+                    <span>
+                      <span className="pf-source">{t(`portfolio.source.${p.source ?? 'missing'}`)}</span>
+                      {' '}
+                      {p.micro === null ? '–' : `${formatPrice(p.micro)} €`}
+                    </span>
+                  </div>
+                ))}
+                {!allPrices && allLines.length > SHOWN && (
+                  <p><button type="button" className="btn" onClick={() => setAllPrices(true)}>{t('portfolio.sheet.allPrices')}</button></p>
+                )}
+              </section>
+            </>
+          )}
+        </div>
+      </aside>
+    {linkingId !== null && (
+      <LinkTradeDialog
+        api={api}
+        tradeId={linkingId}
+        onLink={async (transactionId) => {
+          await commit(() => api.link(linkingId, transactionId));
+          setLinkingId(null);
+        }}
+        onClose={() => setLinkingId(null)}
+      />
+    )}
+    </>
   );
 }

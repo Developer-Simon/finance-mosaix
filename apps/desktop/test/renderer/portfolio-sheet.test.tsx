@@ -57,6 +57,7 @@ function setup(detail = detailOf(sample())) {
   const api = {
     detail: vi.fn(async () => detail),
     removeTrade: vi.fn(async () => ({ canUndo: true, canRedo: false })),
+    candidates: vi.fn(async () => []),
   };
   const { full, element } = sheet({ api: api as unknown as PortfolioApi });
   const view = render(element);
@@ -118,6 +119,7 @@ describe('Seitenblatt: Vorgänge', () => {
       removeTrade: vi.fn(async () => {
         throw Object.assign(new Error('oversold'), { code: 'oversold', date: '2026-03-05' });
       }),
+      candidates: vi.fn(async () => []),
     };
     const { full, element } = sheet({ api: api as unknown as PortfolioApi });
     render(element);

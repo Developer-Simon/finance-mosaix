@@ -109,3 +109,7 @@
 .pf-trade-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .pf-trade-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .pf-trade-actions { display: flex; gap: 8px; padding: 0 0 10px; flex-wrap: wrap; }
+.pf-link { display: flex; flex-direction: column; gap: 8px; padding: 0 0 10px; }
+.pf-link-row { display: flex; align-items: center; gap: 8px; }
+.pf-link-text { flex: 1; min-width: 0; font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-link > .btn { align-self: flex-start; }
