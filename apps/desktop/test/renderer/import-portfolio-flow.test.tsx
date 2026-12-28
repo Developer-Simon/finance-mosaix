@@ -140,6 +140,21 @@ describe('ImportScreen: Depot-Schritt im Ablauf', () => {
     expect(screen.getByRole('region', { name: 'Beta' })).toBeTruthy();
   });
 
+  test('schlägt die letzte Anfrage fehl, bleibt die alte Liste stehen und Weiter ist gesperrt', async () => {
+    const api = fakeApi({
+      portfolio: vi.fn()
+        .mockResolvedValueOnce(review('Alpha'))
+        .mockRejectedValueOnce(new Error('boom')) as ImportsApi['portfolio'],
+    });
+    const user = await openReview(api);
+    await user.click(screen.getByRole('button', { name: 'Weiter' }));
+    await screen.findByRole('region', { name: 'Alpha' });
+    await user.click(screen.getByRole('button', { name: 'Alle lassen' }));
+    await screen.findByRole('alert');
+    expect(screen.getByRole('region', { name: 'Alpha' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Weiter' })).toHaveProperty('disabled', true);
+  });
+
   test('commit bekommt positions und die Depot-Entscheidungen', async () => {
     const api = fakeApi();
     const user = await openReview(api);

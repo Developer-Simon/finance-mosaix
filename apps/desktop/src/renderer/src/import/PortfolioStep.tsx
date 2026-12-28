@@ -64,9 +64,12 @@ function openingDecided(move: OpeningMove, decisions: Record<string, PortfolioAc
 }
 
 /** Auswahl des Anfangsbestands: Anfang zurücksetzen oder behalten. */
-function openingChoices(move: OpeningMove): MenuChoice<PortfolioAction | ''>[] {
+function openingChoices(move: OpeningMove, decided: PortfolioAction | null): MenuChoice<PortfolioAction | ''>[] {
   const labels = { reset: 'import.pf.reset', keep: 'import.pf.keep' } as const;
-  return move.allowed.map((action) => ({ value: action, label: t(labels[action]) }));
+  const choices: MenuChoice<PortfolioAction | ''>[] = [];
+  if (decided === null) choices.push({ value: '', label: t('import.action.choose') });
+  for (const action of move.allowed) choices.push({ value: action, label: t(labels[action]) });
+  return choices;
 }
 
 /** Auswahl eines Kurses: Excel übernehmen oder App behalten. */
@@ -106,9 +109,9 @@ function PositionBlock({ position, decisions, onDecide }: PositionBlockProps) {
         <div className="portfolio-row">
           <p className="import-hint">{t('import.pf.move', { from: position.openingMove.from, to: position.openingMove.to })}</p>
           <SelectMenu
-            label={`${position.name} ${position.openingMove.to}`}
+            label={`${position.name}, ${t('import.pf.kind.opening')} ${position.openingMove.to}`}
             value={openingDecided(position.openingMove, decisions) ?? ''}
-            choices={openingChoices(position.openingMove)}
+            choices={openingChoices(position.openingMove, openingDecided(position.openingMove, decisions))}
             onChange={(next) => { if (next !== '') onDecide(position.openingMove!.key, next); }}
           />
         </div>
@@ -125,13 +128,15 @@ function PositionBlock({ position, decisions, onDecide }: PositionBlockProps) {
               <span className="portfolio-rest">{`${sign}${formatUnits(row.rest)}`}</span>
               <span className="portfolio-proof">
                 {booked !== undefined && formatCents(booked.cents)}
-                {decided === 'estimate' && row.amountCents !== null && t('import.pf.estimated', { amount: formatCents(row.amountCents) })}
+                {decided === 'estimate' && (row.amountCents !== null
+                  ? t('import.pf.estimated', { amount: formatCents(row.amountCents) })
+                  : t('import.pf.estimatedOnly'))}
               </span>
               {row.note === 'bridge' && <span className="import-hint">{t('import.pf.bridge', { month: row.month })}</span>}
               {row.note === 'maybe_sold' && <span className="import-hint">{t('import.pf.maybeSold')}</span>}
               {row.allowed.length > 0 && (
                 <SelectMenu
-                  label={`${position.name} ${row.month}`}
+                  label={`${position.name}, ${t('import.pf.kind.quantity')} ${row.month}`}
                   value={decided ?? ''}
                   choices={quantityChoices(row)}
                   onChange={(next) => { if (next !== '') onDecide(row.key, next); }}
@@ -160,7 +165,7 @@ function PositionBlock({ position, decisions, onDecide }: PositionBlockProps) {
                   <span className="portfolio-rest">{formatPrice(row.appMicro)}</span>
                   {row.allowed.length > 0 && (
                     <SelectMenu
-                      label={`${position.name} ${row.month}`}
+                      label={`${position.name}, ${t('import.pf.kind.price')} ${row.month}`}
                       value={decidedOf(row, decisions) ?? ''}
                       choices={priceChoices(row)}
                       onChange={(next) => { if (next !== '') onDecide(row.key, next); }}
@@ -192,6 +197,8 @@ export interface PortfolioStepProps {
 export function PortfolioStep({ review, decisions, busy, error, onDecide, onDecideMany, onBack, onNext }: PortfolioStepProps) {
   const open = openCount(review, decisions);
   const problem = review.positions.some((p) => p.problem !== null);
+  // Schlägt die letzte Anfrage fehl, zeigt die Liste eine alte Antwort: dann darf es nicht weitergehen.
+  const stale = error !== null;
   // Positionen mit offener Wahl oder Problem zuerst; sonst bleibt die Excel-Reihenfolge.
   const visible = review.positions.filter((p) => !isQuiet(p, decisions));
   const quiet = review.positions.length - visible.length;
@@ -235,7 +242,7 @@ export function PortfolioStep({ review, decisions, busy, error, onDecide, onDeci
         <button
           type="button"
           className="btn primary with-icon"
-          disabled={busy || open > 0 || problem}
+          disabled={busy || open > 0 || problem || stale}
           onClick={onNext}
         >
           {t('import.next')}<Icon name="chevron" />

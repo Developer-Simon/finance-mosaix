@@ -152,7 +152,7 @@ describe('PortfolioStep: Auswahl und Kurse', () => {
       ]),
     });
     expect(screen.getByText('Hält den Bestand ab 2026-03 unverändert')).toBeTruthy();
-    await user.click(within(screen.getByRole('region', { name: 'Alpha' })).getByRole('button', { name: /Alpha 2026-03/ }));
+    await user.click(within(screen.getByRole('region', { name: 'Alpha' })).getByRole('button', { name: /Alpha, Stückzahl 2026-03/ }));
     expect(screen.queryByRole('option', { name: 'Lassen' })).toBeNull();
     expect(screen.getByRole('option', { name: 'Als Kauf ergänzen (geschätzt)' })).toBeTruthy();
   });
@@ -182,5 +182,49 @@ describe('PortfolioStep: Auswahl und Kurse', () => {
     });
     const toggle = screen.getByRole('button', { name: 'Kurse: 1 neu, 0 abweichend' });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  });
+});
+
+describe('PortfolioStep: Vorlesenamen und Anzeige', () => {
+  test('Stückzahl und Kurs im selben Monat haben verschiedene Vorlesenamen', async () => {
+    const user = userEvent.setup();
+    renderStep({
+      review: review([
+        position('p1', 'Alpha', {
+          quantities: [quantity('q-alpha')],
+          prices: [price('k-alpha', { status: 'conflict', defaultAction: null, allowed: ['take_excel', 'keep_app'] })],
+        }),
+      ]),
+    });
+    expect(screen.getByRole('button', { name: /Alpha, Stückzahl 2026-03/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Alpha, Kurs 2026-03/ })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /Alpha, Kurs 2026-03/ }));
+    expect(screen.getByRole('option', { name: 'Bitte wählen' })).toBeTruthy();
+  });
+
+  test('„geschätzt“ steht ohne Betrag, wenn die Zeile keinen Betrag hat', () => {
+    renderStep({
+      review: review([
+        position('p1', 'Alpha', {
+          quantities: [quantity('q-alpha', { defaultAction: 'estimate', amountCents: null, allowed: ['estimate', 'leave'] })],
+        }),
+      ]),
+      decisions: { 'q-alpha': 'estimate' },
+    });
+    expect(screen.getByText('geschätzt', { exact: true })).toBeTruthy();
+  });
+
+  test('ein offener Anfangsbestand zeigt denselben Platzhalter wie die anderen offenen Auswahlen', async () => {
+    const user = userEvent.setup();
+    renderStep({
+      review: review([
+        position('p1', 'Alpha', {
+          quantities: [],
+          openingMove: { key: 'open-alpha', from: '2026-01', to: '2026-03', allowed: ['reset', 'keep'] },
+        }),
+      ]),
+    });
+    await user.click(screen.getByRole('button', { name: /Alpha, Anfangsbestand 2026-03/ }));
+    expect(screen.getByRole('option', { name: 'Bitte wählen' })).toBeTruthy();
   });
 });
