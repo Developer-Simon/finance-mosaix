@@ -47,6 +47,8 @@ The table lists every route by group. The tables are generated from `packages/se
 | `PATCH` | `/api/books/{id}/accounts/{accountId}` | `updateAccount` | Rename an account or archive it; with exactly one bank account, that bank account follows |
 | `DELETE` | `/api/books/{id}/accounts/{accountId}` | `deleteAccount` | Delete an account that has no bookings; with exactly one bank account, it is deleted too, unless it has balance checks |
 | `POST` | `/api/books/{id}/accounts/{accountId}/merge` | `mergeAccount` | Merge an account into another account |
+| `GET` | `/api/books/{id}/transfer-category` | `getTransferCategory` | Return the remembered category for transfers between the book's own accounts, if the category still exists |
+| `PUT` | `/api/books/{id}/transfer-category` | `setTransferCategory` | Remember the category for transfers between the book's own accounts. Only categories of kind `transfer` are accepted |
 
 ### Categories
 
@@ -90,6 +92,9 @@ The table lists every route by group. The tables are generated from `packages/se
 | `GET` | `/api/books/{id}/balances/{month}/split` | `getSplitProposal` | Propose how the month's total is divided among the booking accounts |
 | `PUT` | `/api/books/{id}/balances/{month}/split` | `applySplit` | Apply the split proposal of a month |
 | `POST` | `/api/books/{id}/balances/{month}/correction` | `applyCorrection` | Close the difference of a booking account in a month with a correction on the last day of the month |
+| `PUT` | `/api/books/{id}/balances/{month}/{bankAccountId}/statement` | `decideStatementBalance` | Decide an open difference to the balance of the statement: take it over, or keep the value of the app |
+| `GET` | `/api/books/{id}/bank-accounts/{bankAccountId}/merge/{targetId}` | `getBankMergePreview` | Show the months in which two bank accounts have different balances. Writes nothing |
+| `POST` | `/api/books/{id}/bank-accounts/{bankAccountId}/merge` | `mergeBankAccount` | Merge a bank account into another one. A backup is made first, and the undo history is cleared |
 
 The balance routes that change data return the history state (`canUndo`, `canRedo`), so the app can update its undo buttons.
 
@@ -102,7 +107,9 @@ The balance routes that change data return the history state (`canUndo`, `canRed
 | `POST` | `/api/books/{id}/imports/{importId}/commit` | `commitImport` | Apply the Excel import, including balances and bank accounts, as one undo step; the session is discarded |
 | `DELETE` | `/api/books/{id}/imports/{importId}` | `deleteImport` | Discard an import session without applying it |
 
-The preview and commit bodies take `sheets`, `columns` and `accounts`, and the optional `bankAccounts`. `bankAccounts` maps the name of a balance block in a sheet to one of three targets: `{ bankAccountId }` for an existing bank account, `{ create: { name, account } }` for a new one, or `{ skip: true }`. The commit body also needs `decisions`, which gives one action per difference row (`add`, `skip`, `ignore`, `take_excel`, `keep_app`, `keep` or `delete`).
+The preview and commit bodies take `sheets`, `columns` and `accounts`, and the optional `bankAccounts`. `bankAccounts` maps the name of a balance block in a sheet to one of three targets: `{ bankAccountId }` for an existing bank account, `{ create: { name, account } }` for a new one, or `{ skip: true }`. The commit body also needs `decisions`, which gives one action per difference row (`add`, `skip`, `ignore`, `take_excel`, `keep_app`, `keep`, `delete` or `end`). A row can also get `link:<id>`, which links it to the target with that ID.
+
+The preview and commit bodies can take `deposits`, which maps the name of a deposit in the sheet to one of these targets: `{ depositId }` for an existing deposit, `{ create: { name, terms } }` for a new one, where `terms` holds `principalCents`, `rateMilli`, `start`, `months` and `mode`, `{ skip: true }`, `{ savingsAccountId }` for a savings account, `{ depositIds }` for a split over at least two deposits, or `{ createSavings: true }` for a new savings account. The commit body can also take `depositKinds`, which maps a deposit name to `interest` or `flow` (how the change against the previous month is classified), and `depositAssignments`, which maps the key of a row in the deposit diff to the deposit that the difference belongs to.
 
 ### Reports
 
@@ -112,6 +119,7 @@ The preview and commit bodies take `sheets`, `columns` and `accounts`, and the o
 | `GET` | `/api/books/{id}/reports/overview` | `getOverviewReport` | Totals, comparison with the previous month, twelve-month trend and expense split of a month |
 | `GET` | `/api/books/{id}/reports/trend` | `getTrendReport` | Totals, savings rate and cumulative savings per month of a range, optionally filtered by account or category |
 | `GET` | `/api/books/{id}/reports/flow` | `getCashFlowReport` | Cash flow of a range: sources, expense groups, investments and remainder |
+| `GET` | `/api/books/{id}/reports/wealth` | `getWealthReport` | Accounts, savings accounts and deposits per month of a range, and the breakdown of the change |
 
 ### Excel export
 
@@ -119,6 +127,7 @@ The preview and commit bodies take `sheets`, `columns` and `accounts`, and the o
 |---|---|---|---|
 | `GET` | `/api/books/{id}/exports/years` | `listExportYears` | List the years for which an Excel file can be offered |
 | `GET` | `/api/books/{id}/exports/{year}/summary` | `previewExport` | Preview the Excel file of a year: sheets, bookings and notes, without a file |
+| `GET` | `/api/books/{id}/exports/{year}/preview` | `exportPreview` | Excerpt of the Excel file of a year: columns and first rows of each sheet, without a file |
 | `GET` | `/api/books/{id}/exports/{year}/file` | `downloadExport` | Download the workbook of a year as .xlsx |
 
 ### Statement imports
@@ -128,18 +137,50 @@ The import of bank statements (PDF) runs in a session, as the Excel import does.
 | Method | Path | Operation | Purpose |
 |---|---|---|---|
 | `POST` | `/api/books/{id}/statement-imports` | `startStatementImport` | Start a statement session; an older open session of the book is discarded |
-| `POST` | `/api/books/{id}/statement-imports/{importId}/files` | `uploadStatementFile` | Check one PDF (up to 20 MB) and add it to the session if it can be read; the answer carries the reason when it is rejected |
+| `POST` | `/api/books/{id}/statement-imports/{importId}/files` | `uploadStatementFile` | Check one PDF, a statement or a deposit confirmation (up to 20 MB), and add it to the session if it can be read; the answer carries the reason when it is rejected |
 | `DELETE` | `/api/books/{id}/statement-imports/{importId}/files/{index}` | `deleteStatementFile` | Remove an accepted file from the session; the index counts accepted files only |
 | `GET` | `/api/books/{id}/statement-imports/{importId}/accounts` | `getStatementAccounts` | Suggest a bank account and a booking account for each IBAN of the accepted files; each suggestion carries the `kind` (`null` when the document does not show it) and `accountByKind`, the booking account per kind |
 | `POST` | `/api/books/{id}/statement-imports/{importId}/drafts/{sha256}/accept` | `acceptStatementDraft` | Accept a statement whose balances do not add up, with corrected opening and closing balances per IBAN; the answer is the accepted file |
 | `POST` | `/api/books/{id}/statement-imports/{importId}/preview` | `previewStatementImport` | Compare the statements with the bookings and balances, without writing anything |
 | `POST` | `/api/books/{id}/statement-imports/{importId}/group` | `checkStatementGroup` | Check whether statement rows can be combined into one booking, and name matching bookings, without writing anything |
+| `GET` | `/api/books/{id}/statement-imports/{importId}/confirmations` | `listStatementConfirmations` | List, for each deposit confirmation of the session, the proposal and the deposits that can be the target. Writes nothing |
+| `POST` | `/api/books/{id}/statement-imports/{importId}/confirmations/check` | `checkStatementConfirmations` | Check the decisions on the deposit confirmations and calculate the splits. Writes nothing |
+| `DELETE` | `/api/books/{id}/statement-imports/{importId}/confirmations/{sha256}` | `deleteStatementConfirmation` | Remove a deposit confirmation from the session. The ID is the SHA-256 of the file |
 | `POST` | `/api/books/{id}/statement-imports/{importId}/commit` | `commitStatementImport` | Apply the statements as one undo step; the session is discarded |
 | `DELETE` | `/api/books/{id}/statement-imports/{importId}` | `deleteStatementImport` | Discard a session without applying it |
 
 When the balances of a statement do not add up, the upload answers with `accepted: false`, `balance_mismatch` and a `draft` that carries the read balances per account (`draft` is `null` otherwise). The draft stays in the session until `acceptStatementDraft` takes it with corrected `balances` for every IBAN of the draft.
 
 The preview body takes `accounts`, one choice per IBAN. A new bank account needs a `kind`; without one, the preview answers with `409`. The commit body takes `accounts` and `decisions`, which gives one decision per statement row. A row decision can link the line to an existing booking, mark it as new or skip it, and can set the partner, the text or the category.
+
+A deposit confirmation is a PDF from a deposit bank. It is not a statement, so it has no balances to check. The commit body takes `confirmations`, one decision per confirmation, keyed by the SHA-256 of the file. A decision is `{ as: "skip" }`, `{ as: "new", name, mode }` to create a deposit, `{ as: "part", depositId, name, mode }` to take a part of an existing deposit, or `{ as: "fill", depositId, mode, overwrite }` to fill an existing deposit. `name` takes up to 60 characters, and `mode` is `end`, `compound` or `payout`. Without `overwrite`, a fill is refused when the contract data of the deposit differ from the confirmation. The commit body can also take `groups`, which combine statement rows into one booking, each with its `keys`, a `text` and a `booking`.
+
+### Savings and deposits
+
+Fixed-term deposits, savings accounts and the interest of savings accounts. The tag in `openapi.json` is `deposits`.
+
+| Method | Path | Operation | Purpose |
+|---|---|---|---|
+| `GET` | `/api/books/{id}/deposits` | `getDepositReport` | Return the report of a month: savings accounts, deposits, stands and interest |
+| `POST` | `/api/books/{id}/deposits` | `createDeposit` | Create a deposit with its contract data |
+| `GET` | `/api/books/{id}/deposits/due` | `getDueDeposits` | Count the deposits that are due and have no repayment |
+| `GET` | `/api/books/{id}/deposits/candidates` | `searchDepositBookings` | Search bookings that are not linked yet, by text, note or amount. Corrections are left out |
+| `GET` | `/api/books/{id}/deposits/{depositId}` | `getDeposit` | Return a deposit with its stand, bookings and suggestions for a month |
+| `PUT` | `/api/books/{id}/deposits/{depositId}` | `updateDeposit` | Change the name, the contract data or the closing date of a deposit |
+| `DELETE` | `/api/books/{id}/deposits/{depositId}` | `deleteDeposit` | Delete a deposit with its stands and links. The bookings stay |
+| `PUT` | `/api/books/{id}/deposits/{depositId}/stands/{month}` | `setDepositStand` | Set the stand of a deposit in a month. An empty amount removes the stand |
+| `PUT` | `/api/books/{id}/deposits/{depositId}/links/{transactionId}` | `linkDepositBooking` | Link a booking to a deposit |
+| `DELETE` | `/api/books/{id}/deposits/{depositId}/links/{transactionId}` | `unlinkDepositBooking` | Remove the link between a booking and a deposit. The booking stays |
+| `POST` | `/api/books/{id}/deposits/{depositId}/virtual-opening` | `bookVirtualDepositOpening` | Book a deposit that never arrives on an account: income and deposit, linked to the deposit |
+| `POST` | `/api/books/{id}/deposits/{depositId}/to-savings` | `convertDepositToSavings` | Convert a deposit without term into a savings account. The ID is the one of the bank account |
+| `POST` | `/api/books/{id}/deposits/{depositId}/split/preview` | `previewDepositSplit` | Show how a deposit could be split: stands, differences and suggestions per booking. Writes nothing |
+| `POST` | `/api/books/{id}/deposits/{depositId}/split` | `splitDeposit` | Split a deposit into several deposits, optionally with the remainder. One undo step |
+| `PUT` | `/api/books/{id}/deposits/bookings/{transactionId}/shares` | `shareDepositBooking` | Divide a booking among several deposits. An empty list removes all shares |
+| `POST` | `/api/books/{id}/savings/{bankAccountId}/to-deposit` | `convertSavingsToDeposit` | Convert a savings account without statements into a deposit without term |
+| `GET` | `/api/books/{id}/savings/{bankAccountId}` | `getSavingsDetail` | Return a savings account with its stand and interest from January to the month |
+| `GET` | `/api/books/{id}/savings/{bankAccountId}/candidates` | `listInterestCandidates` | Search bookings that can be assigned as interest of the account |
+| `GET` | `/api/books/{id}/transactions/{transactionId}/interest` | `getInterestChoice` | Return the accounts whose interest a booking can be, and the choice that is set |
+| `PUT` | `/api/books/{id}/transactions/{transactionId}/interest` | `setInterestMark` | Assign a booking as interest of an account, exclude it, or restore the automatic choice |
 
 ### Assistant
 
