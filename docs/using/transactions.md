@@ -46,13 +46,21 @@ The result depends on the categories:
 - Bookings with the same category give one amount. It is written as a formula, for example `=4.10-1.08`.
 - Bookings with different categories give one partial amount per category.
 
-The date and the text come from the largest of the bookings, and the notes are joined. Combining is one undo step, so **Undo** reverts it.
+The date and the text come from the largest of the bookings, and the notes are joined. Combining is one undo step, so **Undo** reverts it. Links to a fixed-term deposit move to the new booking. When the bookings belong to different fixed-term deposits and mix incoming and outgoing amounts, or when their shares together would be larger than the new booking, the menu shows **Not for different fixed-term deposits** as the reason. See [Linking and splitting](deposits-bookings.md).
 
 **Separate** appears only for a booking that was made from at least two statement transactions. It creates one booking for each transaction. **Separate** is blocked when the amounts or the month no longer match the transactions, or when the booking is linked with Excel or a counter-booking. A booking entered by hand can only be separated again with **Undo**.
 
 ## Counter-bookings
 
 A partial amount can be linked to a partial of a booking imported from Excel, which is a counter-booking. Click **link …** on a partial and search with **Search counter-booking**. The linked partial takes the opposite amount of its counter-booking, so the two always match. Only partials with the same category can be linked, and links cannot be chained. **Remove link** breaks the link again.
+
+## Assigning interest
+
+The row menu has the entry **Assign interest …**. It decides whether a booking counts as interest of an account:
+
+- **Detect automatically** applies the automatic detection to the booking again.
+- **Not interest** marks the booking as not interest.
+- **Interest: {name}** counts the booking as interest of the account with that name.
 
 ## Undo and redo
 
