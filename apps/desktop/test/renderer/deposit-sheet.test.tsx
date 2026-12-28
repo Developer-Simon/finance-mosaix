@@ -573,6 +573,14 @@ describe('Tagesgeld-Blatt', () => {
     await waitFor(() => expect(api.report.mock.calls.length).toBeGreaterThan(reportCalls));
     await waitFor(() => expect(api.savings.mock.calls.length).toBeGreaterThan(savingsCalls));
   });
+
+  test('ein Verrechnungskonto nennt seine Art und lässt sich nicht umwandeln', async () => {
+    const user = userEvent.setup();
+    renderScreen(fakeApi({ savings: vi.fn(async () => savingsDetail({ kind: 'broker_cash' })) }));
+    const s = within(await openSavings(user));
+    expect(s.getByText('Verrechnungskonto · Dezember 2026')).toBeTruthy();
+    expect(s.queryByRole('button', { name: 'In Festgeld umwandeln' })).toBeNull();
+  });
 });
 
 describe('Fix-Runde: Seitenblatt bleibt beim gewählten Festgeld', () => {

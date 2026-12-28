@@ -201,7 +201,7 @@ export function AccountEntry({ item, index, hint, first, last, onMove, others, o
                     }}
                   />
                 </div>
-                {pair.kind === 'savings' && <RateField saved={pair.rateMilli} onSave={(text) => onRate(pair.id, text)} />}
+                <RateField saved={pair.rateMilli} onSave={(text) => onRate(pair.id, text)} hint={pair.kind !== 'savings'} />
                 {pair.name !== account.name && <p className="acct-bank-note">{t('accounts.dlg.bankName', { name: pair.name })}</p>}
               </>
             )}

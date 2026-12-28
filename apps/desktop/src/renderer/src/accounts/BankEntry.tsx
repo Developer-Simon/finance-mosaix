@@ -117,7 +117,7 @@ export function BankEntry({
                 }}
               />
             </div>
-            {bank.kind === 'savings' && <RateField saved={bank.rateMilli} onSave={(text) => onRate(bank.id, text)} />}
+            <RateField saved={bank.rateMilli} onSave={(text) => onRate(bank.id, text)} hint={bank.kind !== 'savings'} />
             {mergeTargets.length > 0 && (
               <div className="field">
                 <SelectMenu

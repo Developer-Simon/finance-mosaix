@@ -78,7 +78,7 @@ export function SavingsSheet({ selected, api, month, revision, onClose, onAccoun
       <header className="dep-sheet-head">
         <div className="dep-sheet-title">
           <h2 title={d?.name ?? undefined}>{d?.name ?? ''}</h2>
-          <span className="dep-sub">{`${t('deposits.savings')} · ${monthLabel(month)}`}</span>
+          <span className="dep-sub">{d === null ? monthLabel(month) : `${t(`balances.kind.${d.kind}`)} · ${monthLabel(month)}`}</span>
         </div>
         <button
           type="button"
@@ -125,9 +125,9 @@ export function SavingsSheet({ selected, api, month, revision, onClose, onAccoun
               <p className="dep-sub">{t('deposits.savingsNote')}</p>
               <div className="dep-actions-row">
                 <button type="button" className="btn" onClick={onAccounts}>{t('deposits.accounts')}</button>
-                <button type="button" className="btn" onClick={() => void toDeposit()}>{t('deposits.toDeposit')}</button>
+                {d.kind === 'savings' && <button type="button" className="btn" onClick={() => void toDeposit()}>{t('deposits.toDeposit')}</button>}
               </div>
-              <p className="dep-sub">{t('deposits.toDepositNote')}</p>
+              {d.kind === 'savings' && <p className="dep-sub">{t('deposits.toDepositNote')}</p>}
             </section>
           </>
         )}

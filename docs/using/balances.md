@@ -79,6 +79,8 @@ The page shows these hints above the table:
 
 **Manage accounts** opens the account dialog. A bank account has an **IBAN**, an **Institution**, a **Type** (**Current account**, **Savings account** or **Clearing account**) and a **Ledger account**, the booking account it belongs to. Accounts can be archived with **Archive**.
 
+Every bank account can have an **Interest rate in % per year**. A current or clearing account with an interest rate also appears under **Savings & deposits**, with its whole balance. This fits accounts that combine several roles, such as the Trade Republic account. On these accounts, income counts as interest only if the statement or the booking text contains “Zins” or the word “interest”. Interest linked to a deposit is counted there and not again here.
+
 Each bank account has a **Merge with …** menu in the account dialog. It offers every other bank account, except one that has an IBAN when the bank account also has one.
 
 - The merge dialog lists the months where both bank accounts have a balance and the balances differ.
