@@ -16,7 +16,7 @@ import type { PositionTarget } from '../src/import/portfolioImport';
 import type { CommitRequest } from '../src/import/commit';
 import type { PortfolioAction } from '../src/import/portfolioReconcile';
 import type { ParsedPosition, ParsedSheet } from '../src/import/types';
-import { saves, security, setup, trade, S } from './portfolio-helpers';
+import { price, saves, security, setup, trade, S } from './portfolio-helpers';
 
 let db: Db;
 let history: LedgerHistory;
@@ -296,4 +296,14 @@ test('only priced writes count in the preview', () => {
   // keep_app schreibt nur den Excel-Stand ohne Wert; das zählt nicht.
   expect(previewPortfolio(db, request({ 'pf-price:id:1#2026-01': 'keep_app' })).prices).toBe(0);
   expect(previewPortfolio(db, request({ 'pf-price:id:1#2026-01': 'take_excel' })).prices).toBe(1);
+});
+
+test('a stored price that the Excel row confirms stays as it is', () => {
+  history.apply([security(1, 'Fonds A'), price(1, '2026-01', 100)]);
+  const sheets = [sheet('2026-01', [pos('Fonds A', null, 10, 100_000_000)])];
+  const review = preview(sheets);
+  expect(review.prices).toBe(0);
+  expect(commit(sheets).prices).toBe(0);
+  const stored = getSecurity(db, 1).prices.find((x) => x.month === '2026-01')!;
+  expect(stored).toMatchObject({ value: { micro: 100_000_000, expression: null }, source: 'manual', date: null, excel: { micro: 100_000_000, expression: null } });
 });

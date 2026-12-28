@@ -262,9 +262,19 @@ export function planPortfolio(db: Db, req: Omit<CommitRequest, 'data' | 'fileNam
   const bookStart = (db.prepare('SELECT MIN(substr(date, 1, 7)) AS month FROM trades').get() as { month: string | null }).month;
   const { diffs } = planImport(db, req);
   const decisions = req.portfolioDecisions ?? {};
-  const plans = reconcilePortfolio({
+  const raw = reconcilePortfolio({
     positions: positionInputs(db, sheets, members), blocks, bookStart,
     bookings: evidenceOf(db, diffs, req.decisions, blocks), decisions,
+  });
+  // Bestätigt die Excel-Zeile einen gespeicherten Kurs mit gleichem Wert, bleibt der Kurs; nur der Excel-Wert wird gemerkt.
+  const plans = raw.map((plan) => {
+    if (!plan.id.startsWith('id:')) return plan;
+    const securityId = Number(plan.id.slice('id:'.length));
+    const priceWrites = plan.priceWrites.map((write) => {
+      const stored = getSecurity(db, securityId).prices.find((x) => x.month === write.month);
+      return write.value !== null && stored?.value?.micro === write.value ? { ...write, value: null } : write;
+    });
+    return { ...plan, priceWrites };
   });
   return { plans, members, decisions };
 }

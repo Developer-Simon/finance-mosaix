@@ -422,3 +422,19 @@ test('the ledger part of the export does not depend on the portfolio', async () 
     .sheets.map((s) => ({ name: s.name, rows: s.rows, opening: s.opening, balances: s.balances, deposits: s.deposits, issues: s.issues }));
   expect(await ledgerOf(withDepot.db)).toEqual(await ledgerOf(plain.db));
 });
+
+test('manual prices that the export carries re-import without a price write', async () => {
+  const built = freshBook();
+  built.history.apply([
+    security(1, 'Welt ETF'), price(1, '2026-01', 90), price(1, '2026-02', 102),
+    ...saves(built.db, trade('open', '2026-01-01', 10, 900_00)),
+  ]);
+  const { data } = await exportYear(built.db, { year: 2026, withBookings: true, language: 'de' });
+  const request = allSheets(await parseWorkbook(data), data);
+  const review = previewPortfolio(built.db, request);
+  expect(review.trades).toBe(0);
+  expect(review.prices).toBe(0);
+  const result = commitImport(built.db, built.history, built.backups.fn, request);
+  expect(result.prices).toBe(0);
+  expect(byName(built.db)[0]!.prices.find((x) => x.month === '2026-01')).toMatchObject({ source: 'manual', value: { micro: 90_000_000, expression: null } });
+});
