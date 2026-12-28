@@ -1,6 +1,6 @@
 import { LedgerHistory, type BookRegistry } from '@mosaix/core';
 import type { ParsedWorkbook } from '@mosaix/core/import';
-import type { StatementFile } from '@mosaix/core/statements';
+import type { ConfirmationFile, StatementFile } from '@mosaix/core/statements';
 import { EXCEL_SESSION, ImportSessions } from './imports';
 
 /** Excel-Import: Blatt und Arbeitsmappe, wie beim Hochladen geprüft. */
@@ -10,6 +10,8 @@ export interface StatementImport {
   files: StatementFile[];
   /** Auszüge mit Summenfehler, nach sha256; der Nutzer korrigiert die Salden und nimmt sie an. */
   drafts: Map<string, StatementFile>;
+  /** Einlagebestätigungen ohne Dateiinhalt, nach sha256 je Datei; zählen mit den Auszügen zum Limit. */
+  confirmations: ConfirmationFile[];
 }
 
 const STATEMENT_SESSION = { lifetimeMs: 8 * 60 * 60 * 1000, maxPerBook: 1, sliding: true };

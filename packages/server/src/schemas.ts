@@ -1080,7 +1080,7 @@ const statementRejection = {
 const statementFileResult = {
   $id: 'StatementFileResult',
   type: 'object',
-  required: ['fileName', 'accepted', 'accounts', 'rejection', 'draft'],
+  required: ['fileName', 'accepted', 'accounts', 'rejection', 'draft', 'confirmation'],
   additionalProperties: false,
   properties: {
     fileName: { type: 'string' },
@@ -1128,6 +1128,23 @@ const statementFileResult = {
                 },
               },
             },
+          },
+        },
+        { type: 'null' },
+      ],
+    },
+    // Nur bei einer Einlagebestätigung: Kennung der Sitzung und die Eckdaten; die Datei selbst wird nicht gespeichert.
+    confirmation: {
+      anyOf: [
+        {
+          type: 'object',
+          required: ['key', 'bank', 'principalCents', 'maturity'],
+          additionalProperties: false,
+          properties: {
+            key: { type: 'string' },
+            bank: { type: 'string' },
+            principalCents: { type: 'integer' },
+            maturity: { type: 'string' },
           },
         },
         { type: 'null' },
@@ -1364,7 +1381,7 @@ const statementCommitResult = {
   $id: 'StatementCommitResult',
   type: 'object',
   required: [
-    'created', 'linked', 'skipped', 'pairs', 'balances', 'conflicts', 'needsSplit', 'month',
+    'created', 'linked', 'skipped', 'pairs', 'balances', 'conflicts', 'deposits', 'needsSplit', 'month',
     'backupFile', 'canUndo', 'canRedo',
   ],
   additionalProperties: false,
@@ -1375,6 +1392,8 @@ const statementCommitResult = {
     pairs: { type: 'integer' },
     balances: { type: 'integer' },
     conflicts: { type: 'integer' },
+    // Übernommene Einlagebestätigungen: neu angelegt, ergänzt oder aufgeteilt.
+    deposits: { type: 'integer' },
     needsSplit: { type: 'boolean' },
     month: nullableString,
     backupFile: { type: 'string' },
@@ -1938,6 +1957,113 @@ const depositDue = {
   properties: { count: { type: 'integer' } },
 } as const;
 
+// Einlagebestätigungen: Vorschlag je Datei und mögliche Ziele; ohne Dateiinhalt.
+const confirmationPlan = {
+  $id: 'ConfirmationPlan',
+  type: 'object',
+  required: ['items', 'targets'],
+  additionalProperties: false,
+  properties: {
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['key', 'bank', 'principalCents', 'rateMilli', 'months', 'start', 'maturity', 'printedMaturity', 'known', 'name', 'mode', 'preset'],
+        additionalProperties: false,
+        properties: {
+          key: { type: 'string' },
+          bank: { type: 'string' },
+          principalCents: cents,
+          rateMilli: { type: 'integer' },
+          months: { type: 'integer' },
+          start: isoDate,
+          maturity: isoDate,
+          printedMaturity: { type: ['string', 'null'] },
+          known: { type: ['string', 'null'] },
+          name: { type: 'string' },
+          mode: { type: ['string', 'null'], enum: ['end', 'compound', 'payout', null] },
+          preset: {
+            anyOf: [
+              { type: 'object', required: ['as'], additionalProperties: false, properties: { as: { type: 'string', enum: ['new'] } } },
+              { type: 'object', required: ['as'], additionalProperties: false, properties: { as: { type: 'string', enum: ['skip'] } } },
+              {
+                type: 'object',
+                required: ['as', 'depositId'],
+                additionalProperties: false,
+                properties: { as: { type: 'string', enum: ['fill'] }, depositId: { type: 'integer' } },
+              },
+            ],
+          },
+        },
+      },
+    },
+    targets: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['depositId', 'name', 'terms', 'canSplit'],
+        additionalProperties: false,
+        properties: {
+          depositId: { type: 'integer' },
+          name: { type: 'string' },
+          terms: { anyOf: [depositTermsSchema, { type: 'null' }] },
+          canSplit: { type: 'boolean' },
+        },
+      },
+    },
+  },
+} as const;
+
+// Prüfung der Entscheidungen: Grund je Datei und die Aufteilungen mit ihren Zahlen.
+const confirmationCheck = {
+  $id: 'ConfirmationCheck',
+  type: 'object',
+  required: ['problems', 'splits'],
+  additionalProperties: false,
+  properties: {
+    problems: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['key', 'reason'],
+        additionalProperties: false,
+        properties: {
+          key: { type: 'string' },
+          reason: {
+            type: 'string',
+            enum: ['known', 'name', 'name_taken', 'target_gone', 'target_twice', 'differs', 'whole', 'too_much'],
+          },
+        },
+      },
+    },
+    splits: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['depositId', 'name', 'standCents', 'partsCents', 'restCents', 'deviations', 'bookings'],
+        additionalProperties: false,
+        properties: {
+          depositId: { type: 'integer' },
+          name: { type: 'string' },
+          standCents: cents,
+          partsCents: cents,
+          restCents: cents,
+          deviations: {
+            type: 'array',
+            items: {
+              type: 'object',
+              required: ['month', 'oldCents', 'newCents'],
+              additionalProperties: false,
+              properties: { month: monthPattern, oldCents: cents, newCents: cents },
+            },
+          },
+          bookings: { type: 'integer' },
+        },
+      },
+    },
+  },
+} as const;
+
 export const SCHEMAS = [
   error, bookInfo, account, category, categoryNode, line, transaction, ledgerOp, batchResult, historyState,
   categoryKeySchema, accountKeySchema, sheetIssue, categoryTarget, accountTarget, columnProposal, accountProposal,
@@ -1947,6 +2073,7 @@ export const SCHEMAS = [
   exportWarning, exportSummarySchema,
   bankAccount, balanceSummary, bankRow, balanceCorrection, balanceGroup, pendingCorrection, balanceReport, splitProposal, mergePreview, transferCategory,
   statementRejection, statementFileResult, statementAccountProposal, suggestionSource, suggestion, statementRow, statementPlan, statementCommitResult, statementGroupCheck,
+  confirmationPlan, confirmationCheck,
   combineCheck,
   ruleInput, suggestionRule, learnedEntry, ruleOverview,
   assistantStatus, assistantView, scopeSample,

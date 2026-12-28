@@ -1,8 +1,9 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { MosaixError, NotFoundError, type BookRegistry } from '@mosaix/core';
 import {
-  attachSuggestions, commitStatements, groupCheck, planStatements, proposeStatementAccounts, readStatement,
-  type AccountChoices, type ReadResult, type RejectionReason, type RowDecision, type StatementFile, type StatementGroup,
+  attachSuggestions, checkConfirmations, commitStatements, groupCheck, planConfirmations, planStatements, proposeStatementAccounts, readStatement,
+  type AccountChoices, type ConfirmationDecisions, type ConfirmationFile, type ReadResult, type RejectionReason, type RowDecision,
+  type StatementFile, type StatementGroup,
 } from '@mosaix/core/statements';
 import type { BookSessions } from '../sessions';
 import { errorResponses as errors } from '../schemas';
@@ -16,6 +17,7 @@ export interface StatementRoutesOptions {
 
 const MAX_PDF_BYTES = 20 * 1024 * 1024;
 const MAX_FILES = 24;
+const FILE_LIMIT_MESSAGE = `Es sind höchstens ${MAX_FILES} Dateien je Import erlaubt.`;
 
 const bookParams = {
   type: 'object',
@@ -142,6 +144,42 @@ const previewBody = {
   properties: { accounts: accountChoices },
 } as const;
 
+// Entscheidung je Einlagebestätigung (Schlüssel: sha256). „new“ und „part“ brauchen einen Namen, „fill“ und „part“ ein Ziel.
+const confirmationMode = { type: 'string', enum: ['end', 'compound', 'payout'] } as const;
+const confirmationName = { type: 'string', minLength: 1, maxLength: 60 } as const;
+const confirmationDecisions = {
+  type: 'object',
+  additionalProperties: {
+    anyOf: [
+      {
+        type: 'object', required: ['as'], additionalProperties: false,
+        properties: { as: { type: 'string', enum: ['skip'] } },
+      },
+      {
+        type: 'object', required: ['as', 'name', 'mode'], additionalProperties: false,
+        properties: { as: { type: 'string', enum: ['new'] }, name: confirmationName, mode: confirmationMode },
+      },
+      {
+        type: 'object', required: ['as', 'depositId', 'name', 'mode'], additionalProperties: false,
+        properties: { as: { type: 'string', enum: ['part'] }, depositId: { type: 'integer' }, name: confirmationName, mode: confirmationMode },
+      },
+      {
+        type: 'object', required: ['as', 'depositId', 'mode'], additionalProperties: false,
+        properties: {
+          as: { type: 'string', enum: ['fill'] }, depositId: { type: 'integer' }, mode: confirmationMode, overwrite: { type: 'boolean' },
+        },
+      },
+    ],
+  },
+} as const;
+
+const confirmationCheckBody = {
+  type: 'object',
+  required: ['decisions'],
+  additionalProperties: false,
+  properties: { decisions: confirmationDecisions },
+} as const;
+
 const commitBody = {
   type: 'object',
   required: ['accounts', 'decisions'],
@@ -149,6 +187,8 @@ const commitBody = {
   properties: {
     accounts: accountChoices,
     decisions,
+    // Entscheidungen zu den Einlagebestätigungen; liegen Bestätigungen in der Sitzung, fehlen aber diese Entscheidungen, antwortet der Kern mit 409.
+    confirmations: confirmationDecisions,
     // Zusammengerechnete Zeilen; der Kern prüft, ob sie zusammenpassen.
     groups: {
       type: 'array',
@@ -191,6 +231,7 @@ const groupBody = {
 type ImportParams = { Params: { id: string; importId: string } };
 type FileParams = { Params: { id: string; importId: string; index: number } };
 type DraftParams = { Params: { id: string; importId: string; sha256: string } };
+type ConfirmationBody = { Body: { decisions: ConfirmationDecisions } };
 type Balances = Record<string, { openingCents: number; closingCents: number }>;
 
 // Dateiname aus dem Header; ungültige Kodierung ist ein Fehler der Anfrage.
@@ -202,6 +243,9 @@ function decodeFileName(header: string): string {
   }
 }
 
+// Auszüge und Einlagebestätigungen zählen zusammen zum Limit.
+const fileCount = (session: { files: StatementFile[]; confirmations: ConfirmationFile[] }) => session.files.length + session.confirmations.length;
+
 // Rückgabe für eine angenommene Datei: Konten und Zeitraum, nie Buchungen.
 function acceptedResult(file: StatementFile) {
   return {
@@ -210,6 +254,7 @@ function acceptedResult(file: StatementFile) {
     accounts: file.statement.accounts.map((a) => ({ iban: a.iban, name: a.name, from: a.from, to: a.to, lines: a.lines.length })),
     rejection: null,
     draft: null,
+    confirmation: null,
   };
 }
 
@@ -258,7 +303,7 @@ export const statementRoutes: FastifyPluginAsync<StatementRoutesOptions> = async
     async (request, reply) => {
       const bookId = request.params.id;
       db(bookId); // wirft, wenn das Buch nicht offen ist
-      const importId = sessions.statements.create(bookId, { files: [], drafts: new Map() });
+      const importId = sessions.statements.create(bookId, { files: [], drafts: new Map(), confirmations: [] });
       onRowsReset(bookId);
       return reply.status(201).send({ importId });
     },
@@ -272,7 +317,7 @@ export const statementRoutes: FastifyPluginAsync<StatementRoutesOptions> = async
         params: importParams,
         headers: uploadHeaders,
         operationId: 'uploadStatementFile',
-        summary: 'Prüft einen Kontoauszug (PDF, höchstens 20 MB) und nimmt ihn in die Sitzung auf, wenn er gelesen werden kann.',
+        summary: 'Prüft einen Kontoauszug oder eine Einlagebestätigung (PDF, höchstens 20 MB) und nimmt sie in die Sitzung auf, wenn sie gelesen werden kann.',
         tags: ['statements'],
         response: {
           200: { description: 'Ergebnis der Prüfung dieser Datei', $ref: 'StatementFileResult#' },
@@ -293,7 +338,7 @@ export const statementRoutes: FastifyPluginAsync<StatementRoutesOptions> = async
       }
       if (!result.ok) {
         if (result.draft === undefined) {
-          return { fileName, accepted: false, accounts: [], rejection: result.rejection, draft: null };
+          return { fileName, accepted: false, accounts: [], rejection: result.rejection, draft: null, confirmation: null };
         }
         const draft: StatementFile = { fileName, data: request.body, sha256: result.draft.sha256, statement: result.draft.statement };
         // Höchstens MAX_FILES Entwürfe; ein neuer Entwurf ersetzt den ältesten.
@@ -301,18 +346,26 @@ export const statementRoutes: FastifyPluginAsync<StatementRoutesOptions> = async
           session.drafts.delete(session.drafts.keys().next().value!);
         }
         session.drafts.set(draft.sha256, draft);
-        return { fileName, accepted: false, accounts: [], rejection: result.rejection, draft: draftResult(draft) };
+        return { fileName, accepted: false, accounts: [], rejection: result.rejection, draft: draftResult(draft), confirmation: null };
       }
-      // Einlagebestätigungen kommen erst mit der Oberfläche dazu; bis dahin werden sie abgelehnt.
+      // Einlagebestätigung: nur die Eckdaten je Datei; die Datei selbst wird nicht gespeichert. Dieselbe zweimal ist eine.
       if (result.kind === 'confirmation') {
-        return { fileName, accepted: false, accounts: [], rejection: { reason: 'unsupported', page: null, line: null }, draft: null };
+        let entry = session.confirmations.find((c) => c.sha256 === result.sha256);
+        if (!entry) {
+          if (fileCount(session) >= MAX_FILES) throw new MosaixError('invalid_file', FILE_LIMIT_MESSAGE);
+          entry = { sha256: result.sha256, confirmation: result.confirmation };
+          session.confirmations.push(entry);
+        }
+        const [item] = planConfirmations(db(id), [entry]).items;
+        return {
+          fileName, accepted: true, accounts: [], rejection: null, draft: null,
+          confirmation: { key: item!.key, bank: item!.bank, principalCents: item!.principalCents, maturity: item!.maturity },
+        };
       }
       // Dieselbe Datei zweimal ist eine Datei: gleiche Antwort wie beim ersten Mal.
       const known = session.files.find((f) => f.sha256 === result.sha256);
       if (known) return acceptedResult(known);
-      if (session.files.length >= MAX_FILES) {
-        throw new MosaixError('invalid_file', `Es sind höchstens ${MAX_FILES} Kontoauszüge je Import erlaubt.`);
-      }
+      if (fileCount(session) >= MAX_FILES) throw new MosaixError('invalid_file', FILE_LIMIT_MESSAGE);
       const file: StatementFile = { fileName, data: request.body, sha256: result.sha256, statement: result.statement };
       session.files.push(file);
       return acceptedResult(file);
@@ -353,9 +406,7 @@ export const statementRoutes: FastifyPluginAsync<StatementRoutesOptions> = async
         session.drafts.delete(sha256);
         return acceptedResult(known);
       }
-      if (session.files.length >= MAX_FILES) {
-        throw new MosaixError('invalid_file', `Es sind höchstens ${MAX_FILES} Kontoauszüge je Import erlaubt.`);
-      }
+      if (fileCount(session) >= MAX_FILES) throw new MosaixError('invalid_file', FILE_LIMIT_MESSAGE);
 
       for (const account of draft.statement.accounts) {
         const value = balances[account.iban]!;
@@ -460,14 +511,78 @@ export const statementRoutes: FastifyPluginAsync<StatementRoutesOptions> = async
     },
   );
 
-  app.post<ImportParams & { Body: { accounts: AccountChoices; decisions: Record<string, RowDecision>; groups?: StatementGroup[] } }>(
+  app.get<ImportParams>(
+    '/api/books/:id/statement-imports/:importId/confirmations',
+    {
+      schema: {
+        params: importParams,
+        operationId: 'listStatementConfirmations',
+        summary: 'Nennt je Einlagebestätigung der Sitzung den Vorschlag und die Festgelder, die als Ziel infrage kommen. Schreibt nichts.',
+        tags: ['statements'],
+        response: {
+          200: { description: 'Vorschläge und Ziele', $ref: 'ConfirmationPlan#' },
+          ...errors(401, 403, 404, 409),
+        },
+      },
+    },
+    async (request) => {
+      const { id, importId } = request.params;
+      const session = sessions.statements.get(id, importId);
+      return planConfirmations(db(id), session.confirmations);
+    },
+  );
+
+  app.post<ImportParams & ConfirmationBody>(
+    '/api/books/:id/statement-imports/:importId/confirmations/check',
+    {
+      schema: {
+        params: importParams,
+        body: confirmationCheckBody,
+        operationId: 'checkStatementConfirmations',
+        summary: 'Prüft die Entscheidungen zu den Einlagebestätigungen und rechnet Aufteilungen. Schreibt nichts.',
+        tags: ['statements'],
+        response: {
+          200: { description: 'Probleme je Datei und Aufteilungen', $ref: 'ConfirmationCheck#' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request) => {
+      const { id, importId } = request.params;
+      const session = sessions.statements.get(id, importId);
+      return checkConfirmations(db(id), session.confirmations, request.body.decisions);
+    },
+  );
+
+  app.delete<DraftParams>(
+    '/api/books/:id/statement-imports/:importId/confirmations/:sha256',
+    {
+      schema: {
+        params: draftParams,
+        operationId: 'deleteStatementConfirmation',
+        summary: 'Entfernt eine Einlagebestätigung aus der Sitzung. Die Kennung ist die sha256 der Datei.',
+        tags: ['statements'],
+        response: { 204: { description: 'Bestätigung entfernt' }, ...errors(401, 403, 404, 409) },
+      },
+    },
+    async (request, reply) => {
+      const { id, importId, sha256 } = request.params;
+      const session = sessions.statements.get(id, importId);
+      const index = session.confirmations.findIndex((c) => c.sha256 === sha256);
+      if (index < 0) throw new NotFoundError('Die Einlagebestätigung wurde nicht gefunden.');
+      session.confirmations.splice(index, 1);
+      return reply.status(204).send();
+    },
+  );
+
+  app.post<ImportParams & { Body: { accounts: AccountChoices; decisions: Record<string, RowDecision>; groups?: StatementGroup[]; confirmations?: ConfirmationDecisions } }>(
     '/api/books/:id/statement-imports/:importId/commit',
     {
       schema: {
         params: importParams,
         body: commitBody,
         operationId: 'commitStatementImport',
-        summary: 'Übernimmt die Auszüge als einen Undo-Schritt. Die Sitzung wird danach verworfen.',
+        summary: 'Übernimmt Auszüge und Einlagebestätigungen als einen Undo-Schritt. Die Sitzung wird danach verworfen.',
         tags: ['statements'],
         response: {
           200: { description: 'Ergebnis der Übernahme', $ref: 'StatementCommitResult#' },
@@ -478,11 +593,16 @@ export const statementRoutes: FastifyPluginAsync<StatementRoutesOptions> = async
     async (request) => {
       const { id, importId } = request.params;
       const session = sessions.statements.get(id, importId);
+      const { confirmations } = request.body;
       const result = commitStatements(db(id), sessions.history(id), () => registry.backup(id), {
         files: session.files,
         accounts: request.body.accounts,
         decisions: request.body.decisions,
         groups: request.body.groups,
+        // Ohne Bestätigungen in der Sitzung und ohne Entscheidungen bleibt es beim Auszug allein.
+        confirmations: session.confirmations.length > 0 || confirmations !== undefined
+          ? { files: session.confirmations, decisions: confirmations ?? {} }
+          : undefined,
       });
       sessions.statements.drop(id, importId);
       onRowsReset(id);
