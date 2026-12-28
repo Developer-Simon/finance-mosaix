@@ -43,7 +43,9 @@ Start `release-please.yml` by hand with the `dry_run` input set to true. The `wi
 
 ## Publishing the site
 
-The documentation builds its Windows download button and the [Releases](../using/releases.md) page from `CHANGELOG.md` (`docs/_plugins/releases.rb`). The button expects the installer name set by `artifactName` in `apps/desktop/electron-builder.yml`, so change both together.
+Each release has a short text in `release-notes/<version>.md`, written before the release pull request is merged. The `release` job puts it on top of the GitHub release, and the [Releases](../using/releases.md) page shows the one of the current version. Without the file, both fall back to the list of changes.
+
+The documentation builds its Windows download button, the Releases page and the [Release history](../using/release-history.md) from `CHANGELOG.md` (`docs/_plugins/releases.rb`). The button expects the installer name set by `artifactName` in `apps/desktop/electron-builder.yml`, so change both together.
 
 The `publish` job calls `.github/workflows/pages.yml` after a release. The app input is `beta` when the tag contains a hyphen, and `stable` otherwise. `pages.yml` also runs on pushes to `master` that touch `docs/`, `pages/`, `scripts/docs/`, the shared `tokens.css`, `flatpak/`, or the workflow itself, and on manual runs. Its concurrency group `pages` queues deployments and does not cancel a running one.
 

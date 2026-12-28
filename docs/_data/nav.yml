@@ -11,7 +11,10 @@
       children:
         - { label: "Flatpak details", url: "using/installation-linux.md" }
         - { label: "Windows details", url: "using/installation-windows.md" }
-    - { label: "Releases", url: "using/releases.md" }
+    - label: "Releases"
+      url: "using/releases.md"
+      children:
+        - { label: "Release history", url: "using/release-history.md" }
 
 - title: Using
   items:

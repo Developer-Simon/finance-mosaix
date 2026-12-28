@@ -4,12 +4,11 @@ title: "Releases"
 
 # Releases
 
-All published versions and their changes, newest first. The files of each version are on its release page on GitHub.
+What is new in the current version of Finance mosaix. Earlier versions and the full lists of changes are in the [Release history](release-history.md).
 
-{% for release in site.data.releases %}
-## {{ release.version }}
+{% assign release = site.data.latest_release %}
+## Version {{ release.version }}
 
 {{ release.date }} · [Release page]({{ release.url }})
 
-{{ release.body | markdownify }}
-{% endfor %}
+{% if release.brief %}{{ release.brief | markdownify }}{% else %}{{ release.body | markdownify }}{% endif %}

@@ -33,7 +33,7 @@ See [Flatpak details](installation-linux.md) for the requirements, updates and r
 
 <p><a class="btn btn--primary" href="{{ site.data.latest_release.windows_url }}">{% include icon-windows.svg %} Download for Windows</a></p>
 
-The button downloads the installer of version {{ site.data.latest_release.version }}. Earlier versions are listed under [Releases](releases.md).
+The button downloads the installer of version {{ site.data.latest_release.version }}. Earlier versions are listed under [Release history](release-history.md).
 
 The installer is not signed yet, so Windows SmartScreen shows a warning. Choose the option to show more information, then the option to run the installer anyway.
 
