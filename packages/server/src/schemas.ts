@@ -852,10 +852,53 @@ const exportSummarySchema = {
 
 const bankKind = { type: 'string', enum: ['giro', 'savings', 'broker_cash'] } as const;
 
+export const rateChangeSchema = {
+  type: 'object',
+  required: ['from', 'rateMilli'],
+  additionalProperties: false,
+  properties: {
+    from: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
+    rateMilli: { type: 'integer', minimum: 0, maximum: 100000 },
+  },
+} as const;
+
+/** Bankkonto-Id, 'none' = kein Zins, null = automatisch. */
+export const interestMarkSchema = { anyOf: [{ type: 'integer' }, { type: 'string', enum: ['none'] }, { type: 'null' }] } as const;
+
+const interestBooking = {
+  $id: 'InterestBooking',
+  type: 'object',
+  required: ['transactionId', 'date', 'text', 'cents'],
+  additionalProperties: false,
+  properties: {
+    transactionId: { type: 'integer' }, date: { type: 'string' }, text: { type: 'string' }, cents: { type: 'integer' },
+  },
+} as const;
+
+const interestChoice = {
+  $id: 'InterestChoice',
+  type: 'object',
+  required: ['allowed', 'mark', 'accounts'],
+  additionalProperties: false,
+  properties: {
+    allowed: { type: 'boolean' },
+    mark: interestMarkSchema,
+    accounts: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['id', 'name'],
+        additionalProperties: false,
+        properties: { id: { type: 'integer' }, name: { type: 'string' } },
+      },
+    },
+  },
+} as const;
+
 const bankAccount = {
   $id: 'BankAccount',
   type: 'object',
-  required: ['id', 'name', 'iban', 'institution', 'kind', 'accountId', 'sortOrder', 'archived', 'rateMilli'],
+  required: ['id', 'name', 'iban', 'institution', 'kind', 'accountId', 'sortOrder', 'archived', 'rateMilli', 'rateChanges'],
   additionalProperties: false,
   properties: {
     id: { type: 'integer' },
@@ -867,6 +910,7 @@ const bankAccount = {
     sortOrder: { type: 'integer' },
     archived: { type: 'boolean' },
     rateMilli: nullableInt,
+    rateChanges: { type: 'array', items: rateChangeSchema },
   },
 } as const;
 
@@ -1775,7 +1819,7 @@ const depositDetail = {
 const savingsDetail = {
   $id: 'SavingsDetail',
   type: 'object',
-  required: ['bankAccountId', 'name', 'kind', 'month', 'rateMilli', 'standCents', 'receivedCents', 'interest', 'interestGap'],
+  required: ['bankAccountId', 'name', 'kind', 'month', 'rateMilli', 'baseRateMilli', 'rateChanges', 'standCents', 'receivedCents', 'interest', 'excluded', 'interestGap'],
   additionalProperties: false,
   properties: {
     bankAccountId: { type: 'integer' },
@@ -1783,17 +1827,20 @@ const savingsDetail = {
     kind: bankKind,
     month: monthPattern,
     rateMilli: nullableInt,
+    baseRateMilli: nullableInt,
+    rateChanges: { type: 'array', items: rateChangeSchema },
     standCents: nullableInt,
     receivedCents: nullableInt,
     interest: {
       type: 'array',
       items: {
         type: 'object',
-        required: ['month', 'cents'],
+        required: ['month', 'cents', 'bookings'],
         additionalProperties: false,
-        properties: { month: monthPattern, cents: cents },
+        properties: { month: monthPattern, cents: cents, bookings: { type: 'array', items: { $ref: 'InterestBooking#' } } },
       },
     },
+    excluded: { type: 'array', items: { $ref: 'InterestBooking#' } },
     interestGap: { type: ['string', 'null'], enum: ['no_account', 'shared', null] },
   },
 } as const;
@@ -1892,7 +1939,7 @@ export const SCHEMAS = [
   combineCheck,
   ruleInput, suggestionRule, learnedEntry, ruleOverview,
   assistantStatus, assistantView, scopeSample,
-  depositTerms, deposit, standAt, bookingShare, linkCandidate, depositReport, depositDetail, savingsDetail, depositCreated, depositDue, splitPreview, depositSplit, sumPart,
+  depositTerms, deposit, standAt, bookingShare, linkCandidate, depositReport, depositDetail, interestBooking, interestChoice, savingsDetail, depositCreated, depositDue, splitPreview, depositSplit, sumPart,
 ] as const;
 
 export function registerSchemas(app: FastifyInstance): void {

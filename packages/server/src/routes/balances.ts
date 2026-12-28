@@ -1,10 +1,10 @@
 import type { FastifyPluginAsync } from 'fastify';
 import {
   applyCorrection, applySplit, balanceReport, bankMergePreview, createBankAccount, decideStatementBalance, deleteBankAccount,
-  listBankAccounts, mergeBankAccounts, orderBankAccounts, proposeSplit, setBalance, updateBankAccount, type BankAccountInput, type BookRegistry,
+  listBankAccounts, mergeBankAccounts, orderBankAccounts, proposeSplit, setBalance, updateBankAccount, type BankAccountInput, type RateChange, type BookRegistry,
 } from '@mosaix/core';
 import type { BookSessions } from '../sessions';
-import { errorResponses as errors } from '../schemas';
+import { errorResponses as errors, rateChangeSchema } from '../schemas';
 
 export interface BalanceRoutesOptions {
   registry: BookRegistry;
@@ -90,6 +90,7 @@ const bankAccountPatchBody = {
     kind: { type: 'string', enum: KINDS },
     accountId: { type: ['integer', 'null'] },
     rateMilli: { type: ['integer', 'null'], minimum: 0, maximum: 100000 },
+    rateChanges: { type: 'array', maxItems: 200, items: rateChangeSchema },
     sortOrder: { type: 'integer' },
     archived: { type: 'boolean' },
   },
@@ -187,7 +188,7 @@ export const balanceRoutes: FastifyPluginAsync<BalanceRoutesOptions> = async (ap
 
   app.patch<{
     Params: { id: string; bankAccountId: number };
-    Body: Partial<BankAccountInput> & { sortOrder?: number; archived?: boolean };
+    Body: Partial<BankAccountInput> & { sortOrder?: number; archived?: boolean; rateChanges?: RateChange[] };
   }>(
     '/api/books/:id/bank-accounts/:bankAccountId',
     {

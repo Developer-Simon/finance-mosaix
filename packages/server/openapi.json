@@ -2192,7 +2192,8 @@
           "accountId",
           "sortOrder",
           "archived",
-          "rateMilli"
+          "rateMilli",
+          "rateChanges"
         ],
         "additionalProperties": false,
         "properties": {
@@ -2239,6 +2240,28 @@
               "integer",
               "null"
             ]
+          },
+          "rateChanges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "from",
+                "rateMilli"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                "rateMilli": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000
+                }
+              }
+            }
           }
         }
       },
@@ -4774,6 +4797,79 @@
           }
         }
       },
+      "InterestBooking": {
+        "type": "object",
+        "required": [
+          "transactionId",
+          "date",
+          "text",
+          "cents"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "transactionId": {
+            "type": "integer"
+          },
+          "date": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "cents": {
+            "type": "integer"
+          }
+        }
+      },
+      "InterestChoice": {
+        "type": "object",
+        "required": [
+          "allowed",
+          "mark",
+          "accounts"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          },
+          "mark": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "none"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
       "SavingsDetail": {
         "type": "object",
         "required": [
@@ -4782,9 +4878,12 @@
           "kind",
           "month",
           "rateMilli",
+          "baseRateMilli",
+          "rateChanges",
           "standCents",
           "receivedCents",
           "interest",
+          "excluded",
           "interestGap"
         ],
         "additionalProperties": false,
@@ -4813,6 +4912,34 @@
               "null"
             ]
           },
+          "baseRateMilli": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rateChanges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "from",
+                "rateMilli"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                "rateMilli": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000
+                }
+              }
+            }
+          },
           "standCents": {
             "type": [
               "integer",
@@ -4831,7 +4958,8 @@
               "type": "object",
               "required": [
                 "month",
-                "cents"
+                "cents",
+                "bookings"
               ],
               "additionalProperties": false,
               "properties": {
@@ -4841,8 +4969,20 @@
                 },
                 "cents": {
                   "type": "integer"
+                },
+                "bookings": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InterestBooking"
+                  }
                 }
               }
+            }
+          },
+          "excluded": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InterestBooking"
             }
           },
           "interestGap": {
@@ -7848,6 +7988,29 @@
                     "minimum": 0,
                     "maximum": 100000
                   },
+                  "rateChanges": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "from",
+                        "rateMilli"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "from": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        },
+                        "rateMilli": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 100000
+                        }
+                      }
+                    }
+                  },
                   "sortOrder": {
                     "type": "integer"
                   },
@@ -10777,6 +10940,316 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SavingsDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/savings/{bankAccountId}/candidates": {
+      "get": {
+        "operationId": "listInterestCandidates",
+        "summary": "Sucht Buchungen, die sich als Zins des Kontos zuordnen lassen.",
+        "tags": [
+          "deposits"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "q",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "bankAccountId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Die Buchungen, neueste zuerst",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Die Buchungen, neueste zuerst",
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InterestBooking"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/transactions/{transactionId}/interest": {
+      "get": {
+        "operationId": "getInterestChoice",
+        "summary": "Liefert, als wessen Zins sich eine Buchung zuordnen lässt und was gewählt ist.",
+        "tags": [
+          "deposits"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "transactionId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Die Auswahl",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InterestChoice"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "setInterestMark",
+        "summary": "Ordnet eine Buchung als Zins eines Kontos zu, schließt sie aus oder stellt die Automatik her.",
+        "tags": [
+          "deposits"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "mark"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "mark": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "none"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "transactionId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Der Historienzustand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryState"
                 }
               }
             }

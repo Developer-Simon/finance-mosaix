@@ -27,8 +27,8 @@ test('migrates a fresh database to the latest version', () => {
   expect(needsMigration(db)).toBe(true);
   expect(migrate(db)).toEqual({ from: 0, to: LATEST_SCHEMA_VERSION });
   expect(LATEST_SCHEMA_VERSION).toBe(13);
-  expect(tables()).toEqual(['account_aliases', 'accounts', 'balance_checks', 'bank_account_aliases', 'bank_accounts', 'categories', 'category_mappings',
-    'deposit_aliases', 'deposit_links', 'deposit_stands', 'deposit_sum_stands', 'deposits', 'import_files', 'import_sources', 'import_tombstones', 'meta', 'opening_split', 'opening_totals', 'statement_sources', 'statements', 'suggestion_rules', 'transaction_lines', 'transactions']);
+  expect(tables()).toEqual(['account_aliases', 'accounts', 'balance_checks', 'bank_account_aliases', 'bank_accounts', 'bank_rate_changes', 'categories', 'category_mappings',
+    'deposit_aliases', 'deposit_links', 'deposit_stands', 'deposit_sum_stands', 'deposits', 'import_files', 'import_sources', 'import_tombstones', 'interest_marks', 'meta', 'opening_split', 'opening_totals', 'statement_sources', 'statements', 'suggestion_rules', 'transaction_lines', 'transactions']);
   expect(migrate(db)).toEqual({ from: LATEST_SCHEMA_VERSION, to: LATEST_SCHEMA_VERSION });
   expect(needsMigration(db)).toBe(false);
 });
