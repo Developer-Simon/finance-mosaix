@@ -14,8 +14,8 @@ const api = {
 test('shows logo, book switcher and navigation in order', () => {
   render(<AppShell bookName="Privat" bookId="privat" bookEncrypted={false} api={api} bookSwitcher={<button>Privat</button>} />);
   expect(screen.getByRole('img', { name: 'finance mosaix' })).toBeTruthy();
-  const labels = screen.getAllByRole('button', { name: /^(Übersicht|Buchungen|Kontostände|Fest- & Tagesgeld|Verlauf|Vermögen|Geldfluss|Import|Excel erzeugen|Kategorien)$/ }).map((b) => b.textContent);
-  expect(labels).toEqual(['Übersicht', 'Buchungen', 'Kontostände', 'Fest- & Tagesgeld', 'Verlauf', 'Vermögen', 'Geldfluss', 'Import', 'Excel erzeugen', 'Kategorien']);
+  const labels = screen.getAllByRole('button', { name: /^(Übersicht|Buchungen|Kontostände|Fest- & Tagesgeld|Depot|Verlauf|Vermögen|Geldfluss|Import|Excel erzeugen|Kategorien)$/ }).map((b) => b.textContent);
+  expect(labels).toEqual(['Übersicht', 'Buchungen', 'Kontostände', 'Fest- & Tagesgeld', 'Depot', 'Verlauf', 'Vermögen', 'Geldfluss', 'Import', 'Excel erzeugen', 'Kategorien']);
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Übersicht');
 });
 
@@ -139,6 +139,34 @@ test('Fest- & Tagesgeld steht nach Kontostände im Menü', () => {
 test('der Menüpunkt zeigt einen Punkt, solange Festgeld fällig ist', async () => {
   render(<AppShell bookName="Privat" bookId="privat" bookEncrypted={false} api={depositsApi(1)} bookSwitcher={null} />);
   expect(await screen.findByRole('img', { name: 'Festgeld fällig' })).toBeTruthy();
+});
+
+/** Api mit Kurs-Zähler; die Depot-Seite wird in diesen Tests nicht geöffnet. */
+function portfolioApi(count: number) {
+  return {
+    ledger: () => ({ categories: async () => [], accounts: async () => [] }),
+    reports: () => ({ overview: () => new Promise(() => {}), flow: () => new Promise(() => {}) }),
+    portfolio: () => ({
+      missing: vi.fn(async () => ({ count })),
+    }),
+  } as unknown as Api;
+}
+
+test('Depot steht nach Fest- & Tagesgeld im Menü', () => {
+  render(<AppShell bookName="Privat" bookId="privat" bookEncrypted={false} api={portfolioApi(0)} bookSwitcher={null} />);
+  const buttons = screen.getAllByRole('button').map((b) => b.textContent);
+  expect(buttons.indexOf('Depot')).toBe(buttons.indexOf('Fest- & Tagesgeld') + 1);
+});
+
+test('der Depot-Punkt zeigt einen Punkt, solange Kurse fehlen', async () => {
+  render(<AppShell bookName="Privat" bookId="privat" bookEncrypted={false} api={portfolioApi(2)} bookSwitcher={null} />);
+  expect(await screen.findByRole('img', { name: 'Kurse fehlen' })).toBeTruthy();
+});
+
+test('ohne fehlende Kurse steht kein Punkt am Depot', async () => {
+  render(<AppShell bookName="Privat" bookId="privat" bookEncrypted={false} api={portfolioApi(0)} bookSwitcher={null} />);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(screen.queryByRole('img', { name: 'Kurse fehlen' })).toBeNull();
 });
 
 test('ohne Festgeld-Fälligkeit steht kein Punkt im Menü', async () => {

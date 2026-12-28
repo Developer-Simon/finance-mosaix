@@ -12,6 +12,7 @@ import './styles/import.css';
 import './styles/reports.css';
 import './styles/balances.css';
 import './styles/deposits.css';
+import './styles/portfolio.css';
 import './styles/wealth.css';
 import './styles/statements.css';
 import './styles/export.css';

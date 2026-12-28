@@ -1,0 +1,155 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { PortfolioReport } from '@mosaix/core';
+import type { LedgerApi } from '../api/ledger';
+import type { PortfolioApi } from '../api/portfolio';
+import { monthLabel } from '../balances/BalancesScreen';
+import { errorText, t, useLocale } from '../i18n';
+import { Icon } from '../shell/icons';
+import { useMonthReport } from '../ui/useMonthReport';
+
+/** Bericht mit dem angefragten Monat, damit ein veralteter Bericht erkannt wird. */
+export type PortfolioPageReport = PortfolioReport & { today: string; month: string };
+
+export interface PortfolioScreenProps {
+  api: PortfolioApi;
+  ledger: LedgerApi;
+  month: string;
+  setMonth(month: string): void;
+  registerActions(actions: { undo(): void; redo(): void } | null): void;
+  onOpenImport(): void;
+  /** Nach jeder Änderung: der Punkt im Menü wird neu geholt. */
+  onChanged(): void;
+}
+
+/** Laufender Monat als „YYYY-MM“ in der Ortszeit. */
+function localMonth(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/** Leerer Zustand: ohne Monate, also ohne Vorgänge und Bestände. */
+function Empty({ onAdd, onOpenImport }: { onAdd(): void; onOpenImport(): void }) {
+  return (
+    <div className="pf-empty">
+      <b>{t('portfolio.empty.title')}</b>
+      <p>{t('portfolio.empty.text')}</p>
+      <div className="pf-empty-actions">
+        <button type="button" className="btn primary with-icon" onClick={onAdd}><Icon name="plus" />{t('portfolio.add')}</button>
+        <button type="button" className="btn with-icon" onClick={onOpenImport}><Icon name="import" />{t('portfolio.empty.import')}</button>
+      </div>
+    </div>
+  );
+}
+
+export function PortfolioScreen({ api, ledger, month, setMonth, registerActions, onOpenImport, onChanged }: PortfolioScreenProps) {
+  useLocale();
+  // Nie über den laufenden Monat hinaus fragen: künftige Monate haben noch keine Kurse.
+  const todayMonth = localMonth();
+  const asked = month > todayMonth ? todayMonth : month;
+  const future = month > todayMonth;
+
+  // Der Bericht trägt seinen Monat, damit `useMonthReport` und die Anzeige ihn zuordnen können.
+  const loadReport = useCallback(
+    (target: string): Promise<PortfolioPageReport> => api.report(target).then((r) => ({ ...r, month: target })),
+    [api],
+  );
+  const { report, error, history, change, historyRef } = useMonthReport(loadReport, ledger, asked);
+  const [actionError, setActionError] = useState<string | null>(null);
+  // Eine Meldung gehört zum Monat, in dem sie entstand.
+  useEffect(() => {
+    setActionError(null);
+  }, [month]);
+  // Der Vorgangs-Dialog kommt in einer späteren Etappe; bis dahin merkt sich die Seite nur den Wunsch.
+  const [adding, setAdding] = useState(false);
+
+  /**
+   * Führt einen Schritt aus. Jede Änderung räumt die Meldung weg, auch der Schritt „Rückgängig“.
+   * Fehler gehen an den Aufrufer; nur bei Erfolg wird der Menüpunkt neu geholt.
+   */
+  const commit = useCallback(async (step: () => Promise<unknown>): Promise<void> => {
+    setActionError(null);
+    await change(step);
+    onChanged();
+  }, [change, onChanged]);
+
+  const runChange = useCallback((step: () => Promise<unknown>) => {
+    commit(step).catch((err: unknown) => setActionError(errorText(err)));
+  }, [commit]);
+
+  // Ohne Schritt im Verlauf tun Knopf, Tastatur und Meldung nichts.
+  const undo = useCallback(() => {
+    if (!historyRef.current.canUndo) return;
+    runChange(() => ledger.undo());
+  }, [historyRef, runChange, ledger]);
+  const redo = useCallback(() => {
+    if (!historyRef.current.canRedo) return;
+    runChange(() => ledger.redo());
+  }, [historyRef, runChange, ledger]);
+
+  useEffect(() => {
+    registerActions({ undo, redo });
+    return () => registerActions(null);
+  }, [registerActions, undo, redo]);
+
+  // Ein Bericht gilt nur für seinen Monat. Beim Monatswechsel bleibt der letzte Bericht gedimmt stehen,
+  // bis der neue da ist, so entsteht kein Flackern durch Leeren und Neuaufbauen.
+  const current: PortfolioPageReport | null = report !== null && report.month === asked ? report : null;
+  const last = useRef<PortfolioPageReport | null>(null);
+  if (current !== null) last.current = current;
+  const shown = current ?? last.current;
+  const stale = current === null && shown !== null;
+
+  const message = actionError ?? error;
+  const bar = (
+    <div className="pf-bar-top">
+      <div className="pf-undo">
+        <button type="button" className="btn icon-only" aria-label={t('ledger.undo')} title={`${t('ledger.undo')} (Strg+Z)`} disabled={!history.canUndo} onClick={undo}>
+          <Icon name="undo" />
+        </button>
+        <button type="button" className="btn icon-only" aria-label={t('ledger.redo')} title={`${t('ledger.redo')} (Strg+Umschalt+Z)`} disabled={!history.canRedo} onClick={redo}>
+          <Icon name="redo" />
+        </button>
+      </div>
+      <div className="pf-actions">
+        <button type="button" className="btn primary with-icon" onClick={() => setAdding(true)}><Icon name="plus" />{t('portfolio.add')}</button>
+      </div>
+    </div>
+  );
+
+  if (shown === null) {
+    return (
+      <div className="portfolio-page" data-adding={adding || undefined}>
+        <div className="content">
+          <div className="pf-stack">
+            {bar}
+            {message !== null && <p className="pf-alert" role="alert">{message}</p>}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Leer heißt: keine Monate. Vor dem ersten Monat gibt es nur einen Hinweis mit Sprung.
+  const empty = shown.months.length === 0;
+  const first = shown.months[0]?.month;
+  const before = first !== undefined && month < first;
+  return (
+    <div className="portfolio-page" aria-busy={stale || undefined} data-adding={adding || undefined}>
+      <div className="content">
+        <div className={`pf-stack${stale ? ' pf-stale' : ''}`}>
+          {bar}
+          {message !== null && <p className="pf-alert" role="alert">{message}</p>}
+          {future && <p className="pf-future">{t('portfolio.future', { month: monthLabel(asked) })}</p>}
+          {empty ? (
+            <Empty onAdd={() => setAdding(true)} onOpenImport={onOpenImport} />
+          ) : before && first !== undefined ? (
+            <div className="pf-before">
+              <p>{t('portfolio.before', { month: monthLabel(first) })}</p>
+              <button type="button" className="btn" onClick={() => setMonth(first)}>{t('portfolio.before.go')}</button>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}

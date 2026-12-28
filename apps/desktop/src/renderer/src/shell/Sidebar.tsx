@@ -12,8 +12,8 @@ type Props = {
   bookName: string;
   encrypted: boolean;
   onSettings(): void;
-  /** Menüpunkte mit einem Hinweispunkt, etwa fälliges Festgeld. */
-  dots: ReadonlySet<ScreenId>;
+  /** Menüpunkte mit einem Hinweispunkt, etwa fälliges Festgeld; der Wert ist die Beschriftung des Punkts. */
+  dots: ReadonlyMap<ScreenId, string>;
 };
 
 const GROUP_LABELS = { analysis: 'nav.group.analysis', data: 'nav.group.data' } as const;
@@ -49,7 +49,7 @@ export function Sidebar({ active, onNavigate, bookSwitcher, bookName, encrypted,
       >
         <Icon name={n.id} />
         {t(n.labelKey)}
-        {dots.has(n.id) && <span className="dot" role="img" aria-label={t('deposits.dueDot')} />}
+        {dots.has(n.id) && <span className="dot" role="img" aria-label={dots.get(n.id)} />}
       </button>
     ));
 

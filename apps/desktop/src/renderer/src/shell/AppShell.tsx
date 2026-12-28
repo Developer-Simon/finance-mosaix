@@ -18,7 +18,8 @@ import type { WealthKind } from '../reports/wealthModel';
 import { ExportScreen } from '../export/ExportScreen';
 import { BalancesScreen, monthLabel } from '../balances/BalancesScreen';
 import { DepositsScreen } from '../deposits/DepositsScreen';
-import { useDue } from '../deposits/useDue';
+import { PortfolioScreen } from '../portfolio/PortfolioScreen';
+import { useDue, useMissingPrices } from '../deposits/useDue';
 import { MonthPicker } from './MonthPicker';
 import { SettingsModal } from './SettingsModal';
 import { Sidebar } from './Sidebar';
@@ -87,6 +88,31 @@ function DepositsPage({ api, bookId, month, ledger, registerActions, onOpenImpor
   );
 }
 
+/** Erst auf der Depot-Seite wird die Portfolio-API erzeugt; so bleiben Shells ohne sie lauffähig. */
+function PortfolioPage({ api, bookId, month, setMonth, ledger, registerActions, onOpenImport, onChanged }: {
+  api: Api;
+  bookId: string;
+  month: string;
+  setMonth(month: string): void;
+  ledger: LedgerApi;
+  registerActions(actions: LedgerActions | null): void;
+  onOpenImport(): void;
+  onChanged(): void;
+}) {
+  const portfolioApi = useMemo(() => api.portfolio(bookId), [api, bookId]);
+  return (
+    <PortfolioScreen
+      api={portfolioApi}
+      ledger={ledger}
+      month={month}
+      setMonth={setMonth}
+      registerActions={registerActions}
+      onOpenImport={onOpenImport}
+      onChanged={onChanged}
+    />
+  );
+}
+
 export interface LedgerActions { undo(): void; redo(): void }
 
 export interface ShellContextValue {
@@ -108,10 +134,8 @@ type Props = {
   bookSwitcher: ReactNode;
 };
 
-const MONTH_SCREENS: ReadonlySet<ScreenId> = new Set(['overview', 'ledger', 'balances', 'deposits', 'trend', 'wealth', 'flow']);
+const MONTH_SCREENS: ReadonlySet<ScreenId> = new Set(['overview', 'ledger', 'balances', 'deposits', 'portfolio', 'trend', 'wealth', 'flow']);
 
-const NO_DOTS: ReadonlySet<ScreenId> = new Set();
-const DUE_DOTS: ReadonlySet<ScreenId> = new Set(['deposits']);
 
 // Die Buchungsseite wechselt den Monat nicht selbst; ihre Meldung „Buchung nach … verschoben“ reicht.
 const keepMonth = (): void => {};
@@ -130,6 +154,12 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
   }, []);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const { due, refresh: refreshDue } = useDue(api, bookId, active);
+  const { missing, refresh: refreshMissing } = useMissingPrices(api, bookId, active);
+  // Ein Punkt je Menüpunkt, der etwas zu sagen hat.
+  const dots = new Map<ScreenId, string>([
+    ...(due ? [['deposits', t('deposits.dueDot')] as const] : []),
+    ...(missing ? [['portfolio', t('portfolio.missingDot')] as const] : []),
+  ]);
 
   // Assistent: Text, offene Fläche und Prüfungsbezug liegen hier, damit sie Bildschirmwechsel überleben.
   const assistant = useAssistant(api, bookId);
@@ -274,7 +304,7 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
           <Sidebar
             active={active}
             onNavigate={setActive}
-            dots={due ? DUE_DOTS : NO_DOTS}
+            dots={dots}
             bookSwitcher={bookSwitcher}
             bookName={bookName}
             encrypted={bookEncrypted}
@@ -334,6 +364,18 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
                 registerActions={registerActions}
                 onOpenImport={() => setActive('import')}
                 onChanged={refreshDue}
+              />
+            ) : active === 'portfolio' ? (
+              <PortfolioPage
+                key={bookId}
+                api={api}
+                bookId={bookId}
+                month={month}
+                setMonth={setMonth}
+                ledger={ctx.api}
+                registerActions={registerActions}
+                onOpenImport={() => setActive('import')}
+                onChanged={refreshMissing}
               />
             ) : active === 'categories' ? (
               <div className="content">

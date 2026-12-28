@@ -1,0 +1,16 @@
+/* Depot-Bereich: Seite, Kopfleiste und leerer Zustand. */
+.portfolio-page { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: clip; }
+.portfolio-page > .content { flex: 1; min-height: 0; }
+.pf-stack { display: flex; flex-direction: column; gap: 16px; max-width: 1080px; }
+/* Der alte Bericht bleibt unverändert stehen, bis der neue da ist: kein Abdunkeln, das flackert beim Blättern. */
+.pf-stale { pointer-events: none; }
+.pf-bar-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pf-undo, .pf-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pf-alert { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--warn-soft); color: var(--warn); }
+.pf-future { margin: 0; font-size: 12px; color: var(--text-2); }
+.pf-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 64px 16px; text-align: center; color: var(--text-2); border: 1.5px dashed var(--line-strong); border-radius: 14px; }
+.pf-empty b { color: var(--text); }
+.pf-empty p { margin: 0; max-width: 46ch; }
+.pf-empty-actions { display: flex; gap: 8px; }
+.pf-before { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; color: var(--text-2); }
+.pf-before p { margin: 0; }
