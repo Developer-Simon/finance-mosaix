@@ -20,7 +20,9 @@ const DEPOSIT_NAME = [LABELS.de.depositName, LABELS.en.depositName].map(norm);
 const BALANCE = [LABELS.de.balance, LABELS.en.balance].map(norm);
 
 function textAt(ws: Worksheet, row: number, col: number): string {
-  return ws.getCell(row, col).text;
+  const cell = ws.getCell(row, col);
+  // `cell.text` wirft bei verbundenen Zellen, deren erste Zelle leer ist.
+  return cell.value === null || cell.value === undefined ? '' : cell.text;
 }
 
 function isEmpty(raw: unknown): boolean {

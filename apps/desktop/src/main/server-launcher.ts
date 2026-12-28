@@ -36,6 +36,8 @@ export function launchServer(opts: {
   let stderrBuf = '';
   child.stderr?.on('data', (chunk: unknown) => {
     stderrBuf = (stderrBuf + String(chunk)).slice(-STDERR_TAIL_CHARS);
+    // Ohne Weitergabe bleibt der Stacktrace eines 500ers unsichtbar.
+    process.stderr.write(String(chunk));
   });
   const tail = () => stderrBuf;
 

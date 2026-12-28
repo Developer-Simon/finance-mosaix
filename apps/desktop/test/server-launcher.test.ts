@@ -27,6 +27,18 @@ test('rejects with the stderr tail when the server exits early', async () => {
   await expect(p).rejects.toMatchObject({ name: 'ServerStartError', stderrTail: expect.stringContaining('corrupt_index') });
 });
 
+test('forwards server errors to the app log', async () => {
+  const write = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+  const child = new FakeChild();
+  const p = start(child);
+  child.emit('message', { type: 'ready', port: 1 });
+  await p;
+  child.stderr.write('TypeError: boom\n');
+  await new Promise((r) => setImmediate(r));
+  expect(write).toHaveBeenCalledWith('TypeError: boom\n');
+  write.mockRestore();
+});
+
 test('rejects on an error message and on timeout', async () => {
   const a = new FakeChild();
   const pa = start(a);
