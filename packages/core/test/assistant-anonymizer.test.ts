@@ -83,7 +83,43 @@ test('Sonderzeichen im Namen werfen nicht und kommen unverändert zurück', () =
 
 test('mit Verschleierung bleibt ein Datum, nur der Betrag wird ersetzt', () => {
   const a = new Anonymizer();
-  expect(a.outgoing('50,00 am 02.06. und 02.06.2026', true)).toBe('[amount] am 02.06. und 02.06.2026');
+  expect(a.outgoing('50,00 am 02.06. und 02.06.2026', true)).toBe(`[${a.amount(5000, true)}] am 02.06. und 02.06.2026`);
+});
+
+test('outgoing rechnet Beträge um und klammert sie, Cent exakt', () => {
+  const a = new Anonymizer(() => 0);
+  a.lock(true);
+  const shown = a.amount(4500, true);
+  expect(a.outgoing('Es sind 45,00.', true)).toBe(`Es sind [${shown}].`);
+  expect(a.resolve(`[${shown}]`)).toEqual({ [`[${shown}]`]: { type: 'amount', cents: 4500 } });
+  expect(a.outgoing('Es sind 45,00.', true)).toMatch(/^Es sind \[-?\d+\.\d{2}\]\.$/);
+  expect(a.outgoing('Es sind 45,00.', true)).not.toBe('Es sind 45,00.');
+});
+
+test('outgoing klammert Minus mit, aber nicht nach Buchstabe oder Ziffer', () => {
+  const a = new Anonymizer(() => 0);
+  a.lock(true);
+  expect(a.outgoing('Saldo -45,00', true)).toBe(`Saldo [${a.amount(-4500, true)}]`);
+  expect(a.outgoing('Konto-45,00', true)).toBe(`Konto-[${a.amount(4500, true)}]`);
+  expect(a.outgoing('Nr 3-45,00', true)).toBe(`Nr 3-[${a.amount(4500, true)}]`);
+});
+
+test('outgoing lässt Tausender- und Punkt-Form in Klammern', () => {
+  const a = new Anonymizer(() => 0);
+  a.lock(true);
+  expect(a.resolve(a.outgoing('1.234,56', true))).toEqual({ [`[${a.amount(123456, true)}]`]: { type: 'amount', cents: 123456 } });
+  expect(a.resolve(a.outgoing('1234.56', true))).toEqual({ [`[${a.amount(123456, true)}]`]: { type: 'amount', cents: 123456 } });
+});
+
+test('outgoing lässt schon geklammerte Beträge unverändert', () => {
+  const a = new Anonymizer(() => 0);
+  expect(a.outgoing('Wert [-45.00] und [45,00]', true)).toBe('Wert [-45.00] und [45,00]');
+});
+
+test('zweimal outgoing hintereinander ändert nichts mehr', () => {
+  const a = new Anonymizer();
+  const once = a.outgoing('Es fehlen 50,00 und -45,00 am 02.06.', true);
+  expect(a.outgoing(once, true)).toBe(once);
 });
 
 test('lock wirkt nur beim ersten Aufruf', () => {
@@ -96,7 +132,7 @@ test('lock wirkt nur beim ersten Aufruf', () => {
 
 test('ein Komma-Betrag am Satzende wird ersetzt, ein Datum bleibt', () => {
   const a = new Anonymizer();
-  expect(a.outgoing('Es fehlen 50,00.', true)).toBe('Es fehlen [amount].');
-  expect(a.outgoing('Es fehlen 1.234,56.', true)).toBe('Es fehlen [amount].');
+  expect(a.outgoing('Es fehlen 50,00.', true)).toBe(`Es fehlen [${a.amount(5000, true)}].`);
+  expect(a.outgoing('Es fehlen 1.234,56.', true)).toBe(`Es fehlen [${a.amount(123456, true)}].`);
   expect(a.outgoing('Stand 02.06.', true)).toBe('Stand 02.06.');
 });

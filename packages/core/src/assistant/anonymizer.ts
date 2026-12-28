@@ -9,7 +9,8 @@ export type TokenValue =
 // Faktoren für verschleierte Beträge: 13 bis 97, nicht durch 10 teilbar.
 const FACTORS = Array.from({ length: 85 }, (_, i) => 13 + i).filter((f) => f % 10 !== 0);
 // Beträge wie 1.234,56 und 1234,56 (Komma) sowie 1234.56 (Punkt). Bei der Punkt-Form ist ein folgender Punkt oder eine Ziffer ein Datum.
-const AMOUNT = /(?<![\d.,])(?:\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2})(?!\d|\.\d)|(?<![\d.,])\d+\.\d{2}(?![\d.])/g;
+// Ein Minus davor gehört zum Betrag, aber nur, wenn ihm kein Buchstabe oder keine Ziffer vorausgeht.
+const AMOUNT = /(?:(?<![\p{L}\p{N}])-(?=\d)|(?<![\d.,]))(?:(\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2})(?!\d|\.\d)|(\d+\.\d{2})(?![\d.]))/gu;
 const TOKEN = /\[([^[\]]+)\]/g;
 
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
@@ -126,7 +127,14 @@ export class Anonymizer {
       const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(?:${alternation})(?![\\p{L}\\p{N}])`, 'giu');
       out = out.replace(pattern, (m) => terms.get(m.toLowerCase()) ?? m);
     }
-    return obscure ? out.replace(AMOUNT, '[amount]') : out;
+    if (!obscure) return out;
+    // Betrag wird mit dem Faktor umgerechnet und in Klammern geschrieben; ein schon geklammerter bleibt.
+    return out.replace(AMOUNT, (m: string, _comma: string | undefined, _dot: string | undefined, offset: number, whole: string) => {
+      if (whole[offset - 1] === '[' && whole[offset + m.length] === ']') return m;
+      const negative = m.startsWith('-');
+      const cents = Number(m.replace(/^-/, '').replace(/[.,]/g, ''));
+      return `[${this.amount(negative ? -cents : cents, true)}]`;
+    });
   }
 
   resolve(text: string): Record<string, TokenValue> {
