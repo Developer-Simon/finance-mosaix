@@ -136,11 +136,16 @@ export function combineTransactions(db: Db, history: LedgerHistory, ids: readonl
     };
   });
   const deposit: LedgerOp[] = shares.length > 0 ? [{ type: 'unlinkDeposit', transactionId: keep.tx.id }, ...shares] : [];
+  // Vorgänge des Depots zeigen danach auf die bleibende Buchung. Eine Buchung darf mehrere Vorgänge haben.
+  const trades = loaded.filter((l) => l !== keep).flatMap((l) =>
+    (db.prepare('SELECT id FROM trades WHERE transaction_id = ? ORDER BY id').all(l.tx.id) as { id: number }[])
+      .map((t): LedgerOp => ({ type: 'linkTrade', tradeId: t.id, transactionId: keep.tx.id })));
   return history.apply([
     { type: 'update', id: keep.tx.id, input, ...(donor ? { source: donor } : {}) },
     ...loaded.filter((l) => l !== keep).map((l): LedgerOp => ({ type: 'delete', id: l.tx.id })),
     ...(rebook.length > 0 ? [{ type: 'importStatements', statements: [], rebook, pairs: [] } as LedgerOp] : []),
     ...deposit,
+    ...trades,
   ]);
 }
 

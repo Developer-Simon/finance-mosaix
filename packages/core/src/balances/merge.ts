@@ -50,6 +50,7 @@ export function mergeBankAccounts(db: Db, sourceId: number, targetId: number): B
     db.prepare('UPDATE statements SET bank_account_id = ? WHERE bank_account_id = ?').run(targetId, sourceId);
     db.prepare('UPDATE statement_sources SET bank_account_id = ? WHERE bank_account_id = ?').run(targetId, sourceId);
     db.prepare('UPDATE bank_account_aliases SET bank_account_id = ? WHERE bank_account_id = ?').run(targetId, sourceId);
+    db.prepare('UPDATE depots SET bank_account_id = ? WHERE bank_account_id = ?').run(targetId, sourceId);
     // Die Stände, die das Ziel behält, bleiben beim Quellkonto zurück und fallen mit ihm weg.
     db.prepare('DELETE FROM balance_checks WHERE bank_account_id = ?').run(sourceId);
     saveBankAlias(db, source.name, targetId);
