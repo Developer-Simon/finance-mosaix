@@ -1,0 +1,186 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, test, vi } from 'vitest';
+import type { PortfolioAction, PortfolioReview, PositionReview, PriceRow, QuantityRow } from '../../src/renderer/src/api/imports';
+import { PortfolioStep, type PortfolioStepProps } from '../../src/renderer/src/import/PortfolioStep';
+
+const UNITS = 100_000_000;
+
+function quantity(key: string, over: Partial<QuantityRow> = {}): QuantityRow {
+  return {
+    key, month: '2026-03', side: 'buy', from: 0, to: 10 * UNITS, rest: 10 * UNITS,
+    priceMicro: 1_000_000, amountCents: 10_000, evidence: [], note: null,
+    defaultAction: null, allowed: ['estimate', 'leave'], ...over,
+  };
+}
+
+function price(key: string, over: Partial<PriceRow> = {}): PriceRow {
+  return {
+    key, month: '2026-03', status: 'unchanged', excelMicro: 1_000_000, appMicro: 1_000_000,
+    defaultAction: null, allowed: ['take_excel', 'keep_app'], ...over,
+  };
+}
+
+function position(id: string, name: string, over: Partial<PositionReview> = {}): PositionReview {
+  return { id, name, opening: null, openingMove: null, quantities: [], prices: [], problem: null, ...over };
+}
+
+function review(positions: PositionReview[]): PortfolioReview {
+  return { positions, trades: 0, prices: 0 };
+}
+
+function renderStep(over: Partial<PortfolioStepProps> = {}) {
+  const props: PortfolioStepProps = {
+    review: review([]),
+    decisions: {},
+    busy: false,
+    error: null,
+    onDecide: vi.fn(),
+    onDecideMany: vi.fn(),
+    onBack: vi.fn(),
+    onNext: vi.fn(),
+    ...over,
+  };
+  render(<PortfolioStep {...props} />);
+  return props;
+}
+
+const next = () => screen.getByRole('button', { name: 'Weiter' });
+
+describe('PortfolioStep: Liste', () => {
+  test('eine Position mit offener Wahl steht vor der ersten Position in Excel-Reihenfolge', () => {
+    renderStep({
+      review: review([
+        position('p1', 'Alpha', { quantities: [quantity('q-alpha', { defaultAction: 'leave', allowed: ['leave'] })] }),
+        position('p2', 'Beta', { quantities: [quantity('q-beta')] }),
+      ]),
+    });
+    const order = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'));
+    expect(order).toEqual(['Beta', 'Alpha']);
+  });
+
+  test('Positionen ohne Änderung erscheinen nur als Anzahl am Ende', () => {
+    renderStep({
+      review: review([
+        position('p1', 'Alpha', { quantities: [quantity('q-alpha', { note: 'left', defaultAction: 'leave', allowed: ['leave'] })], prices: [price('pr-a')] }),
+        position('p2', 'Beta', { quantities: [quantity('q-beta')] }),
+      ]),
+    });
+    expect(screen.queryByRole('region', { name: 'Alpha' })).toBeNull();
+    expect(screen.getByText('1 Positionen ohne Änderung')).toBeTruthy();
+  });
+
+  test('die Stückzahl-Zeile zeigt Monat, Änderung und Vorzeichen', () => {
+    renderStep({
+      review: review([
+        position('p1', 'Alpha', {
+          quantities: [quantity('q-alpha', { month: '2026-05', side: 'sell', from: 10 * UNITS, to: 4 * UNITS, rest: 6 * UNITS, defaultAction: 'leave', allowed: ['leave'] })],
+        }),
+      ]),
+    });
+    const section = screen.getByRole('region', { name: 'Alpha' });
+    expect(within(section).getByText('2026-05')).toBeTruthy();
+    expect(within(section).getByText('10 → 4')).toBeTruthy();
+    expect(within(section).getByText('−6')).toBeTruthy();
+  });
+});
+
+describe('PortfolioStep: Weiter und Sammelaktion', () => {
+  test('Weiter ist bei einer offenen Zeile gesperrt', () => {
+    renderStep({ review: review([position('p1', 'Alpha', { quantities: [quantity('q-alpha')] })]) });
+    expect((next() as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  test('Weiter ist bei einem Problem gesperrt und das Datum steht in der Meldung', () => {
+    renderStep({
+      review: review([
+        position('p1', 'Alpha', {
+          problem: { code: 'oversold', date: '2026-04-12' },
+          quantities: [quantity('q-alpha', { defaultAction: 'leave', allowed: ['leave'] })],
+        }),
+      ]),
+    });
+    expect((next() as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('alert').textContent).toContain('2026-04-12');
+  });
+
+  test('Weiter ist während einer Anfrage gesperrt, auch wenn alles entschieden ist', () => {
+    renderStep({
+      busy: true,
+      review: review([position('p1', 'Alpha', { quantities: [quantity('q-alpha', { defaultAction: 'leave', allowed: ['leave'] })] })]),
+    });
+    expect((next() as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  test('Weiter ist ohne offene Wahl frei', () => {
+    renderStep({
+      review: review([position('p1', 'Alpha', { quantities: [quantity('q-alpha', { defaultAction: 'leave', allowed: ['leave'] })] })]),
+    });
+    expect((next() as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  test('„Alle lassen“ ruft onDecideMany mit allen Zeilen, die Lassen erlauben', async () => {
+    const user = userEvent.setup();
+    const props = renderStep({
+      review: review([
+        position('p1', 'Alpha', { quantities: [quantity('q-alpha'), quantity('q-alpha-2', { month: '2026-04', allowed: ['estimate'] })] }),
+        position('p2', 'Beta', { quantities: [quantity('q-beta', { note: 'bridge', allowed: ['estimate'] })] }),
+      ]),
+    });
+    await user.click(screen.getByRole('button', { name: 'Alle lassen' }));
+    expect(props.onDecideMany).toHaveBeenCalledWith({ 'q-alpha': 'leave' });
+  });
+
+  test('„Alle ergänzen“ schätzt Zeilen ohne Beleg', async () => {
+    const user = userEvent.setup();
+    const props = renderStep({
+      review: review([position('p1', 'Alpha', { quantities: [quantity('q-alpha')] })]),
+    });
+    await user.click(screen.getByRole('button', { name: 'Alle ergänzen' }));
+    expect(props.onDecideMany).toHaveBeenCalledWith({ 'q-alpha': 'estimate' });
+  });
+});
+
+describe('PortfolioStep: Auswahl und Kurse', () => {
+  test('bei bridge gibt es kein „Lassen“', async () => {
+    const user = userEvent.setup();
+    renderStep({
+      review: review([
+        position('p1', 'Alpha', {
+          quantities: [quantity('q-alpha', { note: 'bridge', allowed: ['estimate'] })],
+        }),
+      ]),
+    });
+    expect(screen.getByText('Hält den Bestand ab 2026-03 unverändert')).toBeTruthy();
+    await user.click(within(screen.getByRole('region', { name: 'Alpha' })).getByRole('button', { name: /Alpha 2026-03/ }));
+    expect(screen.queryByRole('option', { name: 'Lassen' })).toBeNull();
+    expect(screen.getByRole('option', { name: 'Als Kauf ergänzen (geschätzt)' })).toBeTruthy();
+  });
+
+  test('ein Preiskonflikt ist aufgeklappt und offen', () => {
+    renderStep({
+      review: review([
+        position('p1', 'Alpha', {
+          quantities: [quantity('q-alpha', { defaultAction: 'leave', allowed: ['leave'] })],
+          prices: [price('pr-a', { status: 'conflict', excelMicro: 1_100_000, appMicro: 1_000_000 })],
+        }),
+      ]),
+    });
+    const toggle = screen.getByRole('button', { name: 'Kurse: 0 neu, 1 abweichend' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect((next() as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  test('Kurse ohne offenen Konflikt sind zugeklappt', () => {
+    renderStep({
+      review: review([
+        position('p1', 'Alpha', {
+          quantities: [quantity('q-alpha', { defaultAction: 'leave', allowed: ['leave'] })],
+          prices: [price('pr-a', { status: 'new', defaultAction: 'take_excel' })],
+        }),
+      ]),
+    });
+    const toggle = screen.getByRole('button', { name: 'Kurse: 1 neu, 0 abweichend' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  });
+});

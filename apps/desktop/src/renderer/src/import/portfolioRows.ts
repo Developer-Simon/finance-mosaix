@@ -1,10 +1,10 @@
 import type { OpeningMove, PortfolioAction, PortfolioReview, PriceRow, QuantityRow } from '../api/imports';
 
 /** Zeile mit Entscheidung: Schlüssel, Vorgabe und erlaubte Aktionen. */
-type DecidableRow = { key: string; defaultAction: PortfolioAction | null; allowed: PortfolioAction[] };
+export type DecidableRow = { key: string; defaultAction: PortfolioAction | null; allowed: PortfolioAction[] };
 
 /** Entscheidung, sonst Vorgabe. Spiegelt actionOf aus dem Core, das hier nicht exportiert ist. */
-function decidedOf(row: DecidableRow, decisions: Record<string, PortfolioAction>): PortfolioAction | null {
+export function decidedOf(row: DecidableRow, decisions: Record<string, PortfolioAction>): PortfolioAction | null {
   const wanted = decisions[row.key];
   return wanted !== undefined && row.allowed.includes(wanted) ? wanted : row.defaultAction;
 }
