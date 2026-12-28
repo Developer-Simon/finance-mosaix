@@ -1,3 +1,4 @@
+import './fallback';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -5,12 +6,12 @@ import { fileURLToPath } from 'node:url';
 import { AssistantUnavailableError, BookRegistry, createCategory } from '@mosaix/core';
 import { grantConsent } from '@mosaix/core/assistant';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { buildServer } from '../src/app';
-import { AssistantHub } from '../src/assistant/hub';
-import type { LaunchSpec } from '../src/assistant/endpoint';
+import { buildServer } from '../../src/app';
+import { AssistantHub } from '../../src/assistant/hub';
+import type { LaunchSpec } from '../../src/assistant/endpoint';
 
 const TOKEN = 'a'.repeat(64);
-const PROXY = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'assistant', 'proxy-bin.ts');
+const PROXY = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'assistant', 'proxy-bin.ts');
 const LAUNCH: LaunchSpec = { command: process.execPath, args: ['--import', 'tsx', PROXY], env: {} };
 const auth = { authorization: `Bearer ${TOKEN}`, host: '127.0.0.1:1234' };
 

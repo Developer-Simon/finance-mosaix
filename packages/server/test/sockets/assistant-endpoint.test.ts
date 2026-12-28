@@ -1,10 +1,11 @@
+import './fallback';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { endpointDir, prepareEndpoint, removeEndpoint, startCommand, type LaunchSpec } from '../src/assistant/endpoint';
-import { listen } from '../src/assistant/listener';
+import { endpointDir, prepareEndpoint, removeEndpoint, startCommand, type LaunchSpec } from '../../src/assistant/endpoint';
+import { listen } from '../../src/assistant/listener';
 
 let dataDir: string;
 beforeEach(() => { dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mosaix-endpoint-')); });

@@ -1,3 +1,4 @@
+import './fallback';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -6,13 +7,13 @@ import { fileURLToPath } from 'node:url';
 import { AssistantUnavailableError, BookNotOpenError, BookRegistry } from '@mosaix/core';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { AssistantHub, launchFromEnv } from '../src/assistant/hub';
+import { afterEach, beforeEach, expect, inject, test, vi } from 'vitest';
+import { AssistantHub, launchFromEnv } from '../../src/assistant/hub';
 
 // Zählt, wie oft ein Socket-Server geöffnet und geschlossen wird.
 const opened = vi.hoisted(() => ({ open: 0, closed: 0 }));
-vi.mock('../src/assistant/listener', async (importOriginal) => {
-  const mod = await importOriginal<typeof import('../src/assistant/listener')>();
+vi.mock('../../src/assistant/listener', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('../../src/assistant/listener')>();
   return {
     ...mod,
     listen: async (...args: Parameters<typeof mod.listen>) => {
@@ -22,10 +23,16 @@ vi.mock('../src/assistant/listener', async (importOriginal) => {
     },
   };
 });
-import type { LaunchSpec } from '../src/assistant/endpoint';
+import type { LaunchSpec } from '../../src/assistant/endpoint';
 
-const PROXY = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'assistant', 'proxy-bin.ts');
-const LAUNCH: LaunchSpec = { command: process.execPath, args: ['--import', 'tsx', PROXY], env: {} };
+const PROXY = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'assistant', 'proxy-bin.ts');
+// Ohne echte Sockets bekommt auch der Proxy-Kindprozess die TCP-Umleitung (child.ts).
+const CHILD = path.join(path.dirname(fileURLToPath(import.meta.url)), 'child.ts');
+const LAUNCH: LaunchSpec = {
+  command: process.execPath,
+  args: ['--import', 'tsx', ...(inject('unixSockets') ? [] : ['--import', CHILD]), PROXY],
+  env: {},
+};
 
 let root: string;
 let dataDir: string;

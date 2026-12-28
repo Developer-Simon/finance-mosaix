@@ -1,13 +1,14 @@
+import './fallback';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { PassThrough, Writable } from 'node:stream';
-import { afterEach, beforeEach, expect, test } from 'vitest';
-import { prepareEndpoint, type Endpoint, type LaunchSpec } from '../src/assistant/endpoint';
-import { listen, type Listener } from '../src/assistant/listener';
-import { runProxy } from '../src/assistant/proxy';
+import { afterEach, beforeEach, expect, inject, test } from 'vitest';
+import { prepareEndpoint, type Endpoint, type LaunchSpec } from '../../src/assistant/endpoint';
+import { listen, type Listener } from '../../src/assistant/listener';
+import { runProxy } from '../../src/assistant/proxy';
 
 const launch: LaunchSpec = { command: 'node', args: ['proxy.js'], env: {} };
 const OFF_MESSAGE = 'Finance mosaix is not running or the assistant is switched off.\n';
@@ -185,7 +186,7 @@ test('toter Socket ergibt Code 1 mit fester Meldung', async () => {
   expect(stdout.text()).toBe('');
 });
 
-test.runIf(!isWindows)('setzt den Socket auf 0600', async () => {
+test.runIf(!isWindows && inject('unixSockets'))('setzt den Socket auf 0600', async () => {
   listener = await listen(endpoint, () => undefined);
   expect(fs.statSync(endpoint.socketPath).mode & 0o777).toBe(0o600);
 });

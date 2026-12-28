@@ -7,7 +7,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "openapi": "tsx scripts/write-openapi.ts"
+    "openapi": "node --import tsx scripts/write-openapi.ts"
   },
   "dependencies": {
     "fastify": "5.12.10",

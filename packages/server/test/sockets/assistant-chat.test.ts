@@ -1,3 +1,4 @@
+import './fallback';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -5,10 +6,10 @@ import path from 'node:path';
 import { BookRegistry } from '@mosaix/core';
 import { DEFAULT_SCOPE, grantConsent } from '@mosaix/core/assistant';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { buildServer } from '../src/app';
-import { AssistantHub } from '../src/assistant/hub';
-import type { LaunchSpec } from '../src/assistant/endpoint';
-import { startFromEnv } from '../src/main';
+import { buildServer } from '../../src/app';
+import { AssistantHub } from '../../src/assistant/hub';
+import type { LaunchSpec } from '../../src/assistant/endpoint';
+import { startFromEnv } from '../../src/main';
 
 const TOKEN = 'a'.repeat(64);
 const LAUNCH: LaunchSpec = { command: process.execPath, args: ['proxy.js'], env: { MOSAIX_TEST: '1' } };
@@ -246,7 +247,7 @@ test('the desktop config matches mcp.json and hides the secret, also with Window
 });
 
 // Kontoauszug-Anhang: Sitzung über die Auszug-Routen, dann Nachrichten mit Zeilen.
-const COMDIRECT = path.join(__dirname, '../../core/test/fixtures/statements/comdirect');
+const COMDIRECT = path.join(__dirname, '../../../core/test/fixtures/statements/comdirect');
 const post = (url: string, payload?: object) => app!.inject({ method: 'POST', url, headers: auth, payload });
 const put = (url: string, payload: object) => app!.inject({ method: 'PUT', url, headers: auth, payload });
 
