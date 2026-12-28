@@ -16,6 +16,7 @@ The app recognizes these documents by their content:
 - comdirect Finanzreport, for the current account (**Current account**) and the call money account (**Savings account**).
 - Trade Republic account statement, for the clearing account (**Clearing account**).
 - Scalable Capital statement, for the clearing account (**Clearing account**) and the call money account (**Savings account**).
+- Raisin deposit confirmation, for fixed-term deposits. See [Deposit confirmations](#deposit-confirmations).
 
 A PDF can be up to 20 MB. Password-protected PDFs and scanned PDFs without text are rejected. Other documents are rejected with **Bank or document not supported**. Securities documents are not read.
 
@@ -64,6 +65,24 @@ The last step shows the counts: **New**, **Linked**, **Skipped**, **Transfers** 
 For each month that a statement covers completely, its balance is entered under **Balances**. A balance that is already entered with a different value stays as it is, and the difference is decided under **Balances**.
 
 **Undo** reverts the bookings, links and balances of the import. Newly created accounts and the stored PDF files stay. The book keeps the PDF of each applied statement, with its backups, see [Privacy]({{ '/operating/privacy.html' | relative_url }}).
+
+## Deposit confirmations
+
+Raisin deposit confirmations can be added together with bank statements. Only amounts in euro and terms in months are read.
+
+![The review of deposit confirmations](../images/confirmations-review.png){: .only-light loading="lazy"}
+![The review of deposit confirmations](../images/confirmations-review-dark.png){: .only-dark loading="lazy"}
+
+Each confirmation can be applied as **New deposit**, **Complete an existing one**, **Part of** or **Skip**.
+
+- **Part of** is offered for fixed-term deposits without contract data that have a recorded balance. Several confirmations for the same deposit share it in one step, and the rest stays. Savings plans are not a target.
+- **Complete an existing one** is preselected when exactly one deposit fits: one with the same amount, start and term. Otherwise it is preselected when exactly one deposit without contract data has the same last balance. Contract data that differs is replaced only after **Overwrite the contract data** is chosen.
+- The document does not state how interest is paid. Up to 12 months, **at the end of the term** is preselected. Above 12 months, a choice is needed under **Interest**.
+- A confirmation whose contract is already known shows **already imported as “{name}”**. After the deposit is deleted, the confirmation can be imported again.
+- When the printed date is up to 7 days later than the start plus the term, the review shows the note **The document states {date}. Calculations use {computed}.** The calculation uses the computed date.
+- The suggested name is German, also in the English app, for example “… 60 Monate”. It can be changed under **Name**.
+
+The confirmations are applied together with the bank statements, in one step. The app writes a backup of the book before. The last step offers **Go to savings & deposits**.
 
 ## Bank not listed?
 

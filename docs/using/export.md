@@ -18,7 +18,7 @@ Changing the year sets **With bookings** for the current year and earlier years,
 
 The file name follows the language of the app: `Haushaltsbuch 2026.xlsx` in German and `Household ledger 2026.xlsx` in English. An empty template gets the suffix ` (Vorlage)` or ` (template)`.
 
-Dates and notes of bookings are not exported. Portfolio, physical assets and fixed-term deposits are not included.
+Dates and notes of bookings are not exported. Portfolio and physical assets are not included.
 
 ## What the file contains
 
@@ -47,6 +47,8 @@ Below the `Balance:` row, a balance check lists the balance of each bank account
 
 **Diff** stays empty while a balance of the month is missing. Without bank accounts, the block is not written.
 
+Below the balance check, a table `Fixed Deposit:` (`Festgeld:` in a German export) lists the fixed-term deposits, with one row for each deposit that has a balance in this month or the previous month. Its columns are `Name`, `Rate`, `Due`, `Start`, `In/Out`, `Interest` and `Balance`. The row `Total:` (`Summe:`) below the rows adds up the balances. With fewer than four category columns, only the name and the balance are written. The table is missing in the empty template and when there is no fixed-term deposit. `Balance:` and **Diff** do not change.
+
 Column structure:
 
 - A main category with subcategories gets one column per subcategory. A category without subcategories gets one column.
@@ -74,6 +76,8 @@ The preview lists these warnings. They do not stop the export:
 ## Importing the file again
 
 The file can be imported back with [Importing Excel](import-excel.md). Importing it into the book it came from normally changes nothing. A booking entered in the app that Excel cannot hold exactly, such as one with several partial amounts in one category or a link written as a fixed value, can show up as **NEW** in the review. Choose **Skip** for it, so that it is not added twice. Importing it into a new book creates the bookings with the amounts and categories of the file. Their dates are set to the first day of the month and marked as estimated, because the file does not contain dates.
+
+When the file is imported again, only the name and the balance of each fixed-term deposit come back. In a new book, the contract data and the links of the deposits are therefore missing.
 
 ## Copying bookings into an existing workbook
 
