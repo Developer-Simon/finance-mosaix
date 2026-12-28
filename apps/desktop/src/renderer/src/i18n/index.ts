@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { de, type MessageKey, type Messages } from './de';
 import { en } from './en';
+import { formatDate } from '../deposits/format';
 
 export type { MessageKey };
 export type Locale = 'de' | 'en';
@@ -69,7 +70,11 @@ export function errorText(err: unknown): string {
   const code = (err as { code?: unknown } | null)?.code;
   if (typeof code === 'string') {
     const key = `error.${code}` as MessageKey;
-    if (key in de) return t(key);
+    if (key in de) {
+      // Mit Datum, wenn der Fehler eines trägt (etwa „oversold“).
+      const date = (err as { date?: unknown }).date;
+      return typeof date === 'string' ? t(key, { date: formatDate(date) }) : t(key);
+    }
   }
   return t('error.generic', { message: err instanceof Error ? err.message : '' });
 }

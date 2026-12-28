@@ -2,27 +2,12 @@ import { useState } from 'react';
 import { formatCents } from '@mosaix/core/money';
 import type { OpeningMove, PortfolioAction, PortfolioReview, PositionReview, PriceRow, QuantityRow } from '../api/imports';
 import { formatDate, monthLabel } from '../deposits/format';
+import { formatPrice, formatQuantity } from '../portfolio/format';
 import { getLocale, t } from '../i18n';
 import { Icon } from '../shell/icons';
 import { SelectMenu, type MenuChoice } from '../ui/SelectMenu';
 import { actionLabel } from './labels';
 import { bulkPortfolio, decidedOf, duplicateBooking, isOpen, openCount } from './portfolioRows';
-
-/** Stückzahlen liegen in Hundertmillionsteln vor. */
-const UNITS = 100_000_000;
-/** Kurse liegen in Millionstel Euro vor. */
-const MICRO = 1_000_000;
-
-/** Stückzahl im Format der gewählten Sprache, bis zu acht Nachkommastellen ohne Endnullen. */
-function formatUnits(units: number): string {
-  return new Intl.NumberFormat(getLocale(), { maximumFractionDigits: 8 }).format(units / UNITS);
-}
-
-/** Kurs im Format der gewählten Sprache, zwei bis sechs Nachkommastellen. */
-function formatPrice(micro: number | null): string {
-  if (micro === null) return '';
-  return new Intl.NumberFormat(getLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 6 }).format(micro / MICRO);
-}
 
 /** Zahl der offenen Entscheidungen einer Position. */
 function openIn(position: PositionReview, decisions: Record<string, PortfolioAction>): number {
@@ -101,7 +86,7 @@ function PositionBlock({ position, decisions, onDecide }: PositionBlockProps) {
     <section className="portfolio-position" aria-label={position.name}>
       <h3 className="portfolio-name">{position.name}</h3>
       {position.opening !== null && (
-        <p className="import-hint">{t('import.pf.opening', { q: formatUnits(position.opening.quantity) })}</p>
+        <p className="import-hint">{t('import.pf.opening', { q: formatQuantity(position.opening.quantity) })}</p>
       )}
       {position.problem !== null && (
         <p className="import-error" role="alert">{t('import.pf.oversold', { date: formatDate(position.problem.date) })}</p>
@@ -126,8 +111,8 @@ function PositionBlock({ position, decisions, onDecide }: PositionBlockProps) {
           return (
             <li key={row.key} className={`portfolio-row${isOpen(row, decisions) ? ' open' : ''}`}>
               <span className="portfolio-month">{monthLabel(row.month)}</span>
-              <span className="portfolio-units">{`${formatUnits(row.from)} → ${formatUnits(row.to)}`}</span>
-              <span className="portfolio-rest">{`${sign}${formatUnits(row.rest)}`}</span>
+              <span className="portfolio-units">{`${formatQuantity(row.from)} → ${formatQuantity(row.to)}`}</span>
+              <span className="portfolio-rest">{`${sign}${formatQuantity(row.rest)}`}</span>
               <span className="portfolio-proof">
                 {booked !== undefined && formatCents(booked.cents)}
                 {decided === 'estimate' && (row.amountCents !== null
