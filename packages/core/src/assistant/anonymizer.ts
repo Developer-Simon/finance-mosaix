@@ -8,8 +8,8 @@ export type TokenValue =
 
 // Faktoren für verschleierte Beträge: 13 bis 97, nicht durch 10 teilbar.
 const FACTORS = Array.from({ length: 85 }, (_, i) => 13 + i).filter((f) => f % 10 !== 0);
-// Beträge wie 1.234,56, 1234,56 und 1234.56. Folgt ein Punkt oder eine Ziffer, ist es ein Datum.
-const AMOUNT = /(?<![\d.,])(?:\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2}|\d+\.\d{2})(?![\d.])/g;
+// Beträge wie 1.234,56 und 1234,56 (Komma) sowie 1234.56 (Punkt). Bei der Punkt-Form ist ein folgender Punkt oder eine Ziffer ein Datum.
+const AMOUNT = /(?<![\d.,])(?:\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2})(?!\d|\.\d)|(?<![\d.,])\d+\.\d{2}(?![\d.])/g;
 const TOKEN = /\[([^[\]]+)\]/g;
 
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');

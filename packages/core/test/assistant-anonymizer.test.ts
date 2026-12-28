@@ -93,3 +93,10 @@ test('lock wirkt nur beim ersten Aufruf', () => {
   expect(a.used).toBe(true);
   expect(a.obscured).toBe(true);
 });
+
+test('ein Komma-Betrag am Satzende wird ersetzt, ein Datum bleibt', () => {
+  const a = new Anonymizer();
+  expect(a.outgoing('Es fehlen 50,00.', true)).toBe('Es fehlen [amount].');
+  expect(a.outgoing('Es fehlen 1.234,56.', true)).toBe('Es fehlen [amount].');
+  expect(a.outgoing('Stand 02.06.', true)).toBe('Stand 02.06.');
+});
