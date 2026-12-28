@@ -126,12 +126,14 @@ function Summary({ report, animate, onAsk }: { report: BalanceReport; animate: b
             <span className="stat-bar" aria-hidden="true"><i style={{ transform: `scaleX(${share})` }} /></span>
           </>
         ) : (
-          <strong className="stat-value">
-            {diff === 0 && <Icon name="check" />}
-            {num(diff)}
-          </strong>
+          <div className="stat-row">
+            <strong className="stat-value">
+              {diff === 0 && <Icon name="check" />}
+              {num(diff)}
+            </strong>
+            {isOpenDiff(diff) && onAsk !== undefined && <AskButton onAsk={onAsk} />}
+          </div>
         )}
-        {isOpenDiff(diff) && onAsk !== undefined && <AskButton onAsk={onAsk} />}
       </div>
     </div>
   );
@@ -337,7 +339,9 @@ export function BalancesScreen({ bookId = '', api, ledger, month, registerAction
               <td className="num">
                 <DiffPill diffCents={shown.total.diffCents} recorded={shown.total.recorded} expected={shown.total.expected} />
                 {!shown.perAccount && askBalance && isOpenDiff(shown.total.diffCents) && (
-                  <AskButton onAsk={() => ask(null, null)} />
+                  <span className="balances-actions">
+                    <AskButton onAsk={() => ask(null, null)} />
+                  </span>
                 )}
               </td>
             </tr>
@@ -398,11 +402,13 @@ function DiffCell({ group, onReconcile, onAsk }: {
     <>
       <DiffPill diffCents={group.diffCents} recorded={group.recorded} expected={group.expected} />
       {open && (
-        <button type="button" className="btn with-icon balances-reconcile" onClick={onReconcile}>
-          <Icon name="wand" />{t('balances.reconcile')}
-        </button>
+        <span className="balances-actions">
+          <button type="button" className="btn with-icon balances-reconcile" onClick={onReconcile}>
+            <Icon name="wand" />{t('balances.reconcile')}
+          </button>
+          {onAsk !== undefined && <AskButton onAsk={onAsk} />}
+        </span>
       )}
-      {open && onAsk !== undefined && <AskButton onAsk={onAsk} />}
     </>
   );
 }
