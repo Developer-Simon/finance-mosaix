@@ -6,16 +6,24 @@ import type { PortfolioApi } from '../../src/renderer/src/api/portfolio';
 import { PortfolioScreen, type PortfolioScreenProps } from '../../src/renderer/src/portfolio/PortfolioScreen';
 import { setLocale } from '../../src/renderer/src/i18n';
 
+vi.mock('../../src/renderer/src/reports/Chart', () => ({
+  Chart: (props: { ariaLabel: string }) => <div role="img" aria-label={props.ariaLabel} />,
+}));
+
 /** Laufender Monat als „YYYY-MM“, wie die Seite ihn selbst bildet. */
 function thisMonth(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
-/** Bericht mit den gegebenen Monaten; die Seite liest nur `months` und `today`. */
+/** Bericht mit den gegebenen Monaten; die Seite liest nur `months` und `today`, das Diagramm die Zahlen. */
 function reportOf(months: string[]) {
+  const zero = { gainCents: 0, realisedCents: 0, dividendCents: 0, investCents: 0, soldInvestCents: 0 };
   return {
-    months: months.map((month) => ({ month })),
+    months: months.map((month) => ({
+      month, valueCents: 0, investCents: 0, flowCents: 0, priceChangeCents: null, dividendCents: 0,
+      performance: zero, unpriced: 0, withoutInvest: 0,
+    })),
     positions: [],
     missingPrices: 0,
     withoutInvest: [],

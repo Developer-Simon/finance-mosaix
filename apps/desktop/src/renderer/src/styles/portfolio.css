@@ -14,3 +14,36 @@
 .pf-empty-actions { display: flex; gap: 8px; }
 .pf-before { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; color: var(--text-2); }
 .pf-before p { margin: 0; }
+
+/* Diagrammkarte: Kopf, Ansichten, Diagramm oder Tabelle, Hinweise. Die Zeigerschicht kommt aus wealth.css. */
+.pf-card { padding: 18px 0 6px; }
+.pf-card .top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; padding: 0 20px; align-items: start; }
+.pf-card .lab { display: block; font-size: 12px; font-weight: 500; color: var(--text-2); }
+.pf-card .big { font-size: 40px; margin: 2px 0 6px; letter-spacing: -0.02em; }
+.pf-card .parts { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--text-2); }
+.pf-card .parts b { color: var(--text); font-weight: 600; }
+.pf-card .stats { display: flex; gap: 28px; text-align: right; }
+.pf-card .stats b { display: block; font-size: 17px; font-weight: 600; letter-spacing: -0.015em; }
+.pf-card .stats .sub { display: block; font-size: 12px; color: var(--text-2); }
+.pf-card .up { color: var(--income); }
+.pf-card .down { color: var(--danger); }
+.pf-card .ctl { display: flex; align-items: center; gap: 14px; padding: 16px 20px 6px; flex-wrap: wrap; }
+.pf-card .ctl.sub2 { padding-top: 8px; }
+.pf-card .grow { flex: 1; }
+.pf-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pf-filters .chip[aria-pressed="true"] { background: var(--line); color: var(--text); }
+.pf-card .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--text-2); }
+.pf-card .legend .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.pf-card .pf-plot { padding: 0 20px; }
+.pf-card .pf-note { margin: 0; padding: 4px 20px 12px; font-size: 12px; color: var(--text-2); min-height: 1.4em; }
+.pf-card .pf-table-wrap { overflow-x: auto; padding: 0 20px; }
+.pf-table th:first-child, .pf-table td:first-child { white-space: nowrap; }
+.pf-table tr.pf-sel td { background: var(--line); }
+/* Ansichtswechsel überblendet mit 160 ms; bei reduzierter Bewegung springt die Fläche. */
+@media (prefers-reduced-motion: reduce) {
+  .pf-card .pf-plot .wl-layer { transition: none; }
+}
+@media (max-width: 720px) {
+  .pf-card .top { grid-template-columns: minmax(0, 1fr); }
+  .pf-card .stats { text-align: left; flex-wrap: wrap; gap: 16px 28px; }
+}

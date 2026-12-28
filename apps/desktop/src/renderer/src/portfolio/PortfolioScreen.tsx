@@ -6,6 +6,8 @@ import { monthLabel } from '../balances/BalancesScreen';
 import { errorText, t, useLocale } from '../i18n';
 import { Icon } from '../shell/icons';
 import { useMonthReport } from '../ui/useMonthReport';
+import { ChartCard } from './ChartCard';
+import type { Filters, View } from './chartModel';
 
 /** Bericht mit dem angefragten Monat, damit ein veralteter Bericht erkannt wird. */
 export type PortfolioPageReport = PortfolioReport & { today: string; month: string };
@@ -61,6 +63,9 @@ export function PortfolioScreen({ api, ledger, month, setMonth, registerActions,
   }, [month]);
   // Der Vorgangs-Dialog kommt in einer späteren Etappe; bis dahin merkt sich die Seite nur den Wunsch.
   const [adding, setAdding] = useState(false);
+  // Ansicht und Filter gelten für die Seite, auch wenn der Monat wechselt.
+  const [view, setView] = useState<View>('value');
+  const [filters, setFilters] = useState<Filters>({ sales: false, dividends: false });
 
   /**
    * Führt einen Schritt aus. Jede Änderung räumt die Meldung weg, auch der Schritt „Rückgängig“.
@@ -147,7 +152,17 @@ export function PortfolioScreen({ api, ledger, month, setMonth, registerActions,
               <p>{t('portfolio.before', { month: monthLabel(first) })}</p>
               <button type="button" className="btn" onClick={() => setMonth(first)}>{t('portfolio.before.go')}</button>
             </div>
-          ) : null}
+          ) : (
+            <ChartCard
+              report={shown}
+              month={asked}
+              view={view}
+              onView={setView}
+              filters={filters}
+              onFilters={setFilters}
+              onPick={setMonth}
+            />
+          )}
         </div>
       </div>
     </div>
