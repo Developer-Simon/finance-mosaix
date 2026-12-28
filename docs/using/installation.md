@@ -10,7 +10,7 @@ Finance mosaix runs on Linux as a Flatpak and on Windows from an installer. On m
 ## Linux
 
 {% if site.flatpak.stable %}
-[Install]({{ site.url }}{{ site.baseurl }}/finance-mosaix.flatpakref){: .btn .btn--primary}
+<p><a class="btn btn--primary" href="{{ site.url }}{{ site.baseurl }}/finance-mosaix.flatpakref">{% include icon-linux.svg %} Install</a></p>
 
 The button downloads a small `finance-mosaix.flatpakref` file. Open it, and GNOME Software or KDE Discover installs the app.
 
@@ -31,7 +31,7 @@ See [Flatpak details](installation-linux.md) for the requirements, updates and r
 
 ## Windows
 
-[Download for Windows]({{ site.data.latest_release.windows_url }}){: .btn .btn--primary}
+<p><a class="btn btn--primary" href="{{ site.data.latest_release.windows_url }}">{% include icon-windows.svg %} Download for Windows</a></p>
 
 The button downloads the installer of version {{ site.data.latest_release.version }}. Earlier versions are listed under [Releases](releases.md).
 
