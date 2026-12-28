@@ -155,6 +155,10 @@ async function main() {
   await page.locator('.segmented[aria-label="Period"] button', { hasText: 'Calendar year' }).click({ force: true });
   await shot(app, 'trend');
 
+  await goTo(page, 'Net worth');
+  await page.waitForSelector('.wl-stage');
+  await shot(app, 'wealth');
+
   await goTo(page, 'Cash flow');
   await page.waitForSelector('.reports');
   await shot(app, 'cash-flow');

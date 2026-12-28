@@ -179,6 +179,15 @@ function buildHousehold(db: Db): void {
     setBalance(db, history, savingsBank.id, key, formatCents(booked(savings)));
   }
 
+  // A fixed-term deposit without bookings that starts before the first month, so the other pictures stay the same.
+  history.apply([{
+    type: 'saveDeposit',
+    depositId: 1,
+    name: 'Fixed-term deposit',
+    terms: { principalCents: 800000, rateMilli: 2600, start: '2025-07-01', months: 36, mode: 'compound' },
+    closedOn: null,
+  }]);
+
   createSuggestionRule(db, {
     kind: 'contains', pattern: 'Stadtwerke', text: 'Electricity and water', categoryId: cat('Home and Living/Rent and bills'),
   });

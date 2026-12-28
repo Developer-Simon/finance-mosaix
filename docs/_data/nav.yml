@@ -30,6 +30,7 @@
       children:
         - { label: "Overview", url: "using/reports-overview.md" }
         - { label: "Trend", url: "using/reports-trend.md" }
+        - { label: "Net worth", url: "using/reports-wealth.md" }
         - { label: "Cash flow", url: "using/reports-cash-flow.md" }
 
 - title: Operating
