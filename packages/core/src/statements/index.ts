@@ -7,3 +7,4 @@ export * from './suggestions.ts';
 export * from './groupSuggestions.ts';
 export * from './commit.ts';
 export * from './groups.ts';
+export * from './confirmations.ts';
