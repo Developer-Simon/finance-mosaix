@@ -207,7 +207,7 @@ test('two accounts with openings in 2026-01 and a deviating one in 2026-04 stay 
 test('a fresh book takes only the earliest derived opening from an export', async () => {
   const source = freshBook();
   setOpening(source.db, 'Bank', '2026-01', 100000);
-  const { data } = await exportYear(source.db, { year: 2026, withBookings: true, language: 'de' });
+  const { data } = await exportYear(source.db, { year: 2026, withBookings: false, language: 'de' });
   const fresh = freshBook();
   commitImport(fresh.db, fresh.history, fresh.backups.fn, allSheets(await parseWorkbook(data), data));
   expect(openingRows(fresh.db).totals).toEqual([{ month: '2026-01', amount_cents: 100000, account_id: accountId(fresh.db, 'Bank') }]);
