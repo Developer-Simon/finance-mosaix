@@ -58,7 +58,7 @@ const PAIR: StatementPlan = {
 const GROUP: DraftGroup = { id: 'a\nb', keys: ['a', 'b'], text: 'Bäckerei', booking: 'new', candidates: [] };
 
 const RESULT: StatementCommitResult = {
-  created: 0, linked: 0, skipped: 1, pairs: 0, balances: 0, conflicts: 0,
+  created: 0, linked: 0, skipped: 1, pairs: 0, balances: 0, conflicts: 0, deposits: 0,
   needsSplit: false, month: '2026-03', backupFile: 'backup.db', canUndo: true, canRedo: false,
 };
 
