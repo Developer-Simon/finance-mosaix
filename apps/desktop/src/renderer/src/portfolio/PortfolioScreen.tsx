@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PortfolioReport, SecurityDetail, TradeEntry } from '@mosaix/core';
+import type { Trade } from '@mosaix/core/portfolio';
 import type { LedgerApi } from '../api/ledger';
 import type { PortfolioApi } from '../api/portfolio';
 import { monthLabel } from '../balances/BalancesScreen';
+import { UndoToast } from '../deposits/UndoToast';
 import { errorText, t, useLocale } from '../i18n';
 import { Icon } from '../shell/icons';
 import { useMonthReport } from '../ui/useMonthReport';
@@ -10,6 +12,7 @@ import { ChartCard } from './ChartCard';
 import type { Filters, View } from './chartModel';
 import { InvestDialog, type InvestAmount } from './InvestDialog';
 import { PositionTable } from './PositionTable';
+import { SecuritySheet } from './SecuritySheet';
 import { TradeDialog } from './TradeDialog';
 import { usePriceQueue } from './usePriceQueue';
 
@@ -79,19 +82,43 @@ export function PortfolioScreen({ api, ledger, month, setMonth, registerActions,
   // Ansicht und Filter gelten für die Seite, auch wenn der Monat wechselt.
   const [view, setView] = useState<View>('value');
   const [filters, setFilters] = useState<Filters>({ sales: false, dividends: false });
-  // Die gewählte Position; das Seitenblatt dazu kommt in einer späteren Etappe.
+  // Die gewählte Position; das Seitenblatt zeigt sie.
   const [selected, setSelected] = useState<number | null>(null);
+  // Der Bearbeiten-Dialog für einen Vorgang aus dem Blatt.
+  const [editing, setEditing] = useState<Trade | null>(null);
+  // Zählt nach jedem Schritt hoch; das Blatt holt seine Einzelheiten dann neu.
+  const [revision, setRevision] = useState(0);
+  // Meldung mit „Rückgängig“ nach einem Löschen.
+  const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
+  const toastId = useRef(0);
 
   /**
    * Führt einen Schritt aus. Jede Änderung räumt die Meldung weg, auch der Schritt „Rückgängig“.
-   * Fehler gehen an den Aufrufer; nur bei Erfolg wird der Menüpunkt neu geholt.
+   * Fehler gehen an den Aufrufer; nur bei Erfolg wird der Menüpunkt neu geholt und das Blatt aufgefrischt.
+   * Mit einem Text erscheint die Meldung mit „Rückgängig“.
    */
-  const commit = useCallback(async (step: () => Promise<unknown>): Promise<void> => {
+  const commit = useCallback(async (step: () => Promise<unknown>, text?: string): Promise<void> => {
     setActionError(null);
     setNotice(null);
+    setToast(null);
     await change(step);
+    setRevision((r) => r + 1);
+    if (text !== undefined) {
+      toastId.current += 1;
+      setToast({ id: toastId.current, text });
+    }
     onChanged();
   }, [change, onChanged]);
+
+  // Speichern des Bearbeiten-Dialogs; bei Erfolg schließt er, bei Ablehnung bleibt er offen.
+  const saveTrade = useCallback(async (trade: Trade, entry: TradeEntry): Promise<void> => {
+    await commit(() => api.updateTrade(trade.id, {
+      depot: entry.depot, date: entry.date, quantity: entry.quantity, amountCents: entry.amountCents,
+      feeCents: entry.feeCents, priceMicro: entry.priceMicro, split: entry.split,
+    }));
+    setEditing(null);
+    setNotice(t('portfolio.toast.saved', { kind: t(`portfolio.kind.${entry.kind}`) }));
+  }, [api, commit]);
 
   // Ein neuer Vorgang schließt den Dialog und meldet die Art. Bei Ablehnung bleibt der Dialog offen.
   const addTrade = useCallback(async (entry: TradeEntry): Promise<void> => {
@@ -158,6 +185,17 @@ export function PortfolioScreen({ api, ledger, month, setMonth, registerActions,
           today={shown?.today ?? localDay()}
           onSubmit={addTrade}
           onClose={() => setAdding(false)}
+        />
+      ) : null}
+      {editing !== null ? (
+        <TradeDialog
+          api={api}
+          mode="edit"
+          trade={editing}
+          month={month}
+          today={shown?.today ?? localDay()}
+          onSubmit={(entry) => saveTrade(editing, entry)}
+          onClose={() => setEditing(null)}
         />
       ) : null}
       {investing !== null ? (
@@ -244,6 +282,17 @@ export function PortfolioScreen({ api, ledger, month, setMonth, registerActions,
           )}
         </div>
       </div>
+      <SecuritySheet
+        selected={selected}
+        api={api}
+        month={asked}
+        revision={revision}
+        commit={commit}
+        onClose={() => setSelected(null)}
+        onTrade={(state) => setEditing(state.trade)}
+        onInvest={openInvest}
+      />
+      <UndoToast toast={toast} onUndo={undo} onDismiss={() => setToast(null)} />
       {dialog}
     </div>
   );

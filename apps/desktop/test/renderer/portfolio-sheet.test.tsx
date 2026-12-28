@@ -1,0 +1,175 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { SecurityDetail } from '@mosaix/core';
+import type { Trade } from '@mosaix/core/portfolio';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { PortfolioApi } from '../../src/renderer/src/api/portfolio';
+import { setLocale } from '../../src/renderer/src/i18n';
+import { SecuritySheet, type SecuritySheetProps } from '../../src/renderer/src/portfolio/SecuritySheet';
+
+beforeEach(() => {
+  setLocale('de');
+});
+
+type Row = Trade & { booking: null };
+
+/** Vorgang mit Vorgabewerten; die Stückzahl 10 ist 1 000 000 000 Hundertmillionstel. */
+function trade(patch: Partial<Row>): Row {
+  return {
+    id: 1, securityId: 1, depotId: 2, kind: 'buy', date: '2026-02-10', quantity: 1_000_000_000,
+    amountCents: 50_000, feeCents: 0, priceMicro: null, split: null,
+    source: 'manual', estimated: false, transactionId: null, booking: null, ...patch,
+  };
+}
+
+/** Anfangsbestand ohne Invest, ein Kauf im Monat, ein Kauf nach dem Monat. */
+function sample(): Row[] {
+  return [
+    trade({ id: 1, kind: 'open', date: '2026-01-01', amountCents: null }),
+    trade({ id: 2, kind: 'buy', date: '2026-02-10' }),
+    trade({ id: 3, kind: 'buy', date: '2026-05-01' }),
+  ];
+}
+
+/** Wertpapierbericht: ohne Invest, also mit dem Knopf „Invest nachtragen“. */
+function detailOf(trades: Row[], prices: SecurityDetail['prices'] = []): SecurityDetail {
+  return {
+    security: { id: 1, name: 'Apple', isin: null, symbol: null, excelCode: null, sortOrder: 0 },
+    month: '2026-03', quantity: 1_000_000_000, price: null, valueCents: 0, investCents: 0, performance: null,
+    dividendsByYear: [], depots: [{ depotId: 2, name: 'Trade Republic', quantity: 1_000_000_000, investCents: 0 }],
+    trades, prices, chart: [],
+  };
+}
+
+function sheet(props: Partial<SecuritySheetProps> & { api: PortfolioApi }) {
+  const full: SecuritySheetProps = {
+    selected: 1, month: '2026-03', revision: 0,
+    commit: vi.fn(async (step: () => Promise<unknown>) => {
+      await step();
+    }),
+    onClose: vi.fn(), onTrade: vi.fn(), onInvest: vi.fn(),
+    ...props,
+  };
+  return { full, element: <SecuritySheet {...full} /> };
+}
+
+function setup(detail = detailOf(sample())) {
+  const api = {
+    detail: vi.fn(async () => detail),
+    removeTrade: vi.fn(async () => ({ canUndo: true, canRedo: false })),
+  };
+  const { full, element } = sheet({ api: api as unknown as PortfolioApi });
+  const view = render(element);
+  return {
+    api,
+    props: full,
+    rerender: (next: Partial<SecuritySheetProps>) => view.rerender(<SecuritySheet {...full} {...next} />),
+  };
+}
+
+afterEach(() => {
+  document.querySelectorAll('.modal-scrim').forEach((el) => el.remove());
+});
+
+describe('Seitenblatt: Inhalt', () => {
+  test('zeigt Vorgänge bis zum Monatsende und den Knopf für das fehlende Invest', async () => {
+    setup();
+    expect(await screen.findByRole('heading', { name: 'Apple' })).toBeTruthy();
+    expect(screen.getByText('Invest fehlt')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Invest nachtragen' })).toBeTruthy();
+    expect(screen.getByText('Kauf · 10 Stück')).toBeTruthy();
+    // Der Kauf im Mai liegt nach dem Monat und fehlt in der Liste.
+    expect(screen.queryByText('01.05.2026')).toBeNull();
+  });
+
+  test('Kurse zeigen die Quelle je Monat, ein fehlender Kurs heißt „fehlt“', async () => {
+    setup(detailOf(sample(), [
+      { month: '2026-03', value: { micro: 12_500_000, expression: null }, date: null, source: 'excel', provider: null, excel: null },
+    ]));
+    expect(await screen.findByText('Excel')).toBeTruthy();
+    expect(screen.getByText('12,50 €')).toBeTruthy();
+    // Februar und Januar haben keinen Kurs.
+    expect(screen.getAllByText('fehlt')).toHaveLength(2);
+  });
+});
+
+describe('Seitenblatt: Vorgänge', () => {
+  test('Vorgang aufklappen zeigt Bearbeiten; Bearbeiten reicht den Vorgang an die Seite weiter', async () => {
+    const { props } = setup();
+    const head = await screen.findByText('Kauf · 10 Stück');
+    await userEvent.click(head);
+    expect(head.closest('button')?.getAttribute('aria-expanded')).toBe('true');
+    await userEvent.click(screen.getByRole('button', { name: 'Bearbeiten' }));
+    expect(props.onTrade).toHaveBeenCalledWith({ mode: 'edit', trade: expect.objectContaining({ id: 2 }) });
+  });
+
+  test('Löschen fragt nicht nach und meldet den Vorgang mit Rückgängig', async () => {
+    const { api, props } = setup();
+    await userEvent.click(await screen.findByText('Kauf · 10 Stück'));
+    await userEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+    await waitFor(() => expect(api.removeTrade).toHaveBeenCalledWith(2));
+    expect(props.commit).toHaveBeenCalledWith(expect.any(Function), 'Kauf gelöscht');
+  });
+
+  test('eine Ablehnung „oversold“ steht am Vorgang und nennt das Datum', async () => {
+    const detail = detailOf(sample());
+    const api = {
+      detail: vi.fn(async () => detail),
+      removeTrade: vi.fn(async () => {
+        throw Object.assign(new Error('oversold'), { code: 'oversold', date: '2026-03-05' });
+      }),
+    };
+    const { full, element } = sheet({ api: api as unknown as PortfolioApi });
+    render(element);
+    await userEvent.click(await screen.findByText('Kauf · 10 Stück'));
+    await userEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('05.03.2026');
+    expect(full.commit).toHaveBeenCalledTimes(1);
+  });
+
+  test('undo that removes the open security closes the sheet', async () => {
+    const { api, props, rerender } = setup();
+    expect(await screen.findByRole('heading', { name: 'Apple' })).toBeTruthy();
+    // Nach Rückgängig gibt es das Wertpapier nicht mehr: die Einzelheiten melden „not_found“.
+    api.detail.mockImplementation(async () => {
+      throw Object.assign(new Error('not found'), { code: 'not_found' });
+    });
+    rerender({ revision: 1 });
+    await waitFor(() => expect(props.onClose).toHaveBeenCalled());
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('Seitenblatt: Tastatur und Fokus', () => {
+  test('Escape schließt das Blatt und gibt den Fokus an den Auslöser zurück', async () => {
+    const onClose = vi.fn();
+    const api = { detail: vi.fn(async () => detailOf(sample())), removeTrade: vi.fn() } as unknown as PortfolioApi;
+    const page = (selected: number | null) => (
+      <>
+        <button type="button">Auslöser</button>
+        <SecuritySheet
+          selected={selected} api={api} month="2026-03" revision={0} commit={vi.fn()}
+          onClose={onClose} onTrade={vi.fn()} onInvest={vi.fn()}
+        />
+      </>
+    );
+    const view = render(page(null));
+    const trigger = screen.getByRole('button', { name: 'Auslöser' });
+    trigger.focus();
+    view.rerender(page(1));
+    await screen.findByRole('heading', { name: 'Apple' });
+    await userEvent.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  test('Escape schließt nicht, solange ein Dialog offen ist', async () => {
+    const { props } = setup();
+    await screen.findByRole('heading', { name: 'Apple' });
+    const scrim = document.createElement('div');
+    scrim.className = 'modal-scrim';
+    document.body.append(scrim);
+    await userEvent.keyboard('{Escape}');
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
+});

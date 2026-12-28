@@ -94,3 +94,18 @@
 .pf-invest-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 12px; border-radius: 12px; background: var(--bg); }
 .pf-invest-row > .pf-invest-head { grid-column: 1 / -1; font-size: 13px; color: var(--text); }
 .pf-invest-row > label > input { text-align: right; font-variant-numeric: tabular-nums; }
+.pf-sheet .pf-sheet-sec { margin-top: 22px; }
+.pf-sheet .pf-sheet-sec h3 { font-size: 12px; font-weight: 600; color: var(--text-2); margin: 0 0 6px; }
+.pf-sheet .pf-facts { display: grid; grid-template-columns: auto auto; gap: 7px 16px; margin: 0; }
+.pf-sheet .pf-facts dt { color: var(--text-2); }
+.pf-sheet .pf-facts dd { margin: 0; text-align: right; font-weight: 500; }
+.pf-sheet .pf-facts-total { color: var(--text); }
+.pf-sheet-missing { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pf-sheet-line { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+.pf-source { color: var(--text-2); }
+.pf-trades { list-style: none; margin: 0; padding: 0; }
+.pf-trade { border-top: 1px solid var(--line); }
+.pf-trade-head { all: unset; box-sizing: border-box; width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; cursor: pointer; border-radius: 6px; }
+.pf-trade-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.pf-trade-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pf-trade-actions { display: flex; gap: 8px; padding: 0 0 10px; flex-wrap: wrap; }
