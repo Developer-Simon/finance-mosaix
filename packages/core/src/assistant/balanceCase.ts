@@ -171,7 +171,9 @@ function collect(db: Db, month: string, accountId: number | null, from: string):
 /** Fall für einen Monat und ein Konto; wirft bei fehlender Differenz oder zu vielen Buchungen. */
 export function loadBalanceCase(db: Db, target: BalanceTarget): BalanceCase {
   const { accounts, diffCents } = checkTarget(db, target.month, target.accountId);
-  const from = target.from ?? autoFrom(db, target.month, target.accountId);
+  // Ein Beginn nach dem Zielmonat ergibt keinen Zeitraum; dann beginnt der Fall im Zielmonat.
+  const requested = target.from ?? autoFrom(db, target.month, target.accountId);
+  const from = requested > target.month ? target.month : requested;
   const balances = balanceMonths(db, from, target.month);
 
   const months: CaseMonth[] = monthsBetween(from, target.month).map((month) => {

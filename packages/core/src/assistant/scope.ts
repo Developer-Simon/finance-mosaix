@@ -3,6 +3,7 @@ import type { DataScope, ScopeField } from './types';
 
 const SCOPE_KEY = 'assistant_scope';
 const CONSENT_KEY = 'assistant_consent';
+const OBSCURE_KEY = 'assistant_obscure';
 
 const FIELD_KEYS: ScopeField[] = ['counterparty', 'purpose', 'direction', 'amount', 'date', 'account'];
 
@@ -16,8 +17,8 @@ export const DEFAULT_SCOPE: DataScope = {
   memory: true,
 };
 
-/** Freigabestufe: „message“ erlaubt eine Nachricht ohne Umsätze, „rows“ erlaubt Umsätze. */
-export type ConsentLevel = 'message' | 'rows';
+/** Freigabestufe: „message“ erlaubt eine Nachricht ohne Umsätze, „rows“ erlaubt Umsätze, „balances“ Differenzfälle. */
+export type ConsentLevel = 'message' | 'rows' | 'balances';
 
 const copyScope = (scope: DataScope): DataScope => ({ ...scope, fields: { ...scope.fields } });
 
@@ -73,13 +74,19 @@ function readConsent(db: Db): string[] {
   }
 }
 
-// Ein alter Eintrag ohne Stufe gilt für beide Stufen.
-const consentKey = (connector: string, level: ConsentLevel): string => (level === 'rows' ? connector : `${connector}:message`);
+// Ein alter Eintrag ohne Stufe gilt für „message“ und „rows“, nicht für „balances“.
+const consentKey = (connector: string, level: ConsentLevel): string => {
+  if (level === 'rows') return connector;
+  return `${connector}:${level}`;
+};
 
-/** Wahr, wenn die Anschlussart auf dieser Stufe bestätigt ist. Vorgabe: Umsätze. */
+/** Wahr, wenn die Anschlussart auf dieser Stufe bestätigt ist. Vorgabe: Umsätze. „balances“ schließt „message“ ein. */
 export function hasConsent(db: Db, connector: string, level: ConsentLevel = 'rows'): boolean {
   const list = readConsent(db);
-  if (level === 'message') return list.includes(connector) || list.includes(consentKey(connector, 'message'));
+  if (level === 'balances') return list.includes(consentKey(connector, 'balances'));
+  if (level === 'message') {
+    return list.includes(connector) || list.includes(consentKey(connector, 'message')) || hasConsent(db, connector, 'balances');
+  }
   return list.includes(connector);
 }
 
@@ -89,4 +96,15 @@ export function grantConsent(db: Db, connector: string, level: ConsentLevel = 'r
   const key = consentKey(connector, level);
   if (!list.includes(key)) list.push(key);
   db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run(CONSENT_KEY, JSON.stringify(list));
+}
+
+/** Ob Beträge im Assistenten verschleiert werden. Vorgabe: aus. */
+export function readObscure(db: Db): boolean {
+  const row = db.prepare('SELECT value FROM meta WHERE key = ?').get(OBSCURE_KEY) as { value: string } | undefined;
+  return row?.value === 'true';
+}
+
+/** Speichert, ob Beträge im Assistenten verschleiert werden. */
+export function writeObscure(db: Db, on: boolean): void {
+  db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run(OBSCURE_KEY, on ? 'true' : 'false');
 }

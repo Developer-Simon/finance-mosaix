@@ -28,7 +28,8 @@ const base = () => {
 
 /** Umsatz eines Auszugs; ohne `txId` ist er unverbucht. */
 const source = (db: Db, bankId: number, row: {
-  date: string; cents: number; counterparty?: string | null; operation?: string; txId?: number | null; skipped?: number;
+  date: string; cents: number; counterparty?: string | null; operation?: string; purpose?: string; iban?: string | null;
+  txId?: number | null; skipped?: number;
 }) => {
   const existing = db.prepare('SELECT id FROM statements WHERE bank_account_id = ?').get(bankId) as { id: number } | undefined;
   const statementId = existing?.id ?? Number(db.prepare(
@@ -39,9 +40,9 @@ const source = (db: Db, bankId: number, row: {
   db.prepare(
     `INSERT INTO statement_sources (statement_id, bank_account_id, position, booking_date, value_date, amount_cents,
        counterparty, counterparty_iban, operation, purpose, raw_text, fingerprint, occurrence, transaction_id, skipped, transfer_source_id)
-     VALUES (?, ?, 0, ?, ?, ?, ?, NULL, ?, '', ?, ?, 1, ?, ?, NULL)`,
-  ).run(statementId, bankId, row.date, row.date, row.cents, row.counterparty ?? null,
-    row.operation ?? 'Lastschrift', row.operation ?? 'Lastschrift', n, row.txId ?? null, row.skipped ?? 0);
+     VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, NULL)`,
+  ).run(statementId, bankId, row.date, row.date, row.cents, row.counterparty ?? null, row.iban ?? null,
+    row.operation ?? 'Lastschrift', row.purpose ?? '', row.operation ?? 'Lastschrift', n, row.txId ?? null, row.skipped ?? 0);
 };
 
 test('Mai Differenz 0, Juni +5000: der Fall beginnt im Juni, Buchung vom 27.05. ist outside, vom 23.05. fehlt', () => {
@@ -153,8 +154,14 @@ test('Leck-Test: kein Freitext und keine Id in der Nutzlast, offen und verschlei
     `INSERT INTO import_sources (transaction_id, file_name, sheet_name, month, excel_nr, last_imported, imported_at)
      VALUES (?, 'GEHEIM-file_name', 'GEHEIM-sheet', '2026-06', 1, '2026-06-30', '2026-06-30T00:00:00Z')`,
   ).run(excel);
-  source(db, giro, { date: '2026-06-17', cents: -700, counterparty: 'GEHEIM-counterparty', operation: 'GEHEIM-operation', txId: manual });
-  source(db, giro, { date: '2026-06-18', cents: -900, counterparty: 'GEHEIM-unbooked', operation: 'GEHEIM-op2' });
+  source(db, giro, {
+    date: '2026-06-17', cents: -700, counterparty: 'GEHEIM-counterparty', operation: 'GEHEIM-operation',
+    purpose: 'GEHEIM-purpose', iban: 'GEHEIM-iban', txId: manual,
+  });
+  source(db, giro, {
+    date: '2026-06-18', cents: -900, counterparty: 'GEHEIM-unbooked', operation: 'GEHEIM-op2',
+    purpose: 'GEHEIM-purpose2', iban: 'GEHEIM-iban2',
+  });
   diffTo(db, giro, BANK, '2026-06', 500);
   const c = loadBalanceCase(db, { month: '2026-06', accountId: null, from: null });
   for (const obscure of [false, true]) {
@@ -162,6 +169,15 @@ test('Leck-Test: kein Freitext und keine Id in der Nutzlast, offen und verschlei
     expect(payload).not.toContain('GEHEIM');
     expect(payload).not.toMatch(/"id"/);
   }
+});
+
+test('ein späterer Beginn als der Zielmonat ergibt einen Fall im Zielmonat', () => {
+  const { db, giro } = base();
+  book(db, '2026-06-15', BANK, 1000);
+  diffTo(db, giro, BANK, '2026-06', 500);
+  const c = loadBalanceCase(db, { month: '2026-06', accountId: null, from: '2026-07' });
+  expect(c.from).toBe('2026-06');
+  expect(c.months.map((m) => m.month)).toEqual(['2026-06']);
 });
 
 test('verschleiert: je Monat gilt bank − booked = difference', () => {
