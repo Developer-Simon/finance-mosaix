@@ -82,6 +82,8 @@ The amount counts as bound until a repayment is linked or **Mark as ended …** 
 - **Undo ending** reverts the ending by hand.
 - **Reinvest amount …** appears after a linked repayment and fills in a new contract with the amount.
 
+Linking bookings and splitting a deposit are described in [Linking and splitting](deposits-bookings.md).
+
 ## Calculated and received interest
 
 The interest that a contract calculates is **before tax**. With a linked repayment, the interest received is the amount transferred minus the balance before the last credit.
