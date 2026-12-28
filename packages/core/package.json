@@ -12,7 +12,8 @@
     "./statements": "./src/statements/index.ts",
     "./suggestions": "./src/suggestions/index.ts",
     "./assistant": "./src/assistant/index.ts",
-    "./deposits": "./src/deposits/calc.ts"
+    "./deposits": "./src/deposits/calc.ts",
+    "./portfolio": "./src/portfolio/pure.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"
