@@ -12,10 +12,12 @@ import type {
   DepositDiffRow,
   DepositProposal,
   DepositTarget,
+  DepotChoice,
   DiffAction,
   DiffLink,
   LinkAction,
   PortfolioReview,
+  PositionProposal,
   PositionReview,
   PositionTarget,
   RowAction,
@@ -44,10 +46,12 @@ export type {
   DepositDiffRow,
   DepositProposal,
   DepositTarget,
+  DepotChoice,
   DiffAction,
   DiffLink,
   LinkAction,
   PortfolioReview,
+  PositionProposal,
   PositionReview,
   PositionTarget,
   RowAction,
@@ -80,6 +84,12 @@ export interface ImportSession {
   depositOptions: { id: number; name: string }[];
   /** Vorhandene Tagesgeldkonten, denen ein Festgeld-Eintrag zugeordnet werden kann. */
   savingsOptions: { id: number; name: string }[];
+  /** Excel-Depot-Positionen mit Vorschlag für das Wertpapier. */
+  positions: PositionProposal[];
+  /** Vorhandene Wertpapiere für die Auswahl. */
+  securityOptions: { id: number; name: string }[];
+  /** Vorhandene Depots für die Auswahl. */
+  depotOptions: { id: number; name: string }[];
 }
 
 export interface PreviewBody {

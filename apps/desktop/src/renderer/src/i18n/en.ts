@@ -629,6 +629,8 @@ export const en: Messages = {
   'import.position.noDepot': 'No depot',
   'import.position.newDepot': 'New depot',
   'import.position.duplicate': 'Two rows of the same sheet point to the same security.',
+  'import.position.name': 'Name of the new security',
+  'import.position.depotName': 'Name of the new depot',
   'import.pf.summary': '{n} differences, {m} open',
   'import.pf.addAll': 'Add all',
   'import.pf.leaveAll': 'Leave all',

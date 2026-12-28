@@ -9,6 +9,7 @@ import {
 } from './MappingStep';
 import { resolveBankTargets } from './BankTargets';
 import { depositTargetOf } from './DepositTargets';
+import { positionTargetOf } from './PositionTargets';
 import { termsOf } from './depositTerms';
 import { CommitStep } from './CommitStep';
 import { ReviewStep } from './ReviewStep';
@@ -23,7 +24,7 @@ const STEP_INDEX: Record<Step, number> = { file: 0, sheets: 1, review: 2, commit
 
 type DepositKind = NonNullable<CommitBody['depositKinds']>[string];
 
-const EMPTY_MAPPING: Mapping = { sheets: {}, columns: {}, accounts: {}, bankAccounts: {}, deposits: {}, terms: {} };
+const EMPTY_MAPPING: Mapping = { sheets: {}, columns: {}, accounts: {}, bankAccounts: {}, deposits: {}, positions: {}, terms: {} };
 
 /** Vorbelegte Entscheidungen: jede Buchung und jeder Kontostand mit Standardaktion; Konflikte bleiben offen. */
 function defaultDecisions(diffs: SheetDiff[]): Record<string, RowAction> {
@@ -34,6 +35,12 @@ function defaultDecisions(diffs: SheetDiff[]): Record<string, RowAction> {
     }
   }
   return out;
+}
+
+/** Depot-Ziele fürs Übernehmen; ohne Excel-Depot fehlt das Feld ganz. Die Vorschau bekommt sie nie. */
+function positionsBody(session: ImportSession, mapping: Mapping): Pick<CommitBody, 'positions'> {
+  if (session.positions.length === 0) return {};
+  return { positions: Object.fromEntries(session.positions.map((p) => [p.key, positionTargetOf(p, mapping.positions)])) };
 }
 
 /** Anfrage für die Vorschau aus der Sitzung und der aktuellen Zuordnung. */
@@ -179,7 +186,7 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
         <CommitStep
           api={api}
           session={session}
-          body={{ ...previewBody(session, mapping, rows, accounts), decisions, depositKinds, depositAssignments: assignments }}
+          body={{ ...previewBody(session, mapping, rows, accounts), ...positionsBody(session, mapping), decisions, depositKinds, depositAssignments: assignments }}
           diffs={diffs}
           decisions={decisions}
           bookId={bookId}

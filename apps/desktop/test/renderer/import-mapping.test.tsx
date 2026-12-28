@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import type { LedgerApi } from '../../src/renderer/src/api/ledger';
 import { ApiError } from '../../src/renderer/src/api/client';
-import type { ImportSession, ImportsApi, SheetColumn } from '../../src/renderer/src/api/imports';
+import type { ImportSession, ImportsApi, PositionProposal, SheetColumn } from '../../src/renderer/src/api/imports';
 import { ImportScreen } from '../../src/renderer/src/import/ImportScreen';
 import { issueText } from '../../src/renderer/src/import/labels';
 import { accounts, cats } from './fixtures';
@@ -33,6 +33,9 @@ const session: ImportSession = {
   deposits: [],
   depositOptions: [],
   savingsOptions: [],
+  positions: [],
+  securityOptions: [],
+  depotOptions: [],
 };
 
 const ledger = {
@@ -383,5 +386,68 @@ describe('ImportScreen: Festgeld-Summe', () => {
     await openMapping(withDeposits([sumEntry('Summe A', [4, 5]), sumEntry('Summe B', [5, 6])]));
     expect(screen.getByText('Zwei Einträge zeigen auf dasselbe Festgeld.')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Weiter' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('ImportScreen: Depot-Zuordnung', () => {
+  const positionsOf = (positions: PositionProposal[]): ImportsApi => fakeApi({
+    upload: vi.fn(async () => ({
+      ...structuredClone(session),
+      positions,
+      securityOptions: [{ id: 5, name: 'MSCI World' }, { id: 6, name: 'Gold' }],
+      depotOptions: [{ id: 2, name: 'Broker' }],
+    })),
+  });
+  const position = (key: string, name: string, sheet: string, target: PositionProposal['target']): PositionProposal => ({
+    key, name, code: null, sheets: [sheet], target, source: 'new',
+  });
+
+  test('die Karte Depot erscheint nur mit Positionen', async () => {
+    await openMapping(fakeApi());
+    expect(screen.queryByRole('heading', { name: 'Depot' })).toBeNull();
+  });
+
+  test('ein neues Depot je Position ist wählbar und braucht einen Namen; die Vorschau bekommt keine positions', async () => {
+    const api = positionsOf([position('bund', 'Bund ETF', 'Juni 2026', { create: { name: 'Bund ETF', depot: null } })]);
+    const user = await openMapping(api);
+    const row = screen.getByText('Bund ETF', { selector: 'td' }).closest('tr') as HTMLElement;
+    await user.click(within(row).getByRole('button', { name: /^Depot:/ }));
+    await user.click(screen.getByRole('option', { name: 'Neues Depot' }));
+    const depotName = within(row).getByRole('textbox', { name: 'Name des neuen Depots' });
+    expect(screen.getByRole('button', { name: 'Weiter' })).toHaveProperty('disabled', true);
+    await user.type(depotName, 'Neu');
+    expect(screen.getByRole('button', { name: 'Weiter' })).toHaveProperty('disabled', false);
+    await user.click(screen.getByRole('button', { name: 'Weiter' }));
+    expect(api.preview).toHaveBeenCalledWith('imp-1', expect.not.objectContaining({ positions: expect.anything() }));
+  });
+
+  test('ein leerer Name für ein neues Wertpapier deaktiviert Weiter', async () => {
+    const user = await openMapping(positionsOf([position('bund', 'Bund ETF', 'Juni 2026', { create: { name: 'Bund ETF', depot: null } })]));
+    const row = screen.getByText('Bund ETF', { selector: 'td' }).closest('tr') as HTMLElement;
+    await user.clear(within(row).getByRole('textbox', { name: 'Name des neuen Wertpapiers' }));
+    expect(screen.getByRole('button', { name: 'Weiter' })).toHaveProperty('disabled', true);
+  });
+
+  test('dasselbe Wertpapier in zwei Zeilen desselben Blatts sperrt Weiter, bis eine übersprungen wird', async () => {
+    const user = await openMapping(positionsOf([
+      position('a', 'MSCI A', 'Juni 2026', { securityId: 5 }),
+      position('b', 'MSCI B', 'Juni 2026', { securityId: 5 }),
+    ]));
+    expect(screen.getByText('Zwei Zeilen desselben Blatts zeigen auf dasselbe Wertpapier.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Weiter' })).toHaveProperty('disabled', true);
+    const row = screen.getByText('MSCI B', { selector: 'td' }).closest('tr') as HTMLElement;
+    await user.click(within(row).getByRole('button', { name: /^Ziel:/ }));
+    await user.click(screen.getByRole('option', { name: 'Nicht importieren' }));
+    expect(screen.queryByText('Zwei Zeilen desselben Blatts zeigen auf dasselbe Wertpapier.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Weiter' })).toHaveProperty('disabled', false);
+  });
+
+  test('dasselbe Wertpapier in verschiedenen Blättern sperrt Weiter nicht', async () => {
+    await openMapping(positionsOf([
+      position('a', 'MSCI A', 'Juni 2026', { securityId: 5 }),
+      position('b', 'MSCI B', 'Notizen', { securityId: 5 }),
+    ]));
+    expect(screen.queryByText('Zwei Zeilen desselben Blatts zeigen auf dasselbe Wertpapier.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Weiter' })).toHaveProperty('disabled', false);
   });
 });

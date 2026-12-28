@@ -627,6 +627,8 @@ export const de = {
   'import.position.noDepot': 'Ohne Depot',
   'import.position.newDepot': 'Neues Depot',
   'import.position.duplicate': 'Zwei Zeilen desselben Blatts zeigen auf dasselbe Wertpapier.',
+  'import.position.name': 'Name des neuen Wertpapiers',
+  'import.position.depotName': 'Name des neuen Depots',
   'import.pf.summary': '{n} Abweichungen, {m} offen',
   'import.pf.addAll': 'Alle ergänzen',
   'import.pf.leaveAll': 'Alle lassen',
