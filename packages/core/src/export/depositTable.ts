@@ -12,22 +12,25 @@ const ROW_FILL = 'FFF7F6FE';
 const fill = (argb: string): ExcelJS.Fill => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
 const shrink = (cell: ExcelJS.Cell): void => { cell.alignment = { ...cell.alignment, shrinkToFit: true }; };
 
+/** Linke Spalte der Festgeld-Tabelle: cash−6 bei vollständiger Tabelle, sonst cash−2. */
+export const depositNameColumn = (cash: number): number => (cash - 6 >= 1 ? cash - 6 : cash - 2);
+
 /**
  * Festgeld-Tabelle unter der Kontostandkontrolle. Spalten cash−6 bis cash (Name, Zins, fällig, Anfang,
  * Zu/Ab, Zinsen, Stand). Reichen die Kategoriespalten nicht, nur Name (cash−2) und Stand (cash) ohne
  * Kopfzeile; dann wird nur in diesen Spalten geschrieben, die Stand-Zelle ist eine Zahl oder der
- * gespeicherte Ausdruck.
+ * gespeicherte Ausdruck. Liefert die nächste freie Zeile (Summe + 2).
  */
 export function writeDepositTable(
   ws: ExcelJS.Worksheet,
   language: ExportLanguage,
   rows: DepositMonthRow[],
   place: { row: number; cash: number },
-): void {
+): number {
   const labels = LABELS[language];
   const { row: mark, cash } = place;
   const full = cash - 6 >= 1;
-  const nameCol = full ? cash - 6 : cash - 2;
+  const nameCol = depositNameColumn(cash);
   const L = (col: number): string => colToLetter(col);
   const firstData = full ? mark + 2 : mark + 1;
   const lastData = firstData + rows.length - 1;
@@ -99,4 +102,5 @@ export function writeDepositTable(
   ws.getCell(sum, cash - 1).value = labels.sum;
   ws.getCell(sum, cash).value = { formula: `SUM(${L(cash)}${firstData}:${L(cash)}${lastData})`, result: total / 100 };
   ws.getCell(sum, cash).numFmt = MONEY;
+  return sum + 2;
 }

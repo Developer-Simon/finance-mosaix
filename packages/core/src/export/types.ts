@@ -1,4 +1,5 @@
 import type { DepositMonthRow } from '../deposits/monthRow';
+import type { PortfolioTable } from '../portfolio/monthTable';
 import type { BalanceValue } from '../ledger/types';
 
 export type ExportLanguage = 'de' | 'en';
@@ -18,6 +19,7 @@ export interface ExportMonth {
   changeCents: number; accountChanges: number[];          // Index wie YearModel.accounts
   balances: { name: string; value: BalanceValue | null }[];  // Kontostandkontrolle: erwartete Bankkonten des Monats, null = ohne Stand
   deposits: DepositMonthRow[];                              // Festgelder des Monats, leer ohne Buchungen
+  portfolio: PortfolioTable | null;                         // Depotblock des Monats, null ohne Buchungen oder nach dem letzten Monat im Buch
 }
 export type ExportWarningCode = 'uncategorized' | 'extra_column' | 'lines_merged' | 'link_flattened' | 'no_opening_balance';
 export interface ExportWarning { code: ExportWarningCode; month: string | null; count: number }

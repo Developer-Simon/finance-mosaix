@@ -718,7 +718,7 @@ export const en: Messages = {
   'export.preview.loading': 'Loading preview …',
   'export.sheet.count': '{count} bookings',
   'export.sheets.label': 'Sheets',
-  'export.note': 'Dates and notes of bookings are not exported. Portfolio and physical assets are not included.',
+  'export.note': 'Dates and notes of bookings are not exported. Physical assets are not included.',
   'export.saved': 'Saved: {name}',
   'export.warning.uncategorized': '{month}: {count} booking lines without a category.',
   'export.warning.lines_merged': '{month}: {count} bookings have several partial lines in the same category; they are combined into one cell.',
