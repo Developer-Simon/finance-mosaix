@@ -27,6 +27,8 @@
       <li xml:lang="de">Import von PDF-Kontoauszügen von comdirect, Trade Republic und Scalable Capital, mit Prüfung vor dem Buchen</li>
       <li>Bank balances compared with the bookings of each month</li>
       <li xml:lang="de">Kontostände im Vergleich mit den Buchungen je Monat</li>
+      <li>Fixed-term deposits and savings accounts with their interest</li>
+      <li xml:lang="de">Festgeld und Sparkonten mit Zinsen</li>
       <li>Export to Excel through the system dialog</li>
       <li xml:lang="de">Export nach Excel über den Systemdialog</li>
       <li>Optional assistant that suggests categories and booking texts through a chat agent that is already installed, off by default</li>
