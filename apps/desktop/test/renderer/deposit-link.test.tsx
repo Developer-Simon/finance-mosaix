@@ -94,6 +94,7 @@ function fakeApi(over: Record<string, unknown> = {}) {
       rateMilli: 1800,
       baseRateMilli: 1800,
       rateChanges: [],
+      rateSuggestion: null,
       standCents: 500000,
       receivedCents: 0,
       interest: [],

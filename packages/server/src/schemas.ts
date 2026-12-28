@@ -1819,7 +1819,7 @@ const depositDetail = {
 const savingsDetail = {
   $id: 'SavingsDetail',
   type: 'object',
-  required: ['bankAccountId', 'name', 'kind', 'month', 'rateMilli', 'baseRateMilli', 'rateChanges', 'standCents', 'receivedCents', 'interest', 'excluded', 'interestGap'],
+  required: ['bankAccountId', 'name', 'kind', 'month', 'rateMilli', 'baseRateMilli', 'rateChanges', 'rateSuggestion', 'standCents', 'receivedCents', 'interest', 'excluded', 'interestGap'],
   additionalProperties: false,
   properties: {
     bankAccountId: { type: 'integer' },
@@ -1829,6 +1829,17 @@ const savingsDetail = {
     rateMilli: nullableInt,
     baseRateMilli: nullableInt,
     rateChanges: { type: 'array', items: rateChangeSchema },
+    rateSuggestion: {
+      anyOf: [
+        {
+          type: 'object',
+          required: ['from', 'rateMilli', 'payments'],
+          additionalProperties: false,
+          properties: { from: { type: 'string' }, rateMilli: { type: 'integer' }, payments: { type: 'integer' } },
+        },
+        { type: 'null' },
+      ],
+    },
     standCents: nullableInt,
     receivedCents: nullableInt,
     interest: {

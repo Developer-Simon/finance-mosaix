@@ -50,6 +50,7 @@ function savingsDetail(over: Partial<SavingsDetail> = {}): SavingsDetail {
     rateMilli: 1800,
     baseRateMilli: 1800,
     rateChanges: [],
+    rateSuggestion: null,
     standCents: 500000,
     receivedCents: 2820,
     interest: [{ month: '2026-03', cents: 2820, bookings: [CREDIT] }],
@@ -66,6 +67,7 @@ function fakeApi(over: Record<string, unknown> = {}) {
     detail: vi.fn(async () => null),
     savings: vi.fn(async () => savingsDetail()),
     setInterest: vi.fn(async () => OK),
+    setRateChanges: vi.fn(async () => OK),
     interestCandidates: vi.fn(async (): Promise<InterestBooking[]> => []),
     toDeposit: vi.fn(async () => ({ ...OK, id: 1 })),
     ...over,
@@ -171,5 +173,42 @@ describe('Tagesgeld-Blatt: Zinsverlauf', () => {
     renderScreen(fakeApi());
     const s = within(await openSavings(user));
     expect(s.queryByText('Zinsverlauf')).toBeNull();
+  });
+});
+
+describe('Tagesgeld-Blatt: Zinssatz prüfen', () => {
+  const suggestion = { from: '2026-03-01', rateMilli: 1750, payments: 3 };
+
+  test('„Eintragen“ speichert die Änderung zusätzlich zu den vorhandenen', async () => {
+    const user = userEvent.setup();
+    const api = fakeApi({
+      savings: vi.fn(async () => savingsDetail({ rateChanges: [{ from: '2025-06-01', rateMilli: 2000 }], rateSuggestion: suggestion })),
+    });
+    renderScreen(api);
+    const s = within(await openSavings(user));
+    await user.click(s.getByRole('button', { name: 'Eintragen' }));
+    expect(api.setRateChanges).toHaveBeenCalledWith(2, [{ from: '2025-06-01', rateMilli: 2000 }, { from: '2026-03-01', rateMilli: 1750 }]);
+  });
+
+  test('„Nicht jetzt“ blendet den Hinweis aus', async () => {
+    const user = userEvent.setup();
+    renderScreen(fakeApi({ savings: vi.fn(async () => savingsDetail({ rateSuggestion: suggestion })) }));
+    const s = within(await openSavings(user));
+    await user.click(s.getByRole('button', { name: 'Nicht jetzt' }));
+    expect(s.queryByText('Zinssatz prüfen')).toBeNull();
+  });
+
+  test('der Verlauf zeigt nur, was für das Jahr und das Folgejahr gilt', async () => {
+    const user = userEvent.setup();
+    renderScreen(fakeApi({
+      savings: vi.fn(async () => savingsDetail({
+        baseRateMilli: 1000,
+        rateChanges: [{ from: '2024-01-01', rateMilli: 1100 }, { from: '2025-06-01', rateMilli: 1200 }, { from: '2027-02-01', rateMilli: 1300 }, { from: '2028-01-01', rateMilli: 1400 }],
+      })),
+    }));
+    const s = within(await openSavings(user));
+    expect(s.getByText('ab 01.06.2025')).toBeTruthy();
+    expect(s.getByText('ab 01.02.2027')).toBeTruthy();
+    for (const gone of ['ab 01.01.2024', 'ab 01.01.2028', 'zu Beginn']) expect(s.queryByText(gone)).toBeNull();
   });
 });

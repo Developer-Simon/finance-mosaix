@@ -83,6 +83,29 @@ export function SavingsSheet({ selected, api, month, revision, onClose, onAccoun
     }
   };
   const year = month.slice(0, 4);
+  // Für die Zeitleiste zählen das laufende und das folgende Jahr: der am 1. Januar gültige Satz und alles danach.
+  const newYear = `${year}-01-01`;
+  const startChange = d?.rateChanges.filter((c) => c.from <= newYear).at(-1);
+  const laterChanges = d?.rateChanges.filter((c) => c.from > newYear && c.from <= `${Number(year) + 1}-12-31`) ?? [];
+
+  // „Nicht jetzt“ gilt für genau diesen Vorschlag und bleibt gemerkt.
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const suggestion = d?.rateSuggestion ?? null;
+  const suggestionKey = d && suggestion ? `mosaix.rateHint.${d.bankAccountId}.${suggestion.from}.${suggestion.rateMilli}` : null;
+  const showSuggestion = suggestionKey !== null && dismissed !== suggestionKey && readFlag(suggestionKey) === null;
+
+  const acceptRate = async () => {
+    if (!d || !suggestion || id === null) return;
+    setFailure(null);
+    const next = [...d.rateChanges.filter((c) => c.from !== suggestion.from), { from: suggestion.from, rateMilli: suggestion.rateMilli }]
+      .sort((a, b) => (a.from < b.from ? -1 : 1));
+    try {
+      // Ohne Meldung mit „Rückgängig“: Zinsänderungen stehen nicht im Verlauf.
+      await commit(() => api.setRateChanges(id, next));
+    } catch (err) {
+      setFailure(errorText(err));
+    }
+  };
   const shownError = open ? failure ?? detail.error : null;
 
   return (
@@ -124,6 +147,31 @@ export function SavingsSheet({ selected, api, month, revision, onClose, onAccoun
                   <dd>{d.interestGap !== null ? t('deposits.gap') : formatEuro(d.receivedCents ?? 0)}</dd>
                 </dl>
                 {d.interestGap !== null && <p className="dep-sub">{t(`deposits.gap.${d.interestGap}`)}</p>}
+              {suggestion !== null && showSuggestion && (
+                <div className="dep-rate-hint" role="group" aria-label={t('deposits.rateHint.title')}>
+                  <b>{t('deposits.rateHint.title')}</b>
+                  <p>
+                    {t('deposits.rateHint.text', {
+                      n: String(suggestion.payments),
+                      rate: formatRate(suggestion.rateMilli),
+                      date: formatDate(suggestion.from),
+                    })}
+                  </p>
+                  <div className="dep-actions-row">
+                    <button type="button" className="btn primary" onClick={() => void acceptRate()}>{t('deposits.rateHint.accept')}</button>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => {
+                        writeFlag(suggestionKey!);
+                        setDismissed(suggestionKey);
+                      }}
+                    >
+                      {t('deposits.rateHint.dismiss')}
+                    </button>
+                  </div>
+                </div>
+              )}
               </section>
 
               <section className="dep-sheet-sec">
@@ -177,19 +225,19 @@ export function SavingsSheet({ selected, api, month, revision, onClose, onAccoun
                 <section className="dep-sheet-sec">
                   <h3>{t('deposits.interest.rateHistory')}</h3>
                   <dl className="dep-facts dep-rates num">
-                    {d.baseRateMilli !== null && (
-                      <>
-                        <dt>{t('deposits.interest.start')}</dt>
-                        <dd>{formatRate(d.baseRateMilli)}</dd>
-                      </>
-                    )}
-                    {d.rateChanges.map((c) => (
-                      <Fragment key={c.from}>
-                        <dt>{t('deposits.interest.from', { date: formatDate(c.from) })}</dt>
-                        <dd>{formatRate(c.rateMilli)}</dd>
-                      </Fragment>
-                    ))}
-                  </dl>
+                  {startChange === undefined && d.baseRateMilli !== null && (
+                    <>
+                      <dt>{t('deposits.interest.start')}</dt>
+                      <dd>{formatRate(d.baseRateMilli)}</dd>
+                    </>
+                  )}
+                  {(startChange === undefined ? laterChanges : [startChange, ...laterChanges]).map((c) => (
+                    <Fragment key={c.from}>
+                      <dt>{t('deposits.interest.from', { date: formatDate(c.from) })}</dt>
+                      <dd>{formatRate(c.rateMilli)}</dd>
+                    </Fragment>
+                  ))}
+                </dl>
                 </section>
               )}
 
@@ -220,6 +268,22 @@ export function SavingsSheet({ selected, api, month, revision, onClose, onAccoun
       )}
     </>
   );
+}
+
+function readFlag(key: string): string | null {
+  try {
+    return globalThis.localStorage?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function writeFlag(key: string): void {
+  try {
+    globalThis.localStorage?.setItem(key, '1');
+  } catch {
+    // Ohne Speicher gilt „Nicht jetzt“ nur, solange das Blatt lebt.
+  }
 }
 
 /** Eine Buchung im Blatt: Text mit Datum, Betrag und genau ein leiser Knopf. */

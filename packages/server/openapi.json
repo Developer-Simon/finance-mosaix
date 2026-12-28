@@ -4880,6 +4880,7 @@
           "rateMilli",
           "baseRateMilli",
           "rateChanges",
+          "rateSuggestion",
           "standCents",
           "receivedCents",
           "interest",
@@ -4939,6 +4940,33 @@
                 }
               }
             }
+          },
+          "rateSuggestion": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "from",
+                  "rateMilli",
+                  "payments"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "from": {
+                    "type": "string"
+                  },
+                  "rateMilli": {
+                    "type": "integer"
+                  },
+                  "payments": {
+                    "type": "integer"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "standCents": {
             "type": [

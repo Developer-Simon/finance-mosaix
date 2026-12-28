@@ -4,6 +4,7 @@ import type {
   DepositReport,
   DepositRole,
   DepositTerms,
+  RateChange,
   InterestBooking,
   InterestMark,
   LinkCandidate,
@@ -41,6 +42,8 @@ export interface DepositsApi {
   interestCandidates(bankAccountId: number, q: string): Promise<InterestBooking[]>;
   /** Ordnet eine Buchung als Zins zu (Konto-Id), markiert sie als „kein Zins“ (`'none'`) oder stellt die Automatik her (`null`). */
   setInterest(transactionId: number, mark: InterestMark): Promise<HistoryState>;
+  /** Ersetzt die Zinsänderungen des Bankkontos; kein Schritt im Verlauf. */
+  setRateChanges(bankAccountId: number, rateChanges: RateChange[]): Promise<unknown>;
 }
 
 export function createDepositsApi(request: Request, bookId: string): DepositsApi {
@@ -68,6 +71,7 @@ export function createDepositsApi(request: Request, bookId: string): DepositsApi
     shareBooking: (transactionId, shares) => request('PUT', `${deposits}/bookings/${transactionId}/shares`, { shares }),
     interestCandidates: (bankAccountId, q) =>
       request('GET', `${base}/savings/${bankAccountId}/candidates?${new URLSearchParams({ q }).toString()}`),
+    setRateChanges: (bankAccountId, rateChanges) => request('PATCH', `${base}/bank-accounts/${bankAccountId}`, { rateChanges }),
     setInterest: (transactionId, mark) => request('PUT', `${base}/transactions/${transactionId}/interest`, { mark }),
   };
 }

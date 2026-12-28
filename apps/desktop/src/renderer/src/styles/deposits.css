@@ -213,6 +213,9 @@ p.dep-split-total.num { font-size: 14px; font-weight: 600; }
 .dep-booking .btn.icon-only .icon { width: 14px; height: 14px; }
 .dep-excluded .dep-booking > .num:not(.dep-booking-date) { color: var(--text-2); text-decoration: line-through; }
 .dep-rates { margin-top: 6px; }
+/* Hinweis zum Zinssatz: abgesetzt, aber ohne Warnfarbe; es ist eine Frage, kein Fehler. */
+.dep-rate-hint { margin-top: 12px; padding: 12px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 13px; }
+.dep-rate-hint p { margin: 4px 0 10px; color: var(--text-2); }
 @media (hover: hover) and (pointer: fine) { .dep-booking .btn.icon-only:hover { background: var(--line); color: var(--text); } }
 
 /* Trefferliste „Buchung als Zins zuordnen“: feste Höhe, damit der Dialog beim Tippen nicht springt. */

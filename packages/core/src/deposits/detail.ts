@@ -1,5 +1,6 @@
 import type { Db } from '../db/database';
-import { listBankAccounts, type BankAccountKind, type RateChange } from '../balances/bankAccounts';
+import { listBankAccounts, type BankAccount, type BankAccountKind, type RateChange } from '../balances/bankAccounts';
+import { suggestRate, type RateSuggestion } from './rateCheck';
 import { interestBookings, ownsAccount, type InterestBooking } from './interest';
 import { NotFoundError } from '../errors';
 import { AmountParseError, parseAmountInput } from '../money';
@@ -40,6 +41,8 @@ export interface SavingsDetail {
   /** Satz vor der ersten Änderung. */
   baseRateMilli: number | null;
   rateChanges: RateChange[];
+  /** Gesetzt, wenn die Gutschriften dauerhaft zu einem anderen Satz passen. */
+  rateSuggestion: RateSuggestion | null;
   standCents: number | null;
   /** Januar bis month. */
   receivedCents: number | null;
@@ -53,6 +56,7 @@ export interface SavingsDetail {
 
 const MAX_CANDIDATES = 50;
 const SIX_MONTHS = 6;
+const CHECK_MONTHS = 24;
 
 interface BookingRow { id: number; date: string; text: string; note: string; account_id: number; is_correction: number; cents: number; open_cents: number }
 
@@ -141,6 +145,13 @@ export function dueCount(db: Db, today: string): number {
   return listDeposits(db).filter((data) => isDue(data, today)).length;
 }
 
+/** Gegenprüfung des Zinssatzes über das laufende und das vorige Jahr. */
+function rateCheck(db: Db, bank: BankAccount, payments: InterestBooking[], month: string): RateSuggestion | null {
+  const months = Array.from({ length: CHECK_MONTHS }, (_, i) => monthOf(addMonths(`${month}-01`, -i)));
+  const account = savingsAccounts(db, months).find((a) => a.bankAccountId === bank.id);
+  return account ? suggestRate({ month, payments, stands: account.stands, rate: bank }) : null;
+}
+
 /** Tagesgeldkonto mit Stand und Zinsen von Januar bis `month`. */
 export function savingsDetail(db: Db, bankAccountId: number, month: string): SavingsDetail {
   const year = month.slice(0, 4);
@@ -171,6 +182,7 @@ export function savingsDetail(db: Db, bankAccountId: number, month: string): Sav
     rateMilli: account.rateMilli,
     baseRateMilli: bank.rateMilli,
     rateChanges: bank.rateChanges,
+    rateSuggestion: rateCheck(db, bank, bookings.counted, month),
     standCents: account.stands.get(month) ?? null,
     receivedCents: received,
     interest,

@@ -4,6 +4,7 @@ export * from './store';
 export * from './suggest';
 export * from './savings';
 export * from './interest';
+export * from './rateCheck';
 export * from './report';
 export * from './monthRow';
 export * from './detail';
