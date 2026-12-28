@@ -26,7 +26,13 @@ vi.mock('../../src/assistant/listener', async (importOriginal) => {
 import type { LaunchSpec } from '../../src/assistant/endpoint';
 
 const PROXY = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'assistant', 'proxy-bin.ts');
-const LAUNCH: LaunchSpec = { command: process.execPath, args: ['--import', 'tsx', PROXY], env: {} };
+// Ohne echte Sockets bekommt auch der Proxy-Kindprozess die TCP-Umleitung (child.ts).
+const CHILD = path.join(path.dirname(fileURLToPath(import.meta.url)), 'child.ts');
+const LAUNCH: LaunchSpec = {
+  command: process.execPath,
+  args: ['--import', 'tsx', ...(inject('unixSockets') ? [] : ['--import', CHILD]), PROXY],
+  env: {},
+};
 
 let root: string;
 let dataDir: string;
@@ -98,7 +104,7 @@ async function until(check: () => boolean, ms = 5000): Promise<void> {
   }
 }
 
-test.runIf(inject('unixSockets'))('switching on opens the endpoint and the real proxy reaches the server', async () => {
+test('switching on opens the endpoint and the real proxy reaches the server', async () => {
   const hub = hubWith();
   const status = await hub.setEnabled(true);
   expect(status).toMatchObject({ available: true, enabled: true, connection: { state: 'disconnected', name: null } });
@@ -113,7 +119,7 @@ test.runIf(inject('unixSockets'))('switching on opens the endpoint and the real 
   expect(hub.status().connection.name).toBe('test-agent');
 });
 
-test.runIf(inject('unixSockets'))('switching off disconnects the agent and the old secret no longer works', async () => {
+test('switching off disconnects the agent and the old secret no longer works', async () => {
   const hub = hubWith();
   await hub.setEnabled(true);
   const old = readConnection();
@@ -132,7 +138,7 @@ test.runIf(inject('unixSockets'))('switching off disconnects the agent and the o
   expect(await admitted(fresh.socketPath, fresh.secret)).toBe(true);
 });
 
-test.runIf(inject('unixSockets'))('the switch survives a restart of the server', async () => {
+test('the switch survives a restart of the server', async () => {
   const first = hubWith();
   await first.setEnabled(true);
   await first.stop();
@@ -144,7 +150,7 @@ test.runIf(inject('unixSockets'))('the switch survives a restart of the server',
   await agent.listTools();
 });
 
-test.runIf(inject('unixSockets'))('switching or closing the book ends the conversation and the agent stays connected', async () => {
+test('switching or closing the book ends the conversation and the agent stays connected', async () => {
   const hub = hubWith();
   await hub.setEnabled(true);
   const privat = registry.create({ name: 'Privat', password: null }).id;
@@ -214,7 +220,7 @@ test('an unknown stored model counts as the default', () => {
   expect(hubWith().status()).toMatchObject({ model: 'haiku', keepCacheWarm: false });
 });
 
-test.runIf(inject('unixSockets'))('a connected Claude Code reports when the prompt cache expires', async () => {
+test('a connected Claude Code reports when the prompt cache expires', async () => {
   const hub = hubWith();
   await hub.setEnabled(true);
   const agent = await connectAgent('claude-code');
