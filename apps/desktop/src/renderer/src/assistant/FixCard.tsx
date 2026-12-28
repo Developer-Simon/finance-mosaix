@@ -74,7 +74,7 @@ export function FixCard({ entry, busy, onOpen }: { entry: FixEntry; busy: boolea
         <p className="hint">{t('assistant.balance.fix.stale')}</p>
       ) : fix.block !== null ? (
         <p className="hint">{t(BLOCK[fix.block])}</p>
-      ) : (
+      ) : fix.kind === 'missing' ? null : (
         <button type="button" className="btn" disabled={busy} onClick={onOpen}>
           {t(showsMerge ? 'assistant.balance.fix.merge' : 'assistant.balance.fix.show')}
         </button>

@@ -100,6 +100,7 @@ describe('FixCard', () => {
     );
     expect(container.textContent).toContain(t('assistant.balance.fix.missing'));
     expect(container.textContent).toContain(t('assistant.balance.fix.missingHint'));
+    expect(container.querySelector('button')).toBeNull();
   });
 });
 
