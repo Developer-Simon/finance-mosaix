@@ -6,7 +6,8 @@ export type MosaixErrorCode =
   | 'invalid_category' | 'invalid_name' | 'invalid_link' | 'category_in_use' | 'account_in_use' | 'nothing_to_undo'
   | 'invalid_file' | 'unresolved_conflicts' | 'import_not_found' | 'invalid_period'
   | 'bank_account_in_use' | 'bank_accounts_differ' | 'invalid_iban' | 'balances_incomplete' | 'nothing_to_correct'
-  | 'invalid_rule' | 'assistant_unavailable' | 'cannot_combine' | 'invalid_deposit' | 'booking_linked';
+  | 'invalid_rule' | 'assistant_unavailable' | 'cannot_combine' | 'invalid_deposit' | 'booking_linked'
+  | 'invalid_trade' | 'oversold';
 
 export class MosaixError extends Error {
   constructor(readonly code: MosaixErrorCode, message: string) {
@@ -137,4 +138,13 @@ export class InvalidDepositError extends MosaixError {
 
 export class BookingLinkedError extends MosaixError {
   constructor(message = 'The booking already belongs to another deposit.') { super('booking_linked', message); }
+}
+
+export class InvalidTradeError extends MosaixError {
+  constructor(message = 'The trade is invalid.') { super('invalid_trade', message); }
+}
+
+/** date: Datum des Verkaufs, für den die Stücke fehlen. */
+export class OversoldError extends MosaixError {
+  constructor(readonly date: string) { super('oversold', `The sale on ${date} exceeds the holdings.`); }
 }

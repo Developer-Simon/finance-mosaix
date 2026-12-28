@@ -35,6 +35,8 @@ const STATUS_BY_CODE: Record<MosaixErrorCode, number> = {
   cannot_combine: 409,
   invalid_deposit: 400,
   booking_linked: 409,
+  invalid_trade: 400,
+  oversold: 409,
 };
 
 export function statusForCode(code: MosaixErrorCode): number {

@@ -1,5 +1,6 @@
 import type { CategoryKind } from '../db/migrations';
 import type { DepositOp } from '../deposits/types';
+import type { PortfolioOp } from '../portfolio/types';
 import type { StatementLine } from '../statements/types';
 
 export interface Account { id: number; name: string; archived: boolean }
@@ -47,5 +48,6 @@ export type LedgerOp =
   | { type: 'tombstone'; month: string; excelNr: number; lastImported: string }   // „ignorieren“ ohne Buchung
   | { type: 'importStatements'; statements: StatementInput[]; rebook: { sourceId: number; booking: BookingRef; skipped: boolean; line?: number | null }[]; pairs: [SourceRef, SourceRef][] }
   | StateOp
-  | DepositOp;
+  | DepositOp
+  | PortfolioOp;
 export interface BatchResult { created: number[]; updated: number[]; deleted: number[] }
