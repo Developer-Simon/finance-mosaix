@@ -32,7 +32,7 @@ This page lists common messages and what to do about them.
 
 ## Messages on the Import page
 
-- **Only Excel files (.xlsx) and PDF bank statements are supported.**: the file has another type. Choose an `.xlsx` workbook or a PDF bank statement.
+- **Only Excel files (.xlsx) and PDF files are supported.**: the file has another type. Choose an `.xlsx` workbook or a PDF file.
 - **Excel and PDF cannot be imported together. Please pick one kind.**: start one import for each kind.
 - **Excel files are imported one at a time.**: choose one workbook for each import.
 
@@ -45,7 +45,8 @@ A rejected file shows the reason, and sometimes the page and the line, for examp
 - **Password-protected PDF, not supported**: the app cannot read a PDF that needs a password. Download a version without a password from the bank, if the bank provides one.
 - **Scanned PDF without text, not supported**: the PDF contains only images. Download the digital statement from the bank.
 - **Bank or document not supported**: the app reads the documents listed in [Bank statements (PDF)]({{ '/using/import-statements.html#supported-documents' | relative_url }}). For another bank or document, use **Submit a statement** on the **Import** page, see [Privacy]({{ '/operating/privacy.html#submit-a-statement' | relative_url }}).
-- **Statement incomplete**: the file is cut short, so the app cannot read all of it. Download the complete statement from the bank again.
+- **Document incomplete**: the file is cut short, so the app cannot read all of it. Download the complete statement or confirmation from the bank again.
+- **Term and maturity date do not match**: the term and the maturity date in a deposit confirmation do not fit together, so the app does not read it. Download the confirmation from the bank again.
 - **Balances do not add up**: the transactions do not match the opening and closing balance. If the transactions could be read, **Correct balances** sets the balances by hand, see [Bank statements (PDF)]({{ '/using/import-statements.html#files' | relative_url }}).
 - **Line not readable**: a line of the statement has a layout that the app cannot read. Download the statement from the bank again. If the message stays, report the problem as described below.
 

@@ -389,6 +389,7 @@ describe('statement groups and the account step', () => {
       accounts: [{ iban: 'DE11', name: 'Tagesgeld', from: '2026-03-01', to: '2026-03-31', lines: 2 }],
       rejection: null,
       draft: null,
+      confirmation: null,
     };
     const rows = plan([row('a'), row('b', { text: 'Kiosk', cents: -750 })]);
     const api = {

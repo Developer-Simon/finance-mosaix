@@ -38,6 +38,7 @@ function rejectedWithDraft(fileName: string): UploadedStatement {
     accounts: [],
     rejection: { reason: 'balance_mismatch', page: null, line: null },
     draft: DRAFT,
+    confirmation: null,
   };
 }
 
@@ -52,6 +53,9 @@ function rendered(addFileImpl: StatementsApi['addFile'], acceptDraftImpl: Statem
     commit: vi.fn(),
     discard: vi.fn(async () => {}),
     acceptDraft: vi.fn(acceptDraftImpl),
+    confirmations: vi.fn(async () => ({ items: [], targets: [] })),
+    checkConfirmations: vi.fn(async () => ({ problems: [], splits: [] })),
+    removeConfirmation: vi.fn(async () => {}),
   };
   render(<StatementImport api={api} ledger={ledger} onNavigate={vi.fn()} />);
   return api;
@@ -97,7 +101,7 @@ describe('StatementImport: Salden korrigieren', () => {
     const user = userEvent.setup();
     const api = rendered(
       async () => rejectedWithDraft('draft.pdf'),
-      async () => ({ fileName: 'draft.pdf', accepted: true, accounts: ACCOUNTS, rejection: null, draft: null }),
+      async () => ({ fileName: 'draft.pdf', accepted: true, accounts: ACCOUNTS, rejection: null, draft: null, confirmation: null }),
     );
 
     const row = await uploadDraftFile(user);

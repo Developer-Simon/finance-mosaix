@@ -21,9 +21,11 @@ const STEPS: readonly MessageKey[] = ['statements.step.files', 'statements.step.
 const NO_SUGGESTIONS: ReadonlyMap<string, RowSuggestion> = new Map();
 const STEP_INDEX: Record<ImportStep, number> = { files: 0, accounts: 1, preview: 2, commit: 3 };
 
-/** Reihenfolge der Auszüge wie hochgeladen; eine identische Datei erscheint nur einmal. */
+/** Reihenfolge der Dateien wie hochgeladen; eine identische Datei erscheint nur einmal. Bestätigungen gelten nach dem Schlüssel. */
 function sameAccepted(a: UploadedStatement, b: UploadedStatement): boolean {
-  return a.accepted && b.accepted && a.fileName === b.fileName && JSON.stringify(a.accounts) === JSON.stringify(b.accounts);
+  if (!a.accepted || !b.accepted) return false;
+  if (a.confirmation !== null || b.confirmation !== null) return a.confirmation?.key === b.confirmation?.key;
+  return a.fileName === b.fileName && JSON.stringify(a.accounts) === JSON.stringify(b.accounts);
 }
 
 /** Lädt Vorschau und Kategorien; danach zeigt die Eltern-Komponente die Prüfung. */
@@ -153,11 +155,16 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
   async function onRemove(index: number) {
     const id = importId.current;
     if (id === null) return;
-    // Der Index der Sitzung zählt nur angenommene Dateien.
-    const sessionIndex = files.slice(0, index).filter((f) => f.accepted).length;
+    const file = files[index];
     setError(null);
     try {
-      await api.removeFile(id, sessionIndex);
+      if (file?.confirmation) {
+        await api.removeConfirmation(id, file.confirmation.key);
+      } else {
+        // Der Index der Sitzung zählt nur angenommene Auszüge, nicht die Bestätigungen.
+        const sessionIndex = files.slice(0, index).filter((f) => f.accepted && f.confirmation === null).length;
+        await api.removeFile(id, sessionIndex);
+      }
       setFiles((prev) => prev.filter((_, i) => i !== index));
     } catch (err) {
       setError(errorText(err));

@@ -1,6 +1,9 @@
 import type {
   AccountChoices,
   BookingCandidate,
+  ConfirmationCheck,
+  ConfirmationDecisions,
+  ConfirmationPlan,
   RejectionReason,
   RowDecision,
   StatementAccountProposal,
@@ -47,6 +50,8 @@ export interface UploadedStatement {
   rejection: StatementRejection | null;
   /** Nur bei abgelehnter Datei mit Summenfehler; sonst null. */
   draft: StatementDraft | null;
+  /** Nur bei einer Einlagebestätigung: Schlüssel (sha256 der Datei) und Eckdaten; sonst null. */
+  confirmation: { key: string; bank: string; principalCents: number; maturity: string } | null;
 }
 
 export interface StatementsApi {
@@ -57,9 +62,17 @@ export interface StatementsApi {
   preview(importId: string, accounts: AccountChoices): Promise<StatementPlan>;
   group(importId: string, body: { accounts: AccountChoices; decisions: Record<string, RowDecision>; keys: string[] }):
     Promise<{ block: CombineBlock | null; candidates: BookingCandidate[] }>;
-  commit(importId: string, body: { accounts: AccountChoices; decisions: Record<string, RowDecision>; groups?: StatementGroup[] }): Promise<StatementCommitResult>;
+  commit(importId: string, body: {
+    accounts: AccountChoices;
+    decisions: Record<string, RowDecision>;
+    groups?: StatementGroup[];
+    confirmations?: ConfirmationDecisions;
+  }): Promise<StatementCommitResult>;
   discard(importId: string): Promise<void>;
   acceptDraft(importId: string, sha256: string, balances: DraftBalances): Promise<UploadedStatement>;
+  confirmations(importId: string): Promise<ConfirmationPlan>;
+  checkConfirmations(importId: string, decisions: ConfirmationDecisions): Promise<ConfirmationCheck>;
+  removeConfirmation(importId: string, key: string): Promise<void>;
 }
 
 export function createStatementsApi(
@@ -111,5 +124,12 @@ export function createStatementsApi(
         `${base}/${encodeURIComponent(importId)}/drafts/${encodeURIComponent(sha256)}/accept`,
         { balances },
       ),
+    confirmations: (importId) =>
+      request<ConfirmationPlan>('GET', `${base}/${encodeURIComponent(importId)}/confirmations`),
+    checkConfirmations: (importId, decisions) =>
+      request<ConfirmationCheck>('POST', `${base}/${encodeURIComponent(importId)}/confirmations/check`, { decisions }),
+    removeConfirmation: async (importId, key) => {
+      await request<unknown>('DELETE', `${base}/${encodeURIComponent(importId)}/confirmations/${encodeURIComponent(key)}`);
+    },
   };
 }
