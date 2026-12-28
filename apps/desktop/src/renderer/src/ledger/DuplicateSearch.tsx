@@ -3,7 +3,7 @@ import { formatCents } from '@mosaix/core/money';
 import type { Transaction } from '@mosaix/core';
 import type { LedgerApi } from '../api/ledger';
 import { errorText, t } from '../i18n';
-import { listCell, netCents, type Lookups } from './listModel';
+import { formatDate, listCell, netCents, type Lookups } from './listModel';
 
 const SEARCH_DEBOUNCE_MS = 200;
 
@@ -81,7 +81,7 @@ export function DuplicateSearch({ api, lookups, first, query, onQuery, onPick, o
             <button type="button" onClick={() => onPick(tx)}>
               <span className="dup-hit-text">{tx.text || t('ledger.dup.empty')}</span>
               <span className="dup-amount">{formatCents(netCents(tx))}</span>
-              <span className="dup-hit-meta">{`${listCell(tx, 'date', lookups).display} · ${listCell(tx, 'account', lookups).display}`}</span>
+              <span className="dup-hit-meta">{`${formatDate(tx.date)} · ${listCell(tx, 'account', lookups).display}`}</span>
             </button>
           </li>
         ))}

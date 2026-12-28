@@ -3,7 +3,7 @@ import { formatCents } from '@mosaix/core/money';
 import type { DuplicateChoice, DuplicatePreview, Transaction } from '@mosaix/core';
 import { t, type MessageKey } from '../i18n';
 import { Icon } from '../shell/icons';
-import { categoryPath, listCell, netCents, type Lookups } from './listModel';
+import { categoryPath, formatDate, listCell, netCents, type Lookups } from './listModel';
 
 type Side = DuplicatePreview['sides'][number];
 
@@ -39,7 +39,7 @@ function fieldsOf(preview: DuplicatePreview, lookups: Lookups): Field[] {
     { name: 'category', keys: ['category'], same: a.lines[0]?.categoryId === b.lines[0]?.categoryId, view: (tx) => category(tx.lines[0]?.categoryId ?? null) },
   ];
   return [
-    { name: 'date', keys: ['date'], same: a.date === b.date, view: (tx) => listCell(tx, 'date', lookups).display },
+    { name: 'date', keys: ['date'], same: a.date === b.date, view: (tx) => formatDate(tx.date) },
     { name: 'account', keys: ['account'], same: a.accountId === b.accountId, view: (tx) => listCell(tx, 'account', lookups).display },
     ...(preview.grouped ? [split] : plain),
     { name: 'text', keys: ['text'], same: a.text === b.text, view: (tx) => tx.text || t('ledger.dup.empty') },

@@ -3,7 +3,7 @@ import { formatCents, parseAmountInput } from '@mosaix/core/money';
 import type { LedgerOp, Transaction, TransactionInput } from '@mosaix/core';
 import { t } from '../i18n';
 import { ChoiceEditor, type Choice } from './ChoiceEditor';
-import { categoryPath, netCents, toInput, type Lookups } from './listModel';
+import { categoryPath, formatDate, netCents, toInput, type Lookups } from './listModel';
 
 interface PartRow {
   key: number;
@@ -26,11 +26,6 @@ function parseCents(text: string): number | null {
   } catch {
     return null;
   }
-}
-
-function formatDate(iso: string): string {
-  const [year, month, day] = iso.split('-');
-  return `${day}.${month}.${year}`;
 }
 
 function categoryChoices(lookups: Lookups): Choice[] {

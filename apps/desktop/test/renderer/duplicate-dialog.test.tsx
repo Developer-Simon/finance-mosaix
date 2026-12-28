@@ -45,6 +45,8 @@ describe('compare', () => {
     expect(screen.getByText('Auszug')).toBeTruthy();
     expect(screen.queryByRole('radiogroup', { name: 'Konto' })).toBeNull();
     expect(screen.getAllByText('Haushalt')).toHaveLength(1);
+    expect(screen.getByText('31.05.2026')).toBeTruthy();
+    expect(screen.getByText('02.06.2026')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Andere Buchung wählen' })).toBeNull();
   });
 
@@ -105,6 +107,7 @@ describe('search', () => {
   test('lists similar bookings, opens the comparison and goes back', async () => {
     const { api } = setup({ second: null });
     expect(api.duplicateCandidates).toHaveBeenCalledWith(1);
+    expect(await screen.findByText(/02\.06\.2026 · Haushalt/)).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: /REWE/ }));
     await group('Datum');
     expect(api.duplicateCheck).toHaveBeenCalledWith([1, 2]);
