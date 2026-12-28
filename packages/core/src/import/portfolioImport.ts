@@ -1,14 +1,14 @@
 import type { Db } from '../db/database';
-import { DuplicateNameError, NotFoundError } from '../errors';
+import { DuplicateNameError, NotFoundError, UnresolvedConflictsError } from '../errors';
 import { normalizeName } from '../ledger/accounts';
-import { findSecurity, getSecurity, listDepots } from '../portfolio/store';
-import type { SecurityData } from '../portfolio/types';
+import { findSecurity, getSecurity, listDepots, nextPortfolioId } from '../portfolio/store';
+import type { PortfolioOp, SecurityData } from '../portfolio/types';
 import { keyOf } from './balanceReconcile';
 import { planImport } from './commit';
 import type { CommitRequest } from './commit';
 import { positionKey } from './portfolioBlock';
-import { reconcilePortfolio, shiftMonth } from './portfolioReconcile';
-import type { EvidenceBooking, PortfolioAction, PositionInput, PositionPlan } from './portfolioReconcile';
+import { actionOf, reconcilePortfolio, shiftMonth } from './portfolioReconcile';
+import type { BookingRef, EvidenceBooking, PortfolioAction, PositionInput, PositionPlan } from './portfolioReconcile';
 import type { DiffAction, RowAction, SheetDiff } from './reconcile';
 import type { ParsedPosition, ParsedSheet } from './types';
 
@@ -64,7 +64,15 @@ export function proposePositions(db: Db, sheets: ParsedSheet[]): PositionProposa
   return [...proposals.values()];
 }
 
-interface Resolved { key: string; identity: string; name: string; sheets: string[]; securityId: number | null; depot: DepotChoice }
+/** Eine aufgelöste Excel-Zeile: Ziel, Name und Kennung aus der Datei, Depot-Wahl. identity: `id:<Id>` oder `new:<Name>`. */
+export interface Resolved {
+  key: string; identity: string; name: string; sheets: string[]; securityId: number | null; depot: DepotChoice;
+  excelName: string; code: string | null;
+}
+
+/** Erste Excel-Zeile mit diesem Schlüssel; die Schlüssel stammen aus proposePositions und sind daher in den Blättern. */
+const entryOf = (sheets: ParsedSheet[], key: string): ParsedPosition =>
+  sheets.flatMap((sheet) => sheet.portfolio ?? []).find((entry) => positionKey(entry.name, entry.code) === key)!;
 
 /** Wendet die gewählten Ziele an (sonst Vorschlag) und prüft sie. Übersprungene Zeilen fallen weg. */
 function resolvePositions(db: Db, sheets: ParsedSheet[], requested: Record<string, PositionTarget>): Resolved[] {
@@ -72,9 +80,13 @@ function resolvePositions(db: Db, sheets: ParsedSheet[], requested: Record<strin
   for (const proposal of proposePositions(db, sheets)) {
     const target = requested[proposal.key] ?? proposal.target;
     if ('skip' in target) continue;
+    const excelName = entryOf(sheets, proposal.key).name;
     if ('securityId' in target) {
       const security = getSecurity(db, target.securityId).security;
-      resolved.push({ key: proposal.key, identity: `id:${security.id}`, name: security.name, sheets: proposal.sheets, securityId: security.id, depot: null });
+      resolved.push({
+        key: proposal.key, identity: `id:${security.id}`, name: security.name, sheets: proposal.sheets, securityId: security.id, depot: null,
+        excelName, code: proposal.code,
+      });
       continue;
     }
     const name = normalizeName(target.create.name);
@@ -91,7 +103,9 @@ function resolvePositions(db: Db, sheets: ParsedSheet[], requested: Record<strin
         throw new DuplicateNameError('A depot with this name already exists.');
       }
     }
-    resolved.push({ key: proposal.key, identity: `new:${keyOf(name)}`, name, sheets: proposal.sheets, securityId: null, depot });
+    resolved.push({
+      key: proposal.key, identity: `new:${keyOf(name)}`, name, sheets: proposal.sheets, securityId: null, depot, excelName, code: proposal.code,
+    });
   }
   // Zwei Zeilen desselben Blatts dürfen nicht dasselbe Wertpapier meinen. Ein Wechsel des Namens über mehrere Blätter ist erlaubt.
   for (const [index, a] of resolved.entries()) {
@@ -209,23 +223,163 @@ function evidenceOf(db: Db, diffs: SheetDiff[], decisions: Record<string, RowAct
   return evidence;
 }
 
-/** Vorschau des Depots: Zeilen je Wertpapier, Anzahl der Vorgänge und Kurse, die ein Import schreiben würde. */
-export function previewPortfolio(db: Db, req: Omit<CommitRequest, 'data' | 'fileName'>): PortfolioReview {
+/** Ergebnis des Depot-Abgleichs: je Wertpapier ein Plan, dazu die aufgelösten Zeilen und die Entscheidungen. */
+export interface PortfolioPlan { plans: PositionPlan[]; members: Resolved[]; decisions: Record<string, PortfolioAction> }
+
+/** Rechnet den Depot-Abgleich ohne Schreiben. Liest nur den Stand vor dem Import. */
+export function planPortfolio(db: Db, req: Omit<CommitRequest, 'data' | 'fileName'>): PortfolioPlan {
   const sheets = chosenSheets(req);
-  const resolved = resolvePositions(db, sheets, req.positions ?? {});
+  const members = resolvePositions(db, sheets, req.positions ?? {});
   const blocks = [...new Set(sheets.filter((s) => s.portfolio !== null).map((s) => s.month!))].sort();
   const bookStart = (db.prepare('SELECT MIN(substr(date, 1, 7)) AS month FROM trades').get() as { month: string | null }).month;
   const { diffs } = planImport(db, req);
+  const decisions = req.portfolioDecisions ?? {};
   const plans = reconcilePortfolio({
-    positions: positionInputs(db, sheets, resolved), blocks, bookStart,
-    bookings: evidenceOf(db, diffs, req.decisions, blocks), decisions: req.portfolioDecisions ?? {},
+    positions: positionInputs(db, sheets, members), blocks, bookStart,
+    bookings: evidenceOf(db, diffs, req.decisions, blocks), decisions,
   });
+  return { plans, members, decisions };
+}
+
+/** Vorschau des Depots: Zeilen je Wertpapier, Anzahl der Vorgänge und Kurse, die ein Import schreiben würde. */
+export function previewPortfolio(db: Db, req: Omit<CommitRequest, 'data' | 'fileName'>): PortfolioReview {
+  const { plans } = planPortfolio(db, req);
   return {
     positions: plans.map(({ id, name, opening, openingMove, quantities, prices, problem }) => ({
       id, name, opening, openingMove, quantities, prices, problem,
     })),
     trades: plans.reduce((n, plan) => n + plan.trades.length, 0),
     prices: plans.reduce((n, plan) => n + plan.priceWrites.length, 0),
+  };
+}
+
+/** Prüft vor der Sicherung, dass jede offene Zeile entschieden ist und kein Vorgang zwei Vorgängen gehört. */
+export function assertPortfolioReady({ plans, decisions }: PortfolioPlan): void {
+  const fail = (): never => {
+    throw new UnresolvedConflictsError('A portfolio row has no valid decision.');
+  };
+  const bookings = new Set<BookingRef>();
+  for (const plan of plans) {
+    const move = plan.openingMove;
+    if (move !== null && decisions[move.key] !== 'reset' && decisions[move.key] !== 'keep') fail();
+    if (plan.problem !== null) fail();
+    for (const row of [...plan.quantities, ...plan.prices]) {
+      if (actionOf(row, decisions) === null) fail();
+    }
+    for (const trade of plan.trades) {
+      if (trade.booking === null) continue;
+      if (bookings.has(trade.booking)) fail();
+      bookings.add(trade.booking);
+    }
+  }
+}
+
+/**
+ * Depot-Operationen eines Imports, in dieser Reihenfolge: neue Depots, neue Wertpapiere, Aliase, Entfernen der alten
+ * Eröffnungen, Vorgänge, Verweise auf neue Buchungen, Kurse, Marken. creates: DiffRow.key → Index unter den Creates.
+ */
+export function portfolioOpsOf(db: Db, portfolio: PortfolioPlan, creates: ReadonlyMap<string, number>): { ops: PortfolioOp[]; trades: number; prices: number } {
+  const { plans, members, decisions } = portfolio;
+  const first = (identity: string): Resolved => members.find((m) => m.identity === identity)!;
+  const stored = (securityId: number, month: string) => getSecurity(db, securityId).prices.find((x) => x.month === month);
+
+  // Ids: neue Wertpapiere nur mit Vorgängen, neue Depots nur, wenn ein Vorgang sie braucht.
+  const securityIds = new Map<string, number>();
+  let nextSecurity = nextPortfolioId(db, 'securities');
+  for (const plan of plans) {
+    if (plan.id.startsWith('id:')) securityIds.set(plan.id, Number(plan.id.slice('id:'.length)));
+    else if (plan.trades.length > 0) securityIds.set(plan.id, nextSecurity++);
+  }
+  const depotOps: PortfolioOp[] = [];
+  const depotOfPlan = new Map<string, number>();
+  const depotIds = new Map<string, number>();
+  let nextDepot = nextPortfolioId(db, 'depots');
+  for (const plan of plans) {
+    const member = first(plan.id);
+    if (!securityIds.has(plan.id) || member.securityId !== null || typeof member.depot !== 'string') continue;
+    if (!plan.trades.some((t) => t.kind !== 'sell')) continue;
+    const name = normalizeName(member.depot.slice('new:'.length));
+    if (!depotIds.has(keyOf(name))) {
+      depotIds.set(keyOf(name), nextDepot);
+      depotOps.push({ type: 'saveDepot', depotId: nextDepot, name, bankAccountId: null });
+      nextDepot++;
+    }
+    depotOfPlan.set(plan.id, depotIds.get(keyOf(name))!);
+  }
+
+  const securityOps: PortfolioOp[] = [];
+  for (const plan of plans) {
+    if (!securityIds.has(plan.id) || !plan.id.startsWith('new:')) continue;
+    securityOps.push({ type: 'saveSecurity', securityId: securityIds.get(plan.id)!, name: plan.name, isin: null, symbol: null, excelCode: first(plan.id).code });
+  }
+  // Ein Alias, wo der Excel-Name das Wertpapier nach dem Import nicht mehr fände.
+  const aliasOps: PortfolioOp[] = [];
+  for (const member of members) {
+    const securityId = securityIds.get(member.identity);
+    if (securityId === undefined) continue;
+    const found = member.securityId !== null
+      ? findSecurity(db, { name: member.excelName, code: member.code })?.id === member.securityId
+      : normalizeName(member.excelName) === member.name;
+    if (!found) aliasOps.push({ type: 'setSecurityAlias', securityId, name: member.excelName, code: member.code });
+  }
+
+  const removeOps: PortfolioOp[] = [];
+  const tradeOps: PortfolioOp[] = [];
+  const linkOps: PortfolioOp[] = [];
+  let nextTrade = nextPortfolioId(db, 'trades');
+  for (const plan of plans) {
+    const securityId = securityIds.get(plan.id);
+    if (securityId === undefined) continue;
+    for (const tradeId of plan.removeTradeIds) removeOps.push({ type: 'deleteTrade', tradeId });
+    const depotId = depotOfPlan.get(plan.id);
+    for (const { booking, ...trade } of plan.trades) {
+      const tradeId = nextTrade++;
+      // Ein neues Depot gilt für alle Käufe und die Eröffnung, Verkäufe bleiben ohne Depot.
+      const depot = depotId !== undefined && trade.kind !== 'sell' && trade.depotId === null ? depotId : trade.depotId;
+      const transactionId = typeof booking === 'number' ? booking : null;
+      tradeOps.push({ type: 'saveTrade', tradeId, trade: { ...trade, depotId: depot, securityId, transactionId } });
+      if (typeof booking === 'string') {
+        const create = creates.get(booking.slice('row:'.length));
+        if (create === undefined) throw new NotFoundError('The booking of this import was not found.');
+        linkOps.push({ type: 'linkNewTrade', tradeId, create });
+      }
+    }
+  }
+
+  // Marken: eine Marke fällt weg, wenn ihre Zeile in diesem Import ergänzt wird; geblieben wird sie gesetzt.
+  const markOps: PortfolioOp[] = [];
+  const priceOps: PortfolioOp[] = [];
+  let prices = 0;
+  for (const plan of plans) {
+    const securityId = securityIds.get(plan.id);
+    if (securityId === undefined) continue;
+    for (const row of plan.quantities) {
+      const kind = row.note === 'bridge' || row.note === 'maybe_sold' ? null : row.to === 0 && row.side === 'sell' ? 'sold' : 'quantity';
+      const action = actionOf(row, decisions);
+      if (kind !== null && action !== null && action !== 'leave') {
+        markOps.push({ type: 'setExcelMark', securityId, month: row.month, kind, quantity: null });
+      }
+    }
+    for (const mark of plan.marks) markOps.push({ type: 'setExcelMark', securityId, month: mark.month, kind: mark.kind, quantity: mark.quantity });
+    for (const write of plan.priceWrites) {
+      const excel = { micro: write.excel, expression: null };
+      if (write.value !== null) {
+        priceOps.push({ type: 'setPrice', securityId, month: write.month, value: { micro: write.value, expression: null }, date: null, source: 'excel', provider: null, excel });
+        prices++;
+        continue;
+      }
+      // Ohne neuen Wert bleiben Wert, Datum, Quelle und Anbieter des gespeicherten Kurses.
+      const kept = plan.id.startsWith('id:') ? stored(securityId, write.month) : undefined;
+      priceOps.push({
+        type: 'setPrice', securityId, month: write.month, value: kept?.value ?? null, date: kept?.date ?? null,
+        source: kept?.source ?? 'manual', provider: kept?.provider ?? null, excel,
+      });
+    }
+  }
+  return {
+    ops: [...depotOps, ...securityOps, ...aliasOps, ...removeOps, ...tradeOps, ...linkOps, ...priceOps, ...markOps],
+    trades: tradeOps.filter((op) => op.type === 'saveTrade').length,
+    prices,
   };
 }
 
