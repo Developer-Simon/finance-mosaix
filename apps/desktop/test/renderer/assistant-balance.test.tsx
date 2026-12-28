@@ -123,7 +123,7 @@ describe('ChatLog mit Karten', () => {
     } as unknown as AssistantControl;
     render(<ChatLog control={control} enableRef={{ current: null }} onFix={onFix} />);
     fireEvent.click(screen.getByRole('button', { name: t('assistant.balance.fix.merge') }));
-    expect(onFix).toHaveBeenCalledWith(expect.objectContaining({ kind: 'duplicate' }));
+    expect(onFix).toHaveBeenCalledWith(expect.objectContaining({ kind: 'duplicate' }), 'f1');
   });
 });
 

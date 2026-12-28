@@ -47,7 +47,7 @@ function EndState({ control, enableRef }: { control: AssistantControl; enableRef
   return entries.length === 0 ? <p className="hint as-state">{t('assistant.ready')}</p> : null;
 }
 
-function Entry({ entry, control, onFix }: { entry: ConversationEntry; control: AssistantControl; onFix?(fix: BalanceFix): void }): ReactNode {
+function Entry({ entry, control, onFix }: { entry: ConversationEntry; control: AssistantControl; onFix?(fix: BalanceFix, id: string): void }): ReactNode {
   if (entry.type === 'user') return <div className="as-msg-me">{entry.text}</div>;
   if (entry.type === 'sent') return <SentEntry payload={entry.payload} tool={entry.tool} />;
   if (entry.type === 'cancelled') return <div className="hint">{t('assistant.cancelled')}</div>;
@@ -67,7 +67,7 @@ function Entry({ entry, control, onFix }: { entry: ConversationEntry; control: A
     );
   }
   if (entry.type === 'fix') {
-    return <FixCard entry={entry} busy={control.view?.busy ?? false} onOpen={() => onFix?.(entry.fix)} />;
+    return <FixCard entry={entry} busy={control.view?.busy ?? false} onOpen={() => onFix?.(entry.fix, entry.id)} />;
   }
   return (
     <div className="as-msg-ai">
@@ -88,7 +88,7 @@ function Entry({ entry, control, onFix }: { entry: ConversationEntry; control: A
 export function ChatLog({ control, enableRef, onFix }: {
   control: AssistantControl;
   enableRef: RefObject<HTMLButtonElement>;
-  onFix?(fix: BalanceFix): void;
+  onFix?(fix: BalanceFix, id: string): void;
 }) {
   const entries = control.view?.entries ?? [];
   const log = useRef<HTMLDivElement>(null);

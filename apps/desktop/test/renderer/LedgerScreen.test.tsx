@@ -388,3 +388,53 @@ describe('row menu', () => {
     expect(onMonthHint).not.toHaveBeenCalled();
   });
 });
+
+describe('LedgerScreen: Sprung aus dem Assistenten', () => {
+  type Jump = { n: number; kind: 'show'; id: number } | { n: number; kind: 'merge'; ids: [number, number] } | null;
+
+  function renderJump(api: LedgerApi, jump: Jump, onJumped = vi.fn()) {
+    const props = { api, bookId: 'privat', balances: balancesFake, month: '2026-06', onMonthHint: vi.fn(), onJumped };
+    const view = render(<LedgerScreen {...props} jump={jump} />);
+    return { ...view, onJumped, rerenderJump: (next: Jump) => view.rerender(<LedgerScreen {...props} jump={next} />) };
+  }
+
+  test('show wechselt aus der Matrix in die Liste, merkt die Ansicht und markiert die Buchung', async () => {
+    localStorage.setItem('mosaix.ledgerView', 'matrix');
+    const api = fakeApi();
+    const { onJumped, rerenderJump } = renderJump(api, null);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Miete' } });
+    rerenderJump({ n: 1, kind: 'show', id: 2 });
+    await waitFor(() => expect(screen.getByTestId('list').getAttribute('data-select')).toBe('2:1'));
+    expect(onJumped).toHaveBeenCalled();
+    expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('');
+    expect(localStorage.getItem('mosaix.ledgerView')).toBe('matrix');
+  });
+
+  test('merge öffnet den Dialog mit beiden Buchungen in der Reihenfolge der Ids', async () => {
+    const api = fakeApi();
+    renderJump(api, { n: 1, kind: 'merge', ids: [2, 1] });
+    await waitFor(() => expect(api.duplicateCheck).toHaveBeenCalledWith([2, 1]));
+    fireEvent.click(await screen.findByRole('button', { name: 'Zusammenführen' }));
+    await waitFor(() => expect(api.mergeDuplicate).toHaveBeenCalledWith([2, 1], expect.anything()));
+  });
+
+  test('ein Fehler beim Laden erscheint als Hinweis', async () => {
+    const api = fakeApi();
+    api.duplicateCheck.mockRejectedValueOnce(new ApiError(404, 'not_found', 'Die Buchung wurde nicht gefunden.'));
+    renderJump(api, { n: 1, kind: 'merge', ids: [2, 1] });
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Die Buchung wurde nicht gefunden.'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  test('jeder Sprung wirkt nur einmal', async () => {
+    const api = fakeApi();
+    const { onJumped, rerenderJump } = renderJump(api, { n: 1, kind: 'merge', ids: [2, 1] });
+    await screen.findByRole('dialog');
+    // Der Dialog lädt seine Vorschau selbst; danach darf der Sprung nichts mehr auslösen.
+    const calls = api.duplicateCheck.mock.calls.length;
+    rerenderJump({ n: 1, kind: 'merge', ids: [2, 1] });
+    rerenderJump(null);
+    expect(api.duplicateCheck).toHaveBeenCalledTimes(calls);
+    expect(onJumped).toHaveBeenCalledTimes(1);
+  });
+});

@@ -3,7 +3,7 @@ import { formatCents } from '@mosaix/core/money';
 import type { BatchResult, DuplicateChoice, LedgerOp, Transaction } from '@mosaix/core';
 import type { BalancesApi } from '../api/balances';
 import type { LedgerApi } from '../api/ledger';
-import { getLocale, t, useLocale } from '../i18n';
+import { errorText, getLocale, t, useLocale } from '../i18n';
 import { ListGrid } from './ListGrid';
 import { MatrixGrid } from './MatrixGrid';
 import { Icon } from '../shell/icons';
@@ -19,6 +19,10 @@ import { usePresence } from '../ui/motion';
 type View = 'list' | 'matrix';
 interface Notice { id: number; text: string }
 interface Selection { rows: number[]; amountCents: number | null }
+/** Sprung aus dem Assistenten: eine Buchung markieren oder zwei zusammenführen; `n` wirkt je Wert einmal. */
+export type LedgerJump =
+  | { n: number; kind: 'show'; id: number }
+  | { n: number; kind: 'merge'; ids: [number, number] };
 
 const VIEW_KEY = 'mosaix.ledgerView';
 const SEARCH_DEBOUNCE_MS = 200;
@@ -47,7 +51,7 @@ function monthName(month: string): string {
   return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(new Date(year, mon - 1, 1));
 }
 
-export function LedgerScreen({ api, bookId, balances, month, onMonthHint, registerActions }: {
+export function LedgerScreen({ api, bookId, balances, month, onMonthHint, registerActions, jump, onJumped }: {
   api: LedgerApi;
   /** Buch für die gemerkten Hinweise zu Bankkonten. */
   bookId: string;
@@ -56,6 +60,8 @@ export function LedgerScreen({ api, bookId, balances, month, onMonthHint, regist
   month: string;
   onMonthHint(month: string): void;
   registerActions?(actions: { undo(): void; redo(): void } | null): void;
+  jump?: LedgerJump | null;
+  onJumped?(): void;
 }) {
   useLocale();
   const [query, setQuery] = useState('');
@@ -183,6 +189,33 @@ export function LedgerScreen({ api, bookId, balances, month, onMonthHint, regist
     [ledger.mergeDuplicate, month, notify, onMonthHint, selectAfter],
   );
   const closeDuplicate = useCallback(() => setDuplicateOpen(false), []);
+
+  // Sprung aus dem Assistenten: Listenansicht und leere Suche, ohne die gemerkte Ansicht zu ändern.
+  const handledJump = useRef(0);
+  useEffect(() => {
+    if (jump === null || jump === undefined || handledJump.current === jump.n) return;
+    handledJump.current = jump.n;
+    setView('list');
+    setQuery('');
+    setQ('');
+    onJumped?.();
+    if (jump.kind === 'show') {
+      const id = jump.id;
+      setSelectTx((prev) => ({ id, n: (prev?.n ?? 0) + 1 }));
+      return;
+    }
+    // Ohne Abbruch beim Aufräumen: die Antwort gehört zum Sprung, auch wenn sich der Elternteil inzwischen ändert.
+    api.duplicateCheck(jump.ids).then(
+      (preview) => {
+        // Die Vorschau liefert immer zwei Seiten, in der Reihenfolge der Ids.
+        const [first, second] = preview.sides.map((side) => side.transaction);
+        if (first === undefined || second === undefined) return;
+        setDuplicate((prev) => ({ n: (prev?.n ?? 0) + 1, first, second }));
+        setDuplicateOpen(true);
+      },
+      (err: unknown) => notify(errorText(err)),
+    );
+  }, [jump, api, notify, onJumped]);
 
   const openRowMenu = useCallback(
     (row: number, at: { x: number; y: number }) => {

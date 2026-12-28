@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { BalanceReport, BankRow } from '@mosaix/core';
 import type { BalancesApi } from '../api/balances';
 import type { LedgerApi } from '../api/ledger';
+import type { BalanceSubject } from '../api/assistant';
+import { AssistantContext } from '../assistant/AssistantContext';
 import { getLocale, t, useLocale } from '../i18n';
 import { formatEuro } from '../reports/format';
 import { Icon } from '../shell/icons';
@@ -22,7 +24,7 @@ type Dialog =
   | null;
 
 /** „2026-06“ → „Juni 2026“ in der aktiven Sprache. */
-function monthLabel(month: string): string {
+export function monthLabel(month: string): string {
   const [year, index] = month.split('-').map(Number) as [number, number];
   return new Intl.DateTimeFormat(getLocale() === 'de' ? 'de-DE' : 'en-US', {
     month: 'long',
@@ -148,6 +150,8 @@ export interface BalancesScreenProps {
 export function BalancesScreen({ bookId = '', api, ledger, month, registerActions, onOpenLedger, onOpenImport }: BalancesScreenProps) {
   useLocale();
   const { report, error, history, setBalance, decideStatement, undo, redo, reload } = useBalances(api, ledger, month);
+  // Ohne Assistenten (oder ausgeblendet) fehlt der Knopf „Mit Assistent klären“.
+  const askBalance = useContext(AssistantContext)?.askBalance;
   const [dialog, setDialog] = useState<Dialog>(null);
   // Bankkonten mit offenem Hinweis (IBAN oder Institut fehlen, z. B. nach dem Excel-Import): Punkt am Verwalten-Knopf.
   const [hints, setHints] = useState(0);
@@ -205,6 +209,11 @@ export function BalancesScreen({ bookId = '', api, ledger, month, registerAction
       </div>
     );
   }
+
+  // Fragt zu einer Differenz; accountId null: alle Konten (Summenzeile ohne Kontentrennung).
+  const ask = (accountId: number | null, accountName: string | null) => {
+    askBalance?.({ month: shown.month, accountId, from: null, accountName }, false);
+  };
 
   const openCorrection = dialog?.kind === 'correction'
     ? shown.groups.find((g) => g.accountId === dialog.accountId)
@@ -275,7 +284,7 @@ export function BalancesScreen({ bookId = '', api, ledger, month, registerAction
                     </td>
                     <td><SourceBadge source={only.source} /></td>
                     <td className="num">{group.bookedCents === null ? NO_VALUE : formatEuro(group.bookedCents)}</td>
-                    <td className="num"><DiffCell group={group} onReconcile={reconcile} /></td>
+                    <td className="num"><DiffCell group={group} onReconcile={reconcile} onAsk={askBalance && (() => ask(group.accountId, group.name))} /></td>
                   </tr>
                 </tbody>
               );
@@ -287,7 +296,7 @@ export function BalancesScreen({ bookId = '', api, ledger, month, registerAction
                   <td className="num">{formatEuro(group.bankCents)}</td>
                   <td />
                   <td className="num">{group.bookedCents === null ? NO_VALUE : formatEuro(group.bookedCents)}</td>
-                  <td className="num"><DiffCell group={group} onReconcile={reconcile} /></td>
+                  <td className="num"><DiffCell group={group} onReconcile={reconcile} onAsk={askBalance && (() => ask(group.accountId, group.name))} /></td>
                 </tr>
                 {group.rows.length === 0 && (
                   <tr><td colSpan={5} className="balances-none">{t('balances.noAccount')}</td></tr>
@@ -326,6 +335,9 @@ export function BalancesScreen({ bookId = '', api, ledger, month, registerAction
               <td className="num">{formatEuro(shown.total.bookedCents)}</td>
               <td className="num">
                 <DiffPill diffCents={shown.total.diffCents} recorded={shown.total.recorded} expected={shown.total.expected} />
+                {!shown.perAccount && askBalance && isOpenDiff(shown.total.diffCents) && (
+                  <AskButton onAsk={() => ask(null, null)} />
+                )}
               </td>
             </tr>
           </tfoot>
@@ -360,19 +372,36 @@ function SourceBadge({ source }: { source: BankRow['source'] }) {
   return <span className={`source-badge ${source}`}>{sourceLabel(source)}</span>;
 }
 
-/** Differenzspalte eines Kontos: Pille und, bei offener Differenz, „Abgleichen“. */
-function DiffCell({ group, onReconcile }: {
+/** Eine Differenz, die weder fehlt (Erfassung unvollständig) noch null ist. */
+function isOpenDiff(diffCents: number | null): diffCents is number {
+  return diffCents !== null && diffCents !== 0;
+}
+
+function AskButton({ onAsk }: { onAsk(): void }) {
+  return (
+    <button type="button" className="btn with-icon balances-ask" onClick={onAsk}>
+      <Icon name="sparkle" />{t('balances.askAssistant')}
+    </button>
+  );
+}
+
+/** Differenzspalte eines Kontos: Pille und, bei offener Differenz, „Abgleichen“ und „Mit Assistent klären“. */
+function DiffCell({ group, onReconcile, onAsk }: {
   group: BalanceReport['groups'][number];
   onReconcile(): void;
+  /** Fehlt, wenn der Assistent ausgeblendet ist. */
+  onAsk?: () => void;
 }) {
+  const open = isOpenDiff(group.diffCents);
   return (
     <>
       <DiffPill diffCents={group.diffCents} recorded={group.recorded} expected={group.expected} />
-      {group.diffCents !== null && group.diffCents !== 0 && (
+      {open && (
         <button type="button" className="btn with-icon balances-reconcile" onClick={onReconcile}>
           <Icon name="wand" />{t('balances.reconcile')}
         </button>
       )}
+      {open && onAsk !== undefined && <AskButton onAsk={onAsk} />}
     </>
   );
 }

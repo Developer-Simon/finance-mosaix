@@ -1,12 +1,13 @@
 import { createContext, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { LedgerApi } from '../api/ledger';
-import type { BalanceSubject } from '../api/assistant';
+import type { BalanceFix } from '@mosaix/core/assistant';
+import type { BalanceSubject, FixEntry } from '../api/assistant';
 import type { ReportsApi } from '../api/reports';
 import type { Api } from '../api/client';
 import { shortcutFor, shiftMonth, currentMonth, isTextInput } from '../ledger/shortcuts';
 import { t, useLocale } from '../i18n';
 import { Placeholder } from '../screens/Placeholder';
-import { LedgerScreen } from '../ledger/LedgerScreen';
+import { LedgerScreen, type LedgerJump } from '../ledger/LedgerScreen';
 import { CategoriesScreen } from '../categories/CategoriesScreen';
 import { ImportHub } from '../import/ImportHub';
 import { OverviewScreen } from '../reports/OverviewScreen';
@@ -15,7 +16,7 @@ import { FlowScreen } from '../reports/FlowScreen';
 import { WealthScreen } from '../reports/WealthScreen';
 import type { WealthKind } from '../reports/wealthModel';
 import { ExportScreen } from '../export/ExportScreen';
-import { BalancesScreen } from '../balances/BalancesScreen';
+import { BalancesScreen, monthLabel } from '../balances/BalancesScreen';
 import { DepositsScreen } from '../deposits/DepositsScreen';
 import { useDue } from '../deposits/useDue';
 import { MonthPicker } from './MonthPicker';
@@ -140,6 +141,10 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
   const [assistantText, setAssistantText] = useState('');
   const [review, setReview] = useState<ReviewTarget | null>(null);
   const [balance, setBalance] = useState<BalanceSubject | null>(null);
+  // Sprung zur Buchung einer Karte; die Zählung hält jeden Sprung eindeutig, auch nach dem Zurücksetzen.
+  const [jump, setJump] = useState<LedgerJump | null>(null);
+  const jumpSeq = useRef(0);
+  const clearJump = useCallback(() => setJump(null), []);
   // Kein Zurücksetzen beim Buchwechsel: Der Import meldet Wechsel und Aushängen selbst.
   const [importStep, setImportStep] = useState<ImportStep | null>(null);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -151,6 +156,7 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
     setAssistantText('');
     setReview(null);
     setBalance(null);
+    setJump(null);
   }
   const openAssistant = useCallback((byKey: boolean) => {
     setAssistantMounted(true);
@@ -187,11 +193,42 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
     const prompt = rows === 'all' ? 'assistant.promptAll' : 'assistant.prompt';
     setAssistantText((text) => (text.trim() === '' ? counted(prompt, count) : text));
   }, [openAssistant, rows]);
+  // Füllt nur ein leeres Feld vor und setzt den Differenzfall; gesendet wird nie.
+  const askBalance = useCallback((subject: BalanceSubject, byKey: boolean) => {
+    openAssistant(byKey);
+    setBalance(subject);
+    const text = t('assistant.balance.prompt', { month: monthLabel(subject.month) });
+    setAssistantText((current) => (current.trim() === '' ? text : current));
+  }, [openAssistant]);
+  // Jeder Schritt des Auszugs-Imports entfernt den Differenzfall.
+  useEffect(() => {
+    if (importStep !== null) setBalance(null);
+  }, [importStep]);
   const replaceRules = assistant.scope?.replaceRules ?? false;
   const link = useMemo<AssistantLink>(
-    () => ({ suggestions, rows, replaceRules, setStep: setImportStep, setReview, ask: assistantShown ? ask : undefined }),
-    [suggestions, rows, replaceRules, ask, assistantShown],
+    () => ({
+      suggestions, rows, replaceRules, setStep: setImportStep, setReview,
+      ask: assistantShown ? ask : undefined,
+      askBalance: assistantShown ? askBalance : undefined,
+    }),
+    [suggestions, rows, replaceRules, ask, askBalance, assistantShown],
   );
+
+  // Karte „Buchung anzeigen“ oder „zusammenführen“: erst neu laden, veraltete Karten führen nirgends hin.
+  const refreshAssistant = assistant.refresh;
+  const openFix = useCallback(async (_fix: BalanceFix, id: string) => {
+    const view = await refreshAssistant();
+    const entry = view?.entries.find((e): e is FixEntry => e.type === 'fix' && e.id === id);
+    if (entry === undefined || entry.stale) return;
+    const [first, second] = entry.fix.bookings;
+    if (first === undefined) return;
+    setMonth(first.date.slice(0, 7));
+    setActive('ledger');
+    const merge = entry.fix.kind === 'duplicate' && entry.fix.block === null && second !== undefined;
+    jumpSeq.current += 1;
+    const n = jumpSeq.current;
+    setJump(merge ? { n, kind: 'merge', ids: [first.id, second.id] } : { n, kind: 'show', id: first.id });
+  }, [refreshAssistant]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -272,6 +309,8 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
                 month={month}
                 onMonthHint={keepMonth}
                 registerActions={registerActions}
+                jump={jump}
+                onJumped={clearJump}
               />
             ) : active === 'balances' ? (
               <div className="content">
@@ -352,7 +391,7 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
               onText={setAssistantText}
               balance={balance}
               onBalance={setBalance}
-              onFix={() => {}}
+              onFix={openFix}
               onClose={closeAssistant}
             />
           )}

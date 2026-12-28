@@ -42,7 +42,7 @@ export function AssistantPanel({ open, instant, control, size, review, step, tex
   onText(text: string): void;
   balance: BalanceSubject | null;                     // Differenzfall für die nächste Nachricht
   onBalance(next: BalanceSubject | null): void;
-  onFix(fix: BalanceFix): void;                       // öffnet die Buchung einer Karte
+  onFix(fix: BalanceFix, id: string): void;           // öffnet die Buchung einer Karte; id ist der Eintrag
   onClose(): void;
 }) {
   const input = useRef<HTMLTextAreaElement>(null);
