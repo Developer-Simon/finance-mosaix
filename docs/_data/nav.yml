@@ -23,7 +23,12 @@
         - { label: "Excel", url: "using/import-excel.md" }
     - { label: "Suggestions and rules", url: "using/suggestions.md" }
     - { label: "Assistant", url: "using/assistant.md" }
-    - { label: "Balances", url: "using/balances.md" }
+    - label: "Balances"
+      url: "using/balances.md"
+    - label: "Savings & deposits"
+      url: "using/deposits.md"
+      children:
+        - { label: "Linking and splitting", url: "using/deposits-bookings.md" }
     - { label: "Creating Excel", url: "using/export.md" }
     - label: "Reports"
       url: "using/reports.md"
