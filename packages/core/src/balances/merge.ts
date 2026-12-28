@@ -53,6 +53,9 @@ export function mergeBankAccounts(db: Db, sourceId: number, targetId: number): B
     // Die Stände, die das Ziel behält, bleiben beim Quellkonto zurück und fallen mit ihm weg.
     db.prepare('DELETE FROM balance_checks WHERE bank_account_id = ?').run(sourceId);
     saveBankAlias(db, source.name, targetId);
+    db.prepare('UPDATE interest_marks SET bank_account_id = ? WHERE bank_account_id = ?').run(targetId, sourceId);
+    // Gleiches Datum: die Änderung des Ziels gilt, die der Quelle fällt mit ihr weg.
+    db.prepare('UPDATE OR IGNORE bank_rate_changes SET bank_account_id = ? WHERE bank_account_id = ?').run(targetId, sourceId);
     db.prepare('DELETE FROM bank_accounts WHERE id = ?').run(sourceId);
     db.prepare(
       'UPDATE bank_accounts SET iban = COALESCE(iban, ?), institution = COALESCE(institution, ?), account_id = COALESCE(account_id, ?) WHERE id = ?',

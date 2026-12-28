@@ -1,5 +1,5 @@
 import type { Db } from '../db/database';
-import { createBankAccount, findBankAccountByExcelName, getBankAccount, saveBankAlias } from '../balances/bankAccounts';
+import { createBankAccount, findBankAccountByExcelName, getBankAccount, isInterestBearing, saveBankAlias } from '../balances/bankAccounts';
 import { DuplicateNameError, InvalidDepositError, NotFoundError, UnresolvedConflictsError } from '../errors';
 import { createAccount, normalizeName } from '../ledger/accounts';
 import { MAX_ABS_CENTS } from '../money';
@@ -147,7 +147,7 @@ function routeSavings(
   const banks: Record<string, BankTarget> = {};
   const bankFor = (name: string, target: DepositTarget): BankTarget | null => {
     if ('savingsAccountId' in target) {
-      if (getBankAccount(db, target.savingsAccountId).kind !== 'savings') {
+      if (!isInterestBearing(getBankAccount(db, target.savingsAccountId))) {
         throw new InvalidDepositError('The target is not a savings account.');
       }
       return { bankAccountId: target.savingsAccountId };
@@ -155,7 +155,7 @@ function routeSavings(
     if (!('createSavings' in target)) return null;
     const existing = findBankAccountByExcelName(db, name);
     if (existing === null) return { create: { name: name.trim(), account: null, kind: 'savings' } };
-    if (existing.kind !== 'savings') throw new DuplicateNameError('A bank account with this name already exists.');
+    if (!isInterestBearing(existing)) throw new DuplicateNameError('A bank account with this name already exists.');
     return { bankAccountId: existing.id };
   };
   const routed = sheets.map((sheet) => {

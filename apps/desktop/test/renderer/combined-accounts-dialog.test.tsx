@@ -15,10 +15,10 @@ const ACCOUNTS: Account[] = [
 ];
 
 const BANKS: BankAccount[] = [
-  { id: 10, name: 'Girokonto', iban: 'DE01', institution: 'Bank A', kind: 'giro', accountId: 1, sortOrder: 1, archived: false, rateMilli: null },
-  { id: 11, name: 'Tagesgeld', iban: null, institution: null, kind: 'savings', accountId: 2, sortOrder: 2, archived: false, rateMilli: null },
-  { id: 12, name: 'Zweitkonto', iban: 'DE02', institution: 'Bank B', kind: 'giro', accountId: 2, sortOrder: 3, archived: false, rateMilli: null },
-  { id: 9, name: 'Ungebunden', iban: null, institution: null, kind: 'giro', accountId: null, sortOrder: 4, archived: false, rateMilli: null },
+  { id: 10, name: 'Girokonto', iban: 'DE01', institution: 'Bank A', kind: 'giro', accountId: 1, sortOrder: 1, archived: false, rateMilli: null, rateChanges: [] },
+  { id: 11, name: 'Tagesgeld', iban: null, institution: null, kind: 'savings', accountId: 2, sortOrder: 2, archived: false, rateMilli: null, rateChanges: [] },
+  { id: 12, name: 'Zweitkonto', iban: 'DE02', institution: 'Bank B', kind: 'giro', accountId: 2, sortOrder: 3, archived: false, rateMilli: null, rateChanges: [] },
+  { id: 9, name: 'Ungebunden', iban: null, institution: null, kind: 'giro', accountId: null, sortOrder: 4, archived: false, rateMilli: null, rateChanges: [] },
 ];
 
 function fakeLedger(overrides: Partial<Record<keyof LedgerApi, unknown>> = {}) {
@@ -241,7 +241,7 @@ describe('AccountsDialog: Gruppen, Ohne Zuordnung, Reihenfolge', () => {
     const balances = fakeBalances({
       bankAccounts: vi.fn(async () => structuredClone(banks)),
       createBankAccount: vi.fn(async (input: BankAccountInput) => {
-        const created: BankAccount = { id: 13, sortOrder: 5, archived: false, iban: null, institution: null, kind: 'giro', accountId: null, rateMilli: null, ...input };
+        const created: BankAccount = { id: 13, sortOrder: 5, archived: false, iban: null, institution: null, kind: 'giro', accountId: null, rateMilli: null, rateChanges: [], ...input };
         banks = [...banks, created];
         return created;
       }),
@@ -372,18 +372,17 @@ describe('AccountsDialog interest rate', () => {
     ...(bank.id === 10 && kind ? { kind } : {}),
   }));
 
-  test('the rate field shows only for savings accounts, in a group and in a pair', async () => {
+  const HINT = 'Mit Zinssatz erscheint das Konto auch unter „Fest- & Tagesgeld“.';
+
+  test('every bank account has a rate field, the hint is missing for savings accounts', async () => {
     const user = userEvent.setup();
     renderDialog(fakeLedger(), fakeBalances());
-    const savings = await screen.findByRole('listitem', { name: 'Tagesgeld' });
-    await user.click(within(savings).getByRole('button', { name: 'Bearbeiten' }));
-    expect(within(savings).getByRole('textbox', { name: RATE })).toBeTruthy();
-    const giro = screen.getByRole('listitem', { name: 'Zweitkonto' });
-    await user.click(within(giro).getByRole('button', { name: 'Bearbeiten' }));
-    expect(within(giro).queryByRole('textbox', { name: RATE })).toBeNull();
-    const pair = screen.getByRole('listitem', { name: 'Giro' });
-    await user.click(within(pair).getByRole('button', { name: 'Bearbeiten' }));
-    expect(within(pair).queryByRole('textbox', { name: RATE })).toBeNull();
+    for (const [name, hint] of [['Tagesgeld', false], ['Zweitkonto', true], ['Giro', true]] as const) {
+      const item = await screen.findByRole('listitem', { name });
+      await user.click(within(item).getByRole('button', { name: 'Bearbeiten' }));
+      expect(within(item).getByRole('textbox', { name: RATE })).toBeTruthy();
+      expect(within(item).queryByText(HINT) !== null).toBe(hint);
+    }
   });
 
   test('a savings pair shows the rate field too', async () => {

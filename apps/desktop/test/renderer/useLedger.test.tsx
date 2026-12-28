@@ -23,6 +23,8 @@ const fakeLedger = (over: Partial<LedgerApi> = {}): LedgerApi => ({
   combineCheck: vi.fn(),
   combine: vi.fn(),
   separate: vi.fn(),
+  interestChoice: vi.fn(),
+  setInterest: vi.fn().mockResolvedValue({ canUndo: true, canRedo: false }),
   transferCategory: vi.fn(),
   setTransferCategory: vi.fn(),
   suggestionRules: vi.fn(),
@@ -54,6 +56,18 @@ test('apply batches and reloads the month, history comes from the batch', async 
   expect(api.transactions).toHaveBeenCalledTimes(2);
   expect(result.current.history).toEqual({ canUndo: true, canRedo: false });
   expect(res).toMatchObject({ created: [5] });
+});
+
+test('setInterest takes the history of the answer and reloads the month', async () => {
+  const api = fakeLedger();
+  const { result } = renderHook(() => useLedger(api, '2026-06', ''));
+  await waitFor(() => expect(result.current.status).toBe('ready'));
+  await act(async () => {
+    await result.current.setInterest(7, 2);
+  });
+  expect(api.setInterest).toHaveBeenCalledWith(7, 2);
+  expect(result.current.history).toEqual({ canUndo: true, canRedo: false });
+  expect(api.transactions).toHaveBeenCalledTimes(2);
 });
 
 test('ApiError sets the error, returns null and still reloads the month', async () => {

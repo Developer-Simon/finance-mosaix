@@ -1,11 +1,11 @@
 import type { FastifyPluginAsync } from 'fastify';
 import {
   bookVirtualOpening, createDeposit, depositDetail, depositToSavings, savingsToDeposit, depositReport, dueCount, enterDepositStand, linkBooking, previewSplit,
-  removeDeposit, savingsDetail, searchLinkCandidates, shareBooking, splitDeposit, unlinkBooking, updateDeposit,
-  type BookingShare, type BookRegistry, type DepositRole, type DepositTerms, type SplitInput, type VirtualOpeningInput,
+  interestCandidates, interestChoice, removeDeposit, savingsDetail, searchLinkCandidates, setInterestMark, shareBooking, splitDeposit, unlinkBooking, updateDeposit,
+  type BookingShare, type BookRegistry, type DepositRole, type InterestMark, type DepositTerms, type SplitInput, type VirtualOpeningInput,
 } from '@mosaix/core';
 import type { BookSessions } from '../sessions';
-import { depositTermsSchema, errorResponses as errors, splitInputSchema } from '../schemas';
+import { depositTermsSchema, errorResponses as errors, interestMarkSchema, splitInputSchema } from '../schemas';
 
 export interface DepositRoutesOptions {
   registry: BookRegistry;
@@ -70,6 +70,14 @@ const monthQuery = {
   additionalProperties: false,
   properties: { month: MONTH },
 } as const;
+
+const transactionParams = {
+  type: 'object',
+  required: ['id', 'transactionId'],
+  properties: { id: { type: 'string' }, transactionId: idSchema },
+} as const;
+
+const markBody = { type: 'object', required: ['mark'], additionalProperties: false, properties: { mark: interestMarkSchema } } as const;
 
 const candidatesQuery = {
   type: 'object',
@@ -492,5 +500,62 @@ export const depositRoutes: FastifyPluginAsync<DepositRoutesOptions> = async (ap
       },
     },
     async (request) => savingsDetail(db(request.params.id), request.params.bankAccountId, request.query.month),
+  );
+
+  app.get<{ Params: { id: string; bankAccountId: number }; Querystring: { q?: string } }>(
+    '/api/books/:id/savings/:bankAccountId/candidates',
+    {
+      schema: {
+        params: savingsParams,
+        querystring: candidatesQuery,
+        operationId: 'listInterestCandidates',
+        summary: 'Sucht Buchungen, die sich als Zins des Kontos zuordnen lassen.',
+        tags: ['deposits'],
+        response: {
+          200: { description: 'Die Buchungen, neueste zuerst', type: 'array', items: { $ref: 'InterestBooking#' } },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request) => interestCandidates(db(request.params.id), request.params.bankAccountId, request.query.q ?? ''),
+  );
+
+  app.get<{ Params: { id: string; transactionId: number } }>(
+    '/api/books/:id/transactions/:transactionId/interest',
+    {
+      schema: {
+        params: transactionParams,
+        operationId: 'getInterestChoice',
+        summary: 'Liefert, als wessen Zins sich eine Buchung zuordnen lässt und was gewählt ist.',
+        tags: ['deposits'],
+        response: {
+          200: { description: 'Die Auswahl', $ref: 'InterestChoice#' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request) => interestChoice(db(request.params.id), request.params.transactionId),
+  );
+
+  app.put<{ Params: { id: string; transactionId: number }; Body: { mark: InterestMark } }>(
+    '/api/books/:id/transactions/:transactionId/interest',
+    {
+      schema: {
+        params: transactionParams,
+        body: markBody,
+        operationId: 'setInterestMark',
+        summary: 'Ordnet eine Buchung als Zins eines Kontos zu, schließt sie aus oder stellt die Automatik her.',
+        tags: ['deposits'],
+        response: {
+          200: { description: 'Der Historienzustand', $ref: 'HistoryState#' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request) => {
+      const { id, transactionId } = request.params;
+      setInterestMark(sessions.history(id), transactionId, request.body.mark);
+      return withHistory(id);
+    },
   );
 };

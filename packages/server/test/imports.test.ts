@@ -95,6 +95,17 @@ test('commit accepts only link:<id> decisions, and a link outside the preview is
   expect((await req(app, 'GET', `/api/books/${id}/transactions?month=2026-06`)).json()).toHaveLength(0);
 });
 
+test('savingsOptions lists interest-bearing clearing accounts only with a rate', async () => {
+  const app = await make();
+  const id = await book(app);
+  const tr = (await req(app, 'POST', `/api/books/${id}/bank-accounts`, { name: 'Trade Republic', kind: 'broker_cash', rateMilli: 2000 })).json();
+  const giro = (await req(app, 'POST', `/api/books/${id}/bank-accounts`, { name: 'Giro', kind: 'broker_cash' })).json();
+  const session = (await upload(app, id)).json();
+  const ids = session.savingsOptions.map((o: { id: number }) => o.id);
+  expect(ids).toContain(tr.id);
+  expect(ids).not.toContain(giro.id);
+});
+
 test('fixed deposits: three new proposals in the preview and commit', async () => {
   const app = await make();
   const id = await book(app);

@@ -96,11 +96,16 @@ function savingsDetail(over: Partial<SavingsDetail> = {}): SavingsDetail {
   return {
     bankAccountId: 2,
     name: 'Tagesgeld Nordbank',
+    kind: 'savings',
     month: '2026-12',
     rateMilli: 1800,
+    baseRateMilli: 1800,
+    rateChanges: [],
+    rateSuggestion: null,
     standCents: 500000,
     receivedCents: 5670,
-    interest: [{ month: '2026-06', cents: 2850 }, { month: '2026-03', cents: 2820 }],
+    interest: [{ month: '2026-06', cents: 2850, bookings: [] }, { month: '2026-03', cents: 2820, bookings: [] }],
+    excluded: [],
     interestGap: null,
     ...over,
   };
@@ -571,6 +576,14 @@ describe('Tagesgeld-Blatt', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Konten' })).toBeNull());
     await waitFor(() => expect(api.report.mock.calls.length).toBeGreaterThan(reportCalls));
     await waitFor(() => expect(api.savings.mock.calls.length).toBeGreaterThan(savingsCalls));
+  });
+
+  test('ein Verrechnungskonto nennt seine Art und lässt sich nicht umwandeln', async () => {
+    const user = userEvent.setup();
+    renderScreen(fakeApi({ savings: vi.fn(async () => savingsDetail({ kind: 'broker_cash' })) }));
+    const s = within(await openSavings(user));
+    expect(s.getByText('Verrechnungskonto · Dezember 2026')).toBeTruthy();
+    expect(s.queryByRole('button', { name: 'In Festgeld umwandeln' })).toBeNull();
   });
 });
 

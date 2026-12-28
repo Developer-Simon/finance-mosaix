@@ -208,3 +208,16 @@
   .acct-edit { transition: none; }
   .stat-bar i { transition: none; }
 }
+
+/* Zinsänderungen im Konto: eine abgesetzte Gruppe unter dem Zinssatz, Eingabezeile auf einer Grundlinie. */
+.acct-rate { grid-column: 1 / -1; margin: 0 0 12px; padding: 12px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line); }
+.acct-rate-title { display: block; font-size: 13px; font-weight: 600; }
+.acct-rate .acct-bank-note { margin: 2px 0 8px; }
+.acct-rate-list { list-style: none; margin: 0 0 10px; padding: 0; }
+.acct-rate-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.acct-rate-list .acct-rate-remove { width: 28px; height: 28px; padding: 0; color: var(--text-2); border-color: transparent; background: transparent; }
+@media (hover: hover) and (pointer: fine) { .acct-rate-list .acct-rate-remove:hover { color: var(--danger); background: var(--danger-soft); } }
+.acct-rate-add { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; }
+.acct-rate-add .field { margin: 0; min-width: 0; }
+.acct-rate-add .field input { box-sizing: border-box; width: 100%; min-width: 0; height: 34px; }
+.acct-rate-add > .btn { box-sizing: border-box; height: 34px; }

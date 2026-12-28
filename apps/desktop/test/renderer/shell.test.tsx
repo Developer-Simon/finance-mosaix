@@ -159,9 +159,10 @@ test('Alt+Pfeil wechselt auf der Festgeld-Seite den Monat', async () => {
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Fest- & Tagesgeld');
   const current = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' }).format(new Date());
   const next = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' }).format(new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1));
-  expect(screen.getByText(current)).toBeTruthy();
+  // Der Monatsknopf der Seite; das geschlossene Seitenblatt zeigt denselben Monat als Text, daher nicht getByText.
+  expect(screen.getByRole('button', { name: current })).toBeTruthy();
   fireEvent.keyDown(window, { key: 'ArrowRight', altKey: true });
-  expect(screen.getByText(next)).toBeTruthy();
+  expect(screen.getByRole('button', { name: next })).toBeTruthy();
 });
 
 /** Bericht mit einem Festgeld ohne Vertrag; genug für die Seite, ohne Zahlen. */

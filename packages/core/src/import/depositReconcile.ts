@@ -1,5 +1,5 @@
 import type { Db } from '../db/database';
-import { findBankAccountByExcelName } from '../balances/bankAccounts';
+import { findBankAccountByExcelName, isInterestBearing } from '../balances/bankAccounts';
 import { addMonths, closeDateOf, creditsOf, monthOf, standAt } from '../deposits/calc';
 import { findDepositByExcelName, listDeposits, sumStandsOf } from '../deposits/store';
 import type { DepositData, DepositTerms, StandKind } from '../deposits/types';
@@ -81,7 +81,7 @@ export function proposeDeposits(db: Db, sheets: ParsedSheet[]): DepositProposal[
         proposals.push({ ...first, name: entry.name, target: { skip: true }, source: 'savings' });
         continue;
       }
-      if (account !== null && account.kind === 'savings') {
+      if (account !== null && isInterestBearing(account)) {
         proposals.push({ ...first, name: entry.name, target: { savingsAccountId: account.id }, source: 'savings' });
         continue;
       }

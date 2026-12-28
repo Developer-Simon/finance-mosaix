@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import type { CombineBlock, LedgerOp, SeparateState, Transaction } from '@mosaix/core';
+import type { CombineBlock, InterestChoice, InterestMark, LedgerOp, SeparateState, Transaction } from '@mosaix/core';
 import { t, useLocale, type MessageKey } from '../i18n';
 import { Icon } from '../shell/icons';
 import { MonthGrid } from '../shell/MonthGrid';
@@ -10,29 +10,45 @@ const EDGE = 8;
 
 interface Point { x: number; y: number }
 
+/** Eintrag der Zinswahl: ein Auswahlpunkt, der die aktuelle Wahl markiert. */
+function InterestItem({ checked, label, onPick }: { checked: boolean; label: string; onPick(): void }) {
+  return (
+    <button type="button" role="menuitemradio" aria-checked={checked} className="menu-item" onClick={onPick}>
+      <span className="tick" aria-hidden="true">{checked && <Icon name="check" />}</span>
+      {label}
+    </button>
+  );
+}
+
 /**
  * Kontextmenü zur Zeile (bzw. Markierung). Wächst aus dem Klickpunkt; weicht am Fensterrand nach links oben aus.
  * Jede Aktion ergibt genau einen `onOps`-Aufruf, also einen Undo-Schritt.
  */
-export function RowMenu({ at, targets, month, check, onSplit, onOps, onCombine, onSeparate, onClose }: {
+export function RowMenu({ at, targets, month, check, interestChoice, onSplit, onOps, onCombine, onSeparate, onInterest, onClose }: {
   at: Point | null;
   targets: Transaction[];
   month: string;
   check(ids: number[]): Promise<{ combine: CombineBlock | null; separate: SeparateState }>;
+  /** Als wessen Zins sich die Buchung zuordnen lässt; fehlt er, erscheint der Eintrag nicht. */
+  interestChoice?(id: number): Promise<InterestChoice>;
   onSplit(tx: Transaction): void;
   onOps(ops: LedgerOp[]): void;
   onCombine(txs: Transaction[]): void;
   onSeparate(tx: Transaction): void;
+  /** Ordnet die Buchung einem Konto zu (Id), markiert sie als „kein Zins“ (`'none'`) oder stellt die Automatik her (`null`). */
+  onInterest?(id: number, mark: InterestMark): void;
   onClose(): void;
 }) {
   useLocale();
-  const [view, setView] = useState<'items' | 'move'>('items');
+  const [view, setView] = useState<'items' | 'move' | 'interest'>('items');
   const [pos, setPos] = useState<Point | null>(null);
   const [answer, setAnswer] = useState<{ combine: CombineBlock | null; separate: SeparateState } | null>(null);
+  // Die Antwort zur Zinszuordnung; nur bei genau einer Zeile gefragt.
+  const [interest, setInterest] = useState<InterestChoice | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   // Aktuelle Prüfung und Ziele; der Öffnen-Effekt liest sie, ohne bei jedem Render neu zu fragen.
-  const checkRef = useRef({ check, ids: targets.map((tx) => tx.id) });
-  checkRef.current = { check, ids: targets.map((tx) => tx.id) };
+  const checkRef = useRef({ check, interestChoice, ids: targets.map((tx) => tx.id) });
+  checkRef.current = { check, interestChoice, ids: targets.map((tx) => tx.id) };
   // Fokus vor dem Öffnen; kommt beim Schließen per Escape oder Aktion dorthin zurück.
   const opener = useRef<HTMLElement | null>(null);
   // Welcher Öffnen-Vorgang den ersten Eintrag bereits fokussiert hat.
@@ -42,8 +58,15 @@ export function RowMenu({ at, targets, month, check, onSplit, onOps, onCombine, 
   const combineOk = answer !== null && answer.combine === null;
   const separateShown = single !== undefined && answer !== null && answer.separate !== 'hidden';
   const separateOk = answer?.separate === 'ready';
+  const interestShown = single !== undefined && interest !== null && interest.allowed && onInterest !== undefined;
 
   const restoreFocus = useCallback(() => opener.current?.focus?.(), []);
+  // Eine Zinswahl schließt das Menü wie jede andere Aktion und gibt den Fokus zurück.
+  const pickInterest = (id: number, mark: InterestMark) => {
+    onInterest?.(id, mark);
+    restoreFocus();
+    onClose();
+  };
   // Escape (byKey) gibt den Fokus zurück, ein Klick außerhalb nicht: dort hat der Nutzer schon woanders hingeklickt.
   const close = useCallback((byKey: boolean) => {
     if (byKey) restoreFocus();
@@ -62,8 +85,9 @@ export function RowMenu({ at, targets, month, check, onSplit, onOps, onCombine, 
   useEffect(() => {
     if (at === null) return;
     setAnswer(null);
+    setInterest(null);
     let live = true;
-    const { check: ask, ids } = checkRef.current;
+    const { check: ask, interestChoice: askInterest, ids } = checkRef.current;
     ask(ids).then(
       (res) => {
         if (live) setAnswer(res);
@@ -72,6 +96,17 @@ export function RowMenu({ at, targets, month, check, onSplit, onOps, onCombine, 
         // Fehler: „Zusammenrechnen“ bleibt gesperrt, „Trennen“ fehlt.
       },
     );
+    const single = ids.length === 1 ? ids[0] : undefined;
+    if (single !== undefined && askInterest !== undefined) {
+      askInterest(single).then(
+        (res) => {
+          if (live) setInterest(res);
+        },
+        () => {
+          // Fehler: der Eintrag fehlt.
+        },
+      );
+    }
     return () => {
       live = false;
     };
@@ -84,6 +119,10 @@ export function RowMenu({ at, targets, month, check, onSplit, onOps, onCombine, 
     ref.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus();
   }, [at, pos, view]);
 
+  useEffect(() => {
+    if (view === 'interest') ref.current?.querySelector<HTMLButtonElement>('[role="menuitemradio"][aria-checked="true"]')?.focus();
+  }, [view]);
+
   // Am Klickpunkt platzieren; bei Platzmangel rechts bzw. unten nach links bzw. oben ausweichen.
   useLayoutEffect(() => {
     const el = ref.current;
@@ -94,12 +133,12 @@ export function RowMenu({ at, targets, month, check, onSplit, onOps, onCombine, 
     let top = Math.min(at.y, window.innerHeight - height - EDGE);
     top = Math.max(EDGE, top);
     setPos({ x: left, y: top });
-  }, [at, view, answer]);
+  }, [at, view, answer, interest]);
 
   // Pfeiltasten bewegen den Fokus durch die aktiven Einträge.
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    const items = Array.from(ref.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []);
+    const items = Array.from(ref.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled), [role="menuitemradio"]:not(:disabled)') ?? []);
     if (items.length === 0) return;
     event.preventDefault();
     const index = items.indexOf(document.activeElement as HTMLButtonElement);
@@ -183,6 +222,11 @@ export function RowMenu({ at, targets, month, check, onSplit, onOps, onCombine, 
             >
               <Icon name="duplicate" />{t('ledger.menu.duplicate')}
             </button>
+            {interestShown && (
+              <button type="button" role="menuitem" className="menu-item" onClick={() => setView('interest')}>
+                <Icon name="link" />{t('ledger.menu.interest')}
+              </button>
+            )}
             <button
               type="button"
               role="menuitem"
@@ -205,6 +249,26 @@ export function RowMenu({ at, targets, month, check, onSplit, onOps, onCombine, 
               <Icon name="trash" />{t('ledger.menu.delete')}
             </button>
           </>
+        ) : view === 'interest' ? (
+          single !== undefined && interest !== null && onInterest !== undefined && (
+            <div role="group" aria-label={t('ledger.menu.interest')}>
+              <button type="button" role="menuitem" className="menu-item menu-back" onClick={() => setView('items')}>
+                <Icon name="chevron" />{t('ledger.interest.back')}
+              </button>
+              <div className="menu-sep" />
+              <InterestItem checked={interest.mark === null} label={t('ledger.interest.auto')} onPick={() => pickInterest(single.id, null)} />
+              <InterestItem checked={interest.mark === 'none'} label={t('ledger.interest.none')} onPick={() => pickInterest(single.id, 'none')} />
+              {interest.accounts.length > 0 && <div className="menu-sep" />}
+              {interest.accounts.map((account) => (
+                <InterestItem
+                  key={account.id}
+                  checked={interest.mark === account.id}
+                  label={t('ledger.interest.account', { name: account.name })}
+                  onPick={() => pickInterest(single.id, account.id)}
+                />
+              ))}
+            </div>
+          )
         ) : (
           single !== undefined && (
             <MonthGrid

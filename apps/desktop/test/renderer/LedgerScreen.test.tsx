@@ -57,6 +57,7 @@ function fakeApi(over: { canUndo?: boolean } = {}) {
     createAccount: vi.fn(async (input: { name: string }) => ({ id: 9, name: input.name, archived: false })),
     undo: vi.fn(), redo: vi.fn(),
     combineCheck: vi.fn(async () => ({ combine: null, separate: 'hidden' })),
+    interestChoice: vi.fn(async () => ({ allowed: false, mark: null, accounts: [] })),
     combine: vi.fn(async () => ({ created: [], updated: [1], deleted: [2], canUndo: true, canRedo: false })),
     separate: vi.fn(),
   };

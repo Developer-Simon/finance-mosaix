@@ -15,7 +15,7 @@ export type ConvertOp =
   | { type: 'savingsToDeposit'; depositId: number; bankAccountId: number };
 
 /** Bankkonten, die ein Schritt anlegt oder entfernt, samt Excel-Namen und Ständen; null = gab es nicht. */
-export type BankSnapshot = Map<number, { account: Row; aliases: Row[]; balances: Row[] } | null>;
+export type BankSnapshot = Map<number, { account: Row; aliases: Row[]; balances: Row[]; rates: Row[]; marks: Row[] } | null>;
 
 export function snapshotBanks(db: Db, ids: readonly number[]): BankSnapshot {
   const result: BankSnapshot = new Map();
@@ -25,6 +25,8 @@ export function snapshotBanks(db: Db, ids: readonly number[]): BankSnapshot {
       account,
       aliases: db.prepare('SELECT * FROM bank_account_aliases WHERE bank_account_id = ?').all(id) as Row[],
       balances: db.prepare('SELECT * FROM balance_checks WHERE bank_account_id = ?').all(id) as Row[],
+      rates: db.prepare('SELECT * FROM bank_rate_changes WHERE bank_account_id = ?').all(id) as Row[],
+      marks: db.prepare('SELECT * FROM interest_marks WHERE bank_account_id = ?').all(id) as Row[],
     });
   }
   return result;
@@ -43,6 +45,8 @@ export function restoreBanks(db: Db, snap: BankSnapshot): void {
     insertRow(db, 'bank_accounts', entry.account);
     for (const row of entry.aliases) insertRow(db, 'bank_account_aliases', row);
     for (const row of entry.balances) insertRow(db, 'balance_checks', row);
+    for (const row of entry.rates) insertRow(db, 'bank_rate_changes', row);
+    for (const row of entry.marks) insertRow(db, 'interest_marks', row);
   }
 }
 

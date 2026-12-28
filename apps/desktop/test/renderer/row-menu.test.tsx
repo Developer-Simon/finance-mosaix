@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
-import type { CombineBlock, SeparateState } from '@mosaix/core';
+import type { CombineBlock, InterestChoice, SeparateState } from '@mosaix/core';
 import { RowMenu } from '../../src/renderer/src/ledger/RowMenu';
 import { mkTx } from './fixtures';
 
@@ -124,5 +124,63 @@ describe('row menu combine', () => {
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe('row menu interest', () => {
+  const accounts = [{ id: 10, name: 'TR Verrechnung' }, { id: 11, name: 'Tagesgeld' }];
+
+  function renderInterest(choice: InterestChoice) {
+    const props = {
+      onSplit: vi.fn(),
+      onOps: vi.fn(),
+      onCombine: vi.fn(),
+      onSeparate: vi.fn(),
+      onClose: vi.fn(),
+      onInterest: vi.fn(),
+    };
+    const interestChoice = vi.fn(async (): Promise<InterestChoice> => choice);
+    render(
+      <RowMenu
+        at={{ x: 10, y: 10 }}
+        targets={[a]}
+        month="2026-06"
+        check={async (): Promise<Answer> => ({ combine: null, separate: 'hidden' })}
+        interestChoice={interestChoice}
+        {...props}
+      />,
+    );
+    return { ...props, interestChoice };
+  }
+
+  test('Zinsen zuordnen führt zu den Konten und wählt das angeklickte', async () => {
+    const { onInterest, interestChoice } = renderInterest({ allowed: true, mark: null, accounts });
+    expect(interestChoice).toHaveBeenCalledWith(1);
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Zinsen zuordnen …' }));
+    expect(screen.getByRole('menuitemradio', { name: 'Automatisch erkennen' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('menuitemradio', { name: 'Kein Zins' }).getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Zins: Tagesgeld' }));
+    expect(onInterest).toHaveBeenCalledWith(1, 11);
+  });
+
+  test('die aktuelle Wahl ist markiert, auch „Kein Zins“', async () => {
+    renderInterest({ allowed: true, mark: 'none', accounts });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Zinsen zuordnen …' }));
+    expect(screen.getByRole('menuitemradio', { name: 'Kein Zins' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('menuitemradio', { name: 'Zins: TR Verrechnung' }).getAttribute('aria-checked')).toBe('false');
+  });
+
+  test('Kein Zins wählt den Zustand none', async () => {
+    const { onInterest } = renderInterest({ allowed: true, mark: null, accounts });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Zinsen zuordnen …' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Kein Zins' }));
+    expect(onInterest).toHaveBeenCalledWith(1, 'none');
+  });
+
+  test('ohne erlaubte Zuordnung fehlt der Eintrag', async () => {
+    const { interestChoice } = renderInterest({ allowed: false, mark: null, accounts });
+    await waitFor(() => expect(interestChoice).toHaveBeenCalled());
+    await act(async () => undefined);
+    expect(screen.queryByRole('menuitem', { name: 'Zinsen zuordnen …' })).toBeNull();
   });
 });

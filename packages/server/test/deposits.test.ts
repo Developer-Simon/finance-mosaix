@@ -108,7 +108,7 @@ test('virtual opening and conversion both ways over HTTP', async () => {
   const toSavings = await req(app, 'POST', `${base}/deposits/1/to-savings`, { month: '2026-12' });
   expect(toSavings.statusCode).toBe(200);
   const bankAccountId = toSavings.json().id;
-  expect((await req(app, 'GET', `${base}/savings/${bankAccountId}?month=2026-12`)).json()).toMatchObject({ name: 'Südbank' });
+  expect((await req(app, 'GET', `${base}/savings/${bankAccountId}?month=2026-12`)).json()).toMatchObject({ name: 'Südbank', kind: 'savings' });
   const back = await req(app, 'POST', `${base}/savings/${bankAccountId}/to-deposit`);
   expect(back.json()).toMatchObject({ id: expect.any(Number), canUndo: true });
   expect((await req(app, 'GET', `${base}/savings/${bankAccountId}?month=2026-12`)).statusCode).toBe(404);
@@ -242,4 +242,23 @@ test('an empty shares list removes all shares of a booking', async () => {
   await req(app, 'PUT', `${base}/deposits/bookings/${tx}/shares`, { shares: [{ depositId: 1, role: 'open', cents: -1_500_000 }] });
   expect((await req(app, 'PUT', `${base}/deposits/bookings/${tx}/shares`, { shares: [] })).statusCode).toBe(200);
   expect((await req(app, 'GET', `${base}/deposits/1?month=2026-06`)).json().bookings).toEqual([]);
+});
+
+test('interest marks and dated rate changes over HTTP', async () => {
+  const app = await make();
+  const id = await book(app);
+  const base = `/api/books/${id}`;
+  const account = (await req(app, 'GET', `${base}/accounts`)).json()[0].id;
+  const tree = (await req(app, 'GET', `${base}/categories`)).json() as { id: number; name: string; children?: { id: number; name: string }[] }[];
+  const categoryId = tree.flatMap((c) => [c, ...(c.children ?? [])]).find((c) => c.name === 'Gehalt')!.id;
+  const bank = (await req(app, 'POST', `${base}/bank-accounts`, { name: 'TR', kind: 'broker_cash', accountId: account })).json();
+  const patched = await req(app, 'PATCH', `${base}/bank-accounts/${bank.id}`, { rateChanges: [{ from: '2026-01-01', rateMilli: 2000 }] });
+  expect(patched.json().rateChanges).toEqual([{ from: '2026-01-01', rateMilli: 2000 }]);
+  const ops = [{ type: 'create', input: { date: '2026-03-01', accountId: account, text: 'Gutschrift', lines: [{ categoryId, amountCents: 300 }] } }];
+  const tx = (await req(app, 'POST', `${base}/transactions/batch`, { ops })).json().created[0];
+  expect((await req(app, 'GET', `${base}/savings/${bank.id}/candidates`)).json()).toMatchObject([{ transactionId: tx }]);
+  expect((await req(app, 'PUT', `${base}/transactions/${tx}/interest`, { mark: bank.id })).json()).toMatchObject({ canUndo: true });
+  expect((await req(app, 'GET', `${base}/transactions/${tx}/interest`)).json()).toMatchObject({ allowed: true, mark: bank.id });
+  expect((await req(app, 'GET', `${base}/savings/${bank.id}?month=2026-03`)).json())
+    .toMatchObject({ rateMilli: 2000, baseRateMilli: null, receivedCents: 300, excluded: [], interest: [{ bookings: [{ transactionId: tx }] }] });
 });

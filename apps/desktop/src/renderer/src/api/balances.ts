@@ -1,7 +1,7 @@
-import type { BalanceReport, BankAccount, BankAccountInput, MergePreview, SplitProposal } from '@mosaix/core';
+import type { BalanceReport, BankAccount, BankAccountInput, MergePreview, RateChange, SplitProposal } from '@mosaix/core';
 import type { HistoryState, Request } from './ledger';
 
-export type BankAccountPatch = Partial<BankAccountInput> & { sortOrder?: number; archived?: boolean };
+export type BankAccountPatch = Partial<BankAccountInput> & { sortOrder?: number; archived?: boolean; rateChanges?: RateChange[] };
 
 export interface BalancesApi {
   report(month: string): Promise<BalanceReport>;

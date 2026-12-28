@@ -308,3 +308,17 @@ test('a savings target that is no savings account is rejected', () => {
   expect(() => commit([sheet('2026-01', [['Flex', 1]])], { deposits: { Flex: { createSavings: true } } })).toThrow();
   expect(() => commit([sheet('2026-01', [['Flex', 1]])], { deposits: { Flex: { savingsAccountId: giro.id } } })).toThrow();
 });
+
+test('an interest-bearing clearing account takes the stands of its block entry', () => {
+  const tr = createBankAccount(db, { name: 'Trade Republic', kind: 'broker_cash', rateMilli: 2000 });
+  const sheets = [sheet('2026-01', [['Trade Republic', 800_000]])];
+  expect(proposeDeposits(db, sheets)[0]).toMatchObject({ target: { savingsAccountId: tr.id }, source: 'savings' });
+  commit(sheets, { deposits: { 'Trade Republic': { savingsAccountId: tr.id } }, decisions: { 'balance:2026-01#trade republic': 'add' } });
+  expect(listDeposits(db)).toEqual([]);
+  expect(db.prepare('SELECT kind, rate_milli FROM bank_accounts').all()).toEqual([{ kind: 'broker_cash', rate_milli: 2000 }]);
+  expect(db.prepare('SELECT amount_cents FROM balance_checks').all()).toEqual([{ amount_cents: 800_000 }]);
+  commit(sheets, { deposits: { 'Trade Republic': { createSavings: true } } });
+  expect(listDeposits(db)).toEqual([]);
+  expect(db.prepare('SELECT kind, rate_milli FROM bank_accounts').all()).toEqual([{ kind: 'broker_cash', rate_milli: 2000 }]);
+  expect(db.prepare('SELECT amount_cents FROM balance_checks').all()).toEqual([{ amount_cents: 800_000 }]);
+});

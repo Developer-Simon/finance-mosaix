@@ -13,6 +13,7 @@ import {
   applyDepositOp, depositScope, isDepositOp, restoreDeposits, restoreSumStands, snapshotDeposits, snapshotSumStands,
 } from '../deposits/store';
 import type { DepositSnapshot } from '../deposits/store';
+import { applyInterestMark } from '../deposits/interestMarks';
 import { applyConvertOp, restoreBanks, snapshotBanks } from '../deposits/convert';
 import type { BankSnapshot } from '../deposits/convert';
 import type { DepositOp } from '../deposits/types';
@@ -20,7 +21,7 @@ import type { BatchResult, ImportSourceInput, LedgerOp, LinkRef } from './types'
 
 type Row = Record<string, unknown>;
 // origins: Auszugszeilen, die auf die Buchung zeigen, mit ihrer Teilzeile.
-interface Snap { tx: Row; lines: Row[]; source: Row | null; origins: { id: number; lineId: number | null }[] }
+interface Snap { tx: Row; lines: Row[]; source: Row | null; mark: Row | null; origins: { id: number; lineId: number | null }[] }
 type Snapshot = Map<number, Snap | null>;
 interface Step {
   before: Snapshot; after: Snapshot;
@@ -48,7 +49,8 @@ function snapshot(db: Db, ids: readonly number[]): Snapshot {
     const source = (db.prepare('SELECT * FROM import_sources WHERE transaction_id = ?').get(id) as Row | undefined) ?? null;
     const origins = (db.prepare('SELECT id, line_id FROM statement_sources WHERE transaction_id = ? ORDER BY id').all(id) as { id: number; line_id: number | null }[])
       .map((r) => ({ id: r.id, lineId: r.line_id }));
-    result.set(id, { tx, lines, source, origins });
+    const mark = (db.prepare('SELECT * FROM interest_marks WHERE transaction_id = ?').get(id) as Row | undefined) ?? null;
+    result.set(id, { tx, lines, source, mark, origins });
   }
   return result;
 }
@@ -77,6 +79,11 @@ function restore(
     }
     for (const s of live) {
       if (s.source) insertRow(db, 'import_sources', s.source);
+    }
+    // Das Löschen der Buchung hat die Zinsmarke entfernt; ein inzwischen gelöschtes Bankkonto nimmt sie mit.
+    for (const s of live) {
+      const bank = s.mark?.bank_account_id;
+      if (s.mark && (bank == null || db.prepare('SELECT 1 FROM bank_accounts WHERE id = ?').get(bank))) insertRow(db, 'interest_marks', s.mark);
     }
     for (const s of live) {
       for (const line of s.lines) {
@@ -180,6 +187,10 @@ export class LedgerHistory {
         if (op.type === 'tombstone') {
           // Bewusst kein Undo-Eintrag: ein Tombstone bleibt auch nach Undo bestehen.
           writeTombstone(db, op.month, op.excelNr, op.lastImported);
+          continue;
+        }
+        if (op.type === 'markInterest') {
+          applyInterestMark(db, op.id, op.mark);
           continue;
         }
         if (op.type === 'delete') {

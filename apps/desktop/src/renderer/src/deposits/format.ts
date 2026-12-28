@@ -29,6 +29,12 @@ export function formatDate(date: string): string {
   return getLocale() === 'de' ? `${day}.${month}.${year}` : `${month}/${day}/${year}`;
 }
 
+/** Tag und Monat ohne Jahr, für Listen innerhalb eines Jahres. */
+export function formatDayMonth(date: string): string {
+  const [, month, day] = date.split('-');
+  return getLocale() === 'de' ? `${day}.${month}.` : `${month}/${day}`;
+}
+
 /** „2026-06“ als „Juni 2026“ (Deutsch) bzw. „June 2026“ (Englisch). */
 export function monthLabel(month: string): string {
   const [year, index] = month.split('-').map(Number) as [number, number];

@@ -30,7 +30,7 @@ test('bank account CRUD', async () => {
     accountId: 1,
     sortOrder: expect.any(Number),
     archived: false,
-    rateMilli: null,
+    rateMilli: null, rateChanges: [],
   });
   const bankId = created.json().id;
   expect((await req(app, 'GET', `/api/books/${id}/bank-accounts`)).json()).toEqual([created.json()]);
