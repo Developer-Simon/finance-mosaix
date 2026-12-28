@@ -6,6 +6,9 @@ title: "Importing"
 
 Bookings come into the book from Excel workbooks, and balances come from bank statements as PDF. Both start on the **Import** page in the sidebar.
 
+![The Import page with the field for choosing files](../images/import.png){: .only-light loading="lazy"}
+![The Import page with the field for choosing files](../images/import-dark.png){: .only-dark loading="lazy"}
+
 Choose **Choose files …** or drop the files on the page. The file extension decides the import:
 
 - `.xlsx` files are imported as Excel workbooks. One workbook is imported at a time. See [Importing Excel](import-excel.md).

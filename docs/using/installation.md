@@ -31,7 +31,9 @@ See [Flatpak details](installation-linux.md) for the requirements, updates and r
 
 ## Windows
 
-Download the installer from the [latest release](https://github.com/Developer-Simon/finance-mosaix/releases/latest) on GitHub and run it.
+[Download for Windows]({{ site.data.latest_release.windows_url }}){: .btn .btn--primary}
+
+The button downloads the installer of version {{ site.data.latest_release.version }}. Earlier versions are listed under [Releases](releases.md).
 
 The installer is not signed yet, so Windows SmartScreen shows a warning. Choose the option to show more information, then the option to run the installer anyway.
 

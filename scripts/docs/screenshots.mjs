@@ -135,6 +135,11 @@ async function main() {
   await goTo(page, 'Transactions');
   await page.waitForSelector('.ledger-body');
   await shot(app, 'transactions');
+  await page.locator('button', { hasText: 'Manage accounts' }).click({ force: true });
+  await page.getByRole('dialog').waitFor();
+  await shot(app, 'accounts');
+  await page.keyboard.press('Escape');
+  await page.locator('.modal-scrim').waitFor({ state: 'detached' });
   await page.locator('.ledger-seg button', { hasText: 'Monthly matrix' }).click({ force: true });
   await shot(app, 'transactions-matrix');
   await page.locator('.ledger-seg button', { hasText: 'List' }).click({ force: true });
@@ -201,6 +206,8 @@ async function main() {
   // Raisin confirmations: two PDFs reviewed, not imported. Another menu item afterwards.
   const raisin = path.join(root, 'packages/core/test/fixtures/statements/raisin');
   await goTo(page, 'Import');
+  await page.locator('.import-hub').waitFor();
+  await shot(app, 'import');
   await page.locator('.import-hub input[type=file]').setInputFiles([
     path.join(raisin, 'einlage-60-ok.pdf'),
     path.join(raisin, 'einlage-12-ok.pdf'),

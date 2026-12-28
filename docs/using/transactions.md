@@ -6,12 +6,18 @@ title: "Transactions"
 
 Bookings are entered and edited in a spreadsheet-style grid. The page shows one month at a time.
 
+![The list view of the Transactions page](../images/transactions.png){: .only-light loading="lazy"}
+![The list view of the Transactions page](../images/transactions-dark.png){: .only-dark loading="lazy"}
+
 ## Views
 
 The grid has two views, switched with the buttons **List** and **Monthly matrix**. The app remembers the view used last.
 
 - **List** shows one row per booking with date, account, text, category and amount.
 - **Monthly matrix** shows one row per booking and one column per category. A booking split over several categories fills several columns. The **Total** row sums each column.
+
+![The monthly matrix with one column per category](../images/transactions-matrix.png){: .only-light loading="lazy"}
+![The monthly matrix with one column per category](../images/transactions-matrix-dark.png){: .only-dark loading="lazy"}
 
 ## Months
 
@@ -32,6 +38,9 @@ The app shows an error next to the field when a value cannot be read, for exampl
 The account of a booking is a booking account, see [Categories and accounts](categories.md). Bank accounts and their booking account are set with **Manage accounts** on the [Balances]({{ '/using/balances.html#bank-accounts' | relative_url }}) page.
 
 ## Splitting a booking
+
+![The split area of a booking with its partial amounts](../images/transactions-split.png){: .only-light loading="lazy"}
+![The split area of a booking with its partial amounts](../images/transactions-split-dark.png){: .only-dark loading="lazy"}
 
 A split divides one booking into partial amounts, each with its own category. Open the split area of a booking, or press Ctrl/⌘+Shift+A on the current row.
 

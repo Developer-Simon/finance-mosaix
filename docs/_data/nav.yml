@@ -14,15 +14,9 @@
       children:
         - { label: "Flatpak details", url: "using/installation-linux.md" }
         - { label: "Windows details", url: "using/installation-windows.md" }
+        - { label: "Releases", url: "using/releases.md" }
     - { label: "First book", url: "using/first-book.md" }
-    - { label: "Categories and accounts", url: "using/categories.md" }
     - { label: "Transactions", url: "using/transactions.md" }
-    - label: "Importing"
-      url: "using/import.md"
-      children:
-        - { label: "Bank statements (PDF)", url: "using/import-statements.md" }
-        - { label: "Excel", url: "using/import-excel.md" }
-    - { label: "Suggestions and rules", url: "using/suggestions.md" }
     - { label: "Assistant", url: "using/assistant.md" }
     - label: "Balances"
       url: "using/balances.md"
@@ -30,7 +24,6 @@
       url: "using/deposits.md"
       children:
         - { label: "Linking and splitting", url: "using/deposits-bookings.md" }
-    - { label: "Creating Excel", url: "using/export.md" }
     - label: "Reports"
       url: "using/reports.md"
       children:
@@ -38,6 +31,19 @@
         - { label: "Trend", url: "using/reports-trend.md" }
         - { label: "Net worth", url: "using/reports-wealth.md" }
         - { label: "Cash flow", url: "using/reports-cash-flow.md" }
+    - label: "Data"
+      url: "using/data.md"
+      children:
+        - label: "Importing"
+          url: "using/import.md"
+          children:
+            - { label: "Bank statements (PDF)", url: "using/import-statements.md" }
+            - { label: "Excel", url: "using/import-excel.md" }
+        - { label: "Creating Excel", url: "using/export.md" }
+        - label: "Categories and accounts"
+          url: "using/categories.md"
+          children:
+            - { label: "Suggestions and rules", url: "using/suggestions.md" }
 
 - title: Operating
   items:

@@ -40,6 +40,9 @@ The type decides how a booking counts in the reports. Savings/Investment counts 
 
 Accounts are managed in the **Manage accounts** dialog. Open it from **Transactions** or from **Balances**.
 
+![The Manage accounts dialog with accounts and bank accounts](../images/accounts.png){: .only-light loading="lazy"}
+![The Manage accounts dialog with accounts and bank accounts](../images/accounts-dark.png){: .only-dark loading="lazy"}
+
 The dialog uses these terms:
 
 - **Account**: the account that bookings belong to, such as a current account or a savings account.
