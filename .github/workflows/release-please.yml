@@ -34,6 +34,20 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
           token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Put the release notes on top of the GitHub release
+        if: steps.release.outputs.release_created == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag_name }}
+        run: |
+          notes="release-notes/${TAG#v}.md"
+          if [ ! -f "$notes" ]; then
+            echo "::warning::$notes is missing, the release keeps the changelog text only"
+            exit 0
+          fi
+          changes=$(gh release view "$TAG" --json body --jq .body)
+          printf '%s\n\n%s\n' "$(cat "$notes")" "$changes" > "$RUNNER_TEMP/release-body.md"
+          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/release-body.md"
 
   windows:
     needs: release

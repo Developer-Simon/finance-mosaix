@@ -97,7 +97,9 @@ flowchart LR
 ```
 {% endraw %}
 
-The reader and the parsers are in `packages/core/src/statements/`. The supported documents are the comdirect Finanzreport, the Trade Republic Kontoauszug, and the Scalable Capital Verrechnungskonto and Tagesgeld statements. The parsers share their text helpers in `parsers/text.ts`. A statement account has a `kind` that is `null` when the document does not show it; the user then chooses the kind in the accounts step. A PDF that is not a statement of a known bank is rejected with `unsupported`. The desktop smoke test uploads a generated PDF and expects exactly this answer, which also proves that the text layer of the packaged server can be read.
+The reader and the parsers are in `packages/core/src/statements/`. The supported documents are the comdirect Finanzreport, the Trade Republic Kontoauszug, and the Scalable Capital Verrechnungskonto and Tagesgeld statements. The parsers share their text helpers in `parsers/text.ts`. A statement account has a `kind` that is `null` when the document does not show it; the user then chooses the kind in the accounts step. A PDF that is neither a statement of a known bank nor a Raisin deposit confirmation is rejected with `unsupported`. The desktop smoke test uploads a generated PDF and expects exactly this answer, which also proves that the text layer of the packaged server can be read.
+
+The Raisin deposit confirmation is read by `parsers/raisin.ts`, next to the bank parsers. It is not in `PARSERS`. `readStatement` tries it before the bank parsers, and it returns a `DepositConfirmation` (bank, contract reference, principal, rate, months, start and maturity) instead of accounts. The confirmation parser has no balance check.
 
 ### Excel export
 
@@ -165,6 +167,7 @@ A bank is added in four places. The parser turns the text of its PDF into accoun
 - Accounts with their bank account (pairs): `packages/core/src/balances/accountPairs.ts`, with the rules in [Data model](data-model.md#accounts-with-one-bank-account).
 - Excel import: `packages/core/src/import/`. The backup and the commit are in `commit.ts`.
 - Excel export: `packages/core/src/export/`.
+- Deposits, savings accounts and interest: `packages/core/src/deposits/`. The routes are in `packages/server/src/routes/deposits.ts`.
 - Bank statements (PDF): `packages/core/src/statements/`, with the parsers in `parsers/`. The routes are in `packages/server/src/routes/statements.ts`.
 - Assistant: `packages/core/src/assistant/` and `packages/server/src/assistant/`, with the routes in `packages/server/src/routes/assistant*.ts`.
 - Reports: `packages/core/src/analytics/`.

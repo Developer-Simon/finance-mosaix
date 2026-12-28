@@ -79,9 +79,7 @@ The page shows these hints above the table:
 
 **Manage accounts** opens the account dialog. A bank account has an **IBAN**, an **Institution**, a **Type** (**Current account**, **Savings account** or **Clearing account**) and a **Ledger account**, the booking account it belongs to. Accounts can be archived with **Archive**.
 
-Every bank account can have an **Interest rate in % per year**. A current or clearing account with an interest rate also appears under **Savings & deposits**, with its whole balance. This fits accounts that combine several roles, such as the Trade Republic account. On these accounts, income counts as interest only if the statement or the booking text contains “Zins” or the word “interest”. Interest linked to a deposit is counted there and not again here.
-
-Interest counts from income and from saving/investment categories, where only credits count. A booking that is not detected can be assigned to an account by hand, and an interest booking can be marked as not interest. Both are possible from the row menu under **Bookings** and in the side panel of the savings account. In the account dialog, **Rate changes** store a rate with its start date; the side panel then lists the rates for the shown year and the following one. If the last three interest credits match a different rate than the recorded one (compared with the average balance, also allowing for withholding tax), the side panel asks whether to record it. The suggested value can be overwritten before recording.
+Every bank account can have an **Interest rate in % per year**, see [Accounts with interest](deposits.md#accounts-with-interest).
 
 Each bank account has a **Merge with …** menu in the account dialog. It offers every other bank account, except one that has an IBAN when the bank account also has one.
 

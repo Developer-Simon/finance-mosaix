@@ -4,7 +4,7 @@ title: "Data model"
 
 # Data model
 
-A book is one SQLite database in the file `books/<book id>.mosaix` inside the data directory. The schema is defined in `packages/core/src/db/schema/` as eight SQL migrations, and the diagram below shows their tables without the timestamp columns.
+A book is one SQLite database in the file `books/<book id>.mosaix` inside the data directory. The schema is defined in `packages/core/src/db/schema/` as fourteen SQL migrations, and the diagram below shows their tables without the timestamp columns.
 
 ## Tables
 
@@ -32,6 +32,13 @@ erDiagram
   TRANSACTIONS ||--o| IMPORT_SOURCES : "imported from"
   CATEGORIES ||--o{ CATEGORY_MAPPINGS : "mapped by"
   CATEGORIES |o--o{ SUGGESTION_RULES : "suggested by"
+  DEPOSITS ||--o{ DEPOSIT_STANDS : has
+  DEPOSITS ||--o{ DEPOSIT_LINKS : "linked by"
+  TRANSACTIONS ||--o{ DEPOSIT_LINKS : "linked to"
+  DEPOSITS ||--o{ DEPOSIT_ALIASES : "named in Excel as"
+  TRANSACTIONS |o--o| INTEREST_MARKS : "marked as interest"
+  BANK_ACCOUNTS |o--o{ INTEREST_MARKS : "interest of"
+  BANK_ACCOUNTS ||--o{ BANK_RATE_CHANGES : "rate changes"
   ACCOUNTS {
     integer id PK
     text name "unique, case insensitive"
@@ -72,6 +79,7 @@ erDiagram
     integer account_id FK "booking account, optional"
     integer sort_order
     integer archived "0 or 1"
+    integer rate_milli "interest rate in thousandths of a percent"
   }
   ACCOUNT_ALIASES {
     text source_name PK "former or merged name, case insensitive"
@@ -166,6 +174,55 @@ erDiagram
     text text "suggested booking text, optional"
     integer category_id FK "suggested category, optional"
   }
+  DEPOSITS {
+    integer id PK
+    text name "unique, case insensitive"
+    integer principal_cents "contract data are all set or all empty"
+    integer rate_milli "thousandths of a percent"
+    text start_date "YYYY-MM-DD"
+    integer term_months "0 means no end"
+    text interest_mode "end, compound or payout"
+    text closed_on "YYYY-MM-DD"
+    integer saving_cents "savings plan amount, set with saving_every"
+    integer saving_every "1, 3 or 12 months"
+    integer sort_order
+    text contract_ref "unique when set"
+  }
+  DEPOSIT_STANDS {
+    integer deposit_id PK, FK
+    text month PK "YYYY-MM"
+    integer amount_cents
+    text expression "the formula as typed, if any"
+    text source "manual or excel"
+    integer excel_cents "value last taken from an Excel import"
+    text excel_expression
+    text kind "interest or flow, NULL when calculated"
+  }
+  DEPOSIT_LINKS {
+    integer transaction_id PK, FK
+    integer deposit_id PK, FK
+    text role "open, interest or repayment"
+    integer amount_cents "NULL for the whole booking"
+  }
+  DEPOSIT_ALIASES {
+    text source_name PK "name in the Excel file, case insensitive"
+    integer deposit_id PK, FK
+  }
+  DEPOSIT_SUM_STANDS {
+    text source_name PK "name in the Excel file, case insensitive"
+    text month PK "YYYY-MM"
+    integer excel_cents
+    text excel_expression
+  }
+  INTEREST_MARKS {
+    integer transaction_id PK, FK
+    integer bank_account_id FK "NULL means explicitly no interest"
+  }
+  BANK_RATE_CHANGES {
+    integer bank_account_id PK, FK
+    text from_date PK "YYYY-MM-DD"
+    integer rate_milli
+  }
   META {
     text key PK
     text value
@@ -196,6 +253,11 @@ erDiagram
 - An import source describes one imported transaction. Its `(month, excel_nr)` pair is unique, so one Excel row maps to at most one transaction.
 - A category mapping connects a label from an Excel file to a category.
 - A suggestion rule has a `kind`: `exact` and `contains` match a search word, and `off` switches the suggestions for a counterparty off. Each kind has at most one rule per `normalized` key (`UNIQUE (kind, normalized)`). Deleting the category of a rule clears its `category_id` (`ON DELETE SET NULL`).
+- A deposit has at most one stored stand per month (`PRIMARY KEY (deposit_id, month)`). Deleting the deposit deletes its stands, links and aliases (`ON DELETE CASCADE`).
+- A booking can be linked to several deposits, and a deposit to several bookings. `deposit_links` has one row per pair, with the role `open`, `interest` or `repayment`. Deleting the booking deletes its links (`ON DELETE CASCADE`).
+- An Excel name can belong to several deposits, so `deposit_aliases` is keyed by the name and the deposit. `deposit_sum_stands` keeps the sum row of an Excel name per month. It has no foreign key.
+- A booking can be marked as the interest of one bank account (`interest_marks`). A `NULL` bank account marks the booking as explicitly not interest. Deleting the booking or the bank account deletes the mark (`ON DELETE CASCADE`).
+- Dated changes of the interest rate of a bank account are kept in `bank_rate_changes`. Deleting the bank account deletes them (`ON DELETE CASCADE`).
 
 ## Bank accounts and balances
 
@@ -238,9 +300,24 @@ An import runs in three steps. The session lives in memory on the server and not
 2. **Plan.** `planStatements` in `plan.ts` compares the accepted files with the book without writing anything. It proposes a bank account and a booking account for each IBAN, marks each line as new, already imported or a possible match of an existing booking (`match.ts`), finds the two sides of a transfer between the user's own accounts, and reports gaps between the statement and the booked balances per month.
 3. **Übernahme.** `commitStatements` in `commit.ts` writes the statements, the lines and the balance checks as one undo step, backs up the book first and then discards the session. Its `groups` are the combined rows of the review; each group is written as one booking with its lines. Rows the user has linked to an existing booking keep that booking, and rows marked as skipped stay in `statement_sources` with `skipped = 1`. When the open rows of an account and month cover the lines of one split booking exactly (a sell and a buy entered in one Excel row), the preview preselects them as skipped and names that booking.
 
+## Deposits
+
+A fixed-term deposit (`deposits`) is a deposit with a contract at a bank. Its contract data (principal, rate, start date, term and interest mode) are either all there or all missing. A deposit that is known only from an Excel file has none of them. A savings plan adds `saving_cents` and `saving_every`, which are either both set or both empty. A term of 0 months means that the deposit has no end.
+
+Only the stands that the user enters or an Excel import takes over are stored, in `deposit_stands`. Computed stands are never stored. `standAt` in `packages/core/src/deposits/calc.ts` works them out from the contract and the bookings, and it applies these rules in this order:
+
+1. From the month of the closing date on, the stand is 0. The closing date is the date of the earliest repayment link, or else `closed_on`.
+2. Before the month of the contract start, the stand is 0.
+3. A stored stand of the month (manual or Excel) is used.
+4. Otherwise the stand is carried forward from the contract and the bookings up to the month.
+
+`rate_milli` is kept in thousandths of a percent, so 2750 means 2.75 %. For a savings account, `bank_accounts.rate_milli` applies until the first entry in `bank_rate_changes`.
+
+In `deposit_links`, `amount_cents` is `NULL` when the whole booking belongs to the deposit. Otherwise it is the part of the booking that belongs to the deposit.
+
 ## Amounts
 
-Amounts are stored as whole cents in `INTEGER` columns (`amount_cents`, `total_cents`, `balance_checks.amount_cents`, `balance_checks.excel_cents`, `balance_checks.statement_cents`, `balance_checks.statement_decided_cents`, `opening_totals.amount_cents`, `opening_split.amount_cents`, `statements.opening_cents`, `statements.closing_cents` and `statement_sources.amount_cents`). Signed values are stored as they are, with no separate sign column.
+Amounts are stored as whole cents in `INTEGER` columns (`amount_cents`, `total_cents`, `balance_checks.amount_cents`, `balance_checks.excel_cents`, `balance_checks.statement_cents`, `balance_checks.statement_decided_cents`, `opening_totals.amount_cents`, `opening_split.amount_cents`, `statements.opening_cents`, `statements.closing_cents`, `statement_sources.amount_cents`, `deposits.principal_cents`, `deposits.saving_cents`, `deposit_stands.amount_cents`, `deposit_stands.excel_cents`, `deposit_links.amount_cents` and `deposit_sum_stands.excel_cents`). Signed values are stored as they are, with no separate sign column.
 
 When a user types an amount, the parser in `packages/core/src/money/` reads the input as an exact fraction (`Fraction`, with `BigInt` numerator and denominator), so that a formula such as `100/3` is evaluated without rounding errors along the way. Only the final result is rounded to cents, half away from zero. The formula as typed is kept in `expression`, so that the line can show it again. Amounts above `MAX_ABS_CENTS` (100 000 000 000 cents, one billion euros) are rejected.
 
@@ -258,6 +335,12 @@ The migrations are listed in order in `packages/core/src/db/migrations.ts`:
 | 6 | `006-account-aliases.ts` | Adds `account_aliases`, which maps former and merged account names to an account |
 | 7 | `007-suggestion-rules.ts` | Adds `suggestion_rules`: the fixed rules for suggestions (`exact` and `contains`) and the counterparties whose suggestions are switched off (`off`) |
 | 8 | `008-combined-sources.ts` | Adds `line_id` to `statement_sources`, which points to the transaction line of a statement line. The index on `transaction_id` is no longer unique, because a booking can have several statement lines |
+| 9 | `009-deposits.ts` | Adds `deposits` (fixed-term deposits with their contract data), `deposit_stands`, `deposit_links`, `deposit_aliases` and `bank_accounts.rate_milli` |
+| 10 | `010-deposit-stand-kind.ts` | Adds `deposit_stands.kind` (`interest` or `flow`), the classification of a change against the previous month. `NULL` means the stand is calculated from the contract and the bookings |
+| 11 | `011-deposit-saving.ts` | Adds `deposits.saving_cents` and `deposits.saving_every` for a savings plan. A term of 0 in `term_months` means no end |
+| 12 | `012-deposit-split.ts` | Lets an Excel name and a booking belong to several deposits. The primary keys of `deposit_aliases` and `deposit_links` change, `deposit_links.amount_cents` is added (`NULL` is the whole booking), and `deposit_sum_stands` is added |
+| 13 | `013-interest.ts` | Adds `interest_marks`, the bookings assigned by hand to the interest of a bank account, and `bank_rate_changes`, the dated changes of the interest rate |
+| 14 | `014-deposit-contract-ref.ts` | Adds `deposits.contract_ref`, which is unique when set. It keeps the same contract from being created twice |
 
 `migrate` applies every migration above the version stored in `meta.schema_version`. Each migration runs in its own SQL transaction, and the version is written in the same transaction. A book whose version is higher than the app knows is refused with `BookTooNewError`, so an older app never writes to a newer file. When an existing book needs a migration, the registry first copies the file into the book's backup directory.
 

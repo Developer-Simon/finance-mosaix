@@ -6,12 +6,18 @@ title: "Transactions"
 
 Bookings are entered and edited in a spreadsheet-style grid. The page shows one month at a time.
 
+![The list view of the Transactions page](../images/transactions.png){: .only-light loading="lazy"}
+![The list view of the Transactions page](../images/transactions-dark.png){: .only-dark loading="lazy"}
+
 ## Views
 
 The grid has two views, switched with the buttons **List** and **Monthly matrix**. The app remembers the view used last.
 
 - **List** shows one row per booking with date, account, text, category and amount.
 - **Monthly matrix** shows one row per booking and one column per category. A booking split over several categories fills several columns. The **Total** row sums each column.
+
+![The monthly matrix with one column per category](../images/transactions-matrix.png){: .only-light loading="lazy"}
+![The monthly matrix with one column per category](../images/transactions-matrix-dark.png){: .only-dark loading="lazy"}
 
 ## Months
 
@@ -33,6 +39,9 @@ The account of a booking is a booking account, see [Categories and accounts](cat
 
 ## Splitting a booking
 
+![The split area of a booking with its partial amounts](../images/transactions-split.png){: .only-light loading="lazy"}
+![The split area of a booking with its partial amounts](../images/transactions-split-dark.png){: .only-dark loading="lazy"}
+
 A split divides one booking into partial amounts, each with its own category. Open the split area of a booking, or press Ctrl/⌘+Shift+A on the current row.
 
 In the split area, the **Total amount** is set. Click **Add partial amount** to add a part and choose its category. The remainder shows what is still not assigned. Click **Apply** to save, or **Cancel split** to remove the split.
@@ -46,13 +55,21 @@ The result depends on the categories:
 - Bookings with the same category give one amount. It is written as a formula, for example `=4.10-1.08`.
 - Bookings with different categories give one partial amount per category.
 
-The date and the text come from the largest of the bookings, and the notes are joined. Combining is one undo step, so **Undo** reverts it.
+The date and the text come from the largest of the bookings, and the notes are joined. Combining is one undo step, so **Undo** reverts it. Links to a fixed-term deposit move to the new booking. When the bookings belong to different fixed-term deposits and mix incoming and outgoing amounts, or when their shares together would be larger than the new booking, the menu shows **Not for different fixed-term deposits** as the reason. See [Linking and splitting](deposits-bookings.md).
 
 **Separate** appears only for a booking that was made from at least two statement transactions. It creates one booking for each transaction. **Separate** is blocked when the amounts or the month no longer match the transactions, or when the booking is linked with Excel or a counter-booking. A booking entered by hand can only be separated again with **Undo**.
 
 ## Counter-bookings
 
 A partial amount can be linked to a partial of a booking imported from Excel, which is a counter-booking. Click **link …** on a partial and search with **Search counter-booking**. The linked partial takes the opposite amount of its counter-booking, so the two always match. Only partials with the same category can be linked, and links cannot be chained. **Remove link** breaks the link again.
+
+## Assigning interest
+
+The row menu has the entry **Assign interest …**. It decides whether a booking counts as interest of an account:
+
+- **Detect automatically** applies the automatic detection to the booking again.
+- **Not interest** marks the booking as not interest.
+- **Interest: {name}** counts the booking as interest of the account with that name.
 
 ## Undo and redo
 

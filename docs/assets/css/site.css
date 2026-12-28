@@ -321,6 +321,7 @@ dialog.lightbox::backdrop { background: rgba(0, 0, 0, .82); }
 .hero__lead { margin: 0 0 1.2rem; color: var(--text-2); }
 .hero__actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .btn { display: inline-block; padding: .5rem 1rem; border-radius: var(--radius-sm); font-weight: 700; text-decoration: none; }
+.btn__icon { width: 1.1em; height: 1.1em; margin-right: .3em; vertical-align: -.18em; }
 .btn--primary { background: var(--accent); color: var(--accent-ink); }
 .btn--ghost { border: 1px solid var(--line-strong); color: var(--text); }
 .hero a.btn:hover { text-decoration: none; filter: brightness(1.08); }

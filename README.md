@@ -28,6 +28,7 @@ A budget in Excel is quick to type into and yours to keep. Comparing months, spl
 - **Bring existing ledgers along.** Import Excel workbooks and review the changes before they are applied.
 - **Import bank statements.** Read PDF statements of comdirect, Trade Republic and Scalable Capital, and review the bookings before they are applied.
 - **Check the balances.** Compare the bank balance of each month with the bookings.
+- **Track fixed-term deposits.** Fixed-term deposits and savings accounts with their interest. Raisin deposit confirmations are read during the PDF import.
 - **Take it back out.** Create a yearly Excel ledger with formulas and a monthly overview.
 - **See where the money goes.** Overview, trend and cash flow, including what was taken from reserves.
 - **Optional assistant.** A chat agent that is connected by hand can suggest categories and booking texts. It is off by default.
@@ -37,8 +38,9 @@ The app is available in English and German.
 
 ## Installation
 
-- **Linux (Flatpak):** see [Installing on Linux](https://developer-simon.github.io/finance-mosaix/using/installation-linux.html), with updates through `flatpak update`.
+- **Linux (Flatpak):** see [Installing on Linux](https://developer-simon.github.io/finance-mosaix/using/installation.html#linux), with updates through `flatpak update`.
 - **Windows:** the installer from the [latest release](https://github.com/Developer-Simon/finance-mosaix/releases/latest). It is not signed yet, so SmartScreen shows a warning.
+- **macOS:** no package is published. Build from source, untested: see [Build on macOS](https://developer-simon.github.io/finance-mosaix/developing/setup.html#build-on-macos).
 
 ## Documentation
 

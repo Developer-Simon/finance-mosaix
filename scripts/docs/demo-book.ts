@@ -7,8 +7,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  applySplit, balanceReport, BookRegistry, createAccount, createBankAccount, createTransaction, DEFAULT_ACCOUNT,
-  LedgerHistory, listAccounts, listCategories, setBalance, updateAccount, updateCategory, type Db,
+  applySplit, balanceReport, BookRegistry, createAccount, createBankAccount, createDeposit, createTransaction, DEFAULT_ACCOUNT,
+  LedgerHistory, linkBooking, listAccounts, listCategories, nextDepositId, setBalance, updateAccount, updateCategory, type Db,
 } from '@mosaix/core';
 import { formatCents } from '@mosaix/core/money';
 import { createSuggestionRule } from '@mosaix/core/suggestions';
@@ -154,6 +154,19 @@ function buildHousehold(db: Db): void {
     });
   }
 
+  // Interest credited on savings each quarter, and a Northbank interest payment on checking.
+  for (const [date, cents] of [['2026-03-31', 2900], ['2026-06-30', 3650], ['2026-09-30', 4400], ['2026-12-31', 5150]] as const) {
+    createTransaction(db, {
+      date, accountId: savings, text: 'Interest', lines: [{ categoryId: cat('Income/Other income'), amountCents: cents }],
+    });
+  }
+  const northbankInterest = createTransaction(db, {
+    date: '2026-09-02', accountId: checking, text: 'Northbank interest', lines: [{ categoryId: cat('Income/Other income'), amountCents: 30000 }],
+  });
+  createTransaction(db, {
+    date: '2026-12-16', accountId: checking, text: 'Repayment City Savings', lines: [{ categoryId: cat('Investment/Long-Pos'), amountCents: 205000 }],
+  });
+
   // Bank accounts with balances. January is the opening split; from February on the stands equal the
   // booked balances, except Checking from June on, which is 12,40 EUR lower: a visible difference.
   const checkingBank = createBankAccount(db, {
@@ -161,6 +174,7 @@ function buildHousehold(db: Db): void {
   });
   const savingsBank = createBankAccount(db, {
     name: 'Savings', iban: 'DE62370400440532013001', institution: 'comdirect', kind: 'savings', accountId: savings,
+    rateMilli: 2000,
   });
   const history = new LedgerHistory(db);
   setBalance(db, history, checkingBank.id, '2026-01', formatCents(600000));
@@ -186,6 +200,29 @@ function buildHousehold(db: Db): void {
     name: 'Fixed-term deposit',
     terms: { principalCents: 800000, rateMilli: 2600, start: '2025-07-01', months: 36, mode: 'compound' },
     closedOn: null,
+  }]);
+
+  // Invented fixed-term deposits for the deposit pictures, created after the one above.
+  const northbank = createDeposit(db, history, {
+    name: 'Northbank 36 months',
+    terms: { principalCents: 1000000, rateMilli: 3000, start: '2025-09-01', months: 36, mode: 'payout' },
+  });
+  linkBooking(db, history, northbank, northbankInterest.id, 'interest');
+  createDeposit(db, history, {
+    name: 'City Savings 12 months',
+    terms: { principalCents: 200000, rateMilli: 2500, start: '2025-12-15', months: 12, mode: 'end' },
+  });
+  createDeposit(db, history, {
+    name: 'Building savings plan',
+    terms: {
+      principalCents: 0, rateMilli: 1000, start: '2025-01-01', months: 0, mode: 'compound',
+      saving: { cents: 10000, everyMonths: 1 },
+    },
+  });
+  const portal = nextDepositId(db);
+  history.apply([{ type: 'saveDeposit', depositId: portal, name: 'Deposit portal', terms: null, closedOn: null }]);
+  history.apply([{
+    type: 'setDepositStand', depositId: portal, month: '2025-12', value: { cents: 3500000, expression: null }, source: 'manual',
   }]);
 
   createSuggestionRule(db, {

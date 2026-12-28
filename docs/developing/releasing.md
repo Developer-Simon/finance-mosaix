@@ -43,15 +43,19 @@ Start `release-please.yml` by hand with the `dry_run` input set to true. The `wi
 
 ## Publishing the site
 
+Each release has a short text in `release-notes/<version>.md`, written before the release pull request is merged. The `release` job puts it on top of the GitHub release, and the [Releases](../using/releases.md) page shows the one of the current version. Without the file, both fall back to the list of changes.
+
+The documentation builds its Windows download button, the Releases page and the [Release history](../using/release-history.md) from `CHANGELOG.md` (`docs/_plugins/releases.rb`). The button expects the installer name set by `artifactName` in `apps/desktop/electron-builder.yml`, so change both together.
+
 The `publish` job calls `.github/workflows/pages.yml` after a release. The app input is `beta` when the tag contains a hyphen, and `stable` otherwise. `pages.yml` also runs on pushes to `master` that touch `docs/`, `pages/`, `scripts/docs/`, the shared `tokens.css`, `flatpak/`, or the workflow itself, and on manual runs. Its concurrency group `pages` queues deployments and does not cancel a running one.
 
 The job `site` builds one GitHub Pages site with three parts:
 
 - the documentation, built with Jekyll;
 - the Flatpak repo under `/repo/`, mirrored from the published Pages site and updated when `app` is `stable` or `beta`;
-- the [Linux install page](../using/installation-linux.md), which is part of the documentation.
+- the [Linux install instructions](../using/installation.md#linux), which is part of the documentation.
 
-`pages/build-site.sh` builds this site into `site/`. Without `--app`, it builds no app and only mirrors the published Flatpak repo. With `--app stable` or `--app beta`, it also builds the app into the repo through `flatpak/publish-repo.sh`, and writes the `.flatpakref` files and the `.flatpakrepo` file for each branch that exists. The Linux install page shows the download links only for branches that exist.
+`pages/build-site.sh` builds this site into `site/`. Without `--app`, it builds no app and only mirrors the published Flatpak repo. With `--app stable` or `--app beta`, it also builds the app into the repo through `flatpak/publish-repo.sh`, and writes the `.flatpakref` files and the `.flatpakrepo` file for each branch that exists. The documentation shows the download links only for branches that exist.
 
 The signing key is read from the repository secret `FLATPAK_REPO_GPG_KEY` and imported into a temporary GnuPG home. The key setup is described in `flatpak/README.md`.
 

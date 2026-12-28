@@ -135,6 +135,11 @@ async function main() {
   await goTo(page, 'Transactions');
   await page.waitForSelector('.ledger-body');
   await shot(app, 'transactions');
+  await page.locator('button', { hasText: 'Manage accounts' }).click({ force: true });
+  await page.getByRole('dialog').waitFor();
+  await shot(app, 'accounts');
+  await page.keyboard.press('Escape');
+  await page.locator('.modal-scrim').waitFor({ state: 'detached' });
   await page.locator('.ledger-seg button', { hasText: 'Monthly matrix' }).click({ force: true });
   await shot(app, 'transactions-matrix');
   await page.locator('.ledger-seg button', { hasText: 'List' }).click({ force: true });
@@ -175,6 +180,54 @@ async function main() {
   await goTo(page, 'Balances');
   await page.waitForSelector('.balances-table');
   await shot(app, 'balances');
+
+  // Savings & deposits: the hero, one deposit sheet, then the split dialog of the portal deposit.
+  await goTo(page, 'Savings & deposits');
+  await page.waitForSelector('.dep-hero');
+  await shot(app, 'deposits');
+  await page.locator('.dep-row', { hasText: 'City Savings 12 months' }).click({ force: true });
+  await page.waitForSelector('.dep-sheet.on');
+  await shot(app, 'deposits-sheet');
+  await page.locator('.dep-sheet.on .dep-sheet-close').click({ force: true });
+
+  await page.locator('.dep-row', { hasText: 'Deposit portal' }).click({ force: true });
+  await page.locator('.dep-sheet.on button', { hasText: 'Split …' }).click({ force: true });
+  const contract = page.getByRole('group', { name: 'Contract 2' });
+  await contract.getByLabel('Name', { exact: true }).fill('Portal bank 24 months');
+  await contract.getByLabel(/^(Amount in €|Starting capital)$/).fill('20000');
+  await contract.getByLabel('Interest rate in % per year').fill('2.6');
+  await contract.getByLabel('Start', { exact: true }).fill('2025-12-01');
+  await contract.getByLabel(/^Term in months/).fill('24');
+  await page.waitForSelector('.dep-split-total');
+  await shot(app, 'deposits-split');
+  await page.locator('.dep-dialog button', { hasText: 'Cancel' }).click({ force: true });
+  await page.locator('.dep-sheet.on .dep-sheet-close').click({ force: true });
+
+  // Raisin confirmations: two PDFs reviewed, not imported. Another menu item afterwards.
+  const raisin = path.join(root, 'packages/core/test/fixtures/statements/raisin');
+  await goTo(page, 'Import');
+  await page.locator('.import-hub').waitFor();
+  await shot(app, 'import');
+  await page.locator('.import-hub input[type=file]').setInputFiles([
+    path.join(raisin, 'einlage-60-ok.pdf'),
+    path.join(raisin, 'einlage-12-ok.pdf'),
+  ]);
+  await clickNext(page);
+  await page.waitForSelector('.confirmation-review');
+  const bankCard = page.locator('.confirmation-card', { hasText: 'Beispiel Bank' });
+  await bankCard.locator('button[aria-haspopup="listbox"]').first().click({ force: true });
+  // The deposit is listed twice, under "Complete an existing one" and under "Part of"; the last one is "Part of".
+  await bankCard.getByRole('option', { name: 'Deposit portal' }).last().click({ force: true });
+  await bankCard.getByLabel('Name', { exact: true }).fill('Beispiel Bank 60 months');
+  await bankCard.locator('button[aria-haspopup="listbox"][aria-label^="Interest:"]').click({ force: true });
+  await bankCard.getByRole('option', { name: 'at the end of the term', exact: true }).click({ force: true });
+  const newCard = page.locator('.confirmation-card', { hasText: 'Muster Bank' });
+  await newCard.locator('button[aria-haspopup="listbox"]').first().click({ force: true });
+  await newCard.getByRole('option', { name: 'New deposit', exact: true }).click({ force: true });
+  await newCard.getByLabel('Name', { exact: true }).fill('Muster Bank 12 months');
+  await shot(app, 'confirmations-review');
+  await goTo(page, 'Balances');
+  await page.waitForSelector('.balances-table');
 
   const statements = path.join(root, 'packages/core/test/fixtures/statements');
   await goTo(page, 'Import');
