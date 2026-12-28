@@ -6,18 +6,17 @@
 - title: Getting started
   items:
     - { label: "What is Finance mosaix?", url: "index.md" }
-
-- title: Using
-  items:
     - label: "Installing and updating"
       url: "using/installation.md"
       children:
         - { label: "Flatpak details", url: "using/installation-linux.md" }
         - { label: "Windows details", url: "using/installation-windows.md" }
-        - { label: "Releases", url: "using/releases.md" }
+    - { label: "Releases", url: "using/releases.md" }
+
+- title: Using
+  items:
     - { label: "First book", url: "using/first-book.md" }
     - { label: "Transactions", url: "using/transactions.md" }
-    - { label: "Assistant", url: "using/assistant.md" }
     - label: "Balances"
       url: "using/balances.md"
     - label: "Savings & deposits"
@@ -44,6 +43,7 @@
           url: "using/categories.md"
           children:
             - { label: "Suggestions and rules", url: "using/suggestions.md" }
+    - { label: "Assistant", url: "using/assistant.md" }
 
 - title: Operating
   items:
