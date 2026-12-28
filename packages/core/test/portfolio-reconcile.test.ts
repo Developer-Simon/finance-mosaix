@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import {
-  reconcilePortfolio, type EvidenceBooking, type OpeningMove, type PortfolioAction, type PositionInput, type PositionPlan, type QuantityRow,
+  actionOf, reconcilePortfolio, type EvidenceBooking, type OpeningMove, type PortfolioAction, type PositionInput, type PositionPlan, type QuantityRow,
 } from '../src/import/portfolioReconcile';
 import type { ParsedPosition } from '../src/import/types';
 import { holdingAt } from '../src/portfolio/calc';
-import type { MonthPrice, SecurityData } from '../src/portfolio/types';
+import type { ExcelMark, MonthPrice, SecurityData } from '../src/portfolio/types';
 
 const S = 100_000_000;
 type Book = Record<string, SecurityData>;
@@ -27,8 +27,9 @@ function run(book: Book, sheets: Sheets, decide: Decide = () => undefined, booki
     entries: new Map(blocks.filter((m) => sheets[m]![name]).map((m) => [m, sheets[m]![name]!])),
   }));
   const bookStart = Object.values(book).flatMap((d) => d.trades.map((t) => t.date.slice(0, 7))).sort()[0] ?? null;
+  const seen = [...new Set(Object.values(book).flatMap((d) => d.marks.filter((m) => m.kind === 'seen').map((m) => m.month)))];
   const decisions: Record<string, PortfolioAction> = {};
-  const plan = (): PositionPlan[] => reconcilePortfolio({ positions, blocks, bookStart, bookings, decisions });
+  const plan = (): PositionPlan[] => reconcilePortfolio({ positions, blocks, bookStart, seen, bookings, decisions });
   let plans = plan();
   // Entscheidungen können neue Zeilen auslösen, deshalb mehrere Durchgänge.
   for (let i = 0; i < 3; i++) {
@@ -45,6 +46,7 @@ function run(book: Book, sheets: Sheets, decide: Decide = () => undefined, booki
     if (!old && p.trades.length === 0) continue;
     const data: SecurityData = old
       ?? { security: { id: 1, name: p.id, isin: null, symbol: null, excelCode: null, sortOrder: 1 }, trades: [], prices: [], marks: [] };
+    const firstId = id + 1;
     const trades = [
       ...data.trades.filter((t) => !p.removeTradeIds.includes(t.id)),
       ...p.trades.map(({ booking: _booking, ...t }) => ({ ...t, id: ++id, securityId: 1, transactionId: null })),
@@ -56,7 +58,15 @@ function run(book: Book, sheets: Sheets, decide: Decide = () => undefined, booki
         ...stored, value: w.value === null ? stored.value : { micro: w.value, expression: null }, excel: { micro: w.excel, expression: null },
       });
     }
-    const marks = [...data.marks.filter((m) => !p.marks.some((x) => x.month === m.month && x.kind === m.kind)), ...p.marks];
+    // Wie beim Schreiben: Eine ergänzte Zeile löscht ihre Marke, ein gelöschter Vorgang den Verweis.
+    const added = p.quantities.filter((r) => r.note !== 'bridge' && r.note !== 'maybe_sold' && ![null, 'leave'].includes(actionOf(r, decisions)))
+      .map((r): ExcelMark => ({ month: r.month, kind: r.to === 0 && r.side === 'sell' ? 'sold' : 'quantity', quantity: 0 }));
+    const fresh = [...p.marks, ...p.bridges.map((b): ExcelMark => ({ month: b.month, kind: b.kind, quantity: b.quantity, tradeId: b.trade === null ? b.keep : firstId + b.trade }))];
+    const marks = [
+      ...data.marks.filter((m) => ![...added, ...fresh].some((x) => x.month === m.month && x.kind === m.kind))
+        .map((m) => (p.removeTradeIds.includes(m.tradeId ?? -1) ? { ...m, tradeId: null } : m)),
+      ...fresh,
+    ];
     next[p.id] = { ...data, trades, prices: [...prices.values()], marks };
   }
   return { plans, book: next };
@@ -219,3 +229,122 @@ test('random histories: either order, second import and leaving everything', () 
     for (const name of names) for (const m of months.slice(4)) assert.equal(held(left, name, m), held(late, name, m), `${round} ${name} ${m}`);
   }
 });
+
+const months3 = ['2024-10', '2024-11', '2024-12', '2025-01', '2025-02', '2025-03', '2025-11', '2025-12', '2026-01', '2026-02', '2026-03'];
+const yearOf = (file: Sheets, year: string): Sheets => Object.fromEntries(Object.entries(file).filter(([m]) => m.startsWith(year)));
+const flat = (shares: (month: string) => { A: number; B?: number }): Sheets =>
+  Object.fromEntries(months3.map((m) => [m, Object.fromEntries(Object.entries(shares(m)).map(([name, n]) => [name, pos(n, 100)]))]));
+const pick = (file: Sheets, years: string[], decide: Decide = addAll): Book => years.reduce((book, y) => run(book, yearOf(file, y), decide).book, {} as Book);
+const orders = [['2024', '2025', '2026'], ['2024', '2026', '2025'], ['2025', '2024', '2026'], ['2025', '2026', '2024'], ['2026', '2024', '2025'], ['2026', '2025', '2024']];
+
+test('an older file joins at the opening of the security, not at the start of the book', () => {
+  const file = flat((m) => (m < '2025' ? { A: 10 } : { A: 10, B: 10 }));
+  const book = pick(file, ['2026', '2024', '2025']);
+  for (const m of ['2025-01', '2026-01', '2026-03']) assert.equal(held(book, 'B', m), 10);
+
+  // Anfang behalten: Dieselbe Frage kommt beim zweiten Import wieder, ohne neue Käufe.
+  const known = pick(file, ['2026']);
+  known.B!.trades[0]!.amountCents = 1_000_00;
+  const keep: Decide = (row) => (isRow(row) ? addAll(row) : 'keep');
+  const kept = run(known, yearOf(file, '2025'), keep).book;
+  const again = run(kept, yearOf(file, '2025'), keep);
+  assert.ok(only(again.plans, 'B')[0]!.openingMove);
+  quiet(again.plans);
+  assert.equal(held(again.book, 'B', '2026-01'), 10);
+});
+
+test('the bridge gives way when a third file explains the difference', () => {
+  const file = flat((m) => ({ A: m < '2025-03' ? 10 : 15 }));
+  const two = pick(file, ['2026', '2024']);
+  assert.deepEqual(two.A!.trades.map((t) => [t.kind, t.date]), [['open', '2024-10-01'], ['buy', '2026-01-01']]);
+  const three = run(two, yearOf(file, '2025'), addAll).book;
+  assert.deepEqual(three.A!.trades.map((t) => [t.kind, t.date]), [['open', '2024-10-01'], ['buy', '2025-03-31']]);
+  assert.equal(held(three, 'A', '2026-01'), 15);
+});
+
+test('the bridge gives way when a left difference is added later', () => {
+  const file = flat((m) => ({ A: m < '2025-03' ? 10 : 15 }));
+  const left = run(pick(file, ['2026']), yearOf(file, '2025'), leaveAll).book;
+  assert.deepEqual([held(left, 'A', '2025-03'), held(left, 'A', '2026-01')], [10, 15]);
+  const added = run(left, yearOf(file, '2025'), (row) => (isRow(row) && row.note === 'left' ? 'estimate' : undefined)).book;
+  assert.deepEqual([held(added, 'A', '2025-03'), held(added, 'A', '2026-01')], [15, 15]);
+  assert.equal(added.A!.trades.length, 2);
+});
+
+test('a bridge changed by hand stays, the later holdings too', () => {
+  const file = flat((m) => ({ A: m < '2025-03' ? 10 : 15 }));
+  const book = pick(file, ['2026', '2024']);
+  const bridge = book.A!.trades.find((t) => t.kind === 'buy')!;
+  Object.assign(bridge, { source: 'manual', estimated: false, amountCents: 1_234_56 });
+  const next = run(book, yearOf(file, '2025'), addAll).book;
+  assert.deepEqual(next.A!.trades.find((t) => t.id === bridge.id), bridge);
+  assert.deepEqual([held(next, 'A', '2025-12'), held(next, 'A', '2026-01')], [15, 15]);
+});
+
+test('random histories: three files in any order', () => {
+  let seed = 1;
+  const random = (): number => { seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648; return seed / 2_147_483_648; };
+  const names = ['A', 'B', 'C'];
+  const history = (): Sheets => {
+    const file: Sheets = Object.fromEntries(months3.map((m) => [m, {}]));
+    for (const name of names) {
+      let shares = random() < 0.6 ? 1 + Math.floor(random() * 9) : 0;
+      let before: number | null = null;
+      for (const month of months3) {
+        const x = random();
+        if (shares === 0) shares = x < 0.25 ? 1 + Math.floor(random() * 9) : 0;
+        else if (x < 0.15) shares = 0;
+        else if (x < 0.4) shares += 1 + Math.floor(random() * 3);
+        else if (x < 0.5 && shares > 1) shares -= 1;
+        const euro = 50 + Math.floor(random() * 100);
+        if (shares > 0) file[month]![name] = pos(shares, euro, before);
+        before = shares > 0 ? euro : null;
+      }
+    }
+    return file;
+  };
+  const totals = (book: Book): number[][] => names.map((name) => months3.map((m) => held(book, name, m)));
+  for (let round = 0; round < 200; round++) {
+    seed = round * 7919 + 1;
+    const file = history();
+    // Jedes Blatt nennt mindestens ein Wertpapier, sonst wäre es ein leeres Depot.
+    for (const m of months3) file[m]!.Z = pos(1, 10);
+    const expected = totals(run({}, file, addAll).book);
+    for (const order of orders) {
+      const book = pick(file, order);
+      assert.deepEqual(totals(book), expected, `${round} ${order}`);
+      for (const year of [...order, '20']) quiet2(run(book, yearOf(file, year), addAll).plans, `${round} ${order} again ${year}`);
+    }
+    // Beliebige Entscheidungen, nachgetragenes Invest und geänderte Wahl.
+    const order = orders[round % 6]!;
+    let book: Book = {};
+    for (const year of [...order, ...order]) {
+      const salt = Math.floor(random() * 1000);
+      const pickOne = (key: string): number => [...key].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, salt);
+      const decide: Decide = (row) => (!isRow(row) ? (pickOne(row.key) % 2 ? 'keep' : 'reset')
+        : row.note === 'bridge' || row.note === 'maybe_sold' ? undefined : pickOne(row.key) % 2 || !row.allowed.includes('estimate') ? 'leave' : 'estimate');
+      // „left“ ist schon entschieden: Die Sammelaktionen fassen die Zeile nicht noch einmal an.
+      const repeat: Decide = (row) => (isRow(row) && row.note === 'left' ? undefined : decide(row));
+      const openings = names.map((name) => book[name]?.trades.find((t) => t.kind === 'open')?.date.slice(0, 7));
+      const before = totals(book);
+      const { plans, book: next } = run(book, yearOf(file, year), decide);
+      if (plans.some((p) => p.problem !== null)) continue;
+      const after = totals(next);
+      names.forEach((name, i) => months3.forEach((m, j) => {
+        if (openings[i] !== undefined && m >= openings[i]! && `${year}-12` < openings[i]!) assert.equal(after[i]![j], before[i]![j], `${round} ${order} ${year} ${name} ${m}`);
+      }));
+      const same = run(next, yearOf(file, year), repeat);
+      assert.deepEqual(same.plans.flatMap((p) => [...p.trades, ...p.removeTradeIds]), [], `${round} ${order} ${year} trades`);
+      const asked = run(next, yearOf(file, year), (row) => (isRow(row) ? undefined : decide(row)));
+      // Eine gelassene neue Position legt nichts an und kommt laut Spec wieder.
+      assert.deepEqual(openRows(asked.plans.filter((p) => next[p.id])), [], `${round} ${order} ${year} rows`);
+      book = next;
+      const opening = names.map((name) => book[name]?.trades.find((t) => t.kind === 'open')).find((t) => t !== undefined);
+      if (opening && random() < 0.3) opening.amountCents = 100_00;
+    }
+  }
+}, 60_000);
+
+function quiet2(plans: PositionPlan[], message: string): void {
+  assert.deepEqual([openRows(plans), plans.flatMap((p) => p.trades), plans.flatMap((p) => p.removeTradeIds)], [[], [], []], message);
+}

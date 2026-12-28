@@ -335,3 +335,77 @@ test('two long names with codes keep their codes within 60 characters and import
   commit(sheets);
   expect(listSecurities(db)).toHaveLength(2);
 });
+
+const year = (y: string, shares: (month: number) => number): ParsedSheet[] =>
+  [1, 2, 3, 12].map((m) => sheet(`${y}-${String(m).padStart(2, '0')}`, [{ ...pos('Fonds A', null, shares(m), 100_000_000), previousMicro: 100_000_000 }]));
+/** Import mit „Alle ergänzen“. */
+const commitAll = (sheets: ParsedSheet[]) => {
+  const rows = preview(sheets).positions.flatMap((p) => p.quantities).filter((r) => r.defaultAction === null);
+  return commit(sheets, { portfolioDecisions: Object.fromEntries(rows.map((r) => [r.key, 'estimate' as const])) });
+};
+const fonds = () => listSecurities(db)[0]!;
+const heldAt = (month: string) => holdingAt(fonds().trades, fonds().prices, month).quantity / S;
+
+test('a third file replaces the bridge, undo and redo bring both states back', () => {
+  commitAll(year('2026', () => 15));
+  commitAll(year('2024', () => 10));
+  const before = fonds();
+  const bridge = before.trades.find((t) => t.kind === 'buy')!;
+  expect(before.marks).toContainEqual({ month: '2026-01', kind: 'bridge', quantity: 15 * S, tradeId: bridge.id });
+
+  commitAll(year('2025', (m) => (m < 3 ? 10 : 15)));
+  const after = fonds();
+  expect(after.trades.map((t) => [t.kind, t.date])).toEqual([['open', '2024-01-01'], ['buy', '2025-03-31']]);
+  expect([heldAt('2025-02'), heldAt('2025-12'), heldAt('2026-01')]).toEqual([10, 15, 15]);
+  history.undo();
+  expect(fonds()).toEqual(before);
+  history.redo();
+  expect(fonds()).toEqual(after);
+  for (const y of ['2024', '2025', '2026']) {
+    const review = preview(year(y, (m) => (y === '2024' || (y === '2025' && m < 3) ? 10 : 15)));
+    expect([review.trades, review.prices, review.positions.flatMap((p) => p.quantities)]).toEqual([0, 0, []]);
+  }
+});
+
+test('a gap between two files closes later without doubling the change', () => {
+  commitAll(year('2024', () => 10));
+  commitAll(year('2026', () => 15));
+  expect(fonds().trades).toHaveLength(2);
+  commitAll(year('2025', (m) => (m < 3 ? 10 : 15)));
+  expect([fonds().trades.length, heldAt('2025-03'), heldAt('2026-01'), heldAt('2026-12')]).toEqual([2, 15, 15, 15]);
+});
+
+test('a bridge saved or deleted by hand is never touched again', () => {
+  commitAll(year('2026', () => 15));
+  commitAll(year('2024', () => 10));
+  const bridge = fonds().trades.find((t) => t.kind === 'buy')!;
+  const { id, ...input } = bridge;
+  history.apply([{ type: 'saveTrade', tradeId: id, trade: { ...input, amountCents: 1_234_56 } }]);
+  expect(fonds().marks.find((m) => m.kind === 'bridge')).toMatchObject({ tradeId: null });
+  commitAll(year('2025', (m) => (m < 3 ? 10 : 15)));
+  expect(fonds().trades.find((t) => t.id === id)).toMatchObject({ amountCents: 1_234_56, date: '2026-01-01' });
+  expect(heldAt('2026-01')).toBe(15);
+  history.undo();
+  history.undo();
+  expect(fonds().marks.find((m) => m.kind === 'bridge')).toMatchObject({ tradeId: id });
+
+  history.apply([{ type: 'deleteTrade', tradeId: id }]);
+  expect(fonds().marks.find((m) => m.kind === 'bridge')).toMatchObject({ tradeId: null });
+  commitAll(year('2024', () => 10));
+  expect(heldAt('2026-01')).toBe(10);
+});
+
+test('a merge keeps the bridge with its trade', () => {
+  commitAll(year('2026', () => 15));
+  commitAll(year('2024', () => 10));
+  const from = fonds().security.id;
+  const bridge = fonds().trades.find((t) => t.kind === 'buy')!;
+  history.apply([security(from + 1, 'Fonds Ziel'), { type: 'setExcelMark', securityId: from + 1, month: '2026-01', kind: 'bridge', quantity: 0 }]);
+  history.apply([{ type: 'mergeSecurity', fromId: from, intoId: from + 1 }]);
+  expect(getSecurity(db, from + 1).marks.find((m) => m.kind === 'bridge')).toMatchObject({ month: '2026-01', tradeId: bridge.id });
+  commitAll(year('2025', (m) => (m < 3 ? 10 : 15)));
+  expect([heldAt('2025-03'), heldAt('2026-01')]).toEqual([15, 15]);
+  history.undo();
+  history.undo();
+  expect(getSecurity(db, from).marks.find((m) => m.kind === 'bridge')).toMatchObject({ tradeId: bridge.id });
+});

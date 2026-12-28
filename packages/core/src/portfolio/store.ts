@@ -52,7 +52,8 @@ const tradesOf = (db: Db, securityId: number): Trade[] =>
 
 function loadSecurity(db: Db, row: SecurityRow): SecurityData {
   const prices = db.prepare('SELECT * FROM security_prices WHERE security_id = ? ORDER BY month').all(row.id) as PriceRow[];
-  const marks = db.prepare('SELECT month, kind, quantity FROM security_excel_marks WHERE security_id = ? ORDER BY month, kind').all(row.id) as ExcelMark[];
+  const marks = (db.prepare('SELECT month, kind, quantity, trade_id AS tradeId FROM security_excel_marks WHERE security_id = ? ORDER BY month, kind')
+    .all(row.id) as ExcelMark[]).map(({ tradeId, ...mark }): ExcelMark => (mark.kind === 'bridge' || mark.kind === 'loose' ? { ...mark, tradeId } : mark));
   return { security: toSecurity(row), trades: tradesOf(db, row.id), prices: prices.map(toPrice), marks };
 }
 
@@ -241,6 +242,10 @@ function mergeSecurity(db: Db, op: Extract<PortfolioOp, { type: 'mergeSecurity' 
   db.prepare('UPDATE trades SET security_id = ? WHERE security_id = ?').run(into.id, from.id);
   db.prepare('UPDATE OR IGNORE security_prices SET security_id = ? WHERE security_id = ?').run(into.id, from.id);
   db.prepare('UPDATE security_aliases SET security_id = ? WHERE security_id = ?').run(into.id, from.id);
+  // Haben beide im selben Monat einen festen Bestand, bleibt ein vorhandener Ausgleich verknüpft.
+  db.prepare(`UPDATE security_excel_marks AS m SET trade_id =
+                (SELECT f.trade_id FROM security_excel_marks f WHERE f.security_id = ? AND f.month = m.month AND f.kind = 'bridge')
+              WHERE m.security_id = ? AND m.kind = 'bridge' AND m.trade_id IS NULL`).run(from.id, into.id);
   db.prepare('UPDATE OR IGNORE security_excel_marks SET security_id = ? WHERE security_id = ?').run(into.id, from.id);
   db.prepare('DELETE FROM securities WHERE id = ?').run(from.id);
   db.prepare('UPDATE securities SET isin = ?, symbol = ?, excel_code = ? WHERE id = ?')
@@ -307,9 +312,9 @@ function setExcelMark(db: Db, op: Extract<PortfolioOp, { type: 'setExcelMark' }>
     db.prepare('DELETE FROM security_excel_marks WHERE security_id = ? AND month = ? AND kind = ?').run(op.securityId, op.month, op.kind);
     return;
   }
-  if (!inRange(op.quantity, 1, MAX_QUANTITY)) throw new InvalidTradeError('The quantity is invalid.');
-  db.prepare('INSERT OR REPLACE INTO security_excel_marks (security_id, month, kind, quantity) VALUES (?, ?, ?, ?)')
-    .run(op.securityId, op.month, op.kind, op.quantity);
+  if (!inRange(op.quantity, op.kind === 'bridge' || op.kind === 'loose' ? 0 : 1, MAX_QUANTITY)) throw new InvalidTradeError('The quantity is invalid.');
+  db.prepare('INSERT OR REPLACE INTO security_excel_marks (security_id, month, kind, quantity, trade_id) VALUES (?, ?, ?, ?, ?)')
+    .run(op.securityId, op.month, op.kind, op.quantity, op.tradeId ?? null);
 }
 
 function setSecurityAlias(db: Db, op: Extract<PortfolioOp, { type: 'setSecurityAlias' }>): void {

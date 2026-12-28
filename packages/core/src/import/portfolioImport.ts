@@ -275,10 +275,11 @@ export function planPortfolio(db: Db, req: Omit<CommitRequest, 'data' | 'fileNam
   const members = resolvePositions(db, sheets, req.positions ?? {});
   const blocks = [...new Set(sheets.filter((s) => s.portfolio !== null).map((s) => s.month!))].sort();
   const bookStart = (db.prepare('SELECT MIN(substr(date, 1, 7)) AS month FROM trades').get() as { month: string | null }).month;
+  const seen = (db.prepare("SELECT DISTINCT month FROM security_excel_marks WHERE kind = 'seen' ORDER BY month").all() as { month: string }[]).map((r) => r.month);
   const { diffs } = planImport(db, req);
   const decisions = req.portfolioDecisions ?? {};
   const raw = reconcilePortfolio({
-    positions: positionInputs(db, sheets, members), blocks, bookStart,
+    positions: positionInputs(db, sheets, members), blocks, bookStart, seen,
     bookings: evidenceOf(db, diffs, req.decisions, blocks), decisions,
   });
   // Bestätigt die Excel-Zeile einen gespeicherten Kurs mit gleichem Wert, bleibt der Kurs; nur der Excel-Wert wird gemerkt.
@@ -379,12 +380,14 @@ export function portfolioOpsOf(db: Db, portfolio: PortfolioPlan, creates: Readon
   const removeOps: PortfolioOp[] = [];
   const tradeOps: PortfolioOp[] = [];
   const linkOps: PortfolioOp[] = [];
+  const firstTrade = new Map<string, number>();
   let nextTrade = nextPortfolioId(db, 'trades');
   for (const plan of plans) {
     const securityId = securityIds.get(plan.id);
     if (securityId === undefined) continue;
     for (const tradeId of plan.removeTradeIds) removeOps.push({ type: 'deleteTrade', tradeId });
     const depotId = depotOfPlan.get(plan.id);
+    firstTrade.set(plan.id, nextTrade);
     for (const { booking, ...trade } of plan.trades) {
       const tradeId = nextTrade++;
       // Ein neues Depot gilt für alle Käufe und die Eröffnung, Verkäufe bleiben ohne Depot.
@@ -414,6 +417,9 @@ export function portfolioOpsOf(db: Db, portfolio: PortfolioPlan, creates: Readon
       }
     }
     for (const mark of plan.marks) markOps.push({ type: 'setExcelMark', securityId, month: mark.month, kind: mark.kind, quantity: mark.quantity });
+    for (const { month, kind, quantity, trade, keep } of plan.bridges) {
+      markOps.push({ type: 'setExcelMark', securityId, month, kind, quantity, tradeId: trade === null ? keep : firstTrade.get(plan.id)! + trade });
+    }
     for (const write of plan.priceWrites) {
       const excel = { micro: write.excel, expression: null };
       if (write.value !== null) {
