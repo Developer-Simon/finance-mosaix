@@ -25,7 +25,7 @@ function monthIndex(month: string): number {
 }
 
 /** Prüft Format, Reihenfolge und Länge eines Bereichs, bevor eine Abfrage läuft. */
-function assertRange(range: MonthRange): void {
+export function assertRange(range: MonthRange): void {
   assertMonth(range.from);
   assertMonth(range.to);
   const from = monthIndex(range.from);
