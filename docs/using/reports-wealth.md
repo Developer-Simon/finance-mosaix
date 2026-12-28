@@ -60,7 +60,7 @@ The chart shows one month per column or point. Switch between the two displays w
 
 The choice of display is kept for the trend as well, until the app is closed.
 
-Hover over a month to show its figures in the headline, the change and the composition. Moving the pointer out of the chart returns to the selected month. Click a month, or use the left and right arrow keys while the chart has focus, to select it. This also changes the month in the header of the app.
+Hover over a month to show its figures in the headline. Reach, change and composition stay with the selected month. Moving the pointer out of the chart returns to the selected month. Click a month, or use the left and right arrow keys while the chart has focus, to select it. This also changes the month in the header of the app.
 
 **As table** replaces the chart with a table of the months, with the three layers and the total. Carried-forward months are marked in the table.
 

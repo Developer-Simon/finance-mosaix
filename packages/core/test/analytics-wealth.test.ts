@@ -219,3 +219,13 @@ test('the report only reads and rejects an invalid period', () => {
   expect(changes.get()).toEqual(before);
   expect(() => report('2026-06', '2026-01')).toThrow(InvalidPeriodError);
 });
+
+test('a booking shared by two deposits counts once', () => {
+  stand(giro, '2026-01', 2_000_000);
+  const tx = book('2026-02-10', -2_000_000, 'transfer');
+  deposit(1, TERMS);
+  deposit(2, TERMS);
+  h.apply([1, 2].map((depositId) => ({ type: 'linkDeposit', depositId, transactionId: tx, role: 'open', cents: -1_000_000 }) as const));
+  stand(giro, '2026-02', 0);
+  expect(change('2026-02', '2026-02')).toMatchObject({ investedCents: 0, transferCents: 0, unexplainedCents: 0, totalCents: 0 });
+});
