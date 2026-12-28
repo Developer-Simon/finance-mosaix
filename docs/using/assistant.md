@@ -59,7 +59,7 @@ Transactions attached to a message:
 
 On the **Balances** page, **Clarify with assistant** next to a difference opens the panel with a prepared message. Nothing is sent until **Send** is pressed.
 
-The message holds the difference and the bookings of the account, from the month after the last month with a difference of 0 up to the chosen month, plus seven days before and after, marked as outside. Names and texts become codes such as `Name 1`, accounts `Account A`. Notes, purposes, IBANs, categories and file names are not sent. Above **Send**, a line lists what leaves, and **All transmitted details** shows the exact lines. Above 300 bookings and rows, the app asks for a later start.
+The message holds the difference and the bookings of the account, from the month after the last month with a difference of 0 up to the chosen month, plus seven days before and after, marked as outside. Names and texts become codes such as `Name 1`, accounts `Konto A`. Notes, purposes, IBANs, categories and file names are not sent. Above **Send**, a line lists what leaves, and **All transmitted details** shows the exact lines. Above 300 bookings and rows, the app asks for a later start.
 
 With **Obscure amounts**, all amounts and balances are multiplied by a random whole factor chosen per conversation. Sums still match, but this is **not protection against recalculation**: the factor follows from the common divisor of the amounts. The switch takes effect in the next conversation once amounts have been sent.
 

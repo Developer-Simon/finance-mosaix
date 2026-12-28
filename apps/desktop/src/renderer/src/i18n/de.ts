@@ -898,7 +898,7 @@ export const de = {
   'assistant.consent.send': 'Freigeben und senden',
   'assistant.consent.messageOnly': 'Nur die Nachricht geht an den Agenten.',
   'assistant.idle.title': 'Keine besondere Anbindung auf dieser Seite',
-  'assistant.idle.text': 'Zurzeit nur beim Import eines Auszugs: Kategorien und Buchungstexte vorschlagen.',
+  'assistant.idle.text': 'Zurzeit beim Import eines Auszugs (Kategorien und Buchungstexte vorschlagen) und bei einer Differenz unter „Kontostände“.',
   'assistant.clear.button': 'Verlauf löschen',
   'assistant.clear.text': 'Der Verlauf in der App wird gelöscht. Der Agent behält seinen eigenen.',
   'assistant.clear.disconnect': 'Agenten trennen',

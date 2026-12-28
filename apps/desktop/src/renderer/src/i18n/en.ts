@@ -900,7 +900,7 @@ export const en: Messages = {
   'assistant.consent.send': 'Release and send',
   'assistant.consent.messageOnly': 'Only the message goes to the agent.',
   'assistant.idle.title': 'No special integration on this page',
-  'assistant.idle.text': 'Currently only during a statement import: suggesting categories and booking texts.',
+  'assistant.idle.text': 'Currently during a statement import (suggesting categories and booking texts) and for a difference under “Balances”.',
   'assistant.clear.button': 'Clear history',
   'assistant.clear.text': 'The history in the app is deleted. The agent keeps its own.',
   'assistant.clear.disconnect': 'Disconnect agent',
