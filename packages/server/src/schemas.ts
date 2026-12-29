@@ -1047,13 +1047,20 @@ const wealthItem = {
 const wealthPoint = {
   $id: 'WealthPoint',
   type: 'object',
-  required: ['month', 'cashCents', 'savingsCents', 'depositCents', 'cashCarried', 'savingsCarried', 'deltaCents', 'averageExpenseCents', 'items'],
+  required: ['month', 'cashCents', 'savingsCents', 'depositCents', 'portfolioCents', 'portfolio', 'cashCarried', 'savingsCarried', 'deltaCents', 'averageExpenseCents', 'items'],
   additionalProperties: false,
   properties: {
     month: monthPattern,
     cashCents: cents,
     savingsCents: cents,
     depositCents: cents,
+    portfolioCents: cents,
+    portfolio: {
+      type: 'object',
+      required: ['positions', 'carriedPrices', 'unpriced'],
+      additionalProperties: false,
+      properties: { positions: { type: 'integer' }, carriedPrices: { type: 'integer' }, unpriced: { type: 'integer' } },
+    },
     cashCarried: { type: 'boolean' },
     savingsCarried: { type: 'boolean' },
     deltaCents: nullableInt,
@@ -1065,7 +1072,7 @@ const wealthPoint = {
 const wealthChange = {
   $id: 'WealthChange',
   type: 'object',
-  required: ['from', 'to', 'savedCents', 'interestCents', 'investedCents', 'transferCents', 'newCents', 'newNames', 'unexplainedCents', 'totalCents'],
+  required: ['from', 'to', 'savedCents', 'interestCents', 'investedCents', 'transferCents', 'priceCents', 'newCents', 'newNames', 'unexplainedCents', 'totalCents'],
   additionalProperties: false,
   properties: {
     from: monthPattern,
@@ -1074,6 +1081,7 @@ const wealthChange = {
     interestCents: cents,
     investedCents: cents,
     transferCents: cents,
+    priceCents: cents,
     newCents: cents,
     newNames: { type: 'array', items: { type: 'string' } },
     unexplainedCents: cents,
@@ -1084,10 +1092,12 @@ const wealthChange = {
 const wealthReport = {
   $id: 'WealthReport',
   type: 'object',
-  required: ['points', 'change', 'recorded'],
+  required: ['points', 'change', 'recorded', 'hasDeposits', 'hasPortfolio'],
   additionalProperties: false,
   properties: {
     recorded: { type: 'boolean' },
+    hasDeposits: { type: 'boolean' },
+    hasPortfolio: { type: 'boolean' },
     points: { type: 'array', items: { $ref: 'WealthPoint#' } },
     change: { anyOf: [{ $ref: 'WealthChange#' }, { type: 'null' }] },
   },

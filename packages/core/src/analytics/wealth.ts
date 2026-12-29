@@ -11,6 +11,8 @@ import { lastMonths, monthsBetween, previousMonth } from './months';
 import { monthlyTotals } from './queries';
 import type { MonthRange } from './queries';
 import { assertRange } from './reports';
+import { portfolioValues } from '../portfolio/report';
+import { listSecurities } from '../portfolio/store';
 
 export type WealthLayer = 'cash' | 'savings' | 'deposit';
 /** Fortgeschrieben: `booked` = laut Buchungen, sonst der Monat des letzten erfassten Stands. */
@@ -31,6 +33,10 @@ export interface WealthPoint {
   depositCents: number;
   cashCarried: boolean;
   savingsCarried: boolean;
+  /** Depotwert am Monatsende, alle Wertpapiere. */
+  portfolioCents: number;
+  /** Wertpapiere mit Bestand: Zahl, davon mit gemerktem Kurs, davon ohne Kurs (Wert 0). */
+  portfolio: { positions: number; carriedPrices: number; unpriced: number };
   /** Änderung zum Vormonat; null, wenn einer der beiden Monate unvollständig ist oder der Vormonat fehlt. */
   deltaCents: number | null;
   /** Mittlere Monatsausgaben der zwölf Monate bis hier. */
@@ -44,15 +50,18 @@ export interface WealthChange {
   interestCents: number;
   investedCents: number;
   transferCents: number;
+  /** Kursgewinn und -verlust des Depots, ohne Käufe, Verkäufe und Anfangsbestände. */
+  priceCents: number;
   newCents: number;
   newNames: string[];
   unexplainedCents: number;
   totalCents: number;
 }
 /** recorded: Das Buch hat überhaupt Stände, auch wenn keiner im Zeitraum liegt. */
-export interface WealthReport { points: WealthPoint[]; change: WealthChange | null; recorded: boolean }
+/** hasDeposits / hasPortfolio: mindestens ein Festgeld bzw. ein Depotvorgang im Buch. */
+export interface WealthReport { points: WealthPoint[]; change: WealthChange | null; recorded: boolean; hasDeposits: boolean; hasPortfolio: boolean }
 
-const total = (p: WealthPoint): number => p.cashCents + p.savingsCents + p.depositCents;
+const total = (p: WealthPoint): number => p.cashCents + p.savingsCents + p.depositCents + p.portfolioCents;
 const isComplete = (p: WealthPoint): boolean => !p.cashCarried && !p.savingsCarried;
 const clamp = (value: number, max: number): number => Math.min(Math.max(value, 0), Math.max(max, 0));
 
@@ -96,7 +105,7 @@ function bankStands(db: Db, banks: BankAccount[], months: string[], recorded: Ma
   };
 }
 
-/** Vermögen ohne Depot: Stände je Monat und die Zerlegung der Veränderung. Liest nur. `today` kommt vom Aufrufer. */
+/** Vermögen mit Depot: Stände je Monat und die Zerlegung der Veränderung. Liest nur. `today` kommt vom Aufrufer. */
 export function wealthReport(db: Db, range: MonthRange, today: string): WealthReport {
   assertRange(range);
   const banks = listBankAccounts(db);
@@ -108,13 +117,21 @@ export function wealthReport(db: Db, range: MonthRange, today: string): WealthRe
     recorded.set(row.id, (recorded.get(row.id) ?? new Map<string, number>()).set(row.month, row.cents));
   }
 
+  const securities = listSecurities(db);
+  const hasDeposits = deposits.length > 0;
+  const hasPortfolio = securities.some((d) => d.trades.length > 0);
   const bankMonths = [...recorded.values()].flatMap((m) => [...m.keys()]).sort();
-  const first = bankMonths[0] ?? deposits.map(depositSince).filter((m) => m !== null).sort()[0];
+  const tradeMonths = securities.flatMap((d) => d.trades.map((t) => t.date.slice(0, 7))).sort();
+  const earliest = [...deposits.map(depositSince), tradeMonths[0] ?? null].filter((m): m is string => m !== null).sort();
+  const first = bankMonths[0] ?? earliest[0];
   const last = range.to < monthOf(today) ? range.to : monthOf(today);
-  if (first === undefined || first > last || range.from > last) return { points: [], change: null, recorded: first !== undefined };
+  if (first === undefined || first > last || range.from > last) {
+    return { points: [], change: null, recorded: first !== undefined, hasDeposits, hasPortfolio };
+  }
 
   const months = monthsBetween(first, last);
   const { balances, standOf } = bankStands(db, banks, months, recorded);
+  const portfolio = portfolioValues(securities, months);
   const totalsFrom = lastMonths(first, 12)[0]!;
   const totals = monthlyTotals(db, { from: totalsFrom, to: last });
   const offset = totals.length - months.length;
@@ -136,11 +153,14 @@ export function wealthReport(db: Db, range: MonthRange, today: string): WealthRe
     }
     const of = (layer: WealthLayer) => items.filter((item) => item.layer === layer);
     const sum = (layer: WealthLayer) => of(layer).reduce((s, item) => s + item.cents, 0);
+    const value = portfolio[i]!;
     return {
       month,
       cashCents: sum('cash'), savingsCents: sum('savings'), depositCents: sum('deposit'),
       cashCarried: of('cash').some((item) => item.carried !== null),
       savingsCarried: of('savings').some((item) => item.carried !== null),
+      portfolioCents: value.valueCents,
+      portfolio: { positions: value.positions, carriedPrices: value.carriedPrices, unpriced: value.unpriced },
       deltaCents: null,
       averageExpenseCents: averageExpense(totals.slice(offset + i - 11, offset + i + 1)),
       items,
@@ -153,12 +173,27 @@ export function wealthReport(db: Db, range: MonthRange, today: string): WealthRe
   const points = all.filter((p) => p.month >= range.from);
   const end = points.filter(isComplete).pop();
   const start = all.filter((p) => p.month < range.from && isComplete(p)).pop() ?? points.find(isComplete);
-  if (!start || !end || start.month >= end.month) return { points, change: null, recorded: true };
+  if (!start || !end || start.month >= end.month) return { points, change: null, recorded: true, hasDeposits, hasPortfolio };
 
   const inside = (month: string): boolean => month > start.month && month <= end.month;
   const flow = totals.filter((t) => inside(t.month))
     .reduce((s, t) => ({ saved: s.saved + t.incomeCents - t.expenseCents, invested: s.invested + t.investedCents }), { saved: 0, invested: 0 });
   const booked = months.filter(inside).reduce((s, m) => s + sumOf(balances.get(m)!.change), 0);
+
+  // Depot: Käufe und Verkäufe bewegen nur Geld; Anfangsbestände zählen als neu erfasst, zum Wert.
+  let traded = 0;
+  let newPortfolio = 0;
+  const newPortfolioNames: string[] = [];
+  for (const value of portfolio) {
+    if (!inside(value.month)) continue;
+    traded += value.tradedCents;
+    for (const opening of value.openings) {
+      newPortfolio += opening.cents;
+      newPortfolioNames.push(opening.name);
+    }
+  }
+  const portfolioDelta = end.portfolioCents - start.portfolioCents;
+  const priceCents = portfolioDelta - traded - newPortfolio;
 
   // Neue Bankkonten: nur, soweit ihr erster Stand den ungeklärten Rest des Monats verkleinert.
   const newNames: string[] = [];
@@ -191,8 +226,14 @@ export function wealthReport(db: Db, range: MonthRange, today: string): WealthRe
      WHERE l.amount_cents = ? AND substr(t.date, 1, 7) IN (?, ?) LIMIT 1`);
 
   // Je Buchung nur einmal zählen, auch wenn sie zu mehreren Festgeldern gehört.
+  // Buchungen von Vorgängen (Kauf, Verkauf) zählen ebenfalls, damit der Kauf nur Geld bewegt.
+  const dateOf = db.prepare('SELECT date FROM transactions WHERE id = ?');
   const linked = new Map<number, { result: number; transfer: number; month: string }>();
-  for (const link of deposits.flatMap((data) => data.links)) {
+  const bookings = [
+    ...deposits.flatMap((data) => data.links.map((link) => ({ transactionId: link.transactionId, date: link.date }))),
+    ...securities.flatMap((d) => d.trades.flatMap((t) => (t.transactionId === null ? [] : [{ transactionId: t.transactionId, date: (dateOf.get(t.transactionId) as { date: string }).date }]))),
+  ];
+  for (const link of bookings) {
     if (linked.has(link.transactionId)) continue;
     linked.set(link.transactionId, { ...(linesOf.get(link.transactionId) as { result: number; transfer: number }), month: monthOf(link.date) });
   }
@@ -237,22 +278,27 @@ export function wealthReport(db: Db, range: MonthRange, today: string): WealthRe
     newNames.push(data.deposit.name);
   }
 
+  newNames.push(...newPortfolioNames);
+
   const transfers = booked - flow.saved + flow.invested;
   const depositDelta = end.depositCents - start.depositCents;
   const totalCents = total(end) - total(start);
   return {
     recorded: true,
+    hasDeposits,
+    hasPortfolio,
     points,
     change: {
       from: start.month,
       to: end.month,
       savedCents: flow.saved,
       interestCents: interest,
-      investedCents: -flow.invested + linkedTransfer + depositDelta - interest - newDeposits,
+      investedCents: -flow.invested + linkedTransfer + depositDelta - interest - newDeposits + traded,
       transferCents: transfers - linkedTransfer,
-      newCents: newBanks + newDeposits,
+      priceCents,
+      newCents: newBanks + newDeposits + newPortfolio,
       newNames,
-      unexplainedCents: totalCents - depositDelta - booked - newBanks,
+      unexplainedCents: totalCents - depositDelta - booked - newBanks - portfolioDelta,
       totalCents,
     },
   };
