@@ -6117,16 +6117,16 @@
           "mark": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": [
+                  "integer",
+                  "null"
+                ]
               },
               {
                 "type": "string",
                 "enum": [
                   "none"
                 ]
-              },
-              {
-                "type": "null"
               }
             ]
           },
@@ -12868,16 +12868,16 @@
                   "mark": {
                     "anyOf": [
                       {
-                        "type": "integer"
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
                       },
                       {
                         "type": "string",
                         "enum": [
                           "none"
                         ]
-                      },
-                      {
-                        "type": "null"
                       }
                     ]
                   }
