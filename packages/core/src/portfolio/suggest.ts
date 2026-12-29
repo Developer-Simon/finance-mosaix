@@ -1,5 +1,6 @@
 import type { Db } from '../db/database';
 import type { LinkCandidate } from '../deposits/suggest';
+import { AmountParseError, parseAmountInput } from '../money';
 import { getTrade } from './store';
 
 /** Wie beim Festgeld, ohne Anteile: ein Vorgang nimmt immer die ganze Buchung. */
@@ -21,4 +22,36 @@ export function suggestTradeBookings(db: Db, tradeId: number): TradeLinkCandidat
       GROUP BY t.id HAVING SUM(l.amount_cents) = ?
       ORDER BY abs(julianday(t.date) - julianday(?)), t.id`,
   ).all(trade.date, DAYS, cents, trade.date) as TradeLinkCandidate[];
+}
+
+const MAX_TRADE_CANDIDATES = 50;
+
+/**
+ * Buchungen für die Verknüpfung eines Vorgangs: Text, Notiz oder Betrag wie bei Festgeld. Korrekturen und Buchungen
+ * eines Festgelds fallen weg; neueste zuerst.
+ */
+export function searchTradeBookings(db: Db, q: string): TradeLinkCandidate[] {
+  const needle = q.trim().toLowerCase();
+  let amount: number | null = null;
+  if (needle !== '') {
+    try {
+      amount = Math.abs(parseAmountInput(q.trim()).cents);
+    } catch (err) {
+      if (!(err instanceof AmountParseError)) throw err;
+    }
+  }
+  const rows = db.prepare(
+    `SELECT t.id, t.date, t.text, t.note, t.account_id, COALESCE(SUM(l.amount_cents), 0) AS cents
+       FROM transactions t LEFT JOIN transaction_lines l ON l.transaction_id = t.id
+      WHERE t.is_correction = 0 AND NOT EXISTS (SELECT 1 FROM deposit_links dl WHERE dl.transaction_id = t.id)
+      GROUP BY t.id`,
+  ).all() as { id: number; date: string; text: string; note: string; account_id: number; cents: number }[];
+  return rows
+    .filter((r) => needle === ''
+      || r.text.toLowerCase().includes(needle)
+      || r.note.toLowerCase().includes(needle)
+      || (amount !== null && Math.abs(r.cents) === amount))
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.id - a.id))
+    .slice(0, MAX_TRADE_CANDIDATES)
+    .map((r) => ({ transactionId: r.id, date: r.date, text: r.text, accountId: r.account_id, cents: r.cents }));
 }

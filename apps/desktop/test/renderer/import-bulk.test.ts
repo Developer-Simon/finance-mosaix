@@ -1,6 +1,6 @@
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import type { BalanceDiffRow, DepositDiffRow, DiffAction, DiffRow, DiffStatus, SheetDiff } from '../../src/renderer/src/api/imports';
-import { bulkDecisions } from '../../src/renderer/src/import/bulk';
+import { bulkDecisions, keptDecisions } from '../../src/renderer/src/import/bulk';
 
 function row(key: string, status: DiffRow['status'], allowed: DiffAction[]): DiffRow {
   return {
@@ -78,4 +78,13 @@ test('bulk decisions cover fixed deposits', () => {
   };
   expect(bulkDecisions(s, 'add')).toEqual({ decisions: { 'deposit:2026-01#a': 'add' }, applied: 1, skipped: 1 });
   expect(bulkDecisions(s, 'end')).toEqual({ decisions: { 'deposit:2026-01#b': 'end' }, applied: 1, skipped: 1 });
+});
+
+describe('keptDecisions', () => {
+  const row = (key: string, allowed: string[], defaultAction: string | null = null) => ({ key, allowed, defaultAction });
+  const diffs = [{ rows: [row('a', ['take_excel', 'keep_app']), row('b', ['add', 'skip'], 'add')], balances: [], deposits: [] }] as unknown as SheetDiff[];
+
+  test('behält gültige Wahlen, ergänzt Vorgaben und verwirft unpassende', () => {
+    expect(keptDecisions(diffs, { a: 'keep_app', b: 'delete', weg: 'skip' })).toEqual({ a: 'keep_app', b: 'add' });
+  });
 });

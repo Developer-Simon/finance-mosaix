@@ -3,6 +3,8 @@ import type { Account, CategoryNode } from '@mosaix/core';
 import type { RowAction, ImportSession, ImportsApi, CommitBody, PortfolioAction, PortfolioReview, PreviewBody, SheetDiff } from '../api/imports';
 import type { LedgerApi } from '../api/ledger';
 import { errorText, t, useLocale, type MessageKey } from '../i18n';
+import { keptDecisions } from './bulk';
+import { resilientImports } from './resilient';
 import { FileStep } from './FileStep';
 import {
   accountRows, accountTarget, bookingOptions, columnTarget, parseMonthInput, sheetChoice, termsDefaults, MappingStep, type AccountRow, type Mapping,
@@ -31,17 +33,6 @@ const STEP_INDEX: Record<Step, number> = { file: 0, sheets: 1, review: 2, portfo
 type DepositKind = NonNullable<CommitBody['depositKinds']>[string];
 
 const EMPTY_MAPPING: Mapping = { sheets: {}, columns: {}, accounts: {}, bankAccounts: {}, deposits: {}, positions: {}, terms: {} };
-
-/** Vorbelegte Entscheidungen: jede Buchung und jeder Kontostand mit Standardaktion; Konflikte bleiben offen. */
-function defaultDecisions(diffs: SheetDiff[]): Record<string, RowAction> {
-  const out: Record<string, RowAction> = {};
-  for (const diff of diffs) {
-    for (const row of [...diff.rows, ...diff.balances, ...diff.deposits]) {
-      if (row.defaultAction !== null) out[row.key] = row.defaultAction;
-    }
-  }
-  return out;
-}
 
 /**
  * Depot-Ziele und Depot-Entscheidungen für die Depot-Prüfung und das Übernehmen; ohne Excel-Depot fehlen beide Felder.
@@ -103,6 +94,9 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
   const [portfolioDecisions, setPortfolioDecisions] = useState<Record<string, PortfolioAction>>({});
   // Nummer der letzten Depot-Anfrage: Antworten älterer Anfragen werden verworfen.
   const portfolioSeq = useRef(0);
+  const file = useRef<File | null>(null);
+  // Ist die Sitzung weg, lädt `live` die Datei neu; die Entscheidungen bleiben in diesem Bildschirm.
+  const live = useMemo(() => resilientImports(api, () => file.current), [api]);
 
   useEffect(() => {
     let alive = true;
@@ -127,11 +121,20 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
   const hasPortfolio = (session?.positions.length ?? 0) > 0;
   const steps = hasPortfolio ? STEPS_WITH_PORTFOLIO : STEPS;
 
-  /** Depot-Entscheidungen verwerfen; eine laufende Anfrage darf danach nichts mehr setzen. */
-  function resetPortfolio() {
+  /** Depot-Abgleich verwerfen; eine laufende Anfrage darf danach nichts mehr setzen. */
+  function dropPortfolio() {
     portfolioSeq.current++;
     setPortfolio(null);
+    setBusy(false);
+  }
+
+  /** Alle Entscheidungen verwerfen: neue Datei. */
+  function resetChoices() {
+    dropPortfolio();
     setPortfolioDecisions({});
+    setDecisions({});
+    setDepositKinds({});
+    setAssignments({});
   }
 
   /** Vollständige Anfrage aus der Sitzung, der Zuordnung und den Entscheidungen; für Depot-Prüfung und Übernehmen. */
@@ -151,7 +154,7 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
     setBusy(true);
     setError(null);
     try {
-      const review = await api.portfolio(current.importId, bodyOf(current, depot));
+      const review = await live.portfolio(current.importId, bodyOf(current, depot));
       if (seq === portfolioSeq.current) setPortfolio(review);
     } catch (err) {
       if (seq === portfolioSeq.current) setError(errorText(err));
@@ -160,12 +163,13 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
     }
   }
 
-  function onUploaded(next: ImportSession) {
+  function onUploaded(next: ImportSession, uploaded: File) {
+    file.current = uploaded;
     setSession(next);
     setMapping(EMPTY_MAPPING);
     setDiffs(null);
     setError(null);
-    resetPortfolio();
+    resetChoices();
     setStep('sheets');
   }
 
@@ -174,12 +178,10 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
     setBusy(true);
     setError(null);
     try {
-      const result = await api.preview(session.importId, previewBody(session, mapping, rows, accounts));
+      const result = await live.preview(session.importId, previewBody(session, mapping, rows, accounts));
       setDiffs(result.sheets);
-      setDecisions(defaultDecisions(result.sheets));
-      setDepositKinds({});
-      setAssignments({});
-      resetPortfolio();
+      setDecisions((prev) => keptDecisions(result.sheets, prev));
+      dropPortfolio();
       setStep('review');
     } catch (err) {
       setError(errorText(err));
@@ -215,9 +217,9 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
     setSession(null);
     setMapping(EMPTY_MAPPING);
     setDiffs(null);
-    setDecisions({});
     setError(null);
-    resetPortfolio();
+    file.current = null;
+    resetChoices();
     setStep('file');
   }
 
@@ -259,6 +261,7 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
           onKind={(key, kind) => setDepositKinds((prev) => ({ ...prev, [key]: kind }))}
           assignments={assignments}
           onAssign={(key, depositId) => setAssignments((prev) => ({ ...prev, [key]: depositId }))}
+          onBack={() => setStep('sheets')}
           onNext={onReviewNext}
         />
       )}
@@ -282,7 +285,8 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
       )}
       {step === 'commit' && session && diffs && (
         <CommitStep
-          api={api}
+          api={live}
+          onBack={() => setStep(hasPortfolio ? 'portfolio' : 'review')}
           session={session}
           body={bodyOf(session, portfolioDecisions)}
           diffs={diffs}

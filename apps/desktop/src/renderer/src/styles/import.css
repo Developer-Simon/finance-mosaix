@@ -285,14 +285,25 @@
 /* Depot-Schritt: Positionen, Stückzahl-Zeilen und Kurse. */
 .portfolio-step { display: grid; gap: 12px; }
 .portfolio-bulk { display: flex; gap: 8px; }
-.portfolio-position { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--surface); }
-.portfolio-name { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
-.portfolio-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-variant-numeric: tabular-nums; }
-.portfolio-rows .portfolio-row + .portfolio-row { border-top: 1px solid var(--line); padding-top: 4px; }
-.portfolio-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 13px; min-height: 32px; }
-.portfolio-row .import-hint { flex-basis: 100%; margin: 0; }
-.portfolio-row .select-menu { margin-left: auto; min-width: 230px; max-width: 380px; }
+.portfolio-position { position: relative; container-type: inline-size; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--surface); }
+.portfolio-name { margin: 0 0 6px; font-size: 14px; font-weight: 600; letter-spacing: -0.005em; }
+.portfolio-head, .portfolio-row { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) 7rem minmax(13rem, 17rem); align-items: center; column-gap: 12px; }
+.portfolio-head { padding-bottom: 4px; border-bottom: 1px solid var(--line); font-size: 11px; font-weight: 600; letter-spacing: 0.01em; color: var(--text-2); }
+.portfolio-head span:nth-child(3), .portfolio-rest { text-align: right; }
+.portfolio-rows { list-style: none; margin: 0; padding: 0; font-variant-numeric: tabular-nums; }
+.portfolio-rows .portfolio-row + .portfolio-row { border-top: 1px solid var(--line); }
+.portfolio-row { padding: 4px 0; font-size: 13px; min-height: 32px; }
+.portfolio-row > .import-hint { grid-column: 2 / -1; display: flex; align-items: center; gap: 5px; margin: 0; }
+.portfolio-row > .import-hint .icon { width: 13px; height: 13px; flex: none; }
+.portfolio-row .select-menu { grid-column: 4; }
 .portfolio-row.open .select-trigger { box-shadow: 0 0 0 1px var(--danger), 0 1px 2px rgba(0,0,0,.06); }
-.portfolio-month { min-width: 110px; color: var(--text-2); }
-.portfolio-units, .portfolio-rest, .portfolio-proof { min-width: 96px; }
+.portfolio-position > .portfolio-row { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.portfolio-position > .portfolio-row > .import-hint { flex-basis: 100%; }
+.portfolio-position > .portfolio-row .select-menu { margin-left: auto; min-width: 230px; }
+.portfolio-month { color: var(--text-2); }
 .portfolio-prices { margin-top: 8px; display: grid; gap: 4px; }
+@container (max-width: 36rem) {
+  .portfolio-head { display: none; }
+  .portfolio-row { grid-template-columns: 1fr auto; row-gap: 4px; }
+  .portfolio-row > .import-hint, .portfolio-row .select-menu { grid-column: 1 / -1; }
+}

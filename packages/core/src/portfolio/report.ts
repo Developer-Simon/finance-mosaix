@@ -1,6 +1,7 @@
 import { lastMonths, monthsBetween } from '../analytics/months';
 import type { Db } from '../db/database';
-import { holdingAt, openingValue, type Holding, type PriceAt } from './calc';
+import { holdingAt, openingValue, priceHistory, type PriceAt } from './calc';
+import { depotsOf, hasInvest, partsOf } from './detail';
 import { listDepots, listSecurities } from './store';
 import type { Security, SecurityData } from './types';
 
@@ -20,6 +21,12 @@ export interface PortfolioMonth {
   /** Dividenden im Monat, alle Wertpapiere. */
   dividendCents: number;
   performance: PerformanceParts;
+  /** Positionen mit Bestand ohne Kurs. */
+  unpriced: number;
+  /** Wertpapiere, die in diesem Monat unpriced oder ohne Invest sind; jedes einmal. */
+  incomplete: number;
+  /** Wertpapiere ohne Invest, deren erster Vorgang nicht nach dem Monat liegt. */
+  withoutInvest: number;
 }
 export interface PortfolioPosition {
   security: Security; quantity: number; price: PriceAt | null; valueCents: number; investCents: number;
@@ -27,6 +34,12 @@ export interface PortfolioPosition {
   performance: PerformanceParts | null;
   dividends12Cents: number; estimated: boolean;
   depots: { depotId: number | null; name: string | null; quantity: number; investCents: number }[];
+  /** Kursverlauf der zwölf Monate bis zum gewählten Monat, ohne Monate ohne Kurs. */
+  history: { month: string; micro: number }[];
+  /** Datum des letzten Verkaufs bis zum gewählten Monat. */
+  lastSale: string | null;
+  /** Gespeicherter Ausdruck des Monatskurses; nur wenn der Kurs für den Monat gilt. */
+  priceExpression: string | null;
 }
 export interface PortfolioReport {
   months: PortfolioMonth[];
@@ -36,11 +49,6 @@ export interface PortfolioReport {
   /** Wertpapiere ohne Invest; sie fehlen in jeder Performance-Zahl. */
   withoutInvest: number[];
 }
-
-const partsOf = (h: Holding): PerformanceParts => ({
-  gainCents: h.valueCents - h.investCents, realisedCents: h.realisedCents, dividendCents: h.dividendCents,
-  investCents: h.investCents, soldInvestCents: h.soldInvestCents,
-});
 
 function dividendsBetween(data: SecurityData, from: string, to: string): number {
   return data.trades.reduce((sum, t) => {
@@ -60,6 +68,11 @@ function flowOf(data: SecurityData, month: string): number {
   }, 0);
 }
 
+/** Positionen mit Bestand im Monat, deren Kurs fehlt oder nur gemerkt ist. */
+export function missingPriceCount(db: Db, month: string): number {
+  return portfolioReport(db, { month, through: month }).missingPrices;
+}
+
 /** Bericht für den Depot-Bereich: alle Monate vom ersten Vorgang bis `through`, Positionen für `month`. */
 export function portfolioReport(db: Db, options: { month: string; through: string }): PortfolioReport {
   const { month, through } = options;
@@ -67,7 +80,7 @@ export function portfolioReport(db: Db, options: { month: string; through: strin
   const first = all.map((d) => d.trades[0]!.date.slice(0, 7)).sort()[0];
   if (first === undefined) return { months: [], positions: [], missingPrices: 0, withoutInvest: [] };
   // Einmal für die ganze Zeit entschieden, damit die Performance-Linie nicht springt.
-  const known = new Set(all.filter((d) => d.trades.every((t) => t.kind !== 'open' || t.amountCents !== null)).map((d) => d.security.id));
+  const known = new Set(all.filter((d) => hasInvest(d.trades)).map((d) => d.security.id));
 
   let previousValue: number | null = null;
   const months = monthsBetween(first, through).map((m): PortfolioMonth => {
@@ -76,19 +89,27 @@ export function portfolioReport(db: Db, options: { month: string; through: strin
     let investCents = 0;
     let flowCents = 0;
     let dividendCents = 0;
+    let unpriced = 0;
+    let withoutInvest = 0;
+    let incomplete = 0;
     for (const data of all) {
       const h = holdingAt(data.trades, data.prices, m);
       valueCents += h.valueCents;
       investCents += h.investCents;
       flowCents += flowOf(data, m);
       dividendCents += dividendsBetween(data, m, m);
+      const isUnpriced = h.quantity > 0 && h.price === null;
+      const isWithoutInvest = !known.has(data.security.id) && data.trades[0]!.date.slice(0, 7) <= m;
+      if (isUnpriced) unpriced++;
+      if (isWithoutInvest) withoutInvest++;
+      if (isUnpriced || isWithoutInvest) incomplete++;
       if (!known.has(data.security.id)) continue;
       const parts = partsOf(h);
       for (const key of Object.keys(performance) as (keyof PerformanceParts)[]) performance[key] += parts[key];
     }
     const priceChangeCents = previousValue === null ? null : valueCents - previousValue - flowCents;
     previousValue = valueCents;
-    return { month: m, valueCents, investCents, flowCents, priceChangeCents, dividendCents, performance };
+    return { month: m, valueCents, investCents, flowCents, priceChangeCents, dividendCents, performance, unpriced, withoutInvest, incomplete };
   });
 
   const depotNames = new Map(listDepots(db).map((d) => [d.id, d.name]));
@@ -96,20 +117,18 @@ export function portfolioReport(db: Db, options: { month: string; through: strin
   const positions = all.flatMap((data): PortfolioPosition[] => {
     if (data.trades[0]!.date.slice(0, 7) > month) return [];
     const h = holdingAt(data.trades, data.prices, month);
-    const depots = new Map<number | null, PortfolioPosition['depots'][number]>();
-    for (const lot of h.lots) {
-      const entry = depots.get(lot.depotId)
-        ?? { depotId: lot.depotId, name: lot.depotId === null ? null : depotNames.get(lot.depotId) ?? null, quantity: 0, investCents: 0 };
-      entry.quantity += lot.quantity;
-      entry.investCents += lot.costCents;
-      depots.set(lot.depotId, entry);
-    }
+    const lastSale = data.trades
+      .filter((t) => t.kind === 'sell' && t.date.slice(0, 7) <= month)
+      .map((t) => t.date).sort().at(-1) ?? null;
     return [{
       security: data.security, quantity: h.quantity, price: h.price, valueCents: h.valueCents, investCents: h.investCents,
       performance: known.has(data.security.id) ? partsOf(h) : null,
       dividends12Cents: dividendsBetween(data, yearStart, month),
       estimated: data.trades.some((t) => t.estimated && t.date.slice(0, 7) <= month),
-      depots: [...depots.values()],
+      depots: depotsOf(h, depotNames),
+      history: priceHistory(data.trades, data.prices, yearStart, month),
+      lastSale,
+      priceExpression: h.price?.kind === 'actual' ? data.prices.find((p) => p.month === month)?.value?.expression ?? null : null,
     }];
   }).sort((a, b) => Number(b.quantity > 0) - Number(a.quantity > 0) || b.valueCents - a.valueCents || a.security.sortOrder - b.security.sortOrder);
 

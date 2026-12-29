@@ -8,6 +8,7 @@ import type { DepositsApi } from '../../src/renderer/src/api/deposits';
 import type { ExportsApi } from '../../src/renderer/src/api/exports';
 import type { ImportsApi } from '../../src/renderer/src/api/imports';
 import type { LedgerApi } from '../../src/renderer/src/api/ledger';
+import type { PortfolioApi } from '../../src/renderer/src/api/portfolio';
 import type { ReportsApi } from '../../src/renderer/src/api/reports';
 import type { StatementsApi } from '../../src/renderer/src/api/statements';
 import { BookGate } from '../../src/renderer/src/books/BookGate';
@@ -26,6 +27,7 @@ const fakeApi = (over: Partial<Api> = {}): Api => ({
   exports: vi.fn(() => ({}) as ExportsApi),
   balances: vi.fn(() => ({}) as BalancesApi),
   deposits: vi.fn(() => ({}) as DepositsApi),
+  portfolio: vi.fn(() => ({}) as PortfolioApi),
   statements: vi.fn(() => ({}) as StatementsApi),
   assistant: vi.fn(() => ({}) as AssistantApi),
   reports: vi.fn(() => ({ overview: () => new Promise(() => {}) }) as unknown as ReportsApi),

@@ -405,3 +405,21 @@ test('random histories: single sheets and gaps in any order', () => {
     }
   }
 }, 60_000);
+
+test('a free credit becomes a purchase for zero that keeps the invest', () => {
+  const sheets: Sheets = { '2026-01': { A: pos(10, 5) }, '2026-02': { A: pos(12, 5) } };
+  const first = run({}, { '2026-01': sheets['2026-01']! });
+  const { plans, book } = run(first.book, { '2026-02': sheets['2026-02']! }, (row) => (isRow(row) && row.allowed.includes('gift') ? 'gift' : undefined));
+  const [trade] = plans[0]!.trades;
+  assert.deepEqual(
+    { kind: trade!.kind, quantity: trade!.quantity, amountCents: trade!.amountCents, estimated: trade!.estimated, booking: trade!.booking },
+    { kind: 'buy', quantity: 2 * S, amountCents: 0, estimated: false, booking: null },
+  );
+  assert.equal(held(book, 'A', '2026-02'), 12);
+});
+
+test('a sale row cannot be a free credit', () => {
+  const first = run({}, { '2026-01': { A: pos(10, 5) } });
+  const { plans } = run(first.book, { '2026-02': { A: pos(8, 5) } });
+  assert.ok(openRows(plans).every((r) => !r.allowed.includes('gift')));
+});

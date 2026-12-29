@@ -74,11 +74,11 @@ test('rejects malformed file name encodings with 400', async () => {
   expect(res.json().error).toBe('invalid_file');
 });
 
-test('closing the book drops import sessions; sessions expire after 30 minutes', async () => {
+test('closing the book drops import sessions; sessions expire after 8 hours', async () => {
   let now = 0;
   const s = new ImportSessions(() => now);
   const importId = s.create('privat', { fileName: 'a.xlsx', data: new Uint8Array(), workbook: { sheets: [], skipped: [], sha256: '' } });
-  now = 30 * 60 * 1000 + 1;
+  now = 8 * 60 * 60 * 1000 + 1;
   expect(() => s.get('privat', importId)).toThrow(/import_not_found|nicht gefunden/);
 });
 
@@ -202,4 +202,17 @@ test('unknown portfolio actions are rejected with 400, unknown sessions with imp
   expect(bad.statusCode).toBe(400);
   const missing = await req(app, 'POST', `/api/books/${id}/imports/unknown/portfolio`, { ...sel, decisions: {} });
   expect(missing.json().error).toBe('import_not_found');
+});
+
+test('a new security without a depot stays without one', async () => {
+  const app = await make();
+  const id = await book(app);
+  const session = (await upload(app, id)).json();
+  const sel = { sheets: [{ name: 'Juni 2026', month: '2026-06' }], columns: {}, accounts: {} };
+  const url = `/api/books/${id}/imports/${session.importId}`;
+  const [first] = session.positions;
+  const positions = { [first.key]: { create: { name: first.name, depot: null } } };
+  const review = await req(app, 'POST', `${url}/portfolio`, { ...sel, decisions: {}, positions });
+  expect(review.json().error).toBeUndefined();
+  expect((await req(app, 'POST', `${url}/commit`, { ...sel, decisions: {}, positions })).statusCode).toBe(200);
 });

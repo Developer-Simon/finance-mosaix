@@ -17,6 +17,10 @@ const error = {
     error: { type: 'string' },
     // Nicht bei allen Fehlern gesetzt (z. B. 401 und 403 der Auth-Hooks).
     message: { type: 'string' },
+    // Nur bei OversoldError: der Tag des ersten nicht gedeckten Verkaufs.
+    date: { type: 'string' },
+    // Nur bei DuplicateNameError: wovon der Name doppelt ist.
+    subject: { type: 'string' },
   },
 } as const;
 
@@ -737,7 +741,7 @@ const sheetDiff = {
 } as const;
 
 // Aktionen des Depot-Abgleichs: estimate, leave, reset, keep, take_excel, keep_app oder booking:<Id | row:Schlüssel>.
-export const PORTFOLIO_ACTION_PATTERN = '^(estimate|leave|reset|keep|take_excel|keep_app|booking:(\\d+|row:.+))$';
+export const PORTFOLIO_ACTION_PATTERN = '^(estimate|gift|leave|reset|keep|take_excel|keep_app|booking:(\\d+|row:.+))$';
 const portfolioAction = { type: 'string', pattern: PORTFOLIO_ACTION_PATTERN } as const;
 
 const positionTarget = {
@@ -760,7 +764,8 @@ const positionTarget = {
           additionalProperties: false,
           properties: {
             name: { type: 'string' },
-            depot: { anyOf: [{ type: 'integer' }, { type: 'string', pattern: '^new:.+$' }, { type: 'null' }] },
+            // null zuerst: sonst macht die Typumwandlung aus null die Depot-Id 0.
+            depot: { anyOf: [{ type: 'null' }, { type: 'integer' }, { type: 'string', pattern: '^new:.+$' }] },
           },
         },
       },
@@ -2427,6 +2432,245 @@ const confirmationCheck = {
   },
 } as const;
 
+
+// Depot-Bereich: Lesemodelle des Kerns (packages/core/src/portfolio). Die Felder entsprechen den Kerntypen.
+const portfolioNullableInt = { type: ['integer', 'null'] } as const;
+const portfolioNullableString = { type: ['string', 'null'] } as const;
+const portfolioInt = { type: 'integer' } as const;
+const portfolioMonth = { type: 'string', pattern: '^\\d{4}-(0[1-9]|1[0-2])$' } as const;
+const portfolioDay = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' } as const;
+
+const security = {
+  $id: 'Security',
+  type: 'object',
+  required: ['id', 'name', 'isin', 'symbol', 'excelCode', 'sortOrder'],
+  additionalProperties: false,
+  properties: {
+    id: portfolioInt,
+    name: { type: 'string' },
+    isin: portfolioNullableString,
+    symbol: portfolioNullableString,
+    excelCode: portfolioNullableString,
+    sortOrder: portfolioInt,
+  },
+} as const;
+
+const portfolioDepot = {
+  $id: 'Depot',
+  type: 'object',
+  required: ['id', 'name', 'bankAccountId'],
+  additionalProperties: false,
+  properties: { id: portfolioInt, name: { type: 'string' }, bankAccountId: portfolioNullableInt },
+} as const;
+
+const priceAt = {
+  $id: 'PriceAt',
+  type: 'object',
+  required: ['micro', 'month', 'kind'],
+  additionalProperties: false,
+  properties: {
+    micro: portfolioInt,
+    month: { type: 'string' },
+    kind: { type: 'string', enum: ['actual', 'carried', 'trade', 'later'] },
+  },
+} as const;
+
+const performanceParts = {
+  $id: 'PerformanceParts',
+  type: 'object',
+  required: ['gainCents', 'realisedCents', 'dividendCents', 'investCents', 'soldInvestCents'],
+  additionalProperties: false,
+  properties: {
+    gainCents: portfolioInt,
+    realisedCents: portfolioInt,
+    dividendCents: portfolioInt,
+    investCents: portfolioInt,
+    soldInvestCents: portfolioInt,
+  },
+} as const;
+
+const positionDepot = {
+  $id: 'PositionDepot',
+  type: 'object',
+  required: ['depotId', 'name', 'quantity', 'investCents'],
+  additionalProperties: false,
+  properties: {
+    depotId: portfolioNullableInt,
+    name: portfolioNullableString,
+    quantity: portfolioInt,
+    investCents: portfolioInt,
+  },
+} as const;
+
+const portfolioMonthEntry = {
+  $id: 'PortfolioMonth',
+  type: 'object',
+  required: ['month', 'valueCents', 'investCents', 'flowCents', 'priceChangeCents', 'dividendCents', 'performance', 'unpriced', 'withoutInvest', 'incomplete'],
+  additionalProperties: false,
+  properties: {
+    month: { type: 'string' },
+    valueCents: portfolioInt,
+    investCents: portfolioInt,
+    flowCents: portfolioInt,
+    priceChangeCents: portfolioNullableInt,
+    dividendCents: portfolioInt,
+    performance: { $ref: 'PerformanceParts#' },
+    unpriced: portfolioInt,
+    withoutInvest: portfolioInt,
+    incomplete: portfolioInt,
+  },
+} as const;
+
+const portfolioPosition = {
+  $id: 'PortfolioPosition',
+  type: 'object',
+  required: ['security', 'quantity', 'price', 'valueCents', 'investCents', 'performance', 'dividends12Cents', 'estimated', 'depots', 'history', 'lastSale', 'priceExpression'],
+  additionalProperties: false,
+  properties: {
+    security: { $ref: 'Security#' },
+    quantity: portfolioInt,
+    price: { anyOf: [{ $ref: 'PriceAt#' }, { type: 'null' }] },
+    valueCents: portfolioInt,
+    investCents: portfolioInt,
+    performance: { anyOf: [{ $ref: 'PerformanceParts#' }, { type: 'null' }] },
+    dividends12Cents: portfolioInt,
+    estimated: { type: 'boolean' },
+    depots: { type: 'array', items: { $ref: 'PositionDepot#' } },
+    history: { type: 'array', items: { type: 'object', required: ['month', 'micro'], additionalProperties: false, properties: { month: { type: 'string' }, micro: portfolioInt } } },
+    lastSale: portfolioNullableString,
+    priceExpression: portfolioNullableString,
+  },
+} as const;
+
+const portfolioReport = {
+  $id: 'PortfolioReport',
+  type: 'object',
+  required: ['months', 'positions', 'missingPrices', 'withoutInvest', 'today'],
+  additionalProperties: false,
+  properties: {
+    months: { type: 'array', items: { $ref: 'PortfolioMonth#' } },
+    positions: { type: 'array', items: { $ref: 'PortfolioPosition#' } },
+    missingPrices: portfolioInt,
+    withoutInvest: { type: 'array', items: portfolioInt },
+    /** Heute nach der Uhr des Servers; kommt nur in dieser Antwort vor. */
+    today: portfolioDay,
+  },
+} as const;
+
+const portfolioOptions = {
+  $id: 'PortfolioOptions',
+  type: 'object',
+  required: ['securities', 'depots'],
+  additionalProperties: false,
+  properties: {
+    securities: { type: 'array', items: { $ref: 'Security#' } },
+    depots: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['id', 'name', 'bankAccountId', 'used'],
+        additionalProperties: false,
+        properties: { id: portfolioInt, name: { type: 'string' }, bankAccountId: portfolioNullableInt, used: { type: 'boolean' } },
+      },
+    },
+  },
+} as const;
+
+const priceValue = {
+  $id: 'PriceValue',
+  type: 'object',
+  required: ['micro', 'expression'],
+  additionalProperties: false,
+  properties: { micro: portfolioInt, expression: portfolioNullableString },
+} as const;
+
+const monthPrice = {
+  $id: 'MonthPrice',
+  type: 'object',
+  required: ['month', 'value', 'date', 'source', 'provider', 'excel'],
+  additionalProperties: false,
+  properties: {
+    month: { type: 'string' },
+    value: { anyOf: [{ $ref: 'PriceValue#' }, { type: 'null' }] },
+    date: portfolioNullableString,
+    source: { type: 'string', enum: ['manual', 'excel', 'online', 'statement'] },
+    provider: portfolioNullableString,
+    excel: { anyOf: [{ $ref: 'PriceValue#' }, { type: 'null' }] },
+  },
+} as const;
+
+const tradeLinkCandidate = {
+  $id: 'TradeLinkCandidate',
+  type: 'object',
+  required: ['transactionId', 'date', 'text', 'accountId', 'cents'],
+  additionalProperties: false,
+  properties: {
+    transactionId: portfolioInt,
+    date: { type: 'string' },
+    text: { type: 'string' },
+    accountId: portfolioInt,
+    cents: portfolioInt,
+  },
+} as const;
+
+/** Felder eines Vorgangs ohne Id, wie in der Datenbank. */
+const tradeProperties = {
+  securityId: portfolioInt,
+  depotId: portfolioNullableInt,
+  kind: { type: 'string', enum: ['open', 'buy', 'sell', 'dividend', 'split'] },
+  date: { type: 'string' },
+  quantity: portfolioInt,
+  amountCents: portfolioNullableInt,
+  feeCents: portfolioInt,
+  priceMicro: portfolioNullableInt,
+  split: { anyOf: [{ type: 'object', required: ['new', 'old'], additionalProperties: false, properties: { new: portfolioInt, old: portfolioInt } }, { type: 'null' }] },
+  source: { type: 'string', enum: ['manual', 'excel', 'statement', 'note'] },
+  estimated: { type: 'boolean' },
+  transactionId: portfolioNullableInt,
+} as const;
+
+const tradeRow = {
+  $id: 'TradeRow',
+  type: 'object',
+  required: ['id', ...Object.keys(tradeProperties), 'booking'],
+  additionalProperties: false,
+  properties: {
+    id: portfolioInt,
+    ...tradeProperties,
+    booking: { anyOf: [{ $ref: 'TradeLinkCandidate#' }, { type: 'null' }] },
+  },
+} as const;
+
+const securityDetail = {
+  $id: 'SecurityDetail',
+  type: 'object',
+  required: ['security', 'month', 'quantity', 'price', 'valueCents', 'investCents', 'performance', 'dividendsByYear', 'depots', 'trades', 'prices', 'chart'],
+  additionalProperties: false,
+  properties: {
+    security: { $ref: 'Security#' },
+    month: { type: 'string' },
+    quantity: portfolioInt,
+    price: { anyOf: [{ $ref: 'PriceAt#' }, { type: 'null' }] },
+    valueCents: portfolioInt,
+    investCents: portfolioInt,
+    performance: { anyOf: [{ $ref: 'PerformanceParts#' }, { type: 'null' }] },
+    dividendsByYear: { type: 'array', items: { type: 'object', required: ['year', 'cents'], additionalProperties: false, properties: { year: portfolioInt, cents: portfolioInt } } },
+    depots: { type: 'array', items: { $ref: 'PositionDepot#' } },
+    trades: { type: 'array', items: { $ref: 'TradeRow#' } },
+    prices: { type: 'array', items: { $ref: 'MonthPrice#' } },
+    chart: { type: 'array', items: { type: 'object', required: ['month', 'micro'], additionalProperties: false, properties: { month: { type: 'string' }, micro: portfolioInt } } },
+  },
+} as const;
+
+/** Antwort der Anlage eines Vorgangs: Id und Wertpapier samt Historienzustand. */
+const tradeCreated = {
+  $id: 'TradeCreated',
+  type: 'object',
+  required: ['id', 'securityId', 'canUndo', 'canRedo'],
+  additionalProperties: false,
+  properties: { id: portfolioInt, securityId: portfolioInt, canUndo: { type: 'boolean' }, canRedo: { type: 'boolean' } },
+} as const;
+
 export const SCHEMAS = [
   error, bookInfo, account, category, categoryNode, line, transaction, ledgerOp, batchResult, historyState,
   categoryKeySchema, accountKeySchema, sheetIssue, categoryTarget, accountTarget, columnProposal, accountProposal,
@@ -2442,6 +2686,8 @@ export const SCHEMAS = [
   ruleInput, suggestionRule, learnedEntry, ruleOverview,
   assistantStatus, assistantView, scopeSample, balancePreview,
   depositTerms, deposit, standAt, bookingShare, linkCandidate, depositReport, depositDetail, interestBooking, interestChoice, savingsDetail, depositCreated, depositDue, splitPreview, depositSplit, sumPart,
+  security, portfolioDepot, priceAt, performanceParts, positionDepot, portfolioMonthEntry, portfolioPosition, portfolioReport, portfolioOptions,
+  priceValue, monthPrice, tradeLinkCandidate, tradeRow, securityDetail, tradeCreated,
 ] as const;
 
 export function registerSchemas(app: FastifyInstance): void {

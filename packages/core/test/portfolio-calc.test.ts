@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { holdingAt, openingValue, priceAt, unitPrice, valueOf, type MonthPrice } from '../src/portfolio';
+import { holdingAt, openingValue, priceAt, priceHistory, unitPrice, valueOf, type MonthPrice } from '../src/portfolio';
 import { numbered, S, split, trade } from './portfolio-helpers';
 
 const at = (month: string, euro: number): MonthPrice =>
@@ -67,4 +67,27 @@ test('a split in the month of the purchase or opening does not distort the value
 test('dividends add up and need no holding', () => {
   const list = numbered(trade('buy', '2026-01-05', 1, 10_00), trade('sell', '2026-02-05', 1, 10_00), trade('dividend', '2026-03-05', 0, 1_23));
   expect(holdingAt(list, [], '2026-03')).toMatchObject({ quantity: 0, dividendCents: 1_23 });
+});
+
+test('without an earlier price the first later one counts, adjusted for splits', () => {
+  const opened = numbered(trade('open', '2026-01-01', 10, null), split('2026-02-10', 2, 1));
+  expect(priceAt(opened, [at('2026-03', 90)], '2026-01')).toEqual({ micro: 180_000_000, month: '2026-03', kind: 'later' });
+  expect(priceAt(opened, [at('2026-03', 90)], '2026-02')).toEqual({ micro: 90_000_000, month: '2026-03', kind: 'later' });
+  expect(openingValue(opened, [at('2026-03', 90)], opened[0]!)).toBe(1800_00);
+  // Ein bekannter Kaufbetrag geht vor.
+  expect(priceAt(numbered(trade('buy', '2026-01-05', 1, 80_00)), [at('2026-03', 90)], '2026-01')?.kind).toBe('trade');
+  expect(priceAt(opened, [], '2026-01')).toBeNull();
+});
+
+test('the price history speaks in shares of its last month', () => {
+  const list = numbered(trade('buy', '2026-01-05', 1, 90_00), split('2026-03-10', 10, 1));
+  expect(priceHistory(list, [at('2026-02', 100), at('2026-03', 11)], '2025-06', '2026-03')).toEqual([
+    { month: '2026-01', micro: 9_000_000 }, { month: '2026-02', micro: 10_000_000 }, { month: '2026-03', micro: 11_000_000 },
+  ]);
+});
+
+test('a free credit as the first purchase is not taken as a price of zero', () => {
+  const free = { id: 1, securityId: 1, depotId: null, kind: 'buy' as const, date: '2026-01-31', quantity: 100_000_000, amountCents: 0, feeCents: 0, priceMicro: null, split: null, source: 'excel' as const, estimated: false, transactionId: null };
+  const paid = { ...free, id: 2, date: '2026-02-28', amountCents: 500 };
+  expect(priceAt([free, paid], [], '2026-03')?.micro).toBe(5_000_000);
 });

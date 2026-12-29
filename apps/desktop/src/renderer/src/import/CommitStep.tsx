@@ -17,6 +17,8 @@ interface Props {
   bookId: string;
   onNavigate(screen: ScreenId, month: string): void;
   onAnother(): void;
+  /** Zurück zum vorherigen Schritt; Zuordnung und Entscheidungen bleiben. */
+  onBack?(): void;
 }
 
 /** Zählt die Aktionen: Entscheidung, sonst Standardaktion der Zeile. Kontostände und Festgelder zählen getrennt. */
@@ -44,7 +46,7 @@ function tally(diffs: SheetDiff[], decisions: Record<string, RowAction>) {
   return counts;
 }
 
-export function CommitStep({ api, session, body, diffs, decisions, portfolio = null, bookId, onNavigate, onAnother }: Props) {
+export function CommitStep({ api, session, body, diffs, decisions, portfolio = null, bookId, onNavigate, onAnother, onBack }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<CommitResult | null>(null);
@@ -123,6 +125,7 @@ export function CommitStep({ api, session, body, diffs, decisions, portfolio = n
       <p className="commit-note"><Icon name="info" />{t('import.commitNote')}</p>
       {error && <p className="import-error" role="alert">{error}</p>}
       <div className="commit-actions">
+        {onBack && <button type="button" className="btn" disabled={busy} onClick={onBack}>{t('import.back')}</button>}
         <button type="button" className="btn primary with-icon commit-go" disabled={busy} onClick={() => void onCommit()}>
           <Icon name="check" />{t('import.commit', { n: changes })}
         </button>

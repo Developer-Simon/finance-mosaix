@@ -483,3 +483,8 @@ test('single sheets around a booked buy import without an invalid mark', () => {
   for (const months of [span('2025', 8, 10), ['2025-01'], ['2025-03'], ['2025-02']]) commitAll(withB(months, shares));
   expect(tradesB()).toEqual(['open 2025-01-01 9', 'buy 2025-03-11 2', 'sell 2025-03-31 11']);
 });
+
+test('the code of the Excel row becomes the symbol of a new security', () => {
+  commit([sheet('2026-01', [pos('Fonds A', 'A0RPWH', 10, 5_000_000)])]);
+  expect(listSecurities(db)[0]!.security).toMatchObject({ symbol: 'A0RPWH', excelCode: 'A0RPWH' });
+});

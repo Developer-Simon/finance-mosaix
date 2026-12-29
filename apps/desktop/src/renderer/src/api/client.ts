@@ -5,6 +5,7 @@ import { createDepositsApi, type DepositsApi } from './deposits';
 import { createExportsApi, type ExportsApi } from './exports';
 import { createImportsApi, type ImportsApi } from './imports';
 import { createLedgerApi, type LedgerApi, type Request } from './ledger';
+import { createPortfolioApi, type PortfolioApi } from './portfolio';
 import { createReportsApi, type ReportsApi } from './reports';
 import { createStatementsApi, type StatementsApi } from './statements';
 
@@ -18,6 +19,10 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    /** Datum des Fehlers, etwa beim Verkauf ohne Bestand. */
+    readonly date?: string,
+    /** Bei doppeltem Namen: Konto, Bankkonto, Wertpapier, Depot oder Festgeld. */
+    readonly subject?: string,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -36,6 +41,7 @@ export interface Api {
   exports(bookId: string): ExportsApi;
   balances(bookId: string): BalancesApi;
   deposits(bookId: string): DepositsApi;
+  portfolio(bookId: string): PortfolioApi;
   statements(bookId: string): StatementsApi;
   assistant(bookId: string): AssistantApi;
 }
@@ -43,8 +49,8 @@ export interface Api {
 export type BinaryRequest = (path: string) => Promise<Uint8Array>;
 
 function apiErrorFrom(status: number, data: unknown): ApiError {
-  const err = (data ?? {}) as { error?: string; message?: string };
-  return new ApiError(status, err.error ?? 'internal', err.message ?? '');
+  const err = (data ?? {}) as { error?: string; message?: string; date?: string; subject?: string };
+  return new ApiError(status, err.error ?? 'internal', err.message ?? '', err.date, err.subject);
 }
 
 export function createApi(conn: Connection, fetchFn: typeof fetch = fetch): Api {
@@ -90,6 +96,7 @@ export function createApi(conn: Connection, fetchFn: typeof fetch = fetch): Api 
     exports: (bookId) => createExportsApi(request, requestBinary, bookId),
     balances: (bookId) => createBalancesApi(request, bookId),
     deposits: (bookId) => createDepositsApi(request, bookId),
+    portfolio: (bookId) => createPortfolioApi(request, bookId),
     statements: (bookId) => createStatementsApi(conn, request, bookId, fetchFn),
     assistant: (bookId) => createAssistantApi(request, bookId),
   };

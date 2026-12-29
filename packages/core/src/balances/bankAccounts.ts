@@ -113,7 +113,7 @@ function assertNameFree(db: Db, name: string, exceptId: number | null): void {
   const clash = db.prepare(
     'SELECT 1 FROM bank_accounts WHERE name = ? COLLATE NOCASE AND id IS NOT ?',
   ).get(name, exceptId);
-  if (clash) throw new DuplicateNameError('A bank account with this name already exists.');
+  if (clash) throw new DuplicateNameError('A bank account with this name already exists.', 'bank_account');
 }
 
 function assertIbanFree(db: Db, iban: string | null, exceptId: number | null): void {

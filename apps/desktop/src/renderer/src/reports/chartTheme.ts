@@ -17,6 +17,12 @@ export interface Palette {
   cash: string;
   /** Hintergrund der Karten, aus --surface (Rand zwischen Balken). */
   surface: string;
+  /** Depot, aus --depot. */
+  depot: string;
+  /** Dividenden, aus --dividend. */
+  dividend: string;
+  /** Vergleichswerte wie Invest, aus --compare. */
+  compare: string;
 }
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
@@ -37,6 +43,9 @@ export function readPalette(get: (cssVar: string) => string): Palette {
     fixed: read('--fixed'),
     cash: read('--cash'),
     surface: read('--surface'),
+    depot: read('--depot'),
+    dividend: read('--dividend'),
+    compare: read('--compare'),
   };
 }
 

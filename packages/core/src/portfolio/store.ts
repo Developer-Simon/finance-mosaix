@@ -218,7 +218,7 @@ function saveSecurity(db: Db, op: Extract<PortfolioOp, { type: 'saveSecurity' }>
   const isin = clean(op.isin)?.toUpperCase() ?? null;
   if (isin !== null && !/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(isin)) throw new InvalidTradeError('The ISIN is invalid.');
   const clash = db.prepare('SELECT 1 FROM securities WHERE (name = ? OR isin = ?) AND id <> ?').get(name, isin, op.securityId);
-  if (clash) throw new DuplicateNameError('A security with this name or ISIN already exists.');
+  if (clash) throw new DuplicateNameError('A security with this name or ISIN already exists.', 'security');
   const current = db.prepare('SELECT name, excel_code FROM securities WHERE id = ?').get(op.securityId) as
     { name: string; excel_code: string | null } | undefined;
   const values = [name, isin, clean(op.symbol), clean(op.excelCode)];
@@ -256,7 +256,7 @@ function mergeSecurity(db: Db, op: Extract<PortfolioOp, { type: 'mergeSecurity' 
 function saveDepot(db: Db, op: Extract<PortfolioOp, { type: 'saveDepot' }>): void {
   const name = normalizeName(op.name);
   if (db.prepare('SELECT 1 FROM depots WHERE name = ? AND id <> ?').get(name, op.depotId)) {
-    throw new DuplicateNameError('A depot with this name already exists.');
+    throw new DuplicateNameError('A depot with this name already exists.', 'depot');
   }
   if (op.bankAccountId !== null) assertExists(db, 'bank_accounts', op.bankAccountId, 'The bank account was not found.');
   db.prepare(`INSERT INTO depots (id, name, bank_account_id) VALUES (?, ?, ?)

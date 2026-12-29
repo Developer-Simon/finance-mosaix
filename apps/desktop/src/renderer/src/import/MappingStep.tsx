@@ -90,11 +90,16 @@ export function accountTarget(mapping: Mapping, row: AccountRow): AccountTarget 
 
 /** Buchungskonten für die Karte Bankkonten: „Ohne Zuordnung“, bestehende Konten und anzulegende aus der Karte Konten. */
 export function bookingOptions(accounts: Account[], rows: AccountRow[], mapping: Mapping): BookingOption[] {
+  // Zwei Zeilen dürfen dasselbe neue Konto meinen: es steht nur einmal zur Wahl.
+  const seen = new Set<string>();
   const created = rows.flatMap((row): BookingOption[] => {
     const target = accountTarget(mapping, row);
-    return 'create' in target && target.create.name.trim() !== ''
-      ? [{ value: `new:${target.create.name}`, label: `${target.create.name} ${t('import.bank.willCreate')}` }]
-      : [];
+    if (!('create' in target)) return [];
+    const { name } = target.create;
+    const key = name.trim().toLowerCase();
+    if (key === '' || seen.has(key)) return [];
+    seen.add(key);
+    return [{ value: `new:${name}`, label: `${name} ${t('import.bank.willCreate')}` }];
   });
   return [
     { value: '', label: t('import.bank.noAccount') },

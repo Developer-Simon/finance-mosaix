@@ -4,7 +4,7 @@ import { MICRO_PER_EURO, UNITS_PER_SHARE, type MonthPrice, type Trade, type Trad
 
 /** Ein Kauf mit den noch vorhandenen Stücken und ihrem Anteil am Invest. */
 export interface Lot { depotId: number | null; quantity: number; costCents: number }
-export interface PriceAt { micro: number; month: string; kind: 'actual' | 'carried' | 'trade' }
+export interface PriceAt { micro: number; month: string; kind: 'actual' | 'carried' | 'trade' | 'later' }
 /** Zustand am Monatsende. Verkaufsgewinn und Dividenden sind seit Beginn aufgelaufen. */
 export interface Holding {
   lots: Lot[]; quantity: number; investCents: number; soldInvestCents: number; realisedCents: number;
@@ -40,7 +40,10 @@ function adjustForSplits(micro: number, splits: readonly Trade[], month: string)
   return splits.reduce((result, t) => (t.split && t.date.slice(0, 7) <= month ? mulDiv(result, t.split.old, t.split.new) : result), micro);
 }
 
-/** Kurs des Monats, sonst der letzte frühere, sonst der Preis je Stück des ersten Kaufs. Splits sind umgerechnet. */
+/**
+ * Kurs des Monats, sonst der letzte frühere, sonst der Preis je Stück des ersten Kaufs mit bekanntem Betrag,
+ * sonst der erste spätere Kurs. Splits sind umgerechnet.
+ */
 export function priceAt(trades: readonly Trade[], prices: readonly MonthPrice[], month: string): PriceAt | null {
   let best: { month: string; micro: number } | null = null;
   for (const p of prices) {
@@ -52,11 +55,53 @@ export function priceAt(trades: readonly Trade[], prices: readonly MonthPrice[],
     const { month: from, micro } = best;
     return { micro: adjustForSplits(micro, sorted.filter((t) => t.date.slice(0, 7) > from), month), month: from, kind: 'carried' };
   }
-  const index = sorted.findIndex((t) => (t.kind === 'open' || t.kind === 'buy') && t.amountCents !== null && t.date.slice(0, 7) <= month);
-  if (index < 0) return null;
-  const first = sorted[index]!;
-  const micro = adjustForSplits(unitPrice(first.amountCents!, first.quantity), sorted.slice(index + 1), month);
-  return { micro, month: first.date.slice(0, 7), kind: 'trade' };
+  const index = sorted.findIndex((t) => (t.kind === 'open' || t.kind === 'buy') && !!t.amountCents && t.date.slice(0, 7) <= month);
+  if (index >= 0) {
+    const first = sorted[index]!;
+    const micro = adjustForSplits(unitPrice(first.amountCents!, first.quantity), sorted.slice(index + 1), month);
+    return { micro, month: first.date.slice(0, 7), kind: 'trade' };
+  }
+  // Noch kein früherer Kurs und kein bekannter Betrag: der erste spätere Kurs, zurück bis zu diesem Monat umgerechnet.
+  let later: { month: string; micro: number } | null = null;
+  for (const p of prices) {
+    if (p.value && p.month > month && (later === null || p.month < later.month)) later = { month: p.month, micro: p.value.micro };
+  }
+  if (later === null) return null;
+  const target = later;
+  const micro = sorted.reduce((result, t) => {
+    const splitMonth = t.date.slice(0, 7);
+    return t.split && splitMonth > month && splitMonth <= target.month ? mulDiv(result, t.split.new, t.split.old) : result;
+  }, target.micro);
+  return { micro, month: target.month, kind: 'later' };
+}
+
+/** Folgemonat von `YYYY-MM`. */
+function nextMonth(month: string): string {
+  const year = Number(month.slice(0, 4));
+  const m = Number(month.slice(5, 7));
+  return m === 12 ? `${year + 1}-01` : `${year}-${String(m + 1).padStart(2, '0')}`;
+}
+
+/**
+ * Kurse von `from` bis `to` in Stücken des letzten Monats. Der Verlauf beginnt beim späteren von `from` und dem Monat
+ * des ersten Vorgangs. Monate ohne Kurs entfallen.
+ */
+export function priceHistory(
+  trades: readonly Trade[], prices: readonly MonthPrice[], from: string, to: string,
+): { month: string; micro: number }[] {
+  const sorted = sortTrades(trades);
+  const firstTrade = sorted[0]?.date.slice(0, 7);
+  const result: { month: string; micro: number }[] = [];
+  for (let month = firstTrade !== undefined && firstTrade > from ? firstTrade : from; month <= to; month = nextMonth(month)) {
+    const price = priceAt(trades, prices, month);
+    if (price === null) continue;
+    const micro = sorted.reduce((current, t) => {
+      const splitMonth = t.date.slice(0, 7);
+      return t.split && splitMonth > month && splitMonth <= to ? mulDiv(current, t.split.old, t.split.new) : current;
+    }, price.micro);
+    result.push({ month, micro });
+  }
+  return result;
 }
 
 /** Marktwert eines Anfangsbestands in seinem Monat. Ein Split im selben Monat steckt schon im Kurs, also auch in der Stückzahl. */

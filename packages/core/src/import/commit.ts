@@ -102,7 +102,7 @@ function assertDistinctBanks(banks: Record<string, BankTarget>): void {
     const id = 'bankAccountId' in target ? `id:${target.bankAccountId}` : `new:${keyOf(target.create.name)}`;
     const first = owners.get(id);
     if (first !== undefined && keyOf(first) !== keyOf(name)) {
-      throw new DuplicateNameError('Zwei Kontostand-Namen zeigen auf dasselbe Bankkonto.');
+      throw new DuplicateNameError('Zwei Kontostand-Namen zeigen auf dasselbe Bankkonto.', 'bank_account');
     }
     owners.set(id, name);
   }
@@ -121,7 +121,7 @@ function checkedDepositTargets(db: Db, sheets: ParsedSheet[], requested?: Record
       // Eine Summe darf jedes Festgeld nur einmal haben; als eigene Zeile ist dasselbe Festgeld erlaubt.
       for (const id of target.depositIds) {
         if (!ids.has(id)) throw new NotFoundError('Das Festgeld wurde nicht gefunden.');
-        if (sumOwners.has(id)) throw new DuplicateNameError('Zwei Festgeld-Namen zeigen auf dasselbe Festgeld.');
+        if (sumOwners.has(id)) throw new DuplicateNameError('Zwei Festgeld-Namen zeigen auf dasselbe Festgeld.', 'deposit');
         sumOwners.add(id);
       }
       continue;
@@ -129,12 +129,12 @@ function checkedDepositTargets(db: Db, sheets: ParsedSheet[], requested?: Record
     if (!('depositId' in target) && !('create' in target)) continue;
     if ('depositId' in target) {
       if (!ids.has(target.depositId)) throw new NotFoundError('Das Festgeld wurde nicht gefunden.');
-      if (owners.has(`id:${target.depositId}`)) throw new DuplicateNameError('Zwei Festgeld-Namen zeigen auf dasselbe Festgeld.');
+      if (owners.has(`id:${target.depositId}`)) throw new DuplicateNameError('Zwei Festgeld-Namen zeigen auf dasselbe Festgeld.', 'deposit');
       owners.add(`id:${target.depositId}`);
     } else {
       const key = keyOf(target.create.name);
-      if (names.has(key)) throw new DuplicateNameError('Ein Festgeld mit diesem Namen gibt es bereits.');
-      if (owners.has(`new:${key}`)) throw new DuplicateNameError('Zwei neue Festgelder haben denselben Namen.');
+      if (names.has(key)) throw new DuplicateNameError('Ein Festgeld mit diesem Namen gibt es bereits.', 'deposit');
+      if (owners.has(`new:${key}`)) throw new DuplicateNameError('Zwei neue Festgelder haben denselben Namen.', 'deposit');
       owners.add(`new:${key}`);
     }
   }
@@ -160,7 +160,7 @@ function routeSavings(
     if (!('createSavings' in target)) return null;
     const existing = findBankAccountByExcelName(db, name);
     if (existing === null) return { create: { name: name.trim(), account: null, kind: 'savings' } };
-    if (!isInterestBearing(existing)) throw new DuplicateNameError('A bank account with this name already exists.');
+    if (!isInterestBearing(existing)) throw new DuplicateNameError('A bank account with this name already exists.', 'bank_account');
     return { bankAccountId: existing.id };
   };
   const routed = sheets.map((sheet) => {
@@ -209,6 +209,11 @@ export function previewImport(db: Db, req: Omit<CommitRequest, 'decisions' | 'da
 
 const sameText = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
 
+/** Id eines in diesem Import angelegten Kontos; Groß-/Kleinschreibung zählt nicht. */
+function newAccountId(accountIds: Map<string, number>, name: string): number | undefined {
+  return [...accountIds].find(([key]) => sameText(key.slice('new:'.length), name))?.[1];
+}
+
 /** Legt angeforderte Kategorien und Konten an und liefert die Ids je `new:`-Schlüssel. */
 function createTargets(db: Db, ctx: MappingContext): { categoryIds: Map<string, number>; accountIds: Map<string, number> } {
   const categoryIds = new Map<string, number>();
@@ -227,9 +232,8 @@ function createTargets(db: Db, ctx: MappingContext): { categoryIds: Map<string, 
   for (const target of ctx.accounts.values()) {
     if ('accountId' in target) continue;
     const { name } = target.create;
-    if (accountIds.has(`new:${name}`)) continue;
     // Ein vorhandenes Konto wird nicht still übernommen: createAccount meldet DuplicateNameError.
-    accountIds.set(`new:${name}`, createAccount(db, name).id);
+    accountIds.set(`new:${name}`, newAccountId(accountIds, name) ?? createAccount(db, name).id);
   }
   return { categoryIds, accountIds };
 }
@@ -525,165 +529,168 @@ export function commitImport(db: Db, history: LedgerHistory, backup: () => strin
   // 2. Sicherung vor jeder Übernahme.
   const backupFile = backup();
 
-  // 3. Kategorien, Konten, Bankkonten, Aliase, Zuordnungen und Datei in einer Transaktion.
-  const { categoryIds, accountIds, bankIds } = db.transaction(() => {
-    const targets = createTargets(db, plan.ctx);
-    const labelMappings: { label: string; categoryId: number }[] = [];
-    for (const [label, target] of plan.ctx.columns) {
-      if ('skip' in target) continue;
-      const categoryId = 'categoryId' in target ? target.categoryId : targets.categoryIds.get(`new:${target.create.main}/${target.create.sub}`)!;
-      labelMappings.push({ label, categoryId });
-    }
-    saveColumnMappings(db, labelMappings);
+  // Alles oder nichts: scheitert das Schreiben, bleiben keine Konten stehen und der Import lässt sich wiederholen.
+  return db.transaction((): CommitResult => {
+    // 3. Kategorien, Konten, Bankkonten, Aliase, Zuordnungen und Datei.
+    const { categoryIds, accountIds, bankIds } = (() => {
+      const targets = createTargets(db, plan.ctx);
+      const labelMappings: { label: string; categoryId: number }[] = [];
+      for (const [label, target] of plan.ctx.columns) {
+        if ('skip' in target) continue;
+        const categoryId = 'categoryId' in target ? target.categoryId : targets.categoryIds.get(`new:${target.create.main}/${target.create.sub}`)!;
+        labelMappings.push({ label, categoryId });
+      }
+      saveColumnMappings(db, labelMappings);
 
-    // Ein neues Ledger-Konto für ein Bankkonto: `new:`-Schlüssel aus den Konto-Zielen, sonst jetzt angelegt.
-    const ledgerIdOf = (account: number | `new:${string}` | null): number | null => {
-      if (account === null || typeof account === 'number') return account;
-      const known = targets.accountIds.get(account);
-      if (known !== undefined) return known;
-      const id = createAccount(db, account.slice('new:'.length)).id;
-      targets.accountIds.set(account, id);
-      return id;
+      // Ein neues Ledger-Konto für ein Bankkonto: `new:`-Schlüssel aus den Konto-Zielen, sonst jetzt angelegt.
+      const ledgerIdOf = (account: number | `new:${string}` | null): number | null => {
+        if (account === null || typeof account === 'number') return account;
+        const known = newAccountId(targets.accountIds, account.slice('new:'.length));
+        if (known !== undefined) return known;
+        const id = createAccount(db, account.slice('new:'.length)).id;
+        targets.accountIds.set(account, id);
+        return id;
+      };
+
+      const bankIds = new Map<string, number>();   // Excel-Kontoname (ohne Groß/Klein) → Bankkonto-Id
+      for (const [name, target] of Object.entries(plan.banks)) {
+        // Andere Schreibweise desselben Excel-Namens: das Bankkonto gibt es schon.
+        if ('skip' in target || bankIds.has(keyOf(name))) continue;
+        let bankAccountId: number;
+        if ('bankAccountId' in target) {
+          bankAccountId = target.bankAccountId;
+        } else {
+          bankAccountId = createBankAccount(db, {
+            name: target.create.name, accountId: ledgerIdOf(target.create.account), kind: target.create.kind,
+          }).id;
+        }
+        const bank = db.prepare('SELECT name FROM bank_accounts WHERE id = ?').get(bankAccountId) as { name: string } | undefined;
+        if (!bank) throw new NotFoundError('Das Bankkonto wurde nicht gefunden.');
+        // Ein anderer Excel-Name bekommt einen Alias, damit der nächste Import dasselbe Bankkonto findet.
+        if (keyOf(bank.name) !== keyOf(name)) saveBankAlias(db, name, bankAccountId);
+        bankIds.set(keyOf(name), bankAccountId);
+      }
+
+      const imported = new Date().toISOString();
+      db.prepare('INSERT INTO import_files (file_name, sha256, imported_at, content) VALUES (?, ?, ?, ?)')
+        .run(req.fileName, req.workbook.sha256, imported, Buffer.from(req.data));
+      db.prepare(
+        `DELETE FROM import_files WHERE file_name = ? AND id NOT IN (
+           SELECT id FROM import_files WHERE file_name = ? ORDER BY imported_at DESC, id DESC LIMIT 3)`,
+      ).run(req.fileName, req.fileName);
+      return { ...targets, bankIds };
+    })();
+
+    // 4. Buchungen, Stände und Eröffnungen als ein Undo-Schritt.
+    // Abgeleitete Anfangswerte (Verweis auf die Monatsübersicht) nur in ein leeres Buch, und dann nur der früheste.
+    const hadOpenings = (db.prepare(
+      'SELECT (SELECT count(*) FROM opening_totals) + (SELECT count(*) FROM opening_split) AS n',
+    ).get() as { n: number }).n > 0;
+    const derived = plan.sheets
+      .filter((sheet) => sheet.opening?.derived)
+      .sort((a, b) => (a.month ?? '').localeCompare(b.month ?? ''));
+    const earliestDerived = !hadOpenings && derived[0] && derived[0].opening!.cents !== 0 ? derived[0] : null;
+
+    const stateOps: StateOp[] = [];
+    for (const sheet of plan.sheets) {
+      if (!sheet.opening) continue;
+      if (sheet.opening.derived && sheet !== earliestDerived) continue;
+      stateOps.push({
+        type: 'setOpeningTotal',
+        month: sheet.month!,
+        cents: sheet.opening.cents,
+        accountId: accountIdOf(plan.ctx, accountIds, sheet.opening.account),
+      });
+    }
+
+    let balances = 0;
+    for (const { row, action, month } of balanceActions) {
+      const bankAccountId = row.bankAccountId ?? bankIds.get(keyOf(row.name)) ?? null;
+      if (bankAccountId === null) throw new NotFoundError('Das Bankkonto fehlt.');
+      switch (action) {
+        case 'add':
+        case 'take_excel':
+          stateOps.push({ type: 'setBalance', bankAccountId, month, value: row.excel, source: 'excel', excel: row.excel });
+          balances++;
+          break;
+        case 'keep_app': {
+          // Nur der Excel-Zustand ändert sich; der Wert in der App bleibt samt Herkunft.
+          const source = (db.prepare('SELECT source FROM balance_checks WHERE bank_account_id = ? AND month = ?')
+            .get(bankAccountId, month) as { source: BalanceSource } | undefined)?.source ?? 'manual';
+          stateOps.push({ type: 'setBalance', bankAccountId, month, value: row.app, source, excel: row.excel });
+          break;
+        }
+        case 'delete':
+          stateOps.push({ type: 'setBalance', bankAccountId, month, value: null, source: 'manual', excel: null });
+          balances++;
+          break;
+        default:
+          break;
+      }
+    }
+
+    const ops: LedgerOp[] = [];
+    const counts = { created: 0, updated: 0, deleted: 0, ignored: 0, skipped: 0 };
+    // Index unter den Creates des Batches je Abgleichszeile, für Verweise aus dem Depot.
+    const creates = new Map<string, number>();
+    for (const { row, action, sheet } of actions) {
+      const excel = row.excel ? resolveCanon(row.excel, categoryIds, accountIds) : null;
+      const lastImported = excel ? canonKey(excel) : '';
+      const source = excel && row.excelNr !== null
+        ? { fileName: req.fileName, sheetName: sheet, month: row.month, excelNr: row.excelNr, lastImported }
+        : undefined;
+      // Verknüpfung wirkt wie take_excel auf die gewählte Buchung.
+      const existing = isLinkAction(action)
+        ? getTransaction(db, linkIdOf(action))
+        : row.transactionId !== null ? getTransaction(db, row.transactionId) : null;
+      const kind: DiffAction = isLinkAction(action) ? 'take_excel' : action;
+
+      switch (kind) {
+        case 'add':
+          // Bei einer offenen Korrektur entsteht trotz transactionId eine neue Buchung.
+          creates.set(row.key, creates.size);
+          ops.push({ type: 'create', source, input: inputFromExcel(excel!, row.month, null) });
+          counts.created++;
+          break;
+        case 'take_excel':
+          ops.push({ type: 'update', id: existing!.id, source, input: inputFromExcel(excel!, row.month, existing) });
+          counts.updated++;
+          break;
+        case 'keep_app':
+          ops.push({ type: 'update', id: existing!.id, source, input: inputFromTransaction(existing!) });
+          counts.updated++;
+          break;
+        case 'ignore':
+          ops.push({ type: 'tombstone', month: row.month, excelNr: row.excelNr!, lastImported });
+          counts.ignored++;
+          break;
+        case 'delete':
+          ops.push({ type: 'delete', id: existing!.id });
+          counts.deleted++;
+          break;
+        case 'skip':
+        case 'keep':
+          counts.skipped++;
+          break;
+      }
+    }
+    const depositPlan = depositOpsOf(db, plan, depositActions, req.depositAssignments ?? {}, req.depositKinds);
+    const portfolioPlan = portfolioOpsOf(db, portfolio, creates);
+    const result = history.apply([...ops, ...stateOps, ...depositPlan.ops, ...portfolioPlan.ops]);
+
+    return {
+      created: result.created.length,
+      updated: result.updated.length,
+      deleted: result.deleted.length,
+      ignored: counts.ignored,
+      skipped: counts.skipped,
+      balances,
+      deposits: depositPlan.count,
+      trades: portfolioPlan.trades,
+      prices: portfolioPlan.prices,
+      backupFile,
+      canUndo: history.canUndo,
+      canRedo: history.canRedo,
     };
-
-    const bankIds = new Map<string, number>();   // Excel-Kontoname (ohne Groß/Klein) → Bankkonto-Id
-    for (const [name, target] of Object.entries(plan.banks)) {
-      if ('skip' in target) continue;
-      let bankAccountId: number;
-      if ('bankAccountId' in target) {
-        bankAccountId = target.bankAccountId;
-      } else {
-        bankAccountId = createBankAccount(db, {
-          name: target.create.name, accountId: ledgerIdOf(target.create.account), kind: target.create.kind,
-        }).id;
-      }
-      const bank = db.prepare('SELECT name FROM bank_accounts WHERE id = ?').get(bankAccountId) as { name: string } | undefined;
-      if (!bank) throw new NotFoundError('Das Bankkonto wurde nicht gefunden.');
-      // Ein anderer Excel-Name bekommt einen Alias, damit der nächste Import dasselbe Bankkonto findet.
-      if (keyOf(bank.name) !== keyOf(name)) saveBankAlias(db, name, bankAccountId);
-      bankIds.set(keyOf(name), bankAccountId);
-    }
-
-    const imported = new Date().toISOString();
-    db.prepare('INSERT INTO import_files (file_name, sha256, imported_at, content) VALUES (?, ?, ?, ?)')
-      .run(req.fileName, req.workbook.sha256, imported, Buffer.from(req.data));
-    db.prepare(
-      `DELETE FROM import_files WHERE file_name = ? AND id NOT IN (
-         SELECT id FROM import_files WHERE file_name = ? ORDER BY imported_at DESC, id DESC LIMIT 3)`,
-    ).run(req.fileName, req.fileName);
-    return { ...targets, bankIds };
   })();
-
-  // 4. Buchungen, Stände und Eröffnungen als ein Undo-Schritt. Schlägt dieser Schritt fehl, sind Konten und
-  // Bankkonten bereits geschrieben. Ein erneuter Import ist idempotent, daher ist das in Ordnung.
-  // Abgeleitete Anfangswerte (Verweis auf die Monatsübersicht) nur in ein leeres Buch, und dann nur der früheste.
-  const hadOpenings = (db.prepare(
-    'SELECT (SELECT count(*) FROM opening_totals) + (SELECT count(*) FROM opening_split) AS n',
-  ).get() as { n: number }).n > 0;
-  const derived = plan.sheets
-    .filter((sheet) => sheet.opening?.derived)
-    .sort((a, b) => (a.month ?? '').localeCompare(b.month ?? ''));
-  const earliestDerived = !hadOpenings && derived[0] && derived[0].opening!.cents !== 0 ? derived[0] : null;
-
-  const stateOps: StateOp[] = [];
-  for (const sheet of plan.sheets) {
-    if (!sheet.opening) continue;
-    if (sheet.opening.derived && sheet !== earliestDerived) continue;
-    stateOps.push({
-      type: 'setOpeningTotal',
-      month: sheet.month!,
-      cents: sheet.opening.cents,
-      accountId: accountIdOf(plan.ctx, accountIds, sheet.opening.account),
-    });
-  }
-
-  let balances = 0;
-  for (const { row, action, month } of balanceActions) {
-    const bankAccountId = row.bankAccountId ?? bankIds.get(keyOf(row.name)) ?? null;
-    if (bankAccountId === null) throw new NotFoundError('Das Bankkonto fehlt.');
-    switch (action) {
-      case 'add':
-      case 'take_excel':
-        stateOps.push({ type: 'setBalance', bankAccountId, month, value: row.excel, source: 'excel', excel: row.excel });
-        balances++;
-        break;
-      case 'keep_app': {
-        // Nur der Excel-Zustand ändert sich; der Wert in der App bleibt samt Herkunft.
-        const source = (db.prepare('SELECT source FROM balance_checks WHERE bank_account_id = ? AND month = ?')
-          .get(bankAccountId, month) as { source: BalanceSource } | undefined)?.source ?? 'manual';
-        stateOps.push({ type: 'setBalance', bankAccountId, month, value: row.app, source, excel: row.excel });
-        break;
-      }
-      case 'delete':
-        stateOps.push({ type: 'setBalance', bankAccountId, month, value: null, source: 'manual', excel: null });
-        balances++;
-        break;
-      default:
-        break;
-    }
-  }
-
-  const ops: LedgerOp[] = [];
-  const counts = { created: 0, updated: 0, deleted: 0, ignored: 0, skipped: 0 };
-  // Index unter den Creates des Batches je Abgleichszeile, für Verweise aus dem Depot.
-  const creates = new Map<string, number>();
-  for (const { row, action, sheet } of actions) {
-    const excel = row.excel ? resolveCanon(row.excel, categoryIds, accountIds) : null;
-    const lastImported = excel ? canonKey(excel) : '';
-    const source = excel && row.excelNr !== null
-      ? { fileName: req.fileName, sheetName: sheet, month: row.month, excelNr: row.excelNr, lastImported }
-      : undefined;
-    // Verknüpfung wirkt wie take_excel auf die gewählte Buchung.
-    const existing = isLinkAction(action)
-      ? getTransaction(db, linkIdOf(action))
-      : row.transactionId !== null ? getTransaction(db, row.transactionId) : null;
-    const kind: DiffAction = isLinkAction(action) ? 'take_excel' : action;
-
-    switch (kind) {
-      case 'add':
-        // Bei einer offenen Korrektur entsteht trotz transactionId eine neue Buchung.
-        creates.set(row.key, creates.size);
-        ops.push({ type: 'create', source, input: inputFromExcel(excel!, row.month, null) });
-        counts.created++;
-        break;
-      case 'take_excel':
-        ops.push({ type: 'update', id: existing!.id, source, input: inputFromExcel(excel!, row.month, existing) });
-        counts.updated++;
-        break;
-      case 'keep_app':
-        ops.push({ type: 'update', id: existing!.id, source, input: inputFromTransaction(existing!) });
-        counts.updated++;
-        break;
-      case 'ignore':
-        ops.push({ type: 'tombstone', month: row.month, excelNr: row.excelNr!, lastImported });
-        counts.ignored++;
-        break;
-      case 'delete':
-        ops.push({ type: 'delete', id: existing!.id });
-        counts.deleted++;
-        break;
-      case 'skip':
-      case 'keep':
-        counts.skipped++;
-        break;
-    }
-  }
-  const depositPlan = depositOpsOf(db, plan, depositActions, req.depositAssignments ?? {}, req.depositKinds);
-  const portfolioPlan = portfolioOpsOf(db, portfolio, creates);
-  const result = history.apply([...ops, ...stateOps, ...depositPlan.ops, ...portfolioPlan.ops]);
-
-  return {
-    created: result.created.length,
-    updated: result.updated.length,
-    deleted: result.deleted.length,
-    ignored: counts.ignored,
-    skipped: counts.skipped,
-    balances,
-    deposits: depositPlan.count,
-    trades: portfolioPlan.trades,
-    prices: portfolioPlan.prices,
-    backupFile,
-    canUndo: history.canUndo,
-    canRedo: history.canRedo,
-  };
 }

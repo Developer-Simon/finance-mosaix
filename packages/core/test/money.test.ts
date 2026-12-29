@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { AmountParseError, formatCents, parseAmountInput } from '../src/money';
+import { AmountParseError, formatCents, parseAmountInput, parseDecimalInput } from '../src/money';
 
 describe('parseAmountInput: plain numbers', () => {
   test.each([
@@ -55,5 +55,27 @@ describe('parseAmountInput: thousand groups and length', () => {
     const err = (() => { try { parseAmountInput('=' + '-'.repeat(20000) + '5'); } catch (e) { return e; } })();
     expect(err).toBeInstanceOf(AmountParseError);
     expect((err as AmountParseError).reason).toBe('syntax');
+  });
+});
+
+describe('parseDecimalInput', () => {
+  test('rounds to the given digits and keeps the expression', () => {
+    expect(parseDecimalInput('118,4', 6)).toEqual({ value: 118400000, expression: null });
+    expect(parseDecimalInput('=214,76/95', 6)).toEqual({ value: 2260632, expression: '=214,76/95' });
+    expect(parseDecimalInput('0,00000001', 8)).toEqual({ value: 1, expression: null });
+    expect(parseDecimalInput('-0,0000005', 6)).toEqual({ value: -1, expression: null });
+  });
+
+  test('reads thousand groups like parseAmountInput', () => {
+    expect(parseDecimalInput('1.234', 8)).toEqual({ value: 123400000000, expression: null });
+  });
+
+  test('a value beyond the safe integers is too large', () => {
+    expect(() => parseDecimalInput('9999999999999999', 8)).toThrow(AmountParseError);
+    try { parseDecimalInput('9999999999999999', 8); } catch (e) { expect((e as AmountParseError).reason).toBe('too_large'); }
+  });
+
+  test('bad input throws AmountParseError', () => {
+    expect(() => parseDecimalInput('abc', 6)).toThrow(AmountParseError);
   });
 });

@@ -27,6 +27,9 @@ const palette: Palette = {
   fixed: '#f',
   cash: '#k',
   surface: '#s',
+  depot: '#d',
+  dividend: '#v',
+  compare: '#c',
 };
 
 const pt = (month: string, cash: number, savings: number, deposit: number, extra: Partial<WealthPoint> = {}): WealthPoint => ({

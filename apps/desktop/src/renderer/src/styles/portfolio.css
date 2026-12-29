@@ -1,0 +1,180 @@
+/* Depot-Bereich: Seite, Kopfleiste und leerer Zustand. */
+.portfolio-page { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: clip; }
+.portfolio-page > .content { flex: 1; min-height: 0; }
+.pf-stack { display: flex; flex-direction: column; gap: 16px; }
+/* Der alte Bericht bleibt unverändert stehen, bis der neue da ist: kein Abdunkeln, das flackert beim Blättern. */
+.pf-stale { pointer-events: none; }
+.pf-bar-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pf-undo, .pf-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pf-alert { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--warn-soft); color: var(--warn); }
+.pf-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 64px 16px; text-align: center; color: var(--text-2); border: 1.5px dashed var(--line-strong); border-radius: 14px; }
+.pf-empty b { color: var(--text); }
+.pf-empty p { margin: 0; max-width: 46ch; }
+.pf-empty-actions { display: flex; gap: 8px; }
+.pf-before { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; color: var(--text-2); }
+.pf-before p { margin: 0; }
+
+/* Diagrammkarte: Kopf, Ansichten, Diagramm oder Tabelle, Hinweise. Die Zeigerschicht kommt aus wealth.css. */
+.pf-card { padding: 18px 0 6px; }
+.pf-card .top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; padding: 0 20px; align-items: start; }
+.pf-card .lab { display: block; font-size: 12px; font-weight: 500; color: var(--text-2); }
+/* Wie die Summe beim Festgeld (.dep-big). */
+.pf-card .big { font-size: 34px; font-weight: 650; letter-spacing: -.028em; line-height: 1.1; margin: 2px 0 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pf-card .parts { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--text-2); }
+.pf-card .parts b { color: var(--text); font-weight: 600; }
+.pf-card .stats { display: flex; gap: 28px; text-align: right; }
+.pf-card .stats b { display: block; font-size: 17px; font-weight: 600; letter-spacing: -0.015em; }
+.pf-card .stats .sub { display: block; font-size: 12px; color: var(--text-2); }
+.pf-card .up { color: var(--income); }
+.pf-card .down { color: var(--danger); }
+.pf-card .ctl { display: flex; align-items: center; gap: 14px; padding: 16px 20px 6px; flex-wrap: wrap; }
+.pf-card .ctl.sub2 { padding-top: 8px; }
+.pf-card .grow { flex: 1; }
+.pf-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pf-filters .chip { border: 1px solid var(--line-strong); background: transparent; color: var(--text-2); font: inherit; font-size: 12px; padding: 3px 10px; gap: 4px; cursor: default; }
+.pf-filters .chip .icon { width: 12px; height: 12px; }
+.pf-filters .chip:active { transform: scale(.97); transition: transform 100ms var(--ease-out); }
+.pf-filters .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.pf-filters .chip[aria-pressed="true"] { background: var(--line); color: var(--text); }
+.pf-card .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--text-2); }
+.pf-card .legend .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.pf-card .pf-plot { padding: 0 20px; }
+.pf-card .pf-note { margin: 0; padding: 4px 20px 12px; font-size: 12px; color: var(--text-2); min-height: 1.4em; }
+.pf-card .pf-table-wrap { overflow-x: auto; padding: 0 20px; }
+.pf-table th:first-child, .pf-table td:first-child { white-space: nowrap; }
+.pf-table tr.pf-sel td { background: var(--line); }
+/* Ansichtswechsel überblendet mit 160 ms; bei reduzierter Bewegung springt die Fläche. */
+.pf-card .pf-plot .pf-swap { position: absolute; inset: 0; animation: pf-swap-in 160ms var(--ease-out); }
+@keyframes pf-swap-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .pf-card .pf-plot .wl-layer { transition: none; }
+  .pf-card .pf-plot .pf-swap { animation: none; }
+}
+@media (max-width: 720px) {
+  .pf-card .top { grid-template-columns: minmax(0, 1fr); }
+  .pf-card .stats { text-align: left; flex-wrap: wrap; gap: 16px 28px; }
+}
+
+/* Positionen: Tabelle in eigener Karte. Die Spalte „12 Monate“ entfällt unter 1000 px. */
+.pf-positions { padding: 0; overflow: hidden; }
+.pf-pos-wrap { overflow-x: auto; }
+.pf-pos { table-layout: fixed; width: 100%; min-width: 640px; border-collapse: collapse; }
+.pf-pos th { font-weight: 500; font-size: 12px; color: var(--text-2); text-align: right; padding: 12px 10px 7px; }
+.pf-pos td { border-top: 1px solid var(--line); padding: 8px 10px; text-align: right; height: 56px; vertical-align: middle; }
+.pf-pos :is(th, td):first-child { text-align: left; padding-left: 20px; }
+.pf-pos :is(th, td):last-child { padding-right: 20px; }
+.pf-pos tbody tr[aria-selected="true"] { background: var(--accent-soft); }
+@media (hover: hover) and (pointer: fine) {
+  .pf-pos tbody tr:not([aria-selected="true"]):hover { background: color-mix(in srgb, var(--line) 45%, transparent); }
+}
+.pf-pos small { display: block; white-space: nowrap; font-size: 12px; color: var(--text-2); }
+.pf-pos small.w { color: var(--warn); }
+.pf-pos .up { color: var(--income); }
+.pf-pos .down { color: var(--danger); }
+.pf-pos .pf-muted { color: var(--text-2); }
+.pf-pos .pf-warn { display: inline-flex; align-items: center; gap: 5px; margin-left: 10px; padding: 3px 9px 3px 7px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); font-size: 12px; font-weight: 600; vertical-align: middle; }
+.pf-pos .pf-warn .icon { width: 13px; height: 13px; }
+.pf-pos .pf-sum td { font-weight: 600; }
+.pf-pos .pf-sold td { padding-top: 10px; padding-bottom: 10px; height: auto; }
+/* Sieht wie Text aus: angeklickt wird die Zeile, der Knopf bleibt für die Tastatur. */
+.pf-name { all: unset; font-weight: 600; border-radius: 4px; cursor: pointer; }
+.pf-name:focus-visible, .pf-link:focus-visible, .pf-price:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.pf-estimated { margin-left: 8px; padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 500; color: var(--text-2); border: 1px solid var(--line-strong); white-space: nowrap; }
+.pf-link { all: unset; color: var(--accent); font-weight: 500; border-radius: 4px; cursor: pointer; }
+.pf-price { position: relative; font: inherit; color: var(--text); border: 1px solid var(--line-strong); background: var(--surface); border-radius: 7px; padding: 3px 9px; font-weight: 500; min-width: 96px; text-align: right; cursor: pointer; }
+.pf-price:active { transform: scale(.97); transition: transform 100ms var(--ease-out); }
+.pf-price.miss { border: 1px dashed var(--warn); background: var(--warn-soft); }
+@media (prefers-reduced-motion: reduce) {
+  .pf-price:active, .pf-filters .chip:active { transform: none; }
+}
+/* Kursfeld und Kursknopf haben dieselbe Form: beim Anklicken wechselt nur der Rand, nichts springt. */
+.pf-price, .pf-pos input.num { box-sizing: border-box; width: 112px; height: 28px; }
+.pf-pos input.num { font: inherit; font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; color: var(--text); background: var(--surface); border: 1px solid var(--accent); border-radius: 7px; padding: 3px 9px; outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
+.pf-pos input.num[aria-invalid="true"] { border-color: var(--danger); box-shadow: 0 0 0 3px var(--danger-soft); }
+.portfolio-price-error { display: block; font-size: 12px; color: var(--warn); }
+.pf-spark { width: 100%; max-width: 280px; height: 26px; display: block; margin-left: auto; color: var(--text-2); overflow: visible; }
+.pf-spark * { vector-effect: non-scaling-stroke; }
+.pf-spark-end { stroke: currentColor; stroke-width: 5; stroke-linecap: round; }
+.pf-spark.up { color: var(--income); }
+.pf-spark.down { color: var(--danger); }
+.pf-spark-start { stroke: var(--line-strong); stroke-width: 1; stroke-dasharray: 3 3; }
+@media (max-width: 1000px) {
+  .pf-pos .spk { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-pos tbody tr { transition: none; }
+}
+.pf-notice { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--accent-soft); color: var(--text); }
+.trade-dialog .pf-trade-fixed { color: var(--text-2); }
+.pf-trade-depot { display: flex; align-items: flex-end; gap: 8px; }
+.pf-trade-depot .stacked { flex: 1; }
+.pf-invest-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 12px; border-radius: 12px; background: var(--bg); }
+.pf-invest-row > .pf-invest-head { grid-column: 1 / -1; font-size: 13px; color: var(--text); }
+.pf-invest-row > label > input { text-align: right; font-variant-numeric: tabular-nums; }
+.pf-sheet .pf-sheet-sec { margin-top: 22px; }
+.pf-sheet .pf-sheet-sec h3 { font-size: 12px; font-weight: 600; color: var(--text-2); margin: 0 0 6px; }
+.pf-sheet .pf-facts { display: grid; grid-template-columns: auto auto; gap: 7px 16px; margin: 0; }
+.pf-sheet .pf-facts dt { color: var(--text-2); }
+.pf-sheet .pf-facts dd { margin: 0; text-align: right; font-weight: 500; }
+.pf-sheet .pf-facts-total { color: var(--text); }
+.pf-sheet-missing { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pf-sheet-line { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+.pf-source { color: var(--text-2); }
+.pf-trades { list-style: none; margin: 0; padding: 0; }
+.pf-trade { border-top: 1px solid var(--line); }
+.pf-trade-head { all: unset; box-sizing: border-box; width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; cursor: pointer; border-radius: 6px; }
+.pf-trade-head:active { background: var(--line); }
+@media (hover: hover) and (pointer: fine) {
+  .pf-trade-head:hover { background: color-mix(in srgb, var(--line) 45%, transparent); }
+}
+.pf-trade-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.pf-menu .menu-item.danger, .pf-menu .menu-item.danger .icon { color: var(--danger); }
+@media (hover: hover) and (pointer: fine) {
+  .pf-menu .menu-item.danger:hover { background: var(--danger-soft); }
+}
+.pf-trade-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pf-trade-actions { display: flex; gap: 8px; padding: 0 0 10px; flex-wrap: wrap; }
+.pf-booking { display: flex; flex-direction: column; gap: 8px; padding: 0 0 10px; }
+.pf-booking-row { display: flex; align-items: center; gap: 8px; }
+.pf-booking-text { flex: 1; min-width: 0; font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-booking > .btn { align-self: flex-start; }
+.pf-menu-wrap { position: relative; flex: none; }
+.pf-menu { position: absolute; top: 100%; right: 0; z-index: 30; display: flex; flex-direction: column; gap: 2px; min-width: 180px; margin-top: 6px; padding: 6px; border-radius: 10px; background: var(--surface); box-shadow: 0 0 0 .5px var(--line-strong), 0 12px 32px rgba(0,0,0,.18); }
+.pf-depot-end { display: flex; align-items: center; gap: 8px; }
+.pf-rename { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; padding: 6px 0 2px; }
+.pf-rename input { flex: 1; min-width: 120px; }
+
+.pf-pos tbody tr:not(.pf-sold, .pf-sum) { cursor: pointer; }
+.pf-trade-main .pf-estimated { margin-left: 8px; }
+/* Schließen und „Weitere Aktionen“ sind gleich hoch. */
+.pf-sheet .dep-sheet-head .btn { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; height: 30px; }
+.pf-align { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pf-align > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--bg); }
+.pf-align > .booking { box-shadow: inset 0 0 0 1px var(--accent); }
+.pf-align b { font-size: 17px; font-weight: 600; letter-spacing: -0.015em; }
+/* Beim Öffnen steigen die Karten und Zeilen ein, wie bei den Kontoständen. */
+.pf-stack.intro .pf-card { animation: rise 320ms var(--ease-out) backwards; }
+.pf-stack.intro .pf-positions { animation: rise 340ms var(--ease-out) 60ms backwards; }
+.pf-stack.intro .pf-pos tbody tr { animation: rise 280ms var(--ease-out) calc(100ms + var(--i, 0) * 45ms) backwards; }
+@media (prefers-reduced-motion: reduce) {
+  .pf-stack.intro .pf-card, .pf-stack.intro .pf-positions, .pf-stack.intro .pf-pos tbody tr { animation: none; }
+}
+
+/* Zahlung beim Kauf: zwei gleich breite Segmente, Icon neben dem Wort. */
+.pf-trade-paid .segmented { display: grid; grid-template-columns: 1fr 1fr; }
+.pf-trade-paid .segmented button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.pf-trade-paid .icon { width: 14px; height: 14px; }
+
+/* Genug Platz: Das Seitenblatt schiebt die Kacheln zusammen. Darunter überdeckt es sie. */
+.portfolio-page > .content { container: pf-content / inline-size; }
+@container pf-content (min-width: 1180px) {
+  .pf-stack { transition: margin-right 320ms var(--ease-drawer); }
+  .portfolio-page:has(> .pf-sheet.on) .pf-stack { margin-right: 370px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .portfolio-page .pf-stack { transition: none; }
+}
+
+/* Der angezeigte Monat weicht vom gewählten ab: das darf man nicht überlesen. */
+.pf-future { display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 16px; border-radius: 12px; background: var(--warn-soft); color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); font-weight: 600; }
+.pf-future .icon { flex: none; width: 17px; height: 17px; }

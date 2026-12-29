@@ -31,7 +31,7 @@ export function findAccountByAlias(db: Db, name: string): Account | null {
 export function createAccount(db: Db, name: string): Account {
   const clean = normalizeName(name);
   const exists = db.prepare('SELECT 1 FROM accounts WHERE name = ? COLLATE NOCASE').get(clean);
-  if (exists) throw new DuplicateNameError('An account with this name already exists.');
+  if (exists) throw new DuplicateNameError('An account with this name already exists.', 'account');
   const id = Number(db.prepare('INSERT INTO accounts (name) VALUES (?)').run(clean).lastInsertRowid);
   // Ein neues Konto übernimmt den Namen, den vorher ein Alias trug.
   db.prepare('DELETE FROM account_aliases WHERE source_name = ? COLLATE NOCASE').run(clean);
@@ -44,7 +44,7 @@ export function updateAccount(db: Db, id: number, patch: { name?: string; archiv
   const name = patch.name === undefined ? row.name : normalizeName(patch.name);
   if (name.toLowerCase() !== row.name.toLowerCase()) {
     const clash = db.prepare('SELECT 1 FROM accounts WHERE name = ? COLLATE NOCASE AND id <> ?').get(name, id);
-    if (clash) throw new DuplicateNameError('An account with this name already exists.');
+    if (clash) throw new DuplicateNameError('An account with this name already exists.', 'account');
   }
   const archived = patch.archived === undefined ? row.archived : patch.archived ? 1 : 0;
   db.transaction(() => {
