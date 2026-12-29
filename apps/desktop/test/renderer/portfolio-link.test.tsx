@@ -79,11 +79,11 @@ describe('Verknüpfung am Vorgang', () => {
     expect(api.link).toHaveBeenCalledWith(2, 900);
   });
 
-  test('„Buchung wählen“ sucht mit Text und verknüpft die gewählte Buchung', async () => {
+  test('„Buchung verknüpfen“ sucht mit Text und verknüpft die gewählte Buchung', async () => {
     const { api } = setup([trade({})]);
     await screen.findByRole('heading', { name: 'Apple' });
     await expand('Kauf · 10 Stück');
-    await userEvent.click(await screen.findByRole('button', { name: 'Buchung wählen' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Buchung verknüpfen' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Buchung verknüpfen' });
     await waitFor(() => expect(api.candidates).toHaveBeenLastCalledWith(2, ''));
@@ -107,6 +107,7 @@ describe('Verknüpfung am Vorgang', () => {
 
     expect(await screen.findByText('11.02.2026 · Miete Konto')).toBeTruthy();
     expect(api.candidates).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Lösen' }).querySelector('svg')).not.toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Lösen' }));
     expect(api.link).toHaveBeenCalledWith(2, null);
   });
@@ -119,7 +120,7 @@ describe('Verknüpfung am Vorgang', () => {
     await screen.findByRole('heading', { name: 'Apple' });
     await expand('Split · 1 → 2');
     await expand('Anfangsbestand · 10 Stück');
-    expect(screen.queryByRole('button', { name: 'Buchung wählen' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Buchung verknüpfen' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Verknüpfen' })).toBeNull();
   });
 
@@ -127,7 +128,7 @@ describe('Verknüpfung am Vorgang', () => {
     const { api } = setup([trade({})], [MIETE, SUCHT]);
     await screen.findByRole('heading', { name: 'Apple' });
     await expand('Kauf · 10 Stück');
-    await userEvent.click(await screen.findByRole('button', { name: 'Buchung wählen' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Buchung verknüpfen' }));
     const dialog = await screen.findByRole('dialog', { name: 'Buchung verknüpfen' });
     const pick = await within(dialog).findByRole('radio', { name: /Dauerauftrag Depot/ });
     await userEvent.click(pick);
@@ -154,5 +155,35 @@ describe('Verknüpfung am Vorgang', () => {
     await userEvent.click(link);
     expect(api.link).toHaveBeenCalledTimes(1);
     release();
+  });
+});
+
+describe('Geschätzter Vorgang und Buchung', () => {
+  const estimated = () => trade({ estimated: true, amountCents: 51_400 });
+
+  test('der Vorgang trägt die Marke „geschätzt“', async () => {
+    setup([estimated()]);
+    const head = (await screen.findByText('Kauf · 10 Stück')).closest('button') as HTMLElement;
+    expect(within(head).getByText('geschätzt').className).toBe('pf-estimated');
+  });
+
+  test('bei abweichendem Betrag lässt sich die Schätzung angleichen', async () => {
+    const { api } = setup([estimated()]);
+    await screen.findByRole('heading', { name: 'Apple' });
+    await expand('Kauf · 10 Stück');
+    await userEvent.click(await screen.findByRole('button', { name: 'Verknüpfen' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Schätzung und Buchung weichen ab' });
+    expect(api.link).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Angleichen' }));
+    expect(api.link).toHaveBeenCalledWith(2, 900, true);
+  });
+
+  test('„Nur verknüpfen“ behält die Schätzung', async () => {
+    const { api } = setup([estimated()]);
+    await screen.findByRole('heading', { name: 'Apple' });
+    await expand('Kauf · 10 Stück');
+    await userEvent.click(await screen.findByRole('button', { name: 'Verknüpfen' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Nur verknüpfen' }));
+    expect(api.link).toHaveBeenCalledWith(2, 900);
   });
 });

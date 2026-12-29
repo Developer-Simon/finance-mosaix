@@ -27,8 +27,8 @@ export interface PortfolioApi {
   removeTrade(id: number): Promise<HistoryState>;
   /** Ohne Suchtext: Vorschläge zum Vorgang; mit Suchtext: Suche nach Text, Notiz oder Betrag. */
   candidates(tradeId: number, q?: string): Promise<TradeLinkCandidate[]>;
-  /** `null` löst die Verknüpfung. */
-  link(tradeId: number, transactionId: number | null): Promise<HistoryState>;
+  /** `null` löst die Verknüpfung. `align` übernimmt Betrag und Datum der Buchung in den Vorgang. */
+  link(tradeId: number, transactionId: number | null, align?: boolean): Promise<HistoryState>;
   renameDepot(id: number, name: string): Promise<HistoryState>;
   removeDepot(id: number): Promise<HistoryState>;
 }
@@ -57,7 +57,7 @@ export function createPortfolioApi(request: Request, bookId: string): PortfolioA
       const query = q === undefined ? '' : `?${new URLSearchParams({ q }).toString()}`;
       return request('GET', `${trade(tradeId)}/candidates${query}`);
     },
-    link: (tradeId, transactionId) => request('PUT', `${trade(tradeId)}/link`, { transactionId }),
+    link: (tradeId, transactionId, align) => request('PUT', `${trade(tradeId)}/link`, { transactionId, ...(align ? { align } : {}) }),
     renameDepot: (id, name) => request('PUT', depot(id), { name }),
     removeDepot: (id) => request('DELETE', depot(id)),
   };

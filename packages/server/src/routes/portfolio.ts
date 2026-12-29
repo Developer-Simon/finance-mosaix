@@ -176,7 +176,7 @@ const linkBody = {
   type: 'object',
   required: ['transactionId'],
   additionalProperties: false,
-  properties: { transactionId: nullableId },
+  properties: { transactionId: nullableId, align: { type: 'boolean' } },
 } as const;
 
 const depotBody = {
@@ -475,14 +475,14 @@ export const portfolioRoutes: FastifyPluginAsync<PortfolioRoutesOptions> = async
       : searchTradeBookings(db(request.params.id), request.query.q)),
   );
 
-  app.put<TradeParams & { Body: { transactionId: number | null } }>(
+  app.put<TradeParams & { Body: { transactionId: number | null; align?: boolean } }>(
     '/api/books/:id/portfolio/trades/:tradeId/link',
     {
       schema: {
         params: tradeParams,
         body: linkBody,
         operationId: 'linkTrade',
-        summary: 'Verknüpft einen Vorgang mit einer Buchung. Null löst die Verknüpfung.',
+        summary: 'Verknüpft einen Vorgang mit einer Buchung, mit align samt Betrag und Datum. Null löst die Verknüpfung.',
         tags: ['portfolio'],
         response: {
           200: { description: 'Der Historienzustand', $ref: 'HistoryState#' },
@@ -492,7 +492,7 @@ export const portfolioRoutes: FastifyPluginAsync<PortfolioRoutesOptions> = async
     },
     async (request) => {
       const { id, tradeId } = request.params;
-      setTradeLink(db(id), sessions.history(id), tradeId, request.body.transactionId);
+      setTradeLink(db(id), sessions.history(id), tradeId, request.body.transactionId, request.body.align);
       return withHistory(id);
     },
   );

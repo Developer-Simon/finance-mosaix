@@ -85,3 +85,9 @@ test('the price history speaks in shares of its last month', () => {
     { month: '2026-01', micro: 9_000_000 }, { month: '2026-02', micro: 10_000_000 }, { month: '2026-03', micro: 11_000_000 },
   ]);
 });
+
+test('a free credit as the first purchase is not taken as a price of zero', () => {
+  const free = { id: 1, securityId: 1, depotId: null, kind: 'buy' as const, date: '2026-01-31', quantity: 100_000_000, amountCents: 0, feeCents: 0, priceMicro: null, split: null, source: 'excel' as const, estimated: false, transactionId: null };
+  const paid = { ...free, id: 2, date: '2026-02-28', amountCents: 500 };
+  expect(priceAt([free, paid], [], '2026-03')?.micro).toBe(5_000_000);
+});

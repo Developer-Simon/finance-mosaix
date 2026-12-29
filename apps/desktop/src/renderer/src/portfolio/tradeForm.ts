@@ -11,6 +11,8 @@ export interface TradeForm {
   date: string; quantity: string; price: string; fee: string;
   amount: string; amountFixed: boolean;   // true: von Hand überschrieben
   splitOld: string; splitNew: string;
+  /** Nur Kauf: kostenlose Gutschrift (Reward, Staking, Cashback) über 0 €. */
+  free: boolean;
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -64,6 +66,7 @@ export function emptyTrade(options: { today: string; month: string; securityId: 
     date: options.today, quantity: '', price: '', fee: '',
     amount: '', amountFixed: false,
     splitOld: '', splitNew: '',
+    free: false,
   };
 }
 
@@ -81,6 +84,7 @@ export function formOfTrade(trade: Trade): TradeForm {
     amountFixed: false,
     splitOld: trade.split ? String(trade.split.old) : '',
     splitNew: trade.split ? String(trade.split.new) : '',
+    free: trade.kind === 'buy' && trade.amountCents === 0,
   };
   const computed = computedAmount(form);
   form.amountFixed = (trade.kind === 'buy' || trade.kind === 'sell') && (computed === null || computed !== trade.amountCents);
@@ -94,7 +98,7 @@ export function formOfTrade(trade: Trade): TradeForm {
 export function withKindOf(form: TradeForm, kind: TradeKind, dates: { today: string; month: string }): TradeForm {
   const date = kind === 'open' && form.kind !== 'open' ? openingDate(dates) : form.date;
   if (kind === form.kind) return { ...form, date };
-  return { ...form, kind, date, amount: '', amountFixed: false };
+  return { ...form, kind, date, amount: '', amountFixed: false, free: false };
 }
 
 /** Betrag aus Stück, Kurs und Gebühr. Nur Kauf und Verkauf; sonst null. Der Verkauf rechnet nie unter null. */
@@ -176,6 +180,13 @@ export function parseTrade(form: TradeForm, today: string): TradeEntry | null {
     return {
       kind: 'open', security, depot: depot.depot, date,
       quantity: units, amountCents: cents, feeCents: 0, priceMicro: null, split: null,
+    };
+  }
+
+  if (form.kind === 'buy' && form.free) {
+    return {
+      kind: 'buy', security, depot: depot.depot, date,
+      quantity: units, amountCents: 0, feeCents: 0, priceMicro: null, split: null,
     };
   }
 

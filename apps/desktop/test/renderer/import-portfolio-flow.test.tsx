@@ -2,6 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import type { ImportSession, ImportsApi, PortfolioReview, PositionReview, QuantityRow } from '../../src/renderer/src/api/imports';
+import { ApiError } from '../../src/renderer/src/api/client';
 import type { LedgerApi } from '../../src/renderer/src/api/ledger';
 import { ImportScreen } from '../../src/renderer/src/import/ImportScreen';
 import { accounts, cats } from './fixtures';
@@ -171,5 +172,47 @@ describe('ImportScreen: Depot-Schritt im Ablauf', () => {
       positions: { alpha: { securityId: 5 } },
       portfolioDecisions: { 'q-alpha': 'leave' },
     })));
+  });
+});
+
+describe('ImportScreen: nach einem Fehler', () => {
+  async function toCommit(api: ImportsApi) {
+    const user = await openReview(api);
+    await user.click(screen.getByRole('button', { name: 'Weiter' }));
+    await screen.findByRole('region', { name: 'Alpha' });
+    await user.click(screen.getByRole('button', { name: /Alpha, Stückzahl März 2026/ }));
+    await user.click(screen.getByRole('option', { name: 'Lassen' }));
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Weiter' }) as HTMLButtonElement).disabled).toBe(false));
+    await user.click(screen.getByRole('button', { name: 'Weiter' }));
+    await screen.findByRole('button', { name: /Änderungen übernehmen/ });
+    return user;
+  }
+
+  test('Zurück im Schritt Übernehmen führt zum Depot und behält die Wahl', async () => {
+    const api = fakeApi({ commit: vi.fn(async () => { throw new ApiError(409, 'duplicate_name', 'exists'); }) });
+    const user = await toCommit(api);
+    await user.click(screen.getByRole('button', { name: /Änderungen übernehmen/ }));
+    await screen.findByRole('alert');
+    await user.click(screen.getByRole('button', { name: 'Zurück' }));
+    await screen.findByRole('region', { name: 'Alpha' });
+    expect(screen.getByRole('button', { name: /Alpha, Stückzahl März 2026/ }).textContent).toContain('Lassen');
+  });
+
+  test('ist die Sitzung weg, wird die Datei neu geladen und mit denselben Wahlen übernommen', async () => {
+    const commit = vi.fn()
+      .mockRejectedValueOnce(new ApiError(404, 'import_not_found', 'gone'))
+      .mockResolvedValue({
+        created: 0, updated: 0, deleted: 0, ignored: 0, skipped: 0, balances: 0, deposits: 0, trades: 0, prices: 0,
+        backupFile: 'backup.db', canUndo: false, canRedo: false,
+      });
+    const upload = vi.fn()
+      .mockResolvedValueOnce(structuredClone(session))
+      .mockResolvedValue({ ...structuredClone(session), importId: 'imp-2' });
+    const api = fakeApi({ commit, upload });
+    const user = await toCommit(api);
+    await user.click(screen.getByRole('button', { name: /Änderungen übernehmen/ }));
+    await screen.findByText('Import abgeschlossen');
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(commit).toHaveBeenLastCalledWith('imp-2', expect.objectContaining({ portfolioDecisions: { 'q-alpha': 'leave' } }));
   });
 });

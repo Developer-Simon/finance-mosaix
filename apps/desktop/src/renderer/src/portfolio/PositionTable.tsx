@@ -1,7 +1,10 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import type { PortfolioPosition, PortfolioReport } from '@mosaix/core';
 import { getLocale, t } from '../i18n';
 import { formatChange, formatEuro, formatEuroSigned, formatPercent } from '../reports/format';
+import { Icon } from '../shell/icons';
+import { AnimatedNumber } from '../ui/AnimatedNumber';
+import { useGlide } from '../ui/useGlide';
 import { performanceOf, type Filters, type View } from './chartModel';
 import { formatPrice, formatQuantity, inputDecimal } from './format';
 import { changedPrice, PriceField } from './PriceField';
@@ -35,9 +38,12 @@ function initialOf(p: PortfolioPosition): string {
   return p.priceExpression ?? inputDecimal(p.price.micro, 6);
 }
 
+const euro = (cents: number) => <AnimatedNumber value={cents} format={formatEuro} />;
+const signed = (cents: number) => <AnimatedNumber value={cents} format={formatEuroSigned} />;
+
 const toneOf = (cents: number): string => (cents === 0 ? '' : cents > 0 ? 'up' : 'down');
 
-/** Kurslinie der letzten zwölf Monate, ohne Monate ohne Kurs. */
+/** Kurslinie der letzten zwölf Monate, ohne Monate ohne Kurs. Die Startlinie und die Farbe zeigen Gewinn oder Verlust seit dem ersten Kurs. */
 function Spark({ points }: { points: number[] }) {
   if (points.length === 0) return null;
   const lo = Math.min(...points);
@@ -46,17 +52,20 @@ function Spark({ points }: { points: number[] }) {
   const x = (k: number) => 2 + (k / n) * 78;
   const y = (v: number) => 23 - ((v - lo) / (hi - lo || 1)) * 20;
   const last = points.length - 1;
+  const change = points[last]! - points[0]!;
+  const tone = change === 0 ? '' : change > 0 ? ' up' : ' down';
   return (
-    <svg className="pf-spark" viewBox="0 0 84 26" aria-hidden="true">
+    <svg className={`pf-spark${tone}`} viewBox="0 0 84 26" preserveAspectRatio="none" aria-hidden="true">
+      <line className="pf-spark-start" x1="2" x2="80" y1={y(points[0]!)} y2={y(points[0]!)} />
       <polyline
         points={points.map((v, k) => `${x(k)},${y(v)}`).join(' ')}
         fill="none"
-        stroke="var(--text-2)"
+        stroke="currentColor"
         strokeWidth="1.5"
         strokeLinejoin="round"
         strokeLinecap="round"
       />
-      <circle cx={x(last)} cy={y(points[last]!)} r="2.5" fill="var(--depot)" />
+      <line className="pf-spark-end" x1={x(last)} x2={x(last)} y1={y(points[last]!)} y2={y(points[last]!)} />
     </svg>
   );
 }
@@ -111,7 +120,7 @@ export function PositionTable({ report, view, filters, selected, pending, errors
       if (p.dividends12Cents === 0) return <span className="pf-muted">–</span>;
       return (
         <>
-          {formatEuro(p.dividends12Cents)}
+          {euro(p.dividends12Cents)}
           {p.valueCents > 0 && <small>{t('portfolio.head.share', { pct: formatPercent(p.dividends12Cents / p.valueCents) })}</small>}
         </>
       );
@@ -124,7 +133,7 @@ export function PositionTable({ report, view, filters, selected, pending, errors
       const invest = p.performance.investCents;
       return (
         <>
-          <span className={toneOf(gain)}>{formatEuroSigned(gain)}</span>
+          <span className={toneOf(gain)}>{signed(gain)}</span>
           <small>{formatChange(invest === 0 ? null : gain / invest)}</small>
         </>
       );
@@ -132,18 +141,18 @@ export function PositionTable({ report, view, filters, selected, pending, errors
     const { totalCents, baseCents } = performanceOf(p.performance, filters);
     return (
       <>
-        <span className={toneOf(totalCents)}>{formatEuroSigned(totalCents)}</span>
+        <span className={toneOf(totalCents)}>{signed(totalCents)}</span>
         <small>{formatChange(baseCents === 0 ? null : totalCents / baseCents)}</small>
       </>
     );
   }
 
   function sumCell(): ReactNode {
-    if (view === 'dividends') return formatEuro(dividendSum);
-    if (view === 'value') return formatEuroSigned(gainSum);
+    if (view === 'dividends') return euro(dividendSum);
+    if (view === 'value') return signed(gainSum);
     return (
       <>
-        {formatEuroSigned(totalSum)}
+        {signed(totalSum)}
         <small>{formatChange(baseSum === 0 ? null : totalSum / baseSum)}</small>
       </>
     );
@@ -158,21 +167,34 @@ export function PositionTable({ report, view, filters, selected, pending, errors
     return t('portfolio.state.later', { month: monthName(price.month) });
   }
 
-  function renderRow(p: PortfolioPosition): ReactNode {
+  function renderRow(p: PortfolioPosition, index: number): ReactNode {
     const id = p.security.id;
     const name = p.security.name;
     const at = editing !== null && editing.id === id ? editing : null;
     const typed = pending.get(id);
     const error = errors.get(id);
     const depots = [...new Set(p.depots.map((d) => d.name ?? t('portfolio.form.noDepot')))].join(', ');
+    const code = p.security.symbol ?? p.security.excelCode;
     const state = stateText(p);
 
     return (
-      <tr key={id} aria-selected={selected === id}>
+      <tr
+        key={id}
+        data-card={id}
+        aria-selected={selected === id}
+        style={{ '--i': Math.min(index, 8) } as CSSProperties}
+        onClick={(e) => {
+          // Die ganze Zeile öffnet das Blatt; Knöpfe und Felder behalten ihre eigene Wirkung.
+          if ((e.target as Element).closest('button, input')) return;
+          // Fokus auf den Namen, damit er beim Schließen des Blatts dorthin zurückkommt.
+          e.currentTarget.querySelector<HTMLButtonElement>('.pf-name')?.focus();
+          onSelect(id);
+        }}
+      >
         <td>
           <button type="button" className="pf-name" onClick={() => onSelect(id)}>{name}</button>
           {p.estimated && <span className="pf-estimated">{t('portfolio.estimated')}</span>}
-          <small>{depots}</small>
+          <small>{code === null ? depots : `${code} · ${depots}`}</small>
         </td>
         <td className="spk"><Spark points={p.history.map((h) => h.micro)} /></td>
         <td className="num">{formatQuantity(p.quantity)}</td>
@@ -200,11 +222,13 @@ export function PositionTable({ report, view, filters, selected, pending, errors
           {at === null && state !== null && <small className="w">{state}</small>}
           {error !== undefined && <span className="portfolio-price-error" role="alert">{error}</span>}
         </td>
-        <td className="num">{p.price === null ? '–' : formatEuro(p.valueCents)}</td>
-        <td className="num">{lastCell(p)}</td>
+        <td className="num">{p.price === null ? '–' : euro(p.valueCents)}</td>
+        <td className="num" key={view}>{lastCell(p)}</td>
       </tr>
     );
   }
+
+  const body = useGlide<HTMLTableSectionElement>([...rows, ...(soldOpen ? sold : [])].map((p) => p.security.id).join('|'));
 
   const missing = report.missingPrices;
   const headLast = view === 'dividends'
@@ -219,21 +243,21 @@ export function PositionTable({ report, view, filters, selected, pending, errors
         <table className="pf-pos num">
           <colgroup>
             <col />
-            <col className="spk" style={{ width: 112 }} />
-            <col style={{ width: 96 }} />
+            <col className="spk" style={{ width: '20%' }} />
+            <col style={{ width: '11%' }} />
             <col style={{ width: 176 }} />
-            <col style={{ width: 132 }} />
-            <col style={{ width: 168 }} />
+            <col style={{ width: '13%' }} />
+            <col style={{ width: '15%' }} />
           </colgroup>
           <thead>
             <tr>
               <th>
                 {active.length === 1 ? t('portfolio.positions.one') : t('portfolio.positions.many', { n: active.length })}
                 {missing > 0 && (
-                  <>
-                    {' · '}
-                    <span className="pf-warn">{missing === 1 ? t('portfolio.missing.one') : t('portfolio.missing.many', { n: missing })}</span>
-                  </>
+                  <span className="pf-warn">
+                    <Icon name="alert" />
+                    {missing === 1 ? t('portfolio.missing.one') : t('portfolio.missing.many', { n: missing })}
+                  </span>
                 )}
               </th>
               <th className="spk">{t('portfolio.col.months12')}</th>
@@ -243,8 +267,8 @@ export function PositionTable({ report, view, filters, selected, pending, errors
               <th>{headLast}</th>
             </tr>
           </thead>
-          <tbody>
-            {rows.map(renderRow)}
+          <tbody ref={body}>
+            {rows.map((p, i) => renderRow(p, i))}
             {sold.length > 0 && (
               <tr className="pf-sold">
                 <td colSpan={6}>
@@ -254,14 +278,14 @@ export function PositionTable({ report, view, filters, selected, pending, errors
                 </td>
               </tr>
             )}
-            {soldOpen && sold.map(renderRow)}
+            {soldOpen && sold.map((p, i) => renderRow(p, i))}
             <tr className="pf-sum">
               <td>{t('portfolio.sum')}</td>
               <td className="spk" />
               <td />
               <td />
-              <td className="num">{formatEuro(valueSum)}</td>
-              <td className="num">{sumCell()}</td>
+              <td className="num">{euro(valueSum)}</td>
+              <td className="num" key={view}>{sumCell()}</td>
             </tr>
           </tbody>
         </table>

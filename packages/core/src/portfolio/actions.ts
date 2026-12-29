@@ -2,8 +2,9 @@ import type { Db } from '../db/database';
 import { BookingLinkedError, InvalidAmountError, InvalidTradeError, NotFoundError } from '../errors';
 import type { LedgerHistory } from '../ledger/history';
 import { AmountParseError, parseDecimalInput } from '../money';
+import { unitPrice } from './calc';
 import { getSecurity, getTrade, listDepots, nextPortfolioId } from './store';
-import type { PortfolioOp, PriceValue, TradeInput, TradeKind } from './types';
+import type { PortfolioOp, PriceValue, Trade, TradeInput, TradeKind } from './types';
 
 /** Felder, die ein Vorgang von Hand trägt. depot: vorhandenes Depot, neues Depot oder keins. */
 export interface TradeFields {
@@ -63,7 +64,9 @@ export function updateTrade(db: Db, history: LedgerHistory, tradeId: number, fie
   const trade: TradeInput = {
     securityId: existing.securityId, depotId, kind: existing.kind, date: fields.date, quantity: fields.quantity,
     amountCents: fields.amountCents, feeCents: fields.feeCents, priceMicro: fields.priceMicro, split: fields.split,
-    source: existing.source, estimated: false, transactionId: existing.transactionId,
+    source: existing.source, estimated: false,
+    // Eine kostenlose Gutschrift hat keine Zahlung; die Verknüpfung entfällt.
+    transactionId: existing.kind === 'buy' && fields.amountCents === 0 ? null : existing.transactionId,
   };
   ops.push({ type: 'saveTrade', tradeId, trade });
   history.apply(ops);
@@ -75,14 +78,36 @@ export function removeTrade(db: Db, history: LedgerHistory, tradeId: number): vo
   history.apply([{ type: 'deleteTrade', tradeId }]);
 }
 
-/** Verknüpft einen Vorgang mit einer Buchung. Anfangsbestände und Splits bekommen keine Buchung; mehrere Vorgänge dürfen dieselbe teilen. */
-export function setTradeLink(db: Db, history: LedgerHistory, tradeId: number, transactionId: number | null): void {
+/**
+ * Verknüpft einen Vorgang mit einer Buchung. Anfangsbestände und Splits bekommen keine Buchung; mehrere Vorgänge dürfen dieselbe teilen.
+ * `align` gleicht den Vorgang an die Buchung an: Betrag und Datum der Buchung, die Stückzahl bleibt, er gilt nicht mehr als geschätzt.
+ */
+export function setTradeLink(db: Db, history: LedgerHistory, tradeId: number, transactionId: number | null, align = false): void {
   const trade = getTrade(db, tradeId);
   if (transactionId !== null) {
     if (trade.kind === 'open' || trade.kind === 'split') throw new InvalidTradeError('An opening or a split cannot be linked to a booking.');
     if (db.prepare('SELECT 1 FROM deposit_links WHERE transaction_id = ?').get(transactionId)) throw new BookingLinkedError();
   }
+  if (align && transactionId !== null) {
+    history.apply([{ type: 'saveTrade', tradeId, trade: alignedTo(db, trade, transactionId) }]);
+    return;
+  }
   history.apply([{ type: 'linkTrade', tradeId, transactionId }]);
+}
+
+/** Der Vorgang mit Betrag, Datum und Preis je Stück aus der Buchung. Ein Kauf braucht eine Ausgabe, sonst eine Einnahme. */
+function alignedTo(db: Db, trade: Trade, transactionId: number): TradeInput {
+  const booking = db.prepare(
+    `SELECT t.date AS date, COALESCE(SUM(l.amount_cents), 0) AS cents
+       FROM transactions t LEFT JOIN transaction_lines l ON l.transaction_id = t.id WHERE t.id = ? GROUP BY t.id`,
+  ).get(transactionId) as { date: string; cents: number } | undefined;
+  if (!booking) throw new NotFoundError('The booking was not found.');
+  const cents = trade.kind === 'buy' ? -booking.cents : booking.cents;
+  if (cents <= 0) throw new InvalidTradeError('The booking does not fit the direction of the trade.');
+  return {
+    ...trade, date: booking.date, amountCents: cents, estimated: false, transactionId,
+    priceMicro: trade.kind === 'dividend' ? trade.priceMicro : unitPrice(cents, trade.quantity),
+  };
 }
 
 /** Trägt das Invest mehrerer Anfangsbestände desselben Wertpapiers in einem Schritt ein. */

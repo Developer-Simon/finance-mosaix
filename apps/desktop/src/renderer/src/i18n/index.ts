@@ -69,7 +69,9 @@ export function t(key: MessageKey, vars?: Record<string, string | number>): stri
 export function errorText(err: unknown): string {
   const code = (err as { code?: unknown } | null)?.code;
   if (typeof code === 'string') {
-    const key = `error.${code}` as MessageKey;
+    const subject = (err as { subject?: unknown }).subject;
+    const detailed = `error.${code}.${String(subject)}`;
+    const key = (detailed in de ? detailed : `error.${code}`) as MessageKey;
     if (key in de) {
       // Mit Datum, wenn der Fehler eines trägt (etwa „oversold“).
       const date = (err as { date?: unknown }).date;

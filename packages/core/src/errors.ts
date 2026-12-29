@@ -56,8 +56,10 @@ export class NotFoundError extends MosaixError {
   constructor(message = 'The item was not found.') { super('not_found', message); }
 }
 
+export type DuplicateSubject = 'account' | 'bank_account' | 'security' | 'depot' | 'deposit';
+
 export class DuplicateNameError extends MosaixError {
-  constructor(message = 'An item with this name already exists.') { super('duplicate_name', message); }
+  constructor(message = 'An item with this name already exists.', readonly subject?: DuplicateSubject) { super('duplicate_name', message); }
 }
 
 export class InvalidTransactionError extends MosaixError {

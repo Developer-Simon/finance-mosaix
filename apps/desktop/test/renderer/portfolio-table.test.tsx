@@ -245,3 +245,47 @@ describe('Positionen: Summen und Ansichten', () => {
     expect(sumCell(container, 4)).toBe('200,00 €');
   });
 });
+
+describe('Positionen: Zeile und Verlauf', () => {
+  const history = (...euro: number[]) => euro.map((e, i) => ({ month: `2026-0${i + 1}`, micro: e * 1_000_000 }));
+  const sparkOf = (name: string) => screen.getByRole('button', { name }).closest('tr')!.querySelector('.pf-spark')!;
+
+  test('ein Klick irgendwo in der Zeile öffnet das Wertpapier, das Kursfeld nicht', async () => {
+    const user = userEvent.setup();
+    const { props } = renderTable();
+    await user.click(screen.getByRole('button', { name: 'Fonds 1' }).closest('tr')!.querySelectorAll('td')[2]!);
+    expect(props.onSelect).toHaveBeenCalledWith(1);
+    vi.mocked(props.onSelect).mockClear();
+    await user.click(priceButton('Fonds 2'));
+    expect(props.onSelect).not.toHaveBeenCalled();
+  });
+
+  test('der Verlauf hat eine Startlinie und ist nach Gewinn oder Verlust gefärbt', () => {
+    renderTable({
+      report: { ...activeReport(), positions: [pos(1, { history: history(10, 8, 12) }), pos(2, { history: history(10, 12, 9) })] },
+    });
+    expect(sparkOf('Fonds 1').getAttribute('class')).toContain('up');
+    expect(sparkOf('Fonds 2').getAttribute('class')).toContain('down');
+    expect(sparkOf('Fonds 1').querySelector('.pf-spark-start')).not.toBeNull();
+  });
+});
+
+test('tauschen Positionen beim Monatswechsel die Plätze, gleiten ihre Zeilen', () => {
+  const animate = vi.fn();
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })));
+  Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: animate });
+  Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
+    configurable: true,
+    get(this: HTMLElement) { return this.parentElement ? Array.from(this.parentElement.children).indexOf(this) * 56 : 0; },
+  });
+  try {
+    const { rerender, props } = renderTable();
+    expect(animate).not.toHaveBeenCalled();
+    rerender(<PositionTable {...props} report={{ ...props.report, positions: [...props.report.positions].reverse() }} />);
+    expect(animate).toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+    delete (HTMLElement.prototype as { animate?: unknown }).animate;
+    delete (HTMLElement.prototype as { offsetTop?: unknown }).offsetTop;
+  }
+});

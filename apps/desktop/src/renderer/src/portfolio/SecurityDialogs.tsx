@@ -81,7 +81,7 @@ export function SecurityEditDialog({ api, security, commit, onClose }: {
   useLocale();
   const [name, setName] = useState(security.name);
   const [isin, setIsin] = useState(security.isin ?? '');
-  const [symbol, setSymbol] = useState(security.symbol ?? '');
+  const [symbol, setSymbol] = useState(security.symbol ?? security.excelCode ?? '');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // Sperre gegen Doppelklick: das Zustandsfeld allein wirkt erst nach dem nächsten Rendern.

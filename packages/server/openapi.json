@@ -27,6 +27,9 @@
           },
           "date": {
             "type": "string"
+          },
+          "subject": {
+            "type": "string"
           }
         }
       },
@@ -2067,7 +2070,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^(estimate|leave|reset|keep|take_excel|keep_app|booking:(\\d+|row:.+))$"
+                "pattern": "^(estimate|gift|leave|reset|keep|take_excel|keep_app|booking:(\\d+|row:.+))$"
               },
               {
                 "type": "null"
@@ -2078,7 +2081,7 @@
             "type": "array",
             "items": {
               "type": "string",
-              "pattern": "^(estimate|leave|reset|keep|take_excel|keep_app|booking:(\\d+|row:.+))$"
+              "pattern": "^(estimate|gift|leave|reset|keep|take_excel|keep_app|booking:(\\d+|row:.+))$"
             }
           }
         }
@@ -15213,7 +15216,7 @@
     "/api/books/{id}/portfolio/trades/{tradeId}/link": {
       "put": {
         "operationId": "linkTrade",
-        "summary": "Verknüpft einen Vorgang mit einer Buchung. Null löst die Verknüpfung.",
+        "summary": "Verknüpft einen Vorgang mit einer Buchung, mit align samt Betrag und Datum. Null löst die Verknüpfung.",
         "tags": [
           "portfolio"
         ],
@@ -15233,6 +15236,9 @@
                       "integer",
                       "null"
                     ]
+                  },
+                  "align": {
+                    "type": "boolean"
                   }
                 }
               }
@@ -15887,7 +15893,7 @@
                     "type": "object",
                     "additionalProperties": {
                       "type": "string",
-                      "pattern": "^(estimate|leave|reset|keep|take_excel|keep_app|booking:(\\d+|row:.+))$"
+                      "pattern": "^(estimate|gift|leave|reset|keep|take_excel|keep_app|booking:(\\d+|row:.+))$"
                     }
                   }
                 }
@@ -16092,7 +16098,7 @@
                     "type": "object",
                     "additionalProperties": {
                       "type": "string",
-                      "pattern": "^(estimate|leave|reset|keep|take_excel|keep_app|booking:(\\d+|row:.+))$"
+                      "pattern": "^(estimate|gift|leave|reset|keep|take_excel|keep_app|booking:(\\d+|row:.+))$"
                     }
                   }
                 }

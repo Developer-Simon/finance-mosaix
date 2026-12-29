@@ -134,7 +134,7 @@ function resolvePositions(db: Db, sheets: ParsedSheet[], requested: Record<strin
     }
     const name = normalizeName(target.create.name);
     if (db.prepare('SELECT 1 FROM securities WHERE name = ?').get(name)) {
-      throw new DuplicateNameError('A security with this name already exists.');
+      throw new DuplicateNameError('A security with this name already exists.', 'security');
     }
     const { depot } = target.create;
     if (typeof depot === 'number' && !listDepots(db).some((d) => d.id === depot)) {
@@ -143,7 +143,7 @@ function resolvePositions(db: Db, sheets: ParsedSheet[], requested: Record<strin
     if (typeof depot === 'string') {
       const depotName = normalizeName(depot.slice('new:'.length));
       if (listDepots(db).some((d) => keyOf(d.name) === keyOf(depotName))) {
-        throw new DuplicateNameError('A depot with this name already exists.');
+        throw new DuplicateNameError('A depot with this name already exists.', 'depot');
       }
     }
     resolved.push({
@@ -154,7 +154,7 @@ function resolvePositions(db: Db, sheets: ParsedSheet[], requested: Record<strin
   for (const [index, a] of resolved.entries()) {
     for (const b of resolved.slice(index + 1)) {
       if (a.identity === b.identity && a.sheets.some((s) => b.sheets.includes(s))) {
-        throw new DuplicateNameError('Two rows of one sheet cannot share a security.');
+        throw new DuplicateNameError('Two rows of one sheet cannot share a security.', 'security');
       }
     }
   }
@@ -382,7 +382,7 @@ export function portfolioOpsOf(db: Db, portfolio: PortfolioPlan, creates: Readon
   const securityOps: PortfolioOp[] = [];
   for (const plan of plans) {
     if (!securityIds.has(plan.id) || !plan.id.startsWith('new:')) continue;
-    securityOps.push({ type: 'saveSecurity', securityId: securityIds.get(plan.id)!, name: plan.name, isin: null, symbol: null, excelCode: first(plan.id)?.code ?? null });
+    securityOps.push({ type: 'saveSecurity', securityId: securityIds.get(plan.id)!, name: plan.name, isin: null, symbol: first(plan.id)?.code ?? null, excelCode: first(plan.id)?.code ?? null });
   }
   // Ein Alias, wo der Excel-Name das Wertpapier nach dem Import nicht mehr fände.
   const aliasOps: PortfolioOp[] = [];

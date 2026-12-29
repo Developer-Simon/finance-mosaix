@@ -55,7 +55,7 @@ export function priceAt(trades: readonly Trade[], prices: readonly MonthPrice[],
     const { month: from, micro } = best;
     return { micro: adjustForSplits(micro, sorted.filter((t) => t.date.slice(0, 7) > from), month), month: from, kind: 'carried' };
   }
-  const index = sorted.findIndex((t) => (t.kind === 'open' || t.kind === 'buy') && t.amountCents !== null && t.date.slice(0, 7) <= month);
+  const index = sorted.findIndex((t) => (t.kind === 'open' || t.kind === 'buy') && !!t.amountCents && t.date.slice(0, 7) <= month);
   if (index >= 0) {
     const first = sorted[index]!;
     const micro = adjustForSplits(unitPrice(first.amountCents!, first.quantity), sorted.slice(index + 1), month);

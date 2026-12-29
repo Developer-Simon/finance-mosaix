@@ -1,7 +1,7 @@
 /* Depot-Bereich: Seite, Kopfleiste und leerer Zustand. */
 .portfolio-page { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: clip; }
 .portfolio-page > .content { flex: 1; min-height: 0; }
-.pf-stack { display: flex; flex-direction: column; gap: 16px; max-width: 1080px; }
+.pf-stack { display: flex; flex-direction: column; gap: 16px; }
 /* Der alte Bericht bleibt unverändert stehen, bis der neue da ist: kein Abdunkeln, das flackert beim Blättern. */
 .pf-stale { pointer-events: none; }
 .pf-bar-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -19,7 +19,8 @@
 .pf-card { padding: 18px 0 6px; }
 .pf-card .top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; padding: 0 20px; align-items: start; }
 .pf-card .lab { display: block; font-size: 12px; font-weight: 500; color: var(--text-2); }
-.pf-card .big { font-size: 40px; margin: 2px 0 6px; letter-spacing: -0.02em; }
+/* Wie die Summe beim Festgeld (.dep-big). */
+.pf-card .big { font-size: 34px; font-weight: 650; letter-spacing: -.028em; line-height: 1.1; margin: 2px 0 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pf-card .parts { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--text-2); }
 .pf-card .parts b { color: var(--text); font-weight: 600; }
 .pf-card .stats { display: flex; gap: 28px; text-align: right; }
@@ -72,13 +73,12 @@
 .pf-pos .up { color: var(--income); }
 .pf-pos .down { color: var(--danger); }
 .pf-pos .pf-muted { color: var(--text-2); }
-.pf-pos .pf-warn { color: var(--warn); }
+.pf-pos .pf-warn { display: inline-flex; align-items: center; gap: 5px; margin-left: 10px; padding: 3px 9px 3px 7px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); font-size: 12px; font-weight: 600; vertical-align: middle; }
+.pf-pos .pf-warn .icon { width: 13px; height: 13px; }
 .pf-pos .pf-sum td { font-weight: 600; }
 .pf-pos .pf-sold td { padding-top: 10px; padding-bottom: 10px; height: auto; }
+/* Sieht wie Text aus: angeklickt wird die Zeile, der Knopf bleibt für die Tastatur. */
 .pf-name { all: unset; font-weight: 600; border-radius: 4px; cursor: pointer; }
-@media (hover: hover) and (pointer: fine) {
-  .pf-name:hover { text-decoration: underline; }
-}
 .pf-name:focus-visible, .pf-link:focus-visible, .pf-price:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .pf-estimated { margin-left: 8px; padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 500; color: var(--text-2); border: 1px solid var(--line-strong); white-space: nowrap; }
 .pf-link { all: unset; color: var(--accent); font-weight: 500; border-radius: 4px; cursor: pointer; }
@@ -88,10 +88,17 @@
 @media (prefers-reduced-motion: reduce) {
   .pf-price:active, .pf-filters .chip:active { transform: none; }
 }
-.pf-pos input.num { width: 96px; padding: 3px 9px; text-align: right; }
+/* Kursfeld und Kursknopf haben dieselbe Form: beim Anklicken wechselt nur der Rand, nichts springt. */
+.pf-price, .pf-pos input.num { box-sizing: border-box; width: 112px; height: 28px; }
+.pf-pos input.num { font: inherit; font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; color: var(--text); background: var(--surface); border: 1px solid var(--accent); border-radius: 7px; padding: 3px 9px; outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
+.pf-pos input.num[aria-invalid="true"] { border-color: var(--danger); box-shadow: 0 0 0 3px var(--danger-soft); }
 .portfolio-price-error { display: block; font-size: 12px; color: var(--warn); }
-.pf-spark { width: 84px; height: 26px; display: block; margin-left: auto; }
-.pf-pos .spk { width: 112px; }
+.pf-spark { width: 100%; max-width: 280px; height: 26px; display: block; margin-left: auto; color: var(--text-2); overflow: visible; }
+.pf-spark * { vector-effect: non-scaling-stroke; }
+.pf-spark-end { stroke: currentColor; stroke-width: 5; stroke-linecap: round; }
+.pf-spark.up { color: var(--income); }
+.pf-spark.down { color: var(--danger); }
+.pf-spark-start { stroke: var(--line-strong); stroke-width: 1; stroke-dasharray: 3 3; }
 @media (max-width: 1000px) {
   .pf-pos .spk { display: none; }
 }
@@ -137,3 +144,34 @@
 .pf-depot-end { display: flex; align-items: center; gap: 8px; }
 .pf-rename { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; padding: 6px 0 2px; }
 .pf-rename input { flex: 1; min-width: 120px; }
+
+.pf-pos tbody tr:not(.pf-sold, .pf-sum) { cursor: pointer; }
+.pf-trade-main .pf-estimated { margin-left: 8px; }
+/* Schließen und „Weitere Aktionen“ sind gleich hoch. */
+.pf-sheet .dep-sheet-head .btn { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; height: 30px; }
+.pf-align { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pf-align > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--bg); }
+.pf-align > .booking { box-shadow: inset 0 0 0 1px var(--accent); }
+.pf-align b { font-size: 17px; font-weight: 600; letter-spacing: -0.015em; }
+/* Beim Öffnen steigen die Karten und Zeilen ein, wie bei den Kontoständen. */
+.pf-stack.intro .pf-card { animation: rise 320ms var(--ease-out) backwards; }
+.pf-stack.intro .pf-positions { animation: rise 340ms var(--ease-out) 60ms backwards; }
+.pf-stack.intro .pf-pos tbody tr { animation: rise 280ms var(--ease-out) calc(100ms + var(--i, 0) * 45ms) backwards; }
+@media (prefers-reduced-motion: reduce) {
+  .pf-stack.intro .pf-card, .pf-stack.intro .pf-positions, .pf-stack.intro .pf-pos tbody tr { animation: none; }
+}
+
+/* Zahlung beim Kauf: zwei gleich breite Segmente, Icon neben dem Wort. */
+.pf-trade-paid .segmented { display: grid; grid-template-columns: 1fr 1fr; }
+.pf-trade-paid .segmented button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.pf-trade-paid .icon { width: 14px; height: 14px; }
+
+/* Genug Platz: Das Seitenblatt schiebt die Kacheln zusammen. Darunter überdeckt es sie. */
+.portfolio-page > .content { container: pf-content / inline-size; }
+@container pf-content (min-width: 1180px) {
+  .pf-stack { transition: margin-right 320ms var(--ease-drawer); }
+  .portfolio-page:has(> .pf-sheet.on) .pf-stack { margin-right: 370px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .portfolio-page .pf-stack { transition: none; }
+}

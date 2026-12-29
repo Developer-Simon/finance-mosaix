@@ -174,6 +174,15 @@ export function PortfolioScreen({ api, ledger, month, setMonth, registerActions,
   );
   const prices = usePriceQueue(savePrice, shown?.month ?? asked);
 
+  // Die Einblend-Animation läuft nur beim Öffnen der Seite, nicht bei jedem Monat.
+  const [intro, setIntro] = useState(true);
+  const everShown = shown !== null;
+  useEffect(() => {
+    if (!everShown) return;
+    const timer = setTimeout(() => setIntro(false), 900);
+    return () => clearTimeout(timer);
+  }, [everShown]);
+
   const message = actionError ?? error;
   // Der Vorgangs-Dialog braucht das heutige Datum; vor dem ersten Bericht nimmt er das der Ortszeit.
   const dialog = (
@@ -245,7 +254,7 @@ export function PortfolioScreen({ api, ledger, month, setMonth, registerActions,
   return (
     <div className="portfolio-page" aria-busy={stale || undefined}>
       <div className="content">
-        <div className={`pf-stack${stale ? ' pf-stale' : ''}`}>
+        <div className={`pf-stack${intro ? ' intro' : ''}${stale ? ' pf-stale' : ''}`}>
           {bar}
           {message !== null && <p className="pf-alert" role="alert">{message}</p>}
           {notice !== null && <p className="pf-notice" role="status">{notice}</p>}

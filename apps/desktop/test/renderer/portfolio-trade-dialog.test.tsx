@@ -241,3 +241,14 @@ describe('Dialog: Vorgang eintragen', () => {
     await waitFor(() => expect(api.options).toHaveBeenCalledTimes(2));
   });
 });
+
+test('ein Kauf lässt sich in eine kostenlose Gutschrift umstellen', async () => {
+  const user = userEvent.setup();
+  const bought = row({ quantity: 500_000_000, amountCents: 50000, priceMicro: 100_000_000 });
+  const { onSubmit } = setup({ api: apiOf([bought]), props: { mode: 'edit', trade: bought } });
+  await user.click(await screen.findByRole('button', { name: 'Gutschrift (0 €)' }));
+  expect(screen.queryByLabelText('Kurs in €')).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Speichern' }));
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+  expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ kind: 'buy', quantity: 500_000_000, amountCents: 0, feeCents: 0, priceMicro: null }));
+});

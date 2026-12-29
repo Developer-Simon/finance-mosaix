@@ -203,7 +203,7 @@ describe('PortfolioStep: Vorlesenamen und Anzeige', () => {
     expect(screen.getByRole('option', { name: 'Bitte wählen' })).toBeTruthy();
   });
 
-  test('„geschätzt“ steht ohne Betrag, wenn die Zeile keinen Betrag hat', () => {
+  test('„Geschätzt“ steht ohne Betrag, wenn die Zeile keinen Betrag hat', () => {
     renderStep({
       review: review([
         position('p1', 'Alpha', {
@@ -212,7 +212,7 @@ describe('PortfolioStep: Vorlesenamen und Anzeige', () => {
       ]),
       decisions: { 'q-alpha': 'estimate' },
     });
-    expect(screen.getByText('geschätzt', { exact: true })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Alpha, Stückzahl März 2026/ }).textContent).toContain('Geschätzt');
   });
 
   test('ein offener Anfangsbestand zeigt denselben Platzhalter wie die anderen offenen Auswahlen', async () => {
@@ -293,5 +293,70 @@ describe('Depot-Namen: vorhandene und zu lange Namen', () => {
       onPick={vi.fn()}
     />);
     expect(screen.getByText('Der Name eines neuen Wertpapiers oder Depots ist schon vorhanden.')).toBeTruthy();
+  });
+});
+
+describe('PortfolioStep: Spalten, Herkunft und Gutschrift', () => {
+  const withRow = (over: Partial<QuantityRow>, decisions: Record<string, PortfolioAction> = {}) => renderStep({
+    decisions,
+    review: review([position('p1', 'Alpha', { quantities: [quantity('q-alpha', over)] })]),
+  });
+
+  test('jede Position hat Spaltentitel', () => {
+    withRow({});
+    const section = screen.getByRole('region', { name: 'Alpha' });
+    for (const title of ['Monat', 'Bestand laut Excel', 'Differenz', 'Herkunft']) {
+      expect(within(section).getByText(title)).toBeTruthy();
+    }
+  });
+
+  test('die Gutschrift ist wählbar und steht mit 0 € in der Auswahl', async () => {
+    const user = userEvent.setup();
+    const props = withRow({ allowed: ['estimate', 'gift', 'leave'] });
+    await user.click(screen.getByRole('button', { name: /Alpha, Stückzahl März 2026/ }));
+    await user.click(screen.getByRole('option', { name: 'Kostenfreie Gutschrift (Reward, Staking, Cashback)' }));
+    expect(props.onDecide).toHaveBeenCalledWith('q-alpha', 'gift');
+  });
+
+  test('der Auslöser zeigt Herkunft und Betrag kurz', () => {
+    withRow({ allowed: ['estimate', 'gift', 'leave'] }, { 'q-alpha': 'gift' });
+    expect(screen.getByRole('button', { name: /Alpha, Stückzahl März 2026/ }).textContent).toContain('Gutschrift · 0,00');
+  });
+
+  test('„Alle ergänzen“ wählt nie die Gutschrift', async () => {
+    const user = userEvent.setup();
+    const props = withRow({ allowed: ['estimate', 'gift', 'leave'] });
+    await user.click(screen.getByRole('button', { name: 'Alle ergänzen' }));
+    expect(props.onDecideMany).toHaveBeenCalledWith({ 'q-alpha': 'estimate' });
+  });
+
+  test('eine umsortierte Karte gleitet an ihren neuen Platz', () => {
+    const animate = vi.fn();
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })));
+    Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: animate });
+    Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
+      configurable: true,
+      get(this: HTMLElement) { return this.parentElement ? Array.from(this.parentElement.children).indexOf(this) * 100 : 0; },
+    });
+    try {
+      const done = { defaultAction: 'leave' as const, allowed: ['leave' as const] };
+      const data = review([
+        position('p1', 'Alpha', { quantities: [quantity('q-alpha', { allowed: ['leave'] })] }),
+        position('p2', 'Beta', { quantities: [quantity('q-beta', done)] }),
+      ]);
+      // Alpha ist offen und steht vorn; nach der Wahl gilt wieder die Excel-Reihenfolge, Beta steht vor Alpha.
+      data.positions.reverse();
+      const props: PortfolioStepProps = {
+        review: data, decisions: {}, busy: false, error: null, onDecide: vi.fn(), onDecideMany: vi.fn(), onBack: vi.fn(), onNext: vi.fn(),
+      };
+      const view = render(<PortfolioStep {...props} />);
+      expect(animate).not.toHaveBeenCalled();
+      view.rerender(<PortfolioStep {...props} decisions={{ 'q-alpha': 'leave' }} />);
+      expect(animate).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      delete (HTMLElement.prototype as { animate?: unknown }).animate;
+      delete (HTMLElement.prototype as { offsetTop?: unknown }).offsetTop;
+    }
   });
 });

@@ -28,10 +28,11 @@ interface Props {
   /** Summenzeilen: gewähltes Festgeld für die Differenz. */
   assignments?: Record<string, number>;
   onAssign?(key: string, depositId: number): void;
+  onBack?(): void;
   onNext(): void;
 }
 
-export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, onNext, kinds = {}, onKind = () => {}, assignments = {}, onAssign = () => {} }: Props) {
+export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, onBack, onNext, kinds = {}, onKind = () => {}, assignments = {}, onAssign = () => {} }: Props) {
   const [selected, setSelected] = useState(0);
   const [picked, setPicked] = useState<Tab | null>(null);
   const [appOpen, setAppOpen] = useState(false);
@@ -288,6 +289,7 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
         {openConflicts > 0 && (
           <span className="review-warn review-open"><Icon name="alert" />{t('import.conflictsOpen', { n: openConflicts })}</span>
         )}
+        {onBack && <button type="button" className="btn" onClick={onBack}>{t('import.back')}</button>}
         <button type="button" className="btn primary with-icon" disabled={openConflicts > 0} onClick={onNext}>
           {t('import.next')}<Icon name="chevron" />
         </button>

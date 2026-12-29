@@ -7,7 +7,7 @@ import type { ParsedPosition } from './types';
 /** Buchung im Buch (Id) oder Buchung, die dieser Import anlegt (Schlüssel der Zeile im Abgleich). */
 export type BookingRef = number | `row:${string}`;
 export interface EvidenceBooking { ref: BookingRef; date: string; text: string; cents: number }
-export type PortfolioAction = 'estimate' | 'leave' | 'reset' | 'keep' | 'take_excel' | 'keep_app' | `booking:${string}`;
+export type PortfolioAction = 'estimate' | 'gift' | 'leave' | 'reset' | 'keep' | 'take_excel' | 'keep_app' | `booking:${string}`;
 
 export interface QuantityRow {
   key: string; month: string; side: 'buy' | 'sell';
@@ -187,6 +187,8 @@ function draftOf(p: PositionInput, input: ReconcileInput): Draft {
     const allowed: PortfolioAction[] = [
       ...evidence.map((e): PortfolioAction => `booking:${e.ref}`),
       ...(amountCents !== null || note === 'bridge' ? ['estimate' as const] : []),
+      // Gutschrift ohne Kosten (Reward, Staking, Cashback). Ein Ausgleich (bridge) bleibt eine Schätzung.
+      ...(side === 'buy' && note !== 'bridge' ? ['gift' as const] : []),
       ...(note === 'bridge' ? [] : ['leave' as const]),
     ];
     const defaultAction = note === 'bridge' ? 'estimate' : note === null ? null : 'leave';
@@ -397,15 +399,16 @@ function finish(d: Draft, input: ReconcileInput): PositionPlan {
     if (action === 'leave' && kind !== null) plan.marks.push({ month: row.month, kind, quantity: kind === 'sold' ? row.from : row.to });
     if (action === null || action === 'leave') continue;
     const booking = row.evidence.find((e) => action === `booking:${e.ref}`) ?? null;
+    const gift = action === 'gift';
     plan.trades.push({
       ...base, depotId: row.side === 'buy' ? depotId : null, kind: row.side, quantity: row.rest, priceMicro: row.priceMicro,
       date: booking?.date ?? (d.fixed.some((f) => f.row === row && f.month === row.month) ? `${row.month}-01` : lastDay(row.month)),
-      amountCents: booking ? Math.abs(booking.cents) : row.amountCents ?? 0, estimated: booking === null, booking: booking?.ref ?? null,
+      amountCents: gift ? 0 : booking ? Math.abs(booking.cents) : row.amountCents ?? 0, estimated: !gift && booking === null, booking: booking?.ref ?? null,
     });
     const trade = plan.trades.length - 1;
     const at = d.fixed.find((f) => f.row === row);
     if (at) plan.bridges.push({ month: at.month, kind: 'bridge', quantity: at.quantity, trade, keep: null });
-    else if (booking === null && d.loose.has(row)) {
+    else if (action === 'estimate' && d.loose.has(row)) {
       // Steht der Bestand ab diesem Monat schon fest und hat keinen Ausgleich, übernimmt der Vorgang diese Rolle.
       const month = d.loose.get(row)!;
       const planned = plan.bridges.find((b) => b.month === month);

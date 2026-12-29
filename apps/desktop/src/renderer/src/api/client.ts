@@ -21,6 +21,8 @@ export class ApiError extends Error {
     message: string,
     /** Datum des Fehlers, etwa beim Verkauf ohne Bestand. */
     readonly date?: string,
+    /** Bei doppeltem Namen: Konto, Bankkonto, Wertpapier, Depot oder Festgeld. */
+    readonly subject?: string,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -47,8 +49,8 @@ export interface Api {
 export type BinaryRequest = (path: string) => Promise<Uint8Array>;
 
 function apiErrorFrom(status: number, data: unknown): ApiError {
-  const err = (data ?? {}) as { error?: string; message?: string; date?: string };
-  return new ApiError(status, err.error ?? 'internal', err.message ?? '', err.date);
+  const err = (data ?? {}) as { error?: string; message?: string; date?: string; subject?: string };
+  return new ApiError(status, err.error ?? 'internal', err.message ?? '', err.date, err.subject);
 }
 
 export function createApi(conn: Connection, fetchFn: typeof fetch = fetch): Api {

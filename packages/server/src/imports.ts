@@ -9,7 +9,7 @@ export interface SessionOptions {
   sliding: boolean;
 }
 
-export const EXCEL_SESSION: SessionOptions = { lifetimeMs: 30 * 60 * 1000, maxPerBook: 3, sliding: false };
+export const EXCEL_SESSION: SessionOptions = { lifetimeMs: 8 * 60 * 60 * 1000, maxPerBook: 3, sliding: true };
 
 interface Entry<T> { value: T; touchedAt: number }
 

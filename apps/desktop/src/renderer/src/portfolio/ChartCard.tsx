@@ -3,6 +3,7 @@ import type { PortfolioMonth, PortfolioReport } from '@mosaix/core';
 import { getLocale, t, type MessageKey } from '../i18n';
 import { monthLabel } from '../deposits/format';
 import { Icon } from '../shell/icons';
+import { AnimatedNumber } from '../ui/AnimatedNumber';
 import { Segmented } from '../ui/Segmented';
 import { usePalette } from '../reports/chartTheme';
 import { formatChange, formatEuro, formatEuroSigned, formatPercent } from '../reports/format';
@@ -33,6 +34,20 @@ function monthName(month: string): string {
 
 const toneOf = (cents: number | null): string => (cents === null || cents === 0 ? '' : cents > 0 ? 'up' : 'down');
 
+/** Betrag, der zum neuen Wert läuft; `instant` unter dem Zeiger. */
+function Amount({ cents, sign = false, instant }: { cents: number; sign?: boolean; instant: boolean }) {
+  return <AnimatedNumber value={cents} format={sign ? formatEuroSigned : formatEuro} instant={instant} />;
+}
+
+/** Die große Zahl als Wert, damit sie laufen kann. */
+function bigCentsOf(view: View, all: PortfolioMonth[], shown: string, f: Filters): number | null {
+  const m = all.find((x) => x.month === shown);
+  if (!m) return null;
+  if (view === 'value') return m.valueCents;
+  if (view === 'performance') return performanceOf(m.performance, f).totalCents;
+  return yearTotals(all, shown).dividendCents;
+}
+
 /** Große Zahl des Kopfes; dieselbe Zahl steht in der Tabelle des Monats. */
 function bigOf(view: View, all: PortfolioMonth[], shown: string, f: Filters): string {
   const m = all.find((x) => x.month === shown);
@@ -42,7 +57,7 @@ function bigOf(view: View, all: PortfolioMonth[], shown: string, f: Filters): st
   return formatEuro(yearTotals(all, shown).dividendCents);
 }
 
-function Stat({ label, value, sub, tone = '' }: { label: string; value: string; sub?: string; tone?: string }) {
+function Stat({ label, value, sub, tone = '' }: { label: string; value: ReactNode; sub?: string; tone?: string }) {
   return (
     <div>
       <span className="lab">{label}</span>
@@ -53,7 +68,7 @@ function Stat({ label, value, sub, tone = '' }: { label: string; value: string; 
 }
 
 /** Kopf für den Monat unter dem Zeiger oder den gewählten Monat: Zahl, Teile und Kennzahlen. */
-function Headline({ view, all, shown, filters }: { view: View; all: PortfolioMonth[]; shown: string; filters: Filters }) {
+function Headline({ view, all, shown, filters, instant }: { view: View; all: PortfolioMonth[]; shown: string; filters: Filters; instant: boolean }) {
   const index = all.findIndex((x) => x.month === shown);
   const m = all[index];
   if (!m) return <div className="pf-head" />;
@@ -62,6 +77,9 @@ function Headline({ view, all, shown, filters }: { view: View; all: PortfolioMon
   const without = m.incomplete;
   const withoutText = without === 0 ? null : without === 1 ? t('portfolio.without.one') : t('portfolio.without.many', { n: without });
   const yearly = yearTotals(all, shown);
+  const big = bigCentsOf(view, all, shown, filters);
+  const euro = (cents: number) => <Amount cents={cents} instant={instant} />;
+  const signed = (cents: number) => <Amount cents={cents} sign instant={instant} />;
 
   let label: string;
   let parts: ReactNode;
@@ -73,8 +91,8 @@ function Headline({ view, all, shown, filters }: { view: View; all: PortfolioMon
     parts = prev ? (
       <>
         <span>{t('portfolio.head.sincePrev', { month: monthName(prev.month) })}</span>
-        <span>{t('portfolio.legend.prices')} <b className={toneOf(m.priceChangeCents)}>{m.priceChangeCents === null ? '–' : formatEuroSigned(m.priceChangeCents)}</b></span>
-        <span>{t('portfolio.part.flows')} <b className={toneOf(m.flowCents)}>{formatEuroSigned(m.flowCents)}</b></span>
+        <span>{t('portfolio.legend.prices')} <b className={toneOf(m.priceChangeCents)}>{m.priceChangeCents === null ? '–' : signed(m.priceChangeCents)}</b></span>
+        <span>{t('portfolio.part.flows')} <b className={toneOf(m.flowCents)}>{signed(m.flowCents)}</b></span>
       </>
     ) : (
       <span>{t('portfolio.head.start')}</span>
@@ -83,12 +101,12 @@ function Headline({ view, all, shown, filters }: { view: View; all: PortfolioMon
       <>
         <Stat
           label={t('portfolio.head.gain')}
-          value={formatEuroSigned(p.gainCents)}
+          value={signed(p.gainCents)}
           tone={toneOf(p.gainCents)}
           sub={[formatChange(pct), withoutText].filter(Boolean).join(' · ')}
         />
-        <Stat label={t('portfolio.head.dividendsYear', { year })} value={formatEuro(yearly.dividendCents)} />
-        <Stat label={t('portfolio.head.realisedYear', { year })} value={formatEuroSigned(yearly.realisedCents)} tone={toneOf(yearly.realisedCents)} />
+        <Stat label={t('portfolio.head.dividendsYear', { year })} value={euro(yearly.dividendCents)} />
+        <Stat label={t('portfolio.head.realisedYear', { year })} value={signed(yearly.realisedCents)} tone={toneOf(yearly.realisedCents)} />
       </>
     );
   } else if (view === 'performance') {
@@ -97,9 +115,9 @@ function Headline({ view, all, shown, filters }: { view: View; all: PortfolioMon
     label = t('portfolio.head.performance', { month: monthLabel(shown) });
     parts = (
       <>
-        <span>{t('portfolio.legend.prices')} <b className={toneOf(m.performance.gainCents)}>{formatEuroSigned(m.performance.gainCents)}</b></span>
-        {filters.sales && <span>{t('portfolio.legend.sales')} <b className={toneOf(m.performance.realisedCents)}>{formatEuroSigned(m.performance.realisedCents)}</b></span>}
-        {filters.dividends && <span>{t('portfolio.legend.dividends')} <b className={toneOf(m.performance.dividendCents)}>{formatEuroSigned(m.performance.dividendCents)}</b></span>}
+        <span>{t('portfolio.legend.prices')} <b className={toneOf(m.performance.gainCents)}>{signed(m.performance.gainCents)}</b></span>
+        {filters.sales && <span>{t('portfolio.legend.sales')} <b className={toneOf(m.performance.realisedCents)}>{signed(m.performance.realisedCents)}</b></span>}
+        {filters.dividends && <span>{t('portfolio.legend.dividends')} <b className={toneOf(m.performance.dividendCents)}>{signed(m.performance.dividendCents)}</b></span>}
       </>
     );
     const prevTotal = prev ? performanceOf(prev.performance, filters).totalCents : null;
@@ -113,7 +131,7 @@ function Headline({ view, all, shown, filters }: { view: View; all: PortfolioMon
         {prev && prevTotal !== null && (
           <Stat
             label={t('portfolio.head.sincePrev', { month: monthName(prev.month) })}
-            value={formatEuroSigned(total.totalCents - prevTotal)}
+            value={signed(total.totalCents - prevTotal)}
             tone={toneOf(total.totalCents - prevTotal)}
           />
         )}
@@ -125,7 +143,7 @@ function Headline({ view, all, shown, filters }: { view: View; all: PortfolioMon
     const since = all.slice(0, index + 1).reduce((sum, x) => sum + x.dividendCents, 0);
     parts = (
       <>
-        <span data-testid="portfolio-head-month">{t('portfolio.head.inMonth', { month: monthName(shown) })} <b>{formatEuro(m.dividendCents)}</b></span>
+        <span data-testid="portfolio-head-month">{t('portfolio.head.inMonth', { month: monthName(shown) })} <b>{euro(m.dividendCents)}</b></span>
         <span>{t('portfolio.head.afterTax')}</span>
       </>
     );
@@ -133,10 +151,10 @@ function Headline({ view, all, shown, filters }: { view: View; all: PortfolioMon
       <>
         <Stat
           label={t('portfolio.head.last12')}
-          value={formatEuro(l12)}
+          value={euro(l12)}
           sub={m.valueCents > 0 ? t('portfolio.head.share', { pct: formatPercent(l12 / m.valueCents) }) : undefined}
         />
-        <Stat label={t('portfolio.head.since', { month: monthLabel(all[0]!.month) })} value={formatEuro(since)} />
+        <Stat label={t('portfolio.head.since', { month: monthLabel(all[0]!.month) })} value={euro(since)} />
       </>
     );
   }
@@ -145,7 +163,7 @@ function Headline({ view, all, shown, filters }: { view: View; all: PortfolioMon
     <>
       <div>
         <span className="lab">{label}</span>
-        <div className="big num" data-testid="portfolio-head-value">{bigOf(view, all, shown, filters)}</div>
+        <div className="big num" data-testid="portfolio-head-value">{big === null ? '–' : <Amount cents={big} sign={view === 'performance'} instant={instant} />}</div>
         <div className="parts num">{parts}</div>
       </div>
       <div className="stats">{stats}</div>
@@ -212,7 +230,7 @@ export function ChartCard({ report, month, view, onView, filters, onFilters, onP
   return (
     <section className="card chart-card pf-card">
       <div className="top" aria-live="polite">
-        <Headline view={view} all={all} shown={shown} filters={filters} />
+        <Headline key={view} view={view} all={all} shown={shown} filters={filters} instant={hot !== null} />
       </div>
       <div className="ctl">
         <Segmented<View>

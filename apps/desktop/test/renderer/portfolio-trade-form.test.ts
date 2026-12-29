@@ -116,3 +116,8 @@ describe('Form: Anfangsbestand und Split', () => {
     });
   });
 });
+
+test('ein Kauf über 0 € öffnet als Gutschrift', () => {
+  expect(formOfTrade(trade({ amountCents: 0, feeCents: 0, priceMicro: null })).free).toBe(true);
+  expect(formOfTrade(trade()).free).toBe(false);
+});

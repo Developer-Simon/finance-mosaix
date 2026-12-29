@@ -5,6 +5,7 @@ import { formatDate, monthLabel } from '../deposits/format';
 import { formatPrice, formatQuantity } from '../portfolio/format';
 import { getLocale, t } from '../i18n';
 import { Icon } from '../shell/icons';
+import { useGlide } from '../ui/useGlide';
 import { SelectMenu, type MenuChoice } from '../ui/SelectMenu';
 import { actionLabel } from './labels';
 import { bulkPortfolio, decidedOf, duplicateBooking, isOpen, openCount } from './portfolioRows';
@@ -35,10 +36,19 @@ function quantityChoices(row: QuantityRow): MenuChoice<PortfolioAction | ''>[] {
   for (const entry of row.evidence) {
     const value = `booking:${entry.ref}` as PortfolioAction;
     if (!row.allowed.includes(value)) continue;
-    choices.push({ value, label: `${formatDate(entry.date)} · ${entry.text} · ${formatCents(entry.cents)}`, icon: 'ledger' });
+    choices.push({
+      value, label: `${formatDate(entry.date)} · ${entry.text} · ${formatCents(entry.cents)}`, icon: 'ledger',
+      shown: t('import.pf.src.booking', { amount: formatCents(entry.cents) }),
+    });
   }
   if (row.allowed.includes('estimate')) {
-    choices.push({ value: 'estimate', label: t(row.side === 'buy' ? 'import.pf.buy' : 'import.pf.sell'), icon: 'plus' });
+    choices.push({
+      value: 'estimate', label: t(row.side === 'buy' ? 'import.pf.buy' : 'import.pf.sell'), icon: 'approx',
+      shown: row.amountCents !== null ? t('import.pf.src.estimate', { amount: formatCents(row.amountCents) }) : t('import.pf.src.estimateOnly'),
+    });
+  }
+  if (row.allowed.includes('gift')) {
+    choices.push({ value: 'gift', label: t('import.pf.gift'), icon: 'gift', shown: t('import.pf.src.gift', { amount: formatCents(0) }) });
   }
   if (row.allowed.includes('leave')) choices.push({ value: 'leave', label: t('import.pf.leave'), icon: 'ban' });
   return choices;
@@ -83,7 +93,7 @@ function PositionBlock({ position, decisions, onDecide }: PositionBlockProps) {
   const expanded = pricesOpen ?? openPrice;
 
   return (
-    <section className="portfolio-position" aria-label={position.name}>
+    <section className="portfolio-position" aria-label={position.name} data-card={position.id}>
       <h3 className="portfolio-name">{position.name}</h3>
       {position.opening !== null && (
         <p className="import-hint">{t('import.pf.opening', { q: formatQuantity(position.opening.quantity) })}</p>
@@ -103,37 +113,40 @@ function PositionBlock({ position, decisions, onDecide }: PositionBlockProps) {
           />
         </div>
       )}
-      <ul className="portfolio-rows">
-        {position.quantities.map((row) => {
-          const decided = decidedOf(row, decisions);
-          const booked = decided?.startsWith('booking:') ? row.evidence.find((e) => `booking:${e.ref}` === decided) : undefined;
-          const sign = row.side === 'buy' ? '+' : '−';
-          return (
-            <li key={row.key} className={`portfolio-row${isOpen(row, decisions) ? ' open' : ''}`}>
-              <span className="portfolio-month">{monthLabel(row.month)}</span>
-              <span className="portfolio-units">{`${formatQuantity(row.from)} → ${formatQuantity(row.to)}`}</span>
-              <span className="portfolio-rest">{`${sign}${formatQuantity(row.rest)}`}</span>
-              <span className="portfolio-proof">
-                {booked !== undefined && formatCents(booked.cents)}
-                {decided === 'estimate' && (row.amountCents !== null
-                  ? t('import.pf.estimated', { amount: formatCents(row.amountCents) })
-                  : t('import.pf.estimatedOnly'))}
-              </span>
-              {row.note === 'bridge' && <span className="import-hint">{t('import.pf.bridge', { month: monthLabel(row.month) })}</span>}
-              {row.note === 'maybe_sold' && <span className="import-hint">{t('import.pf.maybeSold')}</span>}
-              {row.allowed.length > 0 && (
-                <SelectMenu
-                  hideLabel
-                  label={`${position.name}, ${t('import.pf.kind.quantity')} ${monthLabel(row.month)}`}
-                  value={decided ?? ''}
-                  choices={quantityChoices(row)}
-                  onChange={(next) => { if (next !== '') onDecide(row.key, next); }}
-                />
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      {position.quantities.length > 0 && (
+        <div className="portfolio-table">
+          <div className="portfolio-head" aria-hidden="true">
+            <span>{t('import.pf.col.month')}</span>
+            <span>{t('import.pf.col.units')}</span>
+            <span>{t('import.pf.col.diff')}</span>
+            <span>{t('import.pf.col.source')}</span>
+          </div>
+          <ul className="portfolio-rows">
+            {position.quantities.map((row) => {
+              const decided = decidedOf(row, decisions);
+              const sign = row.side === 'buy' ? '+' : '−';
+              return (
+                <li key={row.key} className={`portfolio-row${isOpen(row, decisions) ? ' open' : ''}`}>
+                  <span className="portfolio-month">{monthLabel(row.month)}</span>
+                  <span className="portfolio-units">{`${formatQuantity(row.from)} → ${formatQuantity(row.to)}`}</span>
+                  <span className="portfolio-rest">{`${sign}${formatQuantity(row.rest)}`}</span>
+                  {row.allowed.length > 0 && (
+                    <SelectMenu
+                      hideLabel
+                      label={`${position.name}, ${t('import.pf.kind.quantity')} ${monthLabel(row.month)}`}
+                      value={decided ?? ''}
+                      choices={quantityChoices(row)}
+                      onChange={(next) => { if (next !== '') onDecide(row.key, next); }}
+                    />
+                  )}
+                  {row.note === 'bridge' && <span className="import-hint"><Icon name="info" />{t('import.pf.bridge', { month: monthLabel(row.month) })}</span>}
+                  {row.note === 'maybe_sold' && <span className="import-hint"><Icon name="info" />{t('import.pf.maybeSold')}</span>}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
       {priceChanges.length > 0 && (
         <div className="portfolio-prices">
           <button
@@ -146,13 +159,19 @@ function PositionBlock({ position, decisions, onDecide }: PositionBlockProps) {
           </button>
           {expanded && (
             <div className="reveal">
-              <div>
+              <div className="portfolio-table">
+                <div className="portfolio-head" aria-hidden="true">
+                  <span>{t('import.pf.col.month')}</span>
+                  <span>{t('import.pf.col.excel')}</span>
+                  <span>{t('import.pf.col.app')}</span>
+                  <span>{t('import.pf.col.choice')}</span>
+                </div>
                 <ul className="portfolio-rows">
                   {priceChanges.map((row) => (
                     <li key={row.key} className={`portfolio-row${isOpen(row, decisions) ? ' open' : ''}`}>
                       <span className="portfolio-month">{monthLabel(row.month)}</span>
-                      <span className="portfolio-units">{row.excelMicro !== null ? t('import.pf.priceExcel', { price: formatPrice(row.excelMicro) }) : ''}</span>
-                      <span className="portfolio-rest">{row.appMicro !== null ? t('import.pf.priceApp', { price: formatPrice(row.appMicro) }) : ''}</span>
+                      <span className="portfolio-units">{row.excelMicro !== null ? formatPrice(row.excelMicro) : '–'}</span>
+                      <span className="portfolio-rest">{row.appMicro !== null ? formatPrice(row.appMicro) : '–'}</span>
                       {row.allowed.length > 0 && (
                         <SelectMenu
                           hideLabel
@@ -204,12 +223,14 @@ export function PortfolioStep({ review, decisions, busy, error, onDecide, onDeci
     0,
   );
 
+  const list = useGlide<HTMLDivElement>(sorted.map((p) => p.id).join('|'));
+
   function needsChoice(p: PositionReview): boolean {
     return p.problem !== null || openIn(p, decisions) > 0;
   }
 
   return (
-    <div className="portfolio-step review-panel">
+    <div className="portfolio-step review-panel" ref={list}>
       {review.positions.length === 0 && <p className="review-card review-empty">{t('import.pf.empty')}</p>}
       {review.positions.length > 0 && (
         <div className="review-bar">

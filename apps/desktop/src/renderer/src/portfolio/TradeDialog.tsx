@@ -8,6 +8,7 @@ import { errorText, t, useLocale } from '../i18n';
 import { formatEuro } from '../reports/format';
 import { DateField } from '../ui/DateField';
 import { Modal } from '../ui/Modal';
+import { Segmented } from '../ui/Segmented';
 import { type MenuChoice, SelectMenu } from '../ui/SelectMenu';
 import { Icon } from '../shell/icons';
 import { formatQuantity, inputDecimal } from './format';
@@ -299,6 +300,20 @@ export function TradeDialog({ api, mode, trade, securityId, month, today, onSubm
           </label>
         )}
 
+        {form.kind === 'buy' && (
+          <div className="pf-trade-paid wide">
+            <Segmented<'paid' | 'free'>
+              label={t('portfolio.form.payment')}
+              value={form.free ? 'free' : 'paid'}
+              choices={[
+                { value: 'paid', label: t('portfolio.form.paid') },
+                { value: 'free', label: <><Icon name="gift" />{t('portfolio.form.free')}</> },
+              ]}
+              onChange={(value) => set('free')(value === 'free')}
+            />
+          </div>
+        )}
+
         <DateField
           label={form.kind === 'open' ? t('portfolio.form.cutoff') : t('portfolio.dlg.date')}
           value={form.date}
@@ -331,6 +346,14 @@ export function TradeDialog({ api, mode, trade, securityId, month, today, onSubm
               {t('portfolio.form.invest')}
               <input inputMode="decimal" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value, amountFixed: true }))} />
             </label>
+          </>
+        ) : form.kind === 'buy' && form.free ? (
+          <>
+            <label className="wide">
+              {t('portfolio.dlg.quantity')}
+              <input inputMode="decimal" value={form.quantity} onChange={(e) => edit({ quantity: e.target.value })} />
+            </label>
+            <p className="dep-sub wide">{t('portfolio.form.freeHint')}</p>
           </>
         ) : (
           <>

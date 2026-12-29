@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PriceAt, PriceSource, Trade } from '@mosaix/core/portfolio';
-import type { SecurityDetail } from '@mosaix/core';
+import type { SecurityDetail, TradeLinkCandidate } from '@mosaix/core';
 import type { PortfolioApi } from '../api/portfolio';
 import { useDetail } from '../deposits/useDetail';
 import { useSheet } from '../deposits/useSheet';
@@ -9,7 +9,7 @@ import { errorText, getLocale, t, useLocale } from '../i18n';
 import { formatEuro, formatEuroSigned } from '../reports/format';
 import { Icon } from '../shell/icons';
 import { formatPrice, formatQuantity } from './format';
-import { LinkTradeDialog, TradeLink } from './LinkTradeDialog';
+import { AlignDialog, LinkTradeDialog, TradeLink } from './LinkTradeDialog';
 import {
   MergeDialog, RenameDepot, SecurityDeleteDialog, SecurityEditDialog, SecurityMenu, type Commit,
 } from './SecurityDialogs';
@@ -80,6 +80,8 @@ export function SecuritySheet({ selected, api, month, revision, commit, onClose,
   const [allPrices, setAllPrices] = useState(false);
   // Der Vorgang, dessen Buchung die Suche „Buchung wählen“ sucht; null, wenn sie zu ist.
   const [linkingId, setLinkingId] = useState<number | null>(null);
+  // Geschätzter Vorgang und Buchung mit anderem Betrag: erst fragen, dann verknüpfen.
+  const [conflict, setConflict] = useState<{ trade: Trade; booking: TradeLinkCandidate } | null>(null);
   // Die Ablehnung eines Löschens steht am Vorgang, der sie ausgelöst hat.
   const [failure, setFailure] = useState<{ tradeId: number; text: string } | null>(null);
   // Der offene Dialog des Wertpapiers (Bearbeiten, Zusammenführen, Löschen).
@@ -100,6 +102,7 @@ export function SecuritySheet({ selected, api, month, revision, commit, onClose,
     setAllTrades(false);
     setAllPrices(false);
     setLinkingId(null);
+    setConflict(null);
     setFailure(null);
     setDialog(null);
   }, [id, month]);
@@ -135,6 +138,19 @@ export function SecuritySheet({ selected, api, month, revision, commit, onClose,
       setFailure({ tradeId: trade.id, text: errorText(err) });
     } finally {
       busy.current = false;
+    }
+  };
+
+  /** Verknüpft eine Buchung. Passt sie zu einer Schätzung, wird angeglichen; bei anderem Betrag nach Rückfrage. */
+  const link = async (tradeId: number, transactionId: number | null, booking?: TradeLinkCandidate): Promise<void> => {
+    const trade = d?.trades.find((tr) => tr.id === tradeId);
+    const fits = trade !== undefined && booking !== undefined && (trade.kind === 'buy' ? booking.cents < 0 : booking.cents > 0);
+    if (!fits || !trade.estimated || trade.amountCents === null) {
+      await commit(() => api.link(tradeId, transactionId));
+    } else if (Math.abs(booking.cents) === trade.amountCents) {
+      await commit(() => api.link(tradeId, transactionId, true));
+    } else {
+      setConflict({ trade, booking });
     }
   };
 
@@ -174,7 +190,7 @@ export function SecuritySheet({ selected, api, month, revision, commit, onClose,
 
   const code = security === undefined ? '' : security.isin !== null
     ? `${t('portfolio.sheet.isin')} ${security.isin}`
-    : security.symbol !== null ? `${t('portfolio.sheet.symbol')} ${security.symbol}` : '';
+    : (security.symbol ?? security.excelCode) !== null ? `${t('portfolio.sheet.symbol')} ${security.symbol ?? security.excelCode}` : '';
 
   return (
     <>
@@ -281,7 +297,8 @@ export function SecuritySheet({ selected, api, month, revision, commit, onClose,
                 <ul className="pf-trades">
                   {tradeRows.map((tr) => {
                     const isOpen = expanded === tr.id;
-                    const kind = t(`portfolio.kind.${tr.kind}`);
+                    const free = tr.kind === 'buy' && tr.amountCents === 0;
+                    const kind = free ? t('portfolio.sheet.free') : t(`portfolio.kind.${tr.kind}`);
                     const quantity = tr.kind === 'split' && tr.split !== null
                       ? `${tr.split.old} → ${tr.split.new}`
                       : tr.kind === 'dividend' || tr.kind === 'split' ? '' : t('portfolio.sheet.shares', { n: formatQuantity(tr.quantity) });
@@ -298,7 +315,7 @@ export function SecuritySheet({ selected, api, month, revision, commit, onClose,
                             <span>{quantity === '' ? kind : `${kind} · ${quantity}`}</span>
                             <span className="dep-sub num">
                               {formatDate(tr.date)}
-                              {tr.estimated && ` · ${t('portfolio.estimated')}`}
+                              {tr.estimated && <span className="pf-estimated">{t('portfolio.estimated')}</span>}
                             </span>
                           </span>
                           <b className="num">{amount}</b>
@@ -313,12 +330,12 @@ export function SecuritySheet({ selected, api, month, revision, commit, onClose,
                             </button>
                           </div>
                         )}
-                        {isOpen && tr.kind !== 'open' && tr.kind !== 'split' && (
+                        {isOpen && !free && tr.kind !== 'open' && tr.kind !== 'split' && (
                           <TradeLink
                             api={api}
                             tradeId={tr.id}
                             booking={tr.booking}
-                            onLink={(transactionId) => commit(() => api.link(tr.id, transactionId))}
+                            onLink={(transactionId, booking) => link(tr.id, transactionId, booking)}
                             onChoose={() => setLinkingId(tr.id)}
                           />
                         )}
@@ -386,11 +403,21 @@ export function SecuritySheet({ selected, api, month, revision, commit, onClose,
       <LinkTradeDialog
         api={api}
         tradeId={linkingId}
-        onLink={async (transactionId) => {
-          await commit(() => api.link(linkingId, transactionId));
+        onLink={async (transactionId, booking) => {
+          await link(linkingId, transactionId, booking);
           setLinkingId(null);
         }}
         onClose={() => setLinkingId(null)}
+      />
+    )}
+    {conflict !== null && conflict.trade.amountCents !== null && (
+      <AlignDialog
+        trade={{ ...conflict.trade, amountCents: conflict.trade.amountCents }}
+        booking={conflict.booking}
+        onChoose={(align) => commit(() => (align
+          ? api.link(conflict.trade.id, conflict.booking.transactionId, true)
+          : api.link(conflict.trade.id, conflict.booking.transactionId)))}
+        onClose={() => setConflict(null)}
       />
     )}
     </>

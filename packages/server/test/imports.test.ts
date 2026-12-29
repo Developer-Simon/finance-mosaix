@@ -74,11 +74,11 @@ test('rejects malformed file name encodings with 400', async () => {
   expect(res.json().error).toBe('invalid_file');
 });
 
-test('closing the book drops import sessions; sessions expire after 30 minutes', async () => {
+test('closing the book drops import sessions; sessions expire after 8 hours', async () => {
   let now = 0;
   const s = new ImportSessions(() => now);
   const importId = s.create('privat', { fileName: 'a.xlsx', data: new Uint8Array(), workbook: { sheets: [], skipped: [], sha256: '' } });
-  now = 30 * 60 * 1000 + 1;
+  now = 8 * 60 * 60 * 1000 + 1;
   expect(() => s.get('privat', importId)).toThrow(/import_not_found|nicht gefunden/);
 });
 

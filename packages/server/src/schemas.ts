@@ -19,6 +19,8 @@ const error = {
     message: { type: 'string' },
     // Nur bei OversoldError: der Tag des ersten nicht gedeckten Verkaufs.
     date: { type: 'string' },
+    // Nur bei DuplicateNameError: wovon der Name doppelt ist.
+    subject: { type: 'string' },
   },
 } as const;
 
@@ -739,7 +741,7 @@ const sheetDiff = {
 } as const;
 
 // Aktionen des Depot-Abgleichs: estimate, leave, reset, keep, take_excel, keep_app oder booking:<Id | row:Schlüssel>.
-export const PORTFOLIO_ACTION_PATTERN = '^(estimate|leave|reset|keep|take_excel|keep_app|booking:(\\d+|row:.+))$';
+export const PORTFOLIO_ACTION_PATTERN = '^(estimate|gift|leave|reset|keep|take_excel|keep_app|booking:(\\d+|row:.+))$';
 const portfolioAction = { type: 'string', pattern: PORTFOLIO_ACTION_PATTERN } as const;
 
 const positionTarget = {

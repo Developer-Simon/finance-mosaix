@@ -14,7 +14,7 @@ function lastImportName(bookId: string): string | null {
 export function FileStep({ api, bookId, onUploaded, initialFile }: {
   api: ImportsApi;
   bookId: string;
-  onUploaded(session: ImportSession): void;
+  onUploaded(session: ImportSession, file: File): void;
   /** Schon gewählte Datei (vom gemeinsamen Einstieg): wird sofort hochgeladen. */
   initialFile?: File;
 }) {
@@ -27,7 +27,7 @@ export function FileStep({ api, bookId, onUploaded, initialFile }: {
     setError(null);
     setProgress(0);
     try {
-      onUploaded(await api.upload(file, setProgress));
+      onUploaded(await api.upload(file, setProgress), file);
     } catch (err) {
       setError(err instanceof ApiError && err.code === 'invalid_file' ? t('import.error.invalidFile') : errorText(err));
     } finally {
