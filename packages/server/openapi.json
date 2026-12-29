@@ -1890,14 +1890,14 @@
                   "depot": {
                     "anyOf": [
                       {
+                        "type": "null"
+                      },
+                      {
                         "type": "integer"
                       },
                       {
                         "type": "string",
                         "pattern": "^new:.+$"
-                      },
-                      {
-                        "type": "null"
                       }
                     ]
                   }

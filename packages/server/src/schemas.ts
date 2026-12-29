@@ -762,7 +762,8 @@ const positionTarget = {
           additionalProperties: false,
           properties: {
             name: { type: 'string' },
-            depot: { anyOf: [{ type: 'integer' }, { type: 'string', pattern: '^new:.+$' }, { type: 'null' }] },
+            // null zuerst: sonst macht die Typumwandlung aus null die Depot-Id 0.
+            depot: { anyOf: [{ type: 'null' }, { type: 'integer' }, { type: 'string', pattern: '^new:.+$' }] },
           },
         },
       },
