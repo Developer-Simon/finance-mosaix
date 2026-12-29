@@ -18,6 +18,7 @@ const PATHS = {
   trash: 'M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M7 7v4M9 7v4',
   merge: 'M3 3v3a3 3 0 003 3h4M13 3v3a3 3 0 01-3 3M8 9v4M5.5 11.5L8 14l2.5-2.5',
   chevron: 'M6 3.5L10.5 8 6 12.5',
+  external: 'M7 3.5H3.5a1 1 0 00-1 1v8a1 1 0 001 1h8a1 1 0 001-1V9M9.5 2.5h4v4M13.5 2.5L7.5 8.5',
   income: 'M8 3v9M4.5 8.5L8 12l3.5-3.5M3 14h10',
   expense: 'M8 13V4M4.5 7.5L8 4l3.5 3.5M3 2h10',
   saving: 'M2 12l4-4 3 3 5-6M10 5h4v4',

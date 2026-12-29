@@ -67,7 +67,7 @@ The choice of display is kept for the trend as well, until the app is closed.
 
 Hover over a month to show its figures in the headline. Reach, change and composition stay with the selected month. Moving the pointer out of the chart returns to the selected month. Click a month, or use the left and right arrow keys while the chart has focus, to select it. This also changes the month in the header of the app.
 
-**As table** replaces the chart with a table of the months, with the three layers and the total. Carried-forward months are marked in the table.
+**As table** replaces the chart with a table of the months, with a column for each layer and the total. Carried-forward months are marked in the table.
 
 ## Due fixed-term deposits
 
@@ -105,7 +105,9 @@ The following rules keep the rows from counting an amount twice:
 
 ## Composition
 
-**Composition** lists the accounts and fixed-term deposits with their balance at the end of the selected month. A balance that is carried forward says **Balance from** with its month, or **per bookings** when it comes from the bookings. A fixed-term deposit that is due is marked **due**. The portfolio is one row, with its number of positions and value at the end of the month. Its **Portfolio** link opens the Portfolio page.
+**Composition** lists the accounts and fixed-term deposits with their balance at the end of the selected month. A balance that is carried forward says **Balance from** with its month, or **per bookings** when it comes from the bookings. A fixed-term deposit that is due is marked **due**. The portfolio is one row, with its number of positions and value at the end of the month.
+
+Each row is a link, marked with an arrow: an account opens the balances, a fixed-term deposit opens the savings and deposits page, and the portfolio opens the Portfolio page.
 
 ## Empty states
 

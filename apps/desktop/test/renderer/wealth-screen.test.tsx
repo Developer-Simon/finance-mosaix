@@ -254,8 +254,29 @@ test('the composition sums the portfolio up in one row and opens it', async () =
   const comp = container.querySelector('.wealth-comp') as HTMLElement;
   expect(within(comp).getByText('3 Kurse fortgeschrieben')).toBeTruthy();
   expect(within(comp).getByText('1 Position ohne Kurs')).toBeTruthy();
-  fireEvent.click(within(comp).getByRole('button', { name: 'Depot' }));
+  // Positionen und Kursvermerk stehen in einer Zeile.
+  expect(within(comp).getByText('19 Positionen').closest('small')!.textContent).toBe('19 Positionen · 3 Kurse fortgeschrieben · 1 Position ohne Kurs');
+  fireEvent.click(within(comp).getByRole('button', { name: /Depot/ }));
   expect(onOpenPortfolio).toHaveBeenCalledTimes(1);
+});
+
+test('every row of the composition leads to its page', async () => {
+  const items: WealthPoint['items'] = [
+    { layer: 'cash', id: 1, name: 'Girokonto', cents: 100000, carried: null, dueSince: null },
+    { layer: 'savings', id: 2, name: 'Tagesgeldkonto', cents: 200000, carried: null, dueSince: null },
+    { layer: 'deposit', id: 3, name: 'Sparbrief', cents: 300000, carried: null, dueSince: null },
+  ];
+  const { container, onOpenBalances, onOpenDeposits, onOpenPortfolio } = renderWealth({
+    report: { recorded: true, hasDeposits: true, hasPortfolio: false, change: null, points: [point('2026-12', 600000, { items })] },
+  });
+  await screen.findByText('Sparbrief');
+  const comp = container.querySelector('.wealth-comp') as HTMLElement;
+  fireEvent.click(within(comp).getByRole('button', { name: /Girokonto/ }));
+  fireEvent.click(within(comp).getByRole('button', { name: /Tagesgeldkonto/ }));
+  expect(onOpenBalances).toHaveBeenCalledTimes(2);
+  fireEvent.click(within(comp).getByRole('button', { name: /Sparbrief/ }));
+  expect(onOpenDeposits).toHaveBeenCalledTimes(1);
+  expect(onOpenPortfolio).not.toHaveBeenCalled();
 });
 
 test('a carried price is named below the portfolio amount in the headline', async () => {
@@ -272,7 +293,8 @@ test('a carried price is named below the portfolio amount in the headline', asyn
   });
   await screen.findByText('8.000,00 €', { selector: '.wealth-sum' });
   const top = container.querySelector('.wealth-top') as HTMLElement;
-  expect(within(top).getByText('3 Kurse fortgeschrieben')).toBeTruthy();
+  // Der Vermerk steht in der Zeile der Änderung, damit das Diagramm beim Überfahren nicht springt.
+  expect(within(top).getByText('3 Kurse fortgeschrieben').closest('.wealth-status')).toBeTruthy();
   expect(within(top).getByText('1 Position ohne Kurs')).toBeTruthy();
   // Beim Überfahren gilt der Monat unter dem Zeiger, ohne Kursvermerk.
   fireEvent.pointerMove(stage(), { clientX: 520 });

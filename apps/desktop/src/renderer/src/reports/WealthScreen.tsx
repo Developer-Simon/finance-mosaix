@@ -108,8 +108,11 @@ export function WealthScreen({ api, month, setMonth, kind, onKind, onOpenBalance
               <div className="wealth-sum num">
                 <AnimatedNumber value={wealthTotal(shown)} format={formatEuro} from={intro ? 0 : undefined} instant={hot !== null} />
               </div>
-              <WealthDelta point={shown} />
-              <PriceNote point={shown} />
+              {/* Eine Zeile fester Höhe: mit und ohne Kursvermerk bleibt das Diagramm stehen. */}
+              <div className="wealth-status">
+                <WealthDelta point={shown} />
+                <PriceNote point={shown} />
+              </div>
             </div>
             <div className="wealth-reach">
               <span className="lab">{t('wealth.reach')}</span>
@@ -165,7 +168,14 @@ export function WealthScreen({ api, month, setMonth, kind, onKind, onOpenBalance
       {points.length > 0 && (
         <div className="wealth-two">
           <WealthChangeCard change={report?.change ?? null} onOpenBalances={onOpenBalances} />
-          {selected && <WealthComposition point={selected} onOpenPortfolio={onOpenPortfolio} />}
+          {selected && (
+            <WealthComposition
+              point={selected}
+              onOpenBalances={onOpenBalances}
+              onOpenDeposits={onOpenDeposits}
+              onOpenPortfolio={onOpenPortfolio}
+            />
+          )}
         </div>
       )}
     </div>

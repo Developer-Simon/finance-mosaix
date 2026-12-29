@@ -2,6 +2,7 @@ import { Fragment, type CSSProperties, type ReactNode } from 'react';
 import type { WealthChange, WealthPoint } from '@mosaix/core';
 import { monthLabel } from '../deposits/format';
 import { t, type MessageKey } from '../i18n';
+import { Icon } from '../shell/icons';
 import { usePalette } from './chartTheme';
 import { formatEuro, formatEuroSigned } from './format';
 import {
@@ -44,27 +45,34 @@ export function WealthDelta({ point }: { point: ChartPoint }): ReactNode {
   );
 }
 
-/** Vermerk, wie viele Kurse des Depots fortgeschrieben sind und wie viele Positionen ohne Kurs. Null, wenn alles aktuell ist. */
-export function PriceNote({ point }: { point: WealthPoint }): ReactNode {
+/** Wie viele Kurse des Depots fortgeschrieben sind und wie viele Positionen ohne Kurs; leer, wenn alles aktuell ist. */
+function priceParts(point: WealthPoint): string[] {
   const { carriedPrices, unpriced } = point.portfolio;
-  const parts: ReactNode[] = [];
+  const parts: string[] = [];
   if (carriedPrices > 0) {
     parts.push(carriedPrices === 1 ? t('wealth.priceCarried') : t('wealth.pricesCarried', { n: carriedPrices }));
   }
   if (unpriced > 0) {
     parts.push(unpriced === 1 ? t('wealth.unpricedOne') : t('wealth.unpriced', { n: unpriced }));
   }
+  return parts;
+}
+
+/** Angaben in einer Zeile, durch Punkte getrennt. */
+function Dotted({ parts }: { parts: string[] }): ReactNode {
+  return parts.map((part, i) => (
+    <Fragment key={i}>
+      {i > 0 && ' · '}
+      <span>{part}</span>
+    </Fragment>
+  ));
+}
+
+/** Kursvermerk des Depots. Null, wenn alles aktuell ist. */
+export function PriceNote({ point }: { point: WealthPoint }): ReactNode {
+  const parts = priceParts(point);
   if (parts.length === 0) return null;
-  return (
-    <span className="wealth-sub">
-      {parts.map((part, i) => (
-        <Fragment key={i}>
-          {i > 0 && ' · '}
-          <span>{part}</span>
-        </Fragment>
-      ))}
-    </span>
-  );
+  return <span className="wealth-sub"><Dotted parts={parts} /></span>;
 }
 
 function RowHint({ row, change, onOpenBalances }: {
@@ -124,9 +132,27 @@ export function WealthChangeCard({ change, onOpenBalances }: {
   );
 }
 
+/** Zeile der Zusammensetzung; die ganze Zeile führt zur Seite, auf der der Betrag gepflegt wird. */
+function CompRow({ index, onOpen, cents, children }: {
+  index: number;
+  onOpen(): void;
+  cents: number;
+  children: ReactNode;
+}): ReactNode {
+  return (
+    <button type="button" className="wealth-ln row-link" style={step(index)} onClick={onOpen}>
+      <span>{children}</span>
+      <span className="num">{formatEuro(cents)}</span>
+      <Icon name="external" />
+    </button>
+  );
+}
+
 /** Beträge des gewählten Monats je Konto und Festgeld, dazu das Depot als eine Zeile, mit dem Vermerk, woher der Stand kommt. */
-export function WealthComposition({ point, onOpenPortfolio }: {
+export function WealthComposition({ point, onOpenBalances, onOpenDeposits, onOpenPortfolio }: {
   point: WealthPoint;
+  onOpenBalances(): void;
+  onOpenDeposits(): void;
   onOpenPortfolio(): void;
 }): ReactNode {
   const palette = usePalette();
@@ -139,9 +165,14 @@ export function WealthComposition({ point, onOpenPortfolio }: {
     <section className="card wealth-card wealth-comp">
       <h2>{t('wealth.composition')}</h2>
       <span className="wealth-sub">{t('wealth.atEnd', { month: monthLabel(point.month) })}</span>
-      {lines.map((item, index) => (
-        <div className="wealth-ln" key={`${item.layer}-${item.id}`} style={step(index)}>
-          <span>
+      <div className="wealth-rows">
+        {lines.map((item, index) => (
+          <CompRow
+            key={`${item.layer}-${item.id}`}
+            index={index}
+            cents={item.cents}
+            onOpen={item.layer === 'deposit' ? onOpenDeposits : onOpenBalances}
+          >
             <span className="wealth-sw" style={{ background: colorOf(item.layer) }} />
             {item.name}
             {item.dueSince !== null && <span className="wealth-pill">{t('wealth.duePill')}</span>}
@@ -152,28 +183,29 @@ export function WealthComposition({ point, onOpenPortfolio }: {
                   : t('wealth.standOf', { month: monthLabel(item.carried) })}
               </small>
             )}
-          </span>
-          <span className="num">{formatEuro(item.cents)}</span>
-        </div>
-      ))}
-      {hasPortfolio && (
-        <div className="wealth-ln" style={step(lines.length)}>
-          <span>
+          </CompRow>
+        ))}
+        {hasPortfolio && (
+          <CompRow index={lines.length} cents={point.portfolioCents} onOpen={onOpenPortfolio}>
             <span className="wealth-sw" style={{ background: layerColor(palette, 'portfolio') }} />
-            <button type="button" className="lnk" onClick={onOpenPortfolio}>{t('wealth.layer.portfolio')}</button>
-            <span className="wealth-sub">
-              {point.portfolio.positions === 1
-                ? t('wealth.position')
-                : t('wealth.positions', { n: point.portfolio.positions })}
-            </span>
-            <PriceNote point={point} />
-          </span>
-          <span className="num">{formatEuro(point.portfolioCents)}</span>
+            {t('wealth.layer.portfolio')}
+            <small>
+              <Dotted
+                parts={[
+                  point.portfolio.positions === 1
+                    ? t('wealth.position')
+                    : t('wealth.positions', { n: point.portfolio.positions }),
+                  ...priceParts(point),
+                ]}
+              />
+            </small>
+          </CompRow>
+        )}
+        <div className="wealth-ln sum" style={step(lines.length + (hasPortfolio ? 1 : 0))}>
+          <span>{t('wealth.sum')}</span>
+          <span className="num">{formatEuro(wealthTotal(point))}</span>
+          <span />
         </div>
-      )}
-      <div className="wealth-ln sum" style={step(lines.length + (hasPortfolio ? 1 : 0))}>
-        <span>{t('wealth.sum')}</span>
-        <span className="num">{formatEuro(wealthTotal(point))}</span>
       </div>
     </section>
   );
