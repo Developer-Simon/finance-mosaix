@@ -36,13 +36,15 @@ const HATCH = { symbol: 'rect', dashArrayX: [1, 0], dashArrayY: [2, 4], rotation
 
 export type LayerId = 'cash' | 'savings' | 'deposit' | 'portfolio';
 
-/** Schichten von unten nach oben; untere Schichten liegen mit höherem z oben. */
-const LAYER_ORDER: readonly LayerId[] = ['cash', 'savings', 'deposit', 'portfolio'];
+/** Schichten ohne Depot, von unten nach oben. Feste Konstanten, damit `layersOf` für gleiche Eingabe dieselbe Referenz liefert. */
+const LAYERS_WITHOUT_PORTFOLIO: readonly LayerId[] = ['cash', 'savings', 'deposit'];
+/** Alle Schichten, von unten nach oben; untere Schichten liegen mit höherem z oben. */
+const LAYERS_WITH_PORTFOLIO: readonly LayerId[] = [...LAYERS_WITHOUT_PORTFOLIO, 'portfolio'];
 const Z: Record<LayerId, number> = { cash: 4, savings: 3, deposit: 2, portfolio: 1 };
 
 /** Schichten von unten nach oben; das Depot nur, wenn das Buch eins hat. */
 export function layersOf(hasPortfolio: boolean): readonly LayerId[] {
-  return hasPortfolio ? LAYER_ORDER : LAYER_ORDER.slice(0, 3);
+  return hasPortfolio ? LAYERS_WITH_PORTFOLIO : LAYERS_WITHOUT_PORTFOLIO;
 }
 
 const CHANGE_FIELDS: [ChangeKey, keyof WealthChange][] = [
@@ -127,7 +129,7 @@ export function wealthScale(points: WealthPoint[]): Scale {
   let high = 0;
   let low = 0;
   for (const p of points) {
-    const layers = LAYER_ORDER.map((id) => centsOf(p, id));
+    const layers = LAYERS_WITH_PORTFOLIO.map((id) => centsOf(p, id));
     high = Math.max(high, layers.filter((c) => c > 0).reduce((a, b) => a + b, 0));
     low = Math.min(low, layers.filter((c) => c < 0).reduce((a, b) => a + b, 0));
   }

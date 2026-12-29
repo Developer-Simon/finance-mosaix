@@ -8,12 +8,12 @@ import { AnimatedNumber } from '../ui/AnimatedNumber';
 import { Icon } from '../shell/icons';
 import { Segmented } from '../ui/Segmented';
 import { usePalette } from './chartTheme';
-import { formatEuro, formatEuroSigned } from './format';
+import { formatEuro } from './format';
 import { trendRange, type TrendPreset } from './trendModel';
 import { useReport } from './useReport';
 import { WealthChart, WealthKindSwitch } from './WealthChart';
-import { WealthChangeCard, WealthComposition } from './WealthDetails';
-import { fillRange, layersOf, reachMonths, selectedPoint, wealthTotal, type WealthKind } from './wealthModel';
+import { PriceNote, WealthChangeCard, WealthComposition, WealthDelta } from './WealthDetails';
+import { centsOf, fillRange, layerColor, layersOf, reachMonths, selectedPoint, wealthTotal, type WealthKind } from './wealthModel';
 
 const PRESETS: TrendPreset[] = ['12', '24', 'year'];
 /** Dauer der Einblendung beim ersten Laden; danach entfällt die Klasse `intro`. */
@@ -23,7 +23,7 @@ const INTRO_MS = 900;
 const clampToCurrent = (end: string, current: string): string => (end > current ? current : end);
 
 /** Seite „Vermögen“: Kopf mit dem Monat unter dem Zeiger oder dem gewählten, Diagramm, Veränderung und Zusammensetzung. */
-export function WealthScreen({ api, month, setMonth, kind, onKind, onOpenBalances, onOpenDeposits }: {
+export function WealthScreen({ api, month, setMonth, kind, onKind, onOpenBalances, onOpenDeposits, onOpenPortfolio }: {
   api: ReportsApi;
   month: string;
   setMonth(month: string): void;
@@ -31,6 +31,7 @@ export function WealthScreen({ api, month, setMonth, kind, onKind, onOpenBalance
   onKind(kind: WealthKind): void;
   onOpenBalances(): void;
   onOpenDeposits(): void;
+  onOpenPortfolio(): void;
 }): ReactNode {
   const palette = usePalette();
   const [preset, setPreset] = useState<TrendPreset>('12');
@@ -72,6 +73,8 @@ export function WealthScreen({ api, month, setMonth, kind, onKind, onOpenBalance
   const selected = selectedPoint(points.filter((p) => !p.future), month);
   const shown = (hot !== null ? points.find((p) => p.month === hot) : undefined) ?? selected;
   const reach = selected ? reachMonths(selected) : null;
+  // Die Schichten richten sich nach dem Buch: das Depot nur, wenn es eins hat.
+  const layers = layersOf(report?.hasPortfolio ?? false);
   const periodSwitch = (
     <Segmented<TrendPreset>
       label={t('trend.range')}
@@ -85,13 +88,6 @@ export function WealthScreen({ api, month, setMonth, kind, onKind, onOpenBalance
   );
 
   const due = selected ? selected.items.filter((item) => item.dueSince !== null) : [];
-  const layers: { key: 'cash' | 'savings' | 'deposit'; color: string; cents: number }[] = shown
-    ? [
-        { key: 'cash', color: palette.cash, cents: shown.cashCents },
-        { key: 'savings', color: palette.liquid, cents: shown.savingsCents },
-        { key: 'deposit', color: palette.fixed, cents: shown.depositCents },
-      ]
-    : [];
 
   return (
     <div className={`wealth-page${intro ? ' intro' : ''}`}>
@@ -112,20 +108,8 @@ export function WealthScreen({ api, month, setMonth, kind, onKind, onOpenBalance
               <div className="wealth-sum num">
                 <AnimatedNumber value={wealthTotal(shown)} format={formatEuro} from={intro ? 0 : undefined} instant={hot !== null} />
               </div>
-              <div className="wealth-delta num">
-                {shown.empty
-                  ? null
-                  : shown.cashCarried || shown.savingsCarried
-                  ? t('wealth.missing')
-                  : shown.deltaCents === null
-                    ? t('wealth.previousIncomplete')
-                    : (
-                      <>
-                        <span className={shown.deltaCents > 0 ? 'up' : undefined}>{formatEuroSigned(shown.deltaCents)}</span>
-                        {' '}{t('wealth.vsPrevious')}
-                      </>
-                    )}
-              </div>
+              <WealthDelta point={shown} />
+              <PriceNote point={shown} />
             </div>
             <div className="wealth-reach">
               <span className="lab">{t('wealth.reach')}</span>
@@ -138,11 +122,11 @@ export function WealthScreen({ api, month, setMonth, kind, onKind, onOpenBalance
             </div>
           </div>
           <div className="wealth-layers">
-            {layers.map((layer) => (
-              <div key={layer.key}>
-                <span className="lab"><span className="wealth-sw" style={{ background: layer.color }} />{t(`wealth.layer.${layer.key}`)}</span>
+            {layers.map((id) => (
+              <div key={id}>
+                <span className="lab"><span className="wealth-sw" style={{ background: layerColor(palette, id) }} />{t(`wealth.layer.${id}`)}</span>
                 <b className="num">
-                  <AnimatedNumber value={layer.cents} format={formatEuro} from={intro ? 0 : undefined} instant={hot !== null} />
+                  <AnimatedNumber value={centsOf(shown, id)} format={formatEuro} from={intro ? 0 : undefined} instant={hot !== null} />
                 </b>
               </div>
             ))}
@@ -154,7 +138,7 @@ export function WealthScreen({ api, month, setMonth, kind, onKind, onOpenBalance
               kind={kind}
               table={table}
               selected={month}
-              layers={layersOf(report?.hasPortfolio ?? false)}
+              layers={layers}
               onHot={setHot}
               onPick={setMonth}
             />
@@ -181,7 +165,7 @@ export function WealthScreen({ api, month, setMonth, kind, onKind, onOpenBalance
       {points.length > 0 && (
         <div className="wealth-two">
           <WealthChangeCard change={report?.change ?? null} onOpenBalances={onOpenBalances} />
-          {selected && <WealthComposition point={selected} />}
+          {selected && <WealthComposition point={selected} onOpenPortfolio={onOpenPortfolio} />}
         </div>
       )}
     </div>

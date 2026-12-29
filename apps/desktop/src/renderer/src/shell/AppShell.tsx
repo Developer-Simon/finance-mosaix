@@ -412,6 +412,7 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
                 onKind={setWealthKind}
                 onOpenBalances={() => setActive('balances')}
                 onOpenDeposits={() => setActive('deposits')}
+                onOpenPortfolio={() => setActive('portfolio')}
               />
             ) : active === 'flow' ? (
               <FlowScreen key={bookId} api={ctx.reports} ledger={ctx.api} month={month} />
