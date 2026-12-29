@@ -399,7 +399,7 @@ export function AppShell({ bookName, bookId, bookEncrypted, api, bookSwitcher }:
                 <ExportPage api={api} bookId={bookId} />
               </div>
             ) : active === 'overview' ? (
-              <OverviewScreen key={bookId} api={ctx.reports} ledger={ctx.api} month={month} setMonth={setMonth} onOpenBalances={() => setActive('balances')} />
+              <OverviewScreen key={bookId} api={ctx.reports} ledger={ctx.api} month={month} setMonth={setMonth} onOpenBalances={() => setActive('balances')} onOpenWealth={() => setActive('wealth')} />
             ) : active === 'trend' ? (
               <TrendScreen key={bookId} api={ctx.reports} ledger={ctx.api} month={month} setMonth={setMonth} kind={wealthKind} onKind={setWealthKind} />
             ) : active === 'wealth' ? (

@@ -97,6 +97,16 @@ export const carriedOf = (p: ChartPoint, id: LayerId): boolean => {
   return p.portfolio.carriedPrices + p.portfolio.unpriced > 0;
 };
 
+/** Anteil je Schicht an der Summe, nur Schichten mit Betrag ungleich 0, von unten nach oben. Null in allen Zeilen, sobald eine Schicht negativ ist. */
+export function wealthShares(p: WealthPoint): { id: LayerId; cents: number; share: number | null }[] {
+  const rows = LAYERS_WITH_PORTFOLIO
+    .map((id) => ({ id, cents: centsOf(p, id) }))
+    .filter((row) => row.cents !== 0);
+  const total = wealthTotal(p);
+  const negative = rows.some((row) => row.cents < 0);
+  return rows.map((row) => ({ ...row, share: negative ? null : row.cents / total }));
+}
+
 /** Farbe je Schicht aus der Palette. */
 export function layerColor(palette: Palette, id: LayerId): string {
   return id === 'cash' ? palette.cash : id === 'savings' ? palette.liquid : id === 'deposit' ? palette.fixed : palette.depot;

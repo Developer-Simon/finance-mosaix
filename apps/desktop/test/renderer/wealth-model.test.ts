@@ -11,6 +11,7 @@ import {
   selectedPoint,
   wealthOption,
   wealthScale,
+  wealthShares,
   wealthTotal,
   yOf,
 } from '../../src/renderer/src/reports/wealthModel';
@@ -171,4 +172,18 @@ test('the period is filled with zeros before the first stand and carries the las
   const lines = byId(wealthOption(filled, 'lines', palette, '2026-03', wealthScale(filled), layersOf(false)));
   expect(lines.get('deposit-carried').data).toEqual([0, 0, 1, 1, 1]);
   expect(lines.get('deposit').data).toEqual([0, 0, 1, null, null]);
+});
+
+test('shares add up to one and leave out empty layers', () => {
+  const p = pt('2026-01', 100_00, 0, 300_00, { portfolioCents: 400_00 });
+  expect(wealthShares(p)).toEqual([
+    { id: 'cash', cents: 10_000, share: 0.125 },
+    { id: 'deposit', cents: 30_000, share: 0.375 },
+    { id: 'portfolio', cents: 40_000, share: 0.5 },
+  ]);
+});
+test('a negative account removes all shares', () => {
+  const p = pt('2026-01', -100_00, 200_00, 0, { portfolioCents: 400_00 });
+  const rows = wealthShares(p);
+  expect(rows.map((r) => r.share)).toEqual([null, null, null]);
 });

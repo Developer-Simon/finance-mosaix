@@ -1184,6 +1184,7 @@ export const de = {
   'deposits.toast.reopened': 'Ende aufgehoben',
   'deposits.toast.deleted': 'Festgeld gelöscht',
   'wealth.title': 'Vermögen',
+  'wealth.cardTitle': 'Vermögen, {month}',
   'wealth.layer.cash': 'Konten',
   'wealth.layer.savings': 'Tagesgeld',
   'wealth.layer.deposit': 'Festgeld',

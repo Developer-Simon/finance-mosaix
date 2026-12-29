@@ -1186,6 +1186,7 @@ export const en: Messages = {
   'deposits.toast.reopened': 'Ending undone',
   'deposits.toast.deleted': 'Deposit deleted',
   'wealth.title': 'Net worth',
+  'wealth.cardTitle': 'Net worth, {month}',
   'wealth.layer.cash': 'Accounts',
   'wealth.layer.savings': 'Savings',
   'wealth.layer.deposit': 'Fixed-term',

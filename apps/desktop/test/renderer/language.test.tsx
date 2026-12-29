@@ -14,7 +14,7 @@ afterEach(() => {
 
 const api = {
   ledger: () => ({ categories: async () => [] }),
-  reports: () => ({ overview: () => new Promise(() => {}) }),
+  reports: () => ({ overview: () => new Promise(() => {}), wealth: () => new Promise(() => {}) }),
   // Die Einstellungen starten den Assistenten; der bleibt ohne Antworten.
   assistant: () => ({ view: () => new Promise(() => {}) }),
 } as unknown as Api;

@@ -189,3 +189,14 @@
 .trend-wealth-plot { padding: 0 20px 16px; }
 .trend-wealth-note { margin: 0; padding: 16px 20px; color: var(--text-2); }
 .trend-wealth-note b { color: var(--text); }
+
+/* Karte in der Übersicht; Rahmen, Hover und Fokus kommen von .kpi und .kpi-action. */
+.wealth-mini { display: block; width: 100%; font-variant-numeric: tabular-nums; }
+.wealth-mini-top { display: flex; justify-content: space-between; align-items: center; }
+.wealth-mini-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+.wealth-mini-bar { display: flex; gap: 2px; height: 10px; margin: 14px 0 12px; }
+.wealth-mini-bar > span { flex: 1 1 0; min-width: 3px; border-radius: 3px; }
+.wealth-mini-layers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 16px; }
+.wealth-mini-layers b { display: block; font-size: 15px; font-weight: 600; }
+.wealth-mini-layers small { display: block; font-size: 12px; color: var(--text-2); }
+@media (max-width: 720px) { .wealth-mini-layers { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

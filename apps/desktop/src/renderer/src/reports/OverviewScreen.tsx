@@ -10,6 +10,7 @@ import { usePalette } from './chartTheme';
 import { formatChange, formatEuro, formatMonthShort, formatPercent } from './format';
 import { useCategoryTree } from './useCategoryTree';
 import { useReport } from './useReport';
+import { WealthCard } from './WealthCard';
 import { breakdownRows, monthBarsOption, overviewKpis, type BreakdownRow, type OverviewKpis } from './overviewModel';
 
 const CHART_HEIGHT = 260;
@@ -175,18 +176,21 @@ function Breakdown({ report, tree, expanded, onToggle }: {
   );
 }
 
-export function OverviewScreen({ api, ledger, month, setMonth, onOpenBalances }: {
+export function OverviewScreen({ api, ledger, month, setMonth, onOpenBalances, onOpenWealth }: {
   api: ReportsApi;
   ledger: LedgerApi;
   month: string;
   setMonth(month: string): void;
   onOpenBalances(): void;
+  onOpenWealth(): void;
 }) {
   const locale = useLocale();
   const palette = usePalette();
   const tree = useCategoryTree(ledger);
   const [expanded, setExpanded] = useState<ReadonlySet<number | null>>(() => new Set());
   const { data: report, error } = useReport(() => api.overview(month), [api, month]);
+  // Die Karte lädt eigenständig: fällt sie aus, bleiben die übrigen Kennzahlen stehen.
+  const { data: wealth, error: wealthError } = useReport(() => api.wealth({ from: month, to: month }), [api, month]);
 
   const option = useMemo(
     // Der Bericht trägt seinen Monat: solange der neue lädt, bleiben Balken und Label beim alten Monat.
@@ -218,6 +222,9 @@ export function OverviewScreen({ api, ledger, month, setMonth, onOpenBalances }:
 
   // Die Kachel hängt am Bericht, nicht an Buchungen: auch in einem Monat ohne Buchungen zeigt sie den Stand.
   const balanceTile = report.balance && <BalanceTile balance={report.balance} onOpen={onOpenBalances} />;
+  const wealthCard = wealthError
+    ? <p className="hint" role="alert">{wealthError}</p>
+    : wealth && <WealthCard report={wealth} onOpen={onOpenWealth} />;
   return (
     <div className="reports">
       {hasBookings ? (
@@ -228,6 +235,7 @@ export function OverviewScreen({ api, ledger, month, setMonth, onOpenBalances }:
           {balanceTile && <div className="kpi-row">{balanceTile}</div>}
         </>
       )}
+      {wealthCard}
       <div className="reports-grid">
         <section className="card">
           <h2>{t('overview.chart')}</h2>
