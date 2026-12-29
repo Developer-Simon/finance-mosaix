@@ -27,6 +27,8 @@ jobs:
       matrix:
         # macos-latest is left out for now: its runners stay queued and never start.
         os: [ubuntu-latest, windows-latest]
+        # Pull requests split the tests into 3 shards. Runs on master use one runner for everything.
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2, 3]' || '[1]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -36,15 +38,16 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npm test
+        if: matrix.shard == 1
+      - run: npm test ${{ github.event_name == 'pull_request' && format('-- --shard={0}/3', matrix.shard) || '' }}
       - name: Install xvfb
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.shard == 1
         run: sudo apt-get install -yq xvfb
       - name: Desktop smoke (Linux)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.shard == 1
         run: xvfb-run -a npm run smoke -w @mosaix/desktop -- --no-sandbox
       - name: Desktop smoke
-        if: runner.os != 'Linux'
+        if: runner.os != 'Linux' && matrix.shard == 1
         run: npm run smoke -w @mosaix/desktop
 
   flatpak-sources:
