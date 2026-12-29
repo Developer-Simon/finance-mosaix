@@ -57,15 +57,67 @@ function dividendsBetween(data: SecurityData, from: string, to: string): number 
   }, 0);
 }
 
-/** Käufe minus Verkäufe eines Monats. Ein Anfangsbestand zählt mit seinem Wert, damit er kein Kursgewinn ist. */
-function flowOf(data: SecurityData, month: string): number {
+/** Käufe minus Verkäufe eines Monats, ohne Anfangsbestände. */
+function tradedOf(data: SecurityData, month: string): number {
   return data.trades.reduce((sum, t) => {
     if (t.date.slice(0, 7) !== month) return sum;
     if (t.kind === 'buy') return sum + t.amountCents!;
     if (t.kind === 'sell') return sum - t.amountCents!;
-    if (t.kind === 'open') return sum + openingValue(data.trades, data.prices, t);
     return sum;
   }, 0);
+}
+
+/** Marktwert der Anfangsbestände eines Monats. Sie zählen mit ihrem Wert, damit sie kein Kursgewinn sind. */
+function openingsOf(data: SecurityData, month: string): number {
+  return data.trades.reduce((sum, t) => {
+    if (t.date.slice(0, 7) !== month || t.kind !== 'open') return sum;
+    return sum + openingValue(data.trades, data.prices, t);
+  }, 0);
+}
+
+/** Käufe minus Verkäufe eines Monats, Anfangsbestände mit ihrem Wert. */
+function flowOf(data: SecurityData, month: string): number {
+  return tradedOf(data, month) + openingsOf(data, month);
+}
+
+/** Depotwert je Monat mit Zerlegung in Käufe, Anfangsbestände und Kursstand. */
+export interface PortfolioValue {
+  month: string;
+  valueCents: number;
+  /** Käufe minus Verkäufe, ohne Anfangsbestände. */
+  tradedCents: number;
+  openings: { name: string; cents: number }[];
+  /** Wertpapiere mit Bestand am Monatsende. */
+  positions: number;
+  /** Davon ohne Kurs des Monats, aber mit einem anderen (carried, trade, later). */
+  carriedPrices: number;
+  /** Davon ganz ohne Kurs, Wert 0. */
+  unpriced: number;
+}
+
+/** Werte je Monat für die übergebenen Wertpapiere; die Aufrufer filtern nach Vorgängen. */
+export function portfolioValues(all: readonly SecurityData[], months: readonly string[]): PortfolioValue[] {
+  return months.map((month): PortfolioValue => {
+    let valueCents = 0;
+    let tradedCents = 0;
+    let positions = 0;
+    let carriedPrices = 0;
+    let unpriced = 0;
+    const openings: { name: string; cents: number }[] = [];
+    for (const data of all) {
+      const h = holdingAt(data.trades, data.prices, month);
+      valueCents += h.valueCents;
+      tradedCents += tradedOf(data, month);
+      const cents = openingsOf(data, month);
+      if (cents !== 0) openings.push({ name: data.security.name, cents });
+      if (h.quantity > 0) {
+        positions++;
+        if (h.price === null) unpriced++;
+        else if (h.price.kind !== 'actual') carriedPrices++;
+      }
+    }
+    return { month, valueCents, tradedCents, openings, positions, carriedPrices, unpriced };
+  });
 }
 
 /** Positionen mit Bestand im Monat, deren Kurs fehlt oder nur gemerkt ist. */
