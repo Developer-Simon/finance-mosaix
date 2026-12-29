@@ -4,24 +4,27 @@ title: "Net worth"
 
 # Net worth
 
-The net worth page shows how much money the book holds at the end of each month, in accounts, savings and fixed-term deposits, and why it rose or fell compared with the month before. It is in the reports menu, after **Trend**.
+The net worth page shows how much money the book holds at the end of each month, in accounts, savings, fixed-term deposits and the portfolio, and why it rose or fell compared with the month before. It is in the reports menu, after **Trend**.
 
 ![The net worth page with the headline, the chart, the change and the composition](../images/wealth.png){: .only-light loading="lazy"}
 ![The net worth page with the headline, the chart, the change and the composition](../images/wealth-dark.png){: .only-dark loading="lazy"}
 
-The page shows **Net worth without portfolio**. The portfolio, prices and other assets are not part of it. Purchases and sales appear in the change instead.
+The page shows **Net worth**. Purchases and sales do not change it; they appear in the change as money moved between the account and the portfolio.
 
-The page only reads the balances and bookings. It does not change them.
+The page only reads the balances, bookings, trades and prices. It does not change them.
 
-## Three layers
+## Four layers
 
-Net worth is the sum of three layers:
+Net worth is the sum of four layers:
 
 | Layer | Contains |
 |---|---|
 | **Accounts** | Current accounts and broker cash accounts without an interest rate. |
 | **Savings** | Savings accounts and accounts with an interest rate. |
 | **Fixed-term** | Fixed-term deposits and savings plans, at their balance at the end of the month. |
+| **Portfolio** | The value of all positions at the prices of the month. The layer is shown once the book has a trade. |
+
+If a position has no price in a month, the last known price applies. Before the first price, the price per share of the first purchase applies, and failing that the first later price. A position without any price counts as 0. Such a layer is hatched in bars and dashed in lines, and the month stays complete.
 
 The balance of a bank account in a month is taken from the first of these that applies:
 
@@ -38,7 +41,9 @@ The period ends with the month chosen in the header of the app, and never after 
 - **12 months** and **24 months** end with the chosen month.
 - **Calendar year** is the calendar year of the chosen month.
 
-The default is **12 months**. The chart shows every month of the period. Months before the first recorded balance or fixed-term deposit show 0, and months after the current one carry the last balance forward, hatched in bars and dashed in lines. These months cannot be selected.
+The default is **12 months**. The chart shows every month of the period. Months before the first recorded balance, fixed-term deposit or portfolio trade show 0, and months after the current one carry the last balance forward, hatched in bars and dashed in lines. These months cannot be selected.
+
+A book without any recorded balance starts at the earlier of the first fixed-term deposit and the first portfolio trade.
 
 The period stays where it is while you hover over or click in the chart. It moves only when the month chosen in the header lies outside it.
 
@@ -46,7 +51,7 @@ The period stays where it is while you hover over or click in the chart. It move
 
 The headline shows the figures of the selected month:
 
-- **Net worth without portfolio** with the month and the change compared with the previous month. The change is replaced by **Previous month incomplete** when one of the two months is incomplete, and by **Balances are missing, the last known ones apply** when the month is carried forward.
+- **Net worth** with the month and the change compared with the previous month. The change is replaced by **Previous month incomplete** when one of the two months is incomplete, and by **Balances are missing, the last known ones apply** when the month is carried forward.
 - **Reach** is the number of months the money on accounts and savings would last. It is the sum of accounts and savings divided by the average monthly expenses, rounded down to whole months. The average covers the last twelve months up to the selected month that have bookings, as on the [Overview](reports.md#overview). Without expenses, or with a negative balance, the reach shows **–**.
 
 Below the headline, the amounts of the three layers are shown.
@@ -55,7 +60,7 @@ Below the headline, the amounts of the three layers are shown.
 
 The chart shows one month per column or point. Switch between the two displays with **Display**:
 
-- **Bars** (the default): each month is one stacked column. Accounts are at the bottom, then savings, then fixed-term deposits. Carried-forward layers are hatched.
+- **Bars** (the default): each month is one stacked column. Accounts are at the bottom, then savings, then fixed-term deposits, then the portfolio. Carried-forward layers are hatched.
 - **Lines**: the lines are stacked. Each line is the sum of its layer and of all layers below it, so the top line is the net worth. The areas between the lines are lightly filled. Carried-forward sections are dashed.
 
 The choice of display is kept for the trend as well, until the app is closed.
@@ -83,9 +88,10 @@ Each row adds to the change. The rows are:
 |---|---|
 | **Saved** | Income minus expenses in the months of the comparison, including savings interest. |
 | **Fixed-term interest** | Interest received on fixed-term deposits that is not already in **Saved**. |
-| **Portfolio and other investments** | Purchases and sales outside the app. Money moved into a fixed-term deposit does not show here, because the rising deposit balance cancels it out. |
+| **Price changes** | Gains and losses of the positions, including fees and gains from sales. Purchases, sales and opening holdings are not part of it. |
+| **Other investments** | Money invested or withdrawn that is only booked or only recorded in the portfolio. Money moved into a fixed-term deposit does not show here, because the rising deposit balance cancels it out. |
 | **Transfers** | Transfers, for example cash withdrawals. |
-| **Newly recorded** | Starting balances of accounts and fixed-term deposits that appear in the comparison. Their names are listed below. |
+| **Newly recorded** | Starting balances of accounts and fixed-term deposits, and the opening holdings of the portfolio at their value, that appear in the comparison. Their names are listed below. |
 | **Unexplained** | Changes of the balances that the bookings do not explain. **Check balances** opens the [Balances](balances.md) page. |
 
 Rows with 0 are left out, except **Saved** and **Unexplained**. The **Total** at the bottom is the change of the net worth.
@@ -99,13 +105,14 @@ The following rules keep the rows from counting an amount twice:
 
 ## Composition
 
-**Composition** lists the accounts and fixed-term deposits with their balance at the end of the selected month. A balance that is carried forward says **Balance from** with its month, or **per bookings** when it comes from the bookings. A fixed-term deposit that is due is marked **due**.
+**Composition** lists the accounts and fixed-term deposits with their balance at the end of the selected month. A balance that is carried forward says **Balance from** with its month, or **per bookings** when it comes from the bookings. A fixed-term deposit that is due is marked **due**. The portfolio is one row, with its number of positions and value at the end of the month. Its **Portfolio** link opens the Portfolio page.
 
 ## Empty states
 
-Without any recorded balance or fixed-term deposit, the page explains that net worth adds up both, and offers **Open balances**.
+Without any recorded balance, fixed-term deposit or portfolio trade, the page explains that net worth adds up balances, fixed-term deposits and the portfolio, and offers **Open balances**.
 
 ## Known limits
 
-- If the investment booking of a fixed-term deposit falls in another month than the start of its contract, the two cancel out only when both months are in the compared period. Otherwise the amount shows under **Portfolio and other investments**.
-- A fixed-term deposit without contract data shows its interest as interest only once the changed balance is marked as interest. Until then, the increase counts under **Portfolio and other investments**.
+- If the investment booking of a fixed-term deposit falls in another month than the start of its contract, the two cancel out only when both months are in the compared period. Otherwise the amount shows under **Other investments**.
+- A fixed-term deposit without contract data shows its interest as interest only once the changed balance is marked as interest. Until then, the increase counts under **Other investments**.
+- A purchase booked as an expense or without a category reduces **Saved** and shows with the opposite sign under **Other investments**.

@@ -7,7 +7,7 @@ redirect_from: /using/reports-overview.html
 
 The reports show what the bookings of a month or a period add up to. Four screens are available: **Overview**, **Trend**, **Net worth** and **Cash flow**. The month they start from is the month chosen in the header of the app, with **Previous month**, **Next month** and **Choose month**.
 
-The reports read the bookings. The **Net worth** page and the third chart of the trend also read the balances.
+The reports read the bookings. The **Net worth** page, its card on the overview and the third chart of the trend also read the balances, fixed-term deposits, trades and prices.
 
 ## Overview
 
@@ -28,6 +28,12 @@ The figures of the month are:
 The average covers the months of the last twelve months that have bookings.
 
 If the month has no bookings yet, the overview shows the note that there are no bookings in this month.
+
+### Net worth
+
+The card **Net worth, {month}** shows the net worth at the end of the month chosen in the header, with its change against the month before. Below it, a bar divides the total into its layers, and each layer shows its amount and share. A note under the amount names the prices that are carried forward or missing in the portfolio.
+
+The card appears as soon as the book has a fixed-term deposit or a portfolio trade. Without one, net worth is shown on its page only. Click the card to open [Net worth](reports-wealth.md).
 
 ### Monthly chart
 
@@ -58,5 +64,5 @@ Every booking line is counted by the kind of its category. The kinds are set in 
 ## Further pages
 
 - [Trend](reports-trend.md): the months of a period, with an account or a category filter.
-- [Net worth](reports-wealth.md): the money on accounts and in fixed-term deposits at the end of each month, and why it changed.
+- [Net worth](reports-wealth.md): the money on accounts, in savings, in fixed-term deposits and in the portfolio at the end of each month, and why it changed.
 - [Cash flow](reports-cash-flow.md): where the income of a period went.
