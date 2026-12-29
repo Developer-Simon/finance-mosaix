@@ -13,7 +13,7 @@ import { trendRange, type TrendPreset } from './trendModel';
 import { useReport } from './useReport';
 import { WealthChart, WealthKindSwitch } from './WealthChart';
 import { WealthChangeCard, WealthComposition } from './WealthDetails';
-import { fillRange, reachMonths, selectedPoint, wealthTotal, type WealthKind } from './wealthModel';
+import { fillRange, layersOf, reachMonths, selectedPoint, wealthTotal, type WealthKind } from './wealthModel';
 
 const PRESETS: TrendPreset[] = ['12', '24', 'year'];
 /** Dauer der Einblendung beim ersten Laden; danach entfällt die Klasse `intro`. */
@@ -154,6 +154,7 @@ export function WealthScreen({ api, month, setMonth, kind, onKind, onOpenBalance
               kind={kind}
               table={table}
               selected={month}
+              layers={layersOf(report?.hasPortfolio ?? false)}
               onHot={setHot}
               onPick={setMonth}
             />
