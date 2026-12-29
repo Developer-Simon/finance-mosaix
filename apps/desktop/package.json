@@ -19,6 +19,7 @@
     "@modelcontextprotocol/server": "2.6.0",
     "better-sqlite3-multiple-ciphers": "13.2.0",
     "exceljs": "4.4.0",
+    "fast-json-stringify": "7.4.2",
     "fastify": "5.12.10",
     "jszip": "3.10.2",
     "pdf-lib": "1.17.1",

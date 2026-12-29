@@ -8,6 +8,7 @@ import { AssistantHub } from './assistant/hub';
 import { registerAuth } from './auth';
 import { registerErrorHandler } from './http-errors';
 import { registerSchemas, API_VERSION } from './schemas';
+import { useLeanSerializers } from './serializer';
 import { booksRoutes } from './routes/books';
 import { ledgerRoutes } from './routes/ledger';
 import { balanceRoutes } from './routes/balances';
@@ -39,6 +40,8 @@ export interface ServerOptions {
 
 export async function buildServer(opts: ServerOptions): Promise<FastifyInstance> {
   const app = Fastify({ logger: false, ajv: { customOptions: { removeAdditional: false } } });
+  // Vor dem ersten register, damit alle Plugins den Compiler erben.
+  useLeanSerializers(app);
 
   if (opts.devOrigin) {
     await app.register(fastifyCors, {

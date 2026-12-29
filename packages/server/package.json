@@ -10,6 +10,7 @@
     "openapi": "node --import tsx scripts/write-openapi.ts"
   },
   "dependencies": {
+    "fast-json-stringify": "7.4.2",
     "fastify": "5.12.10",
     "@fastify/static": "11.0.0",
     "@fastify/cors": "11.4.3",
