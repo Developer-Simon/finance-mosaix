@@ -1153,7 +1153,8 @@ export const rateChangeSchema = {
 } as const;
 
 /** Bankkonto-Id, 'none' = kein Zins, null = automatisch. */
-export const interestMarkSchema = { anyOf: [{ type: 'integer' }, { type: 'string', enum: ['none'] }, { type: 'null' }] } as const;
+// null steht im ersten Typ selbst: sonst macht die Typumwandlung aus null die Bankkonto-Id 0 (und aus 0 null).
+export const interestMarkSchema = { anyOf: [{ type: ['integer', 'null'] }, { type: 'string', enum: ['none'] }] } as const;
 
 const interestBooking = {
   $id: 'InterestBooking',

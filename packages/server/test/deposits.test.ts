@@ -259,6 +259,10 @@ test('interest marks and dated rate changes over HTTP', async () => {
   expect((await req(app, 'GET', `${base}/savings/${bank.id}/candidates`)).json()).toMatchObject([{ transactionId: tx }]);
   expect((await req(app, 'PUT', `${base}/transactions/${tx}/interest`, { mark: bank.id })).json()).toMatchObject({ canUndo: true });
   expect((await req(app, 'GET', `${base}/transactions/${tx}/interest`)).json()).toMatchObject({ allowed: true, mark: bank.id });
+  // null heißt „automatisch“ und darf nicht zur Bankkonto-Id 0 werden.
+  expect((await req(app, 'PUT', `${base}/transactions/${tx}/interest`, { mark: null })).statusCode).toBe(200);
+  expect((await req(app, 'GET', `${base}/transactions/${tx}/interest`)).json()).toMatchObject({ mark: null });
+  await req(app, 'PUT', `${base}/transactions/${tx}/interest`, { mark: bank.id });
   expect((await req(app, 'GET', `${base}/savings/${bank.id}?month=2026-03`)).json())
     .toMatchObject({ rateMilli: 2000, baseRateMilli: null, receivedCents: 300, excluded: [], interest: [{ bookings: [{ transactionId: tx }] }] });
 });
