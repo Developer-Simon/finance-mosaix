@@ -31,6 +31,10 @@
 .pf-card .ctl.sub2 { padding-top: 8px; }
 .pf-card .grow { flex: 1; }
 .pf-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pf-filters .chip { border: 1px solid var(--line-strong); background: transparent; color: var(--text-2); font: inherit; font-size: 12px; padding: 3px 10px; gap: 4px; cursor: default; }
+.pf-filters .chip .icon { width: 12px; height: 12px; }
+.pf-filters .chip:active { transform: scale(.97); transition: transform 100ms var(--ease-out); }
+.pf-filters .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .pf-filters .chip[aria-pressed="true"] { background: var(--line); color: var(--text); }
 .pf-card .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--text-2); }
 .pf-card .legend .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
@@ -40,7 +44,7 @@
 .pf-table th:first-child, .pf-table td:first-child { white-space: nowrap; }
 .pf-table tr.pf-sel td { background: var(--line); }
 /* Ansichtswechsel überblendet mit 160 ms; bei reduzierter Bewegung springt die Fläche. */
-.pf-card .pf-plot .pf-swap { position: absolute; inset: 0; animation: pf-swap-in 160ms ease-out; }
+.pf-card .pf-plot .pf-swap { position: absolute; inset: 0; animation: pf-swap-in 160ms var(--ease-out); }
 @keyframes pf-swap-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .pf-card .pf-plot .wl-layer { transition: none; }
@@ -71,12 +75,19 @@
 .pf-pos .pf-warn { color: var(--warn); }
 .pf-pos .pf-sum td { font-weight: 600; }
 .pf-pos .pf-sold td { padding-top: 10px; padding-bottom: 10px; height: auto; }
-.pf-name { all: unset; font-weight: 600; border-radius: 4px; }
+.pf-name { all: unset; font-weight: 600; border-radius: 4px; cursor: pointer; }
+@media (hover: hover) and (pointer: fine) {
+  .pf-name:hover { text-decoration: underline; }
+}
 .pf-name:focus-visible, .pf-link:focus-visible, .pf-price:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .pf-estimated { margin-left: 8px; padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 500; color: var(--text-2); border: 1px solid var(--line-strong); white-space: nowrap; }
 .pf-link { all: unset; color: var(--accent); font-weight: 500; border-radius: 4px; cursor: pointer; }
-.pf-price { position: relative; border: 1px solid var(--line-strong); background: var(--surface); border-radius: 7px; padding: 3px 9px; font-weight: 500; min-width: 96px; text-align: right; cursor: pointer; }
+.pf-price { position: relative; font: inherit; color: var(--text); border: 1px solid var(--line-strong); background: var(--surface); border-radius: 7px; padding: 3px 9px; font-weight: 500; min-width: 96px; text-align: right; cursor: pointer; }
+.pf-price:active { transform: scale(.97); transition: transform 100ms var(--ease-out); }
 .pf-price.miss { border: 1px dashed var(--warn); background: var(--warn-soft); }
+@media (prefers-reduced-motion: reduce) {
+  .pf-price:active, .pf-filters .chip:active { transform: none; }
+}
 .pf-pos input.num { width: 96px; padding: 3px 9px; text-align: right; }
 .portfolio-price-error { display: block; font-size: 12px; color: var(--warn); }
 .pf-spark { width: 84px; height: 26px; display: block; margin-left: auto; }
@@ -106,13 +117,21 @@
 .pf-trades { list-style: none; margin: 0; padding: 0; }
 .pf-trade { border-top: 1px solid var(--line); }
 .pf-trade-head { all: unset; box-sizing: border-box; width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; cursor: pointer; border-radius: 6px; }
+.pf-trade-head:active { background: var(--line); }
+@media (hover: hover) and (pointer: fine) {
+  .pf-trade-head:hover { background: color-mix(in srgb, var(--line) 45%, transparent); }
+}
 .pf-trade-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.pf-menu .menu-item.danger, .pf-menu .menu-item.danger .icon { color: var(--danger); }
+@media (hover: hover) and (pointer: fine) {
+  .pf-menu .menu-item.danger:hover { background: var(--danger-soft); }
+}
 .pf-trade-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .pf-trade-actions { display: flex; gap: 8px; padding: 0 0 10px; flex-wrap: wrap; }
-.pf-link { display: flex; flex-direction: column; gap: 8px; padding: 0 0 10px; }
-.pf-link-row { display: flex; align-items: center; gap: 8px; }
-.pf-link-text { flex: 1; min-width: 0; font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pf-link > .btn { align-self: flex-start; }
+.pf-booking { display: flex; flex-direction: column; gap: 8px; padding: 0 0 10px; }
+.pf-booking-row { display: flex; align-items: center; gap: 8px; }
+.pf-booking-text { flex: 1; min-width: 0; font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-booking > .btn { align-self: flex-start; }
 .pf-menu-wrap { position: relative; flex: none; }
 .pf-menu { position: absolute; top: 100%; right: 0; z-index: 30; display: flex; flex-direction: column; gap: 2px; min-width: 180px; margin-top: 6px; padding: 6px; border-radius: 10px; background: var(--surface); box-shadow: 0 0 0 .5px var(--line-strong), 0 12px 32px rgba(0,0,0,.18); }
 .pf-depot-end { display: flex; align-items: center; gap: 8px; }

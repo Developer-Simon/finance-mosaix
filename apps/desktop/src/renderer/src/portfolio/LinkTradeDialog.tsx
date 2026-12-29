@@ -196,8 +196,8 @@ export function TradeLink({ api, tradeId, booking, onLink, onChoose }: TradeLink
 
   if (booking !== null) {
     return (
-      <div className="pf-link">
-        <span className="pf-link-text">{`${formatDate(booking.date)} · ${booking.text}`}</span>
+      <div className="pf-booking">
+        <span className="pf-booking-text">{`${formatDate(booking.date)} · ${booking.text}`}</span>
         <button type="button" className="btn" onClick={() => void act(null)}>{t('portfolio.link.unlink')}</button>
         {actionError !== null && <p className="dep-alert" role="alert">{actionError}</p>}
       </div>
@@ -205,10 +205,10 @@ export function TradeLink({ api, tradeId, booking, onLink, onChoose }: TradeLink
   }
 
   return (
-    <div className="pf-link">
+    <div className="pf-booking">
       {(suggestions ?? []).map((c) => (
-        <div key={c.transactionId} className="pf-link-row">
-          <span className="pf-link-text">{`${formatDate(c.date)} · ${c.text}`}</span>
+        <div key={c.transactionId} className="pf-booking-row">
+          <span className="pf-booking-text">{`${formatDate(c.date)} · ${c.text}`}</span>
           <b className="num">{formatEuro(c.cents)}</b>
           <button type="button" className="btn" onClick={() => void act(c.transactionId)}>{t('portfolio.link.link')}</button>
         </div>
