@@ -7,7 +7,6 @@
 .pf-bar-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .pf-undo, .pf-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .pf-alert { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--warn-soft); color: var(--warn); }
-.pf-future { margin: 0; font-size: 12px; color: var(--text-2); }
 .pf-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 64px 16px; text-align: center; color: var(--text-2); border: 1.5px dashed var(--line-strong); border-radius: 14px; }
 .pf-empty b { color: var(--text); }
 .pf-empty p { margin: 0; max-width: 46ch; }
@@ -175,3 +174,7 @@
 @media (prefers-reduced-motion: reduce) {
   .portfolio-page .pf-stack { transition: none; }
 }
+
+/* Der angezeigte Monat weicht vom gewählten ab: das darf man nicht überlesen. */
+.pf-future { display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 16px; border-radius: 12px; background: var(--warn-soft); color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); font-weight: 600; }
+.pf-future .icon { flex: none; width: 17px; height: 17px; }

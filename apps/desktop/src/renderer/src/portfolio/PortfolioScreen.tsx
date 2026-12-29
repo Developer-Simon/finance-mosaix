@@ -258,7 +258,9 @@ export function PortfolioScreen({ api, ledger, month, setMonth, registerActions,
           {bar}
           {message !== null && <p className="pf-alert" role="alert">{message}</p>}
           {notice !== null && <p className="pf-notice" role="status">{notice}</p>}
-          {future && <p className="pf-future">{t('portfolio.future', { month: monthLabel(asked) })}</p>}
+          {future && (
+            <p className="pf-future" role="status"><Icon name="alert" />{t('portfolio.future', { month: monthLabel(asked) })}</p>
+          )}
           {empty ? (
             <Empty onAdd={() => setAdding(true)} onOpenImport={onOpenImport} />
           ) : before && first !== undefined ? (
