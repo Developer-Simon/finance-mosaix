@@ -2,11 +2,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { BookRegistry } from '@mosaix/core';
+import { BookRegistry, wealthReport } from '@mosaix/core';
 import { beforeEach, expect, test } from 'vitest';
 import { buildServer } from '../src/app';
 
 const TOKEN = 'a'.repeat(64);
+const S = 100_000_000;
 let dataDir: string;
 beforeEach(() => { dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mosaix-reports-')); });
 const make = (extra = {}) => buildServer({ registry: new BookRegistry(dataDir), token: TOKEN, version: '0.0.0-test', ...extra });
@@ -140,7 +141,7 @@ test('wealth returns points and the change, with today from the server clock', a
   expect(res.json().points[0].items).toEqual([{ layer: 'cash', id: bank, name: 'Giro', cents: 481717, carried: null, dueSince: null }]);
   expect(res.json().change).toEqual({
     from: '2026-05', to: '2026-06', savedCents: 381717, interestCents: 0, investedCents: 0,
-    transferCents: 0, newCents: 0, newNames: [], unexplainedCents: 0, totalCents: 381717,
+    transferCents: 0, priceCents: 0, newCents: 0, newNames: [], unexplainedCents: 0, totalCents: 381717,
   });
 });
 
@@ -148,5 +149,26 @@ test('wealth rejects a reversed period and answers an empty book with no points'
   const app = await make();
   const id = await book(app);
   expect((await req(app, 'GET', `/api/books/${id}/reports/wealth?from=2026-06&to=2026-01`)).statusCode).toBe(400);
-  expect((await req(app, 'GET', `/api/books/${id}/reports/wealth?from=2026-01&to=2026-06`)).json()).toEqual({ points: [], change: null, recorded: false });
+  expect((await req(app, 'GET', `/api/books/${id}/reports/wealth?from=2026-01&to=2026-06`)).json()).toEqual({
+    points: [], change: null, recorded: false, hasDeposits: false, hasPortfolio: false,
+  });
+});
+
+test('wealth passes every portfolio field through', async () => {
+  const registry = new BookRegistry(dataDir);
+  const app = await buildServer({ registry, token: TOKEN, version: '0.0.0-test', now: () => new Date(2026, 6, 15).getTime() });
+  const id = await book(app);
+  const base = `/api/books/${id}`;
+  const bank = (await req(app, 'POST', `${base}/bank-accounts`, { name: 'Giro', accountId: 1 })).json().id;
+  await req(app, 'PUT', `${base}/balances/2026-06/${bank}`, { input: '1000,00' });
+  const open = (await req(app, 'POST', `${base}/portfolio/trades`, {
+    kind: 'open', security: { create: { name: 'Alpha', isin: null, symbol: null } }, depot: null,
+    date: '2026-06-01', quantity: 10 * S, amountCents: null, feeCents: 0, priceMicro: null, split: null,
+  })).json();
+  expect((await req(app, 'PUT', `${base}/portfolio/securities/${open.securityId}/prices/2026-06`, { input: '30' })).statusCode).toBe(200);
+
+  const res = await req(app, 'GET', `${base}/reports/wealth?from=2026-06&to=2026-06`);
+  expect(res.statusCode).toBe(200);
+  expect(res.json().points[0]).toMatchObject({ portfolioCents: 30_000, portfolio: { positions: 1, carriedPrices: 0, unpriced: 0 } });
+  expect(res.json()).toEqual(wealthReport(registry.get(id).db, { from: '2026-06', to: '2026-06' }, '2026-07-15'));
 });

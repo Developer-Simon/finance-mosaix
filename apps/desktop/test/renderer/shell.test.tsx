@@ -8,7 +8,7 @@ import { setLocale, t } from '../../src/renderer/src/i18n';
 
 const api = {
   ledger: () => ({ categories: async () => [], accounts: async () => [] }),
-  reports: () => ({ overview: () => new Promise(() => {}), flow: () => new Promise(() => {}) }),
+  reports: () => ({ overview: () => new Promise(() => {}), wealth: () => new Promise(() => {}), flow: () => new Promise(() => {}) }),
 } as unknown as Api;
 
 test('shows logo, book switcher and navigation in order', () => {
@@ -43,7 +43,7 @@ test('the import screen has two tabs and keeps the state of each', async () => {
   };
   const importTabsApi = {
     ledger: () => ({ categories: async () => [], accounts: async () => [] }),
-    reports: () => ({ overview: () => new Promise(() => {}), flow: () => new Promise(() => {}) }),
+    reports: () => ({ overview: () => new Promise(() => {}), wealth: () => new Promise(() => {}), flow: () => new Promise(() => {}) }),
     imports: () => ({}),
     statements: vi.fn(() => statements),
   } as unknown as Api;
@@ -121,7 +121,7 @@ test('Kürzel auf document.body wirken nicht, solange ein Dialog offen ist', () 
 function depositsApi(count: number) {
   return {
     ledger: () => ({ categories: async () => [], accounts: async () => [] }),
-    reports: () => ({ overview: () => new Promise(() => {}), flow: () => new Promise(() => {}) }),
+    reports: () => ({ overview: () => new Promise(() => {}), wealth: () => new Promise(() => {}), flow: () => new Promise(() => {}) }),
     balances: () => ({}),
     deposits: () => ({
       due: vi.fn(async () => ({ count })),
@@ -145,7 +145,7 @@ test('der Menüpunkt zeigt einen Punkt, solange Festgeld fällig ist', async () 
 function portfolioApi(count: number) {
   return {
     ledger: () => ({ categories: async () => [], accounts: async () => [] }),
-    reports: () => ({ overview: () => new Promise(() => {}), flow: () => new Promise(() => {}) }),
+    reports: () => ({ overview: () => new Promise(() => {}), wealth: () => new Promise(() => {}), flow: () => new Promise(() => {}) }),
     portfolio: () => ({
       missing: vi.fn(async () => ({ count })),
     }),
@@ -231,7 +231,7 @@ test('ein Buchwechsel schließt das offene Seitenblatt und zeigt den Bericht des
   const books = { a: depositsOf('Altbank'), b: depositsOf('Neubank') };
   const bookApi = {
     ledger: () => ({ categories: async () => [], accounts: async () => [] }),
-    reports: () => ({ overview: () => new Promise(() => {}), flow: () => new Promise(() => {}) }),
+    reports: () => ({ overview: () => new Promise(() => {}), wealth: () => new Promise(() => {}), flow: () => new Promise(() => {}) }),
     deposits: vi.fn((bookId: 'a' | 'b') => books[bookId]),
     balances: () => ({ bankAccounts: async () => [] }),
   } as unknown as Api;

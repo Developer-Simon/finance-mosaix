@@ -12,6 +12,8 @@ import type { DepositOp, DepositTerms } from '../src/deposits/types';
 import { InvalidPeriodError } from '../src/errors';
 import { seedDefaults } from '../src/ledger/defaults';
 import { LedgerHistory } from '../src/ledger/history';
+import type { PortfolioOp } from '../src/portfolio';
+import { price, saves, security, trade } from './portfolio-helpers';
 
 const TODAY = '2026-06-30';
 let db: Db;
@@ -47,12 +49,12 @@ afterEach(() => {
   for (const from of ['2025-01', '2026-01', '2026-02', '2026-04']) {
     const c = report(from, '2026-12').change;
     if (!c) continue;
-    expect(c.savedCents + c.interestCents + c.investedCents + c.transferCents + c.newCents + c.unexplainedCents).toBe(c.totalCents);
+    expect(c.savedCents + c.interestCents + c.investedCents + c.transferCents + c.newCents + c.unexplainedCents + c.priceCents).toBe(c.totalCents);
   }
 });
 
 const TERMS: DepositTerms = { principalCents: 1_000_000, rateMilli: 3000, start: '2026-02-10', months: 12, mode: 'end' };
-const ZERO = { savedCents: 0, interestCents: 0, investedCents: 0, transferCents: 0, newCents: 0, newNames: [], unexplainedCents: 0, totalCents: 0 };
+const ZERO = { savedCents: 0, interestCents: 0, investedCents: 0, transferCents: 0, priceCents: 0, newCents: 0, newNames: [], unexplainedCents: 0, totalCents: 0 };
 
 test('income and expenses explain the change', () => {
   stand(giro, '2026-01', 100_000);
@@ -206,7 +208,7 @@ test('the period starts with the first balance and never reaches into the future
 });
 
 test('without balances the report starts with the first deposit, an empty book has no points', () => {
-  expect(report('2026-01', '2026-12')).toMatchObject({ points: [], change: null });
+  expect(report('2026-01', '2026-12')).toMatchObject({ points: [], change: null, hasDeposits: false, hasPortfolio: false });
   deposit(1, TERMS);
   expect(report('2026-01', '2026-12').points[0]).toMatchObject({ month: '2026-02', cashCents: 0, depositCents: 1_000_000 });
 });
@@ -228,4 +230,70 @@ test('a booking shared by two deposits counts once', () => {
   h.apply([1, 2].map((depositId) => ({ type: 'linkDeposit', depositId, transactionId: tx, role: 'open', cents: -1_000_000 }) as const));
   stand(giro, '2026-02', 0);
   expect(change('2026-02', '2026-02')).toMatchObject({ investedCents: 0, transferCents: 0, unexplainedCents: 0, totalCents: 0 });
+});
+
+const invest = (...ops: PortfolioOp[]) => h.apply(ops);
+const pf = (from: string, to: string) => report(from, to).points.map((p) => p.portfolioCents);
+
+test.each([['saving', false], ['saving', true], ['transfer', true]] as const)('a purchase booked as %s, linked %s, moves money only', (kind, linked) => {
+  stand(giro, '2026-01', 100_000);
+  const tx = book('2026-02-03', -30_000, kind);
+  invest(security(1, 'Muster ETF'), ...saves(db, trade('buy', '2026-02-03', 10, 30_000, { transactionId: linked ? tx : null })), price(1, '2026-02', 33));
+  stand(giro, '2026-02', 70_000);
+  expect(change('2026-02', '2026-02')).toEqual({ ...ZERO, from: '2026-01', to: '2026-02', priceCents: 3_000, totalCents: 3_000 });
+});
+
+test('a purchase without a booking shows under other investments', () => {
+  stand(giro, '2026-01', 100_000);
+  invest(security(1, 'Muster ETF'), ...saves(db, trade('buy', '2026-02-03', 10, 30_000)), price(1, '2026-02', 33));
+  stand(giro, '2026-02', 100_000);
+  expect(change('2026-02', '2026-02')).toMatchObject({ priceCents: 3_000, investedCents: 30_000, newCents: 0, totalCents: 33_000 });
+});
+
+test('a complete sale leaves its gain as price change', () => {
+  invest(security(1, 'Muster ETF'), ...saves(db, trade('open', '2026-01-01', 10, 20_000), trade('sell', '2026-02-10', 10, 34_900)), price(1, '2026-01', 30));
+  stand(giro, '2026-01', 100_000);
+  book('2026-02-10', 34_900, 'saving');
+  stand(giro, '2026-02', 134_900);
+  expect(change('2026-02', '2026-02')).toMatchObject({ priceCents: 4_900, investedCents: 0, unexplainedCents: 0, totalCents: 4_900 });
+});
+
+test.each([25_000, null])('an opening inside the period counts as newly recorded at its value (invest %s)', (amount) => {
+  stand(giro, '2026-01', 100_000);
+  invest(security(1, 'Muster ETF'), ...saves(db, trade('open', '2026-02-01', 10, amount)), price(1, '2026-02', 30));
+  stand(giro, '2026-02', 100_000);
+  expect(change('2026-02', '2026-02')).toMatchObject({ newCents: 30_000, newNames: ['Muster ETF'], priceCents: 0, investedCents: 0 });
+});
+
+test('a missing price is carried forward and keeps the month comparable', () => {
+  invest(security(1, 'Muster ETF'), ...saves(db, trade('open', '2026-01-01', 10, 30_000)), price(1, '2026-01', 30), price(1, '2026-03', 33));
+  for (const month of ['2026-01', '2026-02', '2026-03']) stand(giro, month, 100_000);
+  const feb = report('2026-02', '2026-02').points[0]!;
+  expect(feb).toMatchObject({ portfolioCents: 30_000, deltaCents: 0, portfolio: { positions: 1, carriedPrices: 1, unpriced: 0 } });
+  expect(change('2026-03', '2026-03')).toMatchObject({ from: '2026-02', priceCents: 3_000, unexplainedCents: 0 });
+});
+
+test('one booking for two purchases counts once', () => {
+  stand(giro, '2026-01', 100_000);
+  const transactionId = book('2026-02-03', -60_000, 'transfer');
+  invest(security(1, 'Muster ETF'), ...saves(db, trade('buy', '2026-02-03', 10, 30_000, { transactionId }), trade('buy', '2026-02-03', 10, 30_000, { transactionId })), price(1, '2026-02', 30));
+  stand(giro, '2026-02', 40_000);
+  expect(change('2026-02', '2026-02')).toEqual({ ...ZERO, from: '2026-01', to: '2026-02' });
+});
+
+test('a dividend counts as saved and not as price change', () => {
+  invest(security(1, 'Muster ETF'), ...saves(db, trade('open', '2026-01-01', 10, 30_000), trade('dividend', '2026-02-15', 0, 500)), price(1, '2026-01', 30), price(1, '2026-02', 30));
+  stand(giro, '2026-01', 100_000);
+  book('2026-02-15', 500, 'income');
+  stand(giro, '2026-02', 100_500);
+  expect(change('2026-02', '2026-02')).toMatchObject({ savedCents: 500, priceCents: 0, totalCents: 500 });
+});
+
+test('without balances the report starts with the earlier of deposit and portfolio', () => {
+  deposit(1, TERMS); // ab 2026-02
+  invest(security(1, 'Muster ETF'), ...saves(db, trade('buy', '2026-01-05', 10, 30_000)));
+  expect(report('2026-01', '2026-02')).toMatchObject({ recorded: true, hasDeposits: true, hasPortfolio: true });
+  expect(pf('2026-01', '2026-02')).toEqual([30_000, 30_000]);
+  stand(giro, '2026-02', 1);
+  expect(report('2026-01', '2026-02').points.map((p) => p.month)).toEqual(['2026-02']);
 });

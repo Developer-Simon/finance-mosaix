@@ -2592,6 +2592,8 @@
           "cashCents",
           "savingsCents",
           "depositCents",
+          "portfolioCents",
+          "portfolio",
           "cashCarried",
           "savingsCarried",
           "deltaCents",
@@ -2612,6 +2614,29 @@
           },
           "depositCents": {
             "type": "integer"
+          },
+          "portfolioCents": {
+            "type": "integer"
+          },
+          "portfolio": {
+            "type": "object",
+            "required": [
+              "positions",
+              "carriedPrices",
+              "unpriced"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "positions": {
+                "type": "integer"
+              },
+              "carriedPrices": {
+                "type": "integer"
+              },
+              "unpriced": {
+                "type": "integer"
+              }
+            }
           },
           "cashCarried": {
             "type": "boolean"
@@ -2648,6 +2673,7 @@
           "interestCents",
           "investedCents",
           "transferCents",
+          "priceCents",
           "newCents",
           "newNames",
           "unexplainedCents",
@@ -2675,6 +2701,9 @@
           "transferCents": {
             "type": "integer"
           },
+          "priceCents": {
+            "type": "integer"
+          },
           "newCents": {
             "type": "integer"
           },
@@ -2697,11 +2726,19 @@
         "required": [
           "points",
           "change",
-          "recorded"
+          "recorded",
+          "hasDeposits",
+          "hasPortfolio"
         ],
         "additionalProperties": false,
         "properties": {
           "recorded": {
+            "type": "boolean"
+          },
+          "hasDeposits": {
+            "type": "boolean"
+          },
+          "hasPortfolio": {
             "type": "boolean"
           },
           "points": {

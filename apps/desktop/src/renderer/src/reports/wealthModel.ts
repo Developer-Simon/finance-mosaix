@@ -6,7 +6,7 @@ import type { Palette } from './chartTheme';
 import { formatEuroWhole } from './format';
 
 export type WealthKind = 'bars' | 'lines';
-export type ChangeKey = 'saved' | 'interest' | 'invested' | 'transfer' | 'new' | 'unexplained';
+export type ChangeKey = 'saved' | 'interest' | 'price' | 'invested' | 'transfer' | 'new' | 'unexplained';
 
 /** Maße der Zeichenfläche in Pixel. */
 export const PLOT = { height: 250, left: 66, right: 8, top: 14, bottom: 26 } as const;
@@ -34,17 +34,23 @@ const FALLBACK_SCALE: Scale = { min: 0, max: 100_000, step: 20_000 };
 /** Schraffur für fortgeschriebene Beträge, wie in deposits/chartModel.ts. */
 const HATCH = { symbol: 'rect', dashArrayX: [1, 0], dashArrayY: [2, 4], rotation: -Math.PI / 4 };
 
-/** Schichten von unten nach oben; untere Schichten liegen mit höherem z oben. */
-const LAYERS = [
-  { id: 'cash', z: 3 },
-  { id: 'savings', z: 2 },
-  { id: 'deposit', z: 1 },
-] as const;
-type LayerId = (typeof LAYERS)[number]['id'];
+export type LayerId = 'cash' | 'savings' | 'deposit' | 'portfolio';
+
+/** Schichten ohne Depot, von unten nach oben. Feste Konstanten, damit `layersOf` für gleiche Eingabe dieselbe Referenz liefert. */
+const LAYERS_WITHOUT_PORTFOLIO: readonly LayerId[] = ['cash', 'savings', 'deposit'];
+/** Alle Schichten, von unten nach oben; untere Schichten liegen mit höherem z oben. */
+const LAYERS_WITH_PORTFOLIO: readonly LayerId[] = [...LAYERS_WITHOUT_PORTFOLIO, 'portfolio'];
+const Z: Record<LayerId, number> = { cash: 4, savings: 3, deposit: 2, portfolio: 1 };
+
+/** Schichten von unten nach oben; das Depot nur, wenn das Buch eins hat. */
+export function layersOf(hasPortfolio: boolean): readonly LayerId[] {
+  return hasPortfolio ? LAYERS_WITH_PORTFOLIO : LAYERS_WITHOUT_PORTFOLIO;
+}
 
 const CHANGE_FIELDS: [ChangeKey, keyof WealthChange][] = [
   ['saved', 'savedCents'],
   ['interest', 'interestCents'],
+  ['price', 'priceCents'],
   ['invested', 'investedCents'],
   ['transfer', 'transferCents'],
   ['new', 'newCents'],
@@ -70,20 +76,41 @@ export function fillRange(points: WealthPoint[], from: string, to: string, today
     }
     return [{
       month, cashCents: 0, savingsCents: 0, depositCents: 0, cashCarried: false, savingsCarried: false,
+      portfolioCents: 0, portfolio: { positions: 0, carriedPrices: 0, unpriced: 0 },
       deltaCents: null, averageExpenseCents: null, items: [], empty: true, future,
     }];
   });
 }
 
-export const wealthTotal = (p: WealthPoint): number => p.cashCents + p.savingsCents + p.depositCents;
+export const wealthTotal = (p: WealthPoint): number => p.cashCents + p.savingsCents + p.depositCents + p.portfolioCents;
 
 /** Betrag je Schicht eines Monats. */
-const centsOf = (p: WealthPoint, id: LayerId): number =>
-  id === 'cash' ? p.cashCents : id === 'savings' ? p.savingsCents : p.depositCents;
+export const centsOf = (p: WealthPoint, id: LayerId): number =>
+  id === 'cash' ? p.cashCents : id === 'savings' ? p.savingsCents : id === 'deposit' ? p.depositCents : p.portfolioCents;
 
-/** Fortgeschrieben je Schicht; Festgeld wird im Monatspunkt nicht als fortgeschrieben geführt, außer in künftigen Monaten. */
-const carriedOf = (p: ChartPoint, id: LayerId): boolean =>
-  p.future === true || (id === 'cash' ? p.cashCarried : id === 'savings' ? p.savingsCarried : false);
+/** Fortgeschrieben je Schicht; Festgeld wird im Monatspunkt nicht als fortgeschrieben geführt, außer in künftigen Monaten. Im Depot gilt ein fehlender Kurs als fortgeschrieben. */
+export const carriedOf = (p: ChartPoint, id: LayerId): boolean => {
+  if (p.future === true) return true;
+  if (id === 'cash') return p.cashCarried;
+  if (id === 'savings') return p.savingsCarried;
+  if (id === 'deposit') return false;
+  return p.portfolio.carriedPrices + p.portfolio.unpriced > 0;
+};
+
+/** Anteil je Schicht an der Summe, nur Schichten mit Betrag ungleich 0, von unten nach oben. Null in allen Zeilen, sobald eine Schicht negativ ist. */
+export function wealthShares(p: WealthPoint): { id: LayerId; cents: number; share: number | null }[] {
+  const rows = LAYERS_WITH_PORTFOLIO
+    .map((id) => ({ id, cents: centsOf(p, id) }))
+    .filter((row) => row.cents !== 0);
+  const total = wealthTotal(p);
+  const negative = rows.some((row) => row.cents < 0);
+  return rows.map((row) => ({ ...row, share: negative ? null : row.cents / total }));
+}
+
+/** Farbe je Schicht aus der Palette. */
+export function layerColor(palette: Palette, id: LayerId): string {
+  return id === 'cash' ? palette.cash : id === 'savings' ? palette.liquid : id === 'deposit' ? palette.fixed : palette.depot;
+}
 
 /** Ordinalzahl eines Monats, damit Abstände zwischen Monaten zählen. */
 const ordinal = (month: string): number => {
@@ -112,7 +139,7 @@ export function wealthScale(points: WealthPoint[]): Scale {
   let high = 0;
   let low = 0;
   for (const p of points) {
-    const layers = LAYERS.map((l) => centsOf(p, l.id));
+    const layers = LAYERS_WITH_PORTFOLIO.map((id) => centsOf(p, id));
     high = Math.max(high, layers.filter((c) => c > 0).reduce((a, b) => a + b, 0));
     low = Math.min(low, layers.filter((c) => c < 0).reduce((a, b) => a + b, 0));
   }
@@ -210,9 +237,9 @@ export function wealthOption(
   p: Palette,
   selected: string,
   scale: Scale,
+  layers: readonly LayerId[],
   animate = false,
 ): EChartsCoreOption {
-  const colors: Record<LayerId, string> = { cash: p.cash, savings: p.liquid, deposit: p.fixed };
   const base = {
     // Nur beim Betreten der Seite wachsen Balken und Linien.
     animation: animate,
@@ -233,17 +260,17 @@ export function wealthOption(
   if (kind === 'bars') {
     return {
       ...base,
-      series: LAYERS.map((layer) => ({
-        id: layer.id,
+      series: layers.map((id) => ({
+        id,
         type: 'bar' as const,
         stack: 'wealth',
-        z: layer.z,
+        z: Z[id],
         barMaxWidth: 24,
         barWidth: '60%',
-        itemStyle: { color: colors[layer.id], borderColor: p.surface, borderWidth: 1, borderRadius: 2.5 },
+        itemStyle: { color: layerColor(p, id), borderColor: p.surface, borderWidth: 1, borderRadius: 2.5 },
         data: points.map((x) => ({
-          value: centsOf(x, layer.id),
-          itemStyle: carriedOf(x, layer.id) ? { decal: HATCH } : undefined,
+          value: centsOf(x, id),
+          itemStyle: carriedOf(x, id) ? { decal: HATCH } : undefined,
         })),
       })),
     };
@@ -251,36 +278,37 @@ export function wealthOption(
 
   // Linien: je Schicht eine Fläche für den Einzelbetrag, die aufsummierte Linie und, falls fortgeschrieben, die gestrichelte Summe.
   const series: object[] = [];
-  LAYERS.forEach((layer, index) => {
-    const color = colors[layer.id];
-    const sums = points.map((x) => LAYERS.slice(0, index + 1).reduce((sum, l) => sum + centsOf(x, l.id), 0));
-    const carried = points.map((x) => LAYERS.slice(0, index + 1).some((l) => carriedOf(x, l.id)));
+  layers.forEach((id, index) => {
+    const color = layerColor(p, id);
+    const below = layers.slice(0, index + 1);
+    const sums = points.map((x) => below.reduce((sum, l) => sum + centsOf(x, l), 0));
+    const carried = points.map((x) => below.some((l) => carriedOf(x, l)));
 
     series.push({
-      id: `${layer.id}-wash`,
+      id: `${id}-wash`,
       type: 'line' as const,
       stack: 'wash',
       stackStrategy: 'all' as const,
-      z: layer.z,
+      z: Z[id],
       symbol: 'none',
       lineStyle: { opacity: 0 },
       areaStyle: { color, opacity: 0.12 },
-      data: points.map((x) => centsOf(x, layer.id)),
+      data: points.map((x) => centsOf(x, id)),
     });
     if (carried.some(Boolean)) {
       series.push({
-        id: `${layer.id}-carried`,
+        id: `${id}-carried`,
         type: 'line' as const,
-        z: layer.z,
+        z: Z[id],
         symbol: 'none',
         lineStyle: { color, width: 2, type: [3, 5] },
         data: sums,
       });
     }
     series.push({
-      id: layer.id,
+      id,
       type: 'line' as const,
-      z: layer.z,
+      z: Z[id],
       symbol: 'none',
       connectNulls: false,
       lineStyle: { color, width: 2 },

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { EChartsCoreOption } from 'echarts/core';
 import { beforeEach, expect, test, vi } from 'vitest';
@@ -164,6 +164,8 @@ function wealthPoint(month: string, cashCents: number, savingsCents: number, dep
     depositCents,
     cashCarried: false,
     savingsCarried: false,
+    portfolioCents: 0,
+    portfolio: { positions: 0, carriedPrices: 0, unpriced: 0 },
     deltaCents: null,
     averageExpenseCents: null,
     items: [],
@@ -176,7 +178,7 @@ const wealthPoints: WealthPoint[] = [
   wealthPoint('2025-09', 120000, 210000, 0),
 ];
 
-function trendApi(report: TrendReport = { points }, wealth: WealthReport = { points: [], change: null, recorded: false }) {
+function trendApi(report: TrendReport = { points }, wealth: WealthReport = { points: [], change: null, recorded: false, hasDeposits: false, hasPortfolio: false }) {
   const trend = vi.fn(async () => report);
   const wealthCall = vi.fn(async () => wealth);
   const api = { trend, wealth: wealthCall, overview: vi.fn(), flow: vi.fn() } as unknown as ReportsApi;
@@ -259,24 +261,24 @@ test('a period without bookings shows the empty message and no charts', async ()
 
 test('the wealth chart uses the same period', async () => {
   setLocale('de');
-  const { api, wealth } = trendApi({ points }, { points: wealthPoints, change: null, recorded: true });
+  const { api, wealth } = trendApi({ points }, { points: wealthPoints, change: null, recorded: true, hasDeposits: false, hasPortfolio: false });
   renderTrend(api);
-  expect(await screen.findByRole('heading', { name: 'Vermögen ohne Depot' })).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: 'Vermögen' })).toBeTruthy();
   expect(wealth).toHaveBeenCalledWith({ from: '2025-07', to: '2026-06' });
 });
 
 test('a filter replaces the wealth chart by a note and asks for nothing', async () => {
   setLocale('de');
   const user = userEvent.setup();
-  const { api, wealth } = trendApi({ points }, { points: wealthPoints, change: null, recorded: true });
+  const { api, wealth } = trendApi({ points }, { points: wealthPoints, change: null, recorded: true, hasDeposits: false, hasPortfolio: false });
   renderTrend(api);
-  await screen.findByRole('heading', { name: 'Vermögen ohne Depot' });
+  await screen.findByRole('heading', { name: 'Vermögen' });
   const calls = wealth.mock.calls.length;
 
   await user.click(await screen.findByRole('button', { name: 'Konto: Alle Konten' }));
   await user.click(screen.getByRole('option', { name: 'Girokonto' }));
   expect(await screen.findByText(/Das Diagramm erscheint nur ohne Konto- und Kategoriefilter/)).toBeTruthy();
-  expect(screen.queryByRole('heading', { name: 'Vermögen ohne Depot' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Vermögen' })).toBeNull();
   expect(wealth.mock.calls.length).toBe(calls);
 });
 
@@ -285,13 +287,13 @@ test('without balances the wealth chart is left out', async () => {
   const { api } = trendApi();
   renderTrend(api);
   await screen.findByRole('img', { name: 'Einnahmen, Ausgaben und Saldo pro Monat' });
-  expect(screen.queryByRole('heading', { name: 'Vermögen ohne Depot' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Vermögen' })).toBeNull();
 });
 
 test('the wealth chart also appears in a period without bookings', async () => {
   setLocale('de');
   const zero: TrendPoint[] = points.map((p) => point(p.month, 0, 0, 0));
-  const { api } = trendApi({ points: zero }, { points: wealthPoints, change: null, recorded: true });
+  const { api } = trendApi({ points: zero }, { points: wealthPoints, change: null, recorded: true, hasDeposits: false, hasPortfolio: false });
   renderTrend(api);
   expect(await screen.findByText('Noch keine Buchungen in diesem Zeitraum.')).toBeTruthy();
   expect(await screen.findByRole('img', { name: 'Vermögen je Monat' })).toBeTruthy();
@@ -299,7 +301,7 @@ test('the wealth chart also appears in a period without bookings', async () => {
 
 test('a failing wealth report leaves the other charts alone', async () => {
   setLocale('de');
-  const { api, wealth } = trendApi({ points }, { points: wealthPoints, change: null, recorded: true });
+  const { api, wealth } = trendApi({ points }, { points: wealthPoints, change: null, recorded: true, hasDeposits: false, hasPortfolio: false });
   vi.mocked(wealth).mockRejectedValueOnce(new Error('boom'));
   renderTrend(api);
   expect(await screen.findByRole('alert')).toBeTruthy();
@@ -310,7 +312,7 @@ test('a failing wealth report leaves the other charts alone', async () => {
 test('the table button replaces the wealth chart by the table', async () => {
   setLocale('de');
   const user = userEvent.setup();
-  const { api } = trendApi({ points }, { points: wealthPoints, change: null, recorded: true });
+  const { api } = trendApi({ points }, { points: wealthPoints, change: null, recorded: true, hasDeposits: false, hasPortfolio: false });
   renderTrend(api);
   await screen.findByRole('img', { name: 'Vermögen je Monat' });
   await user.click(screen.getByRole('button', { name: 'Als Tabelle' }));
@@ -322,7 +324,7 @@ test('switching to lines reports the choice', async () => {
   setLocale('de');
   const user = userEvent.setup();
   const onKind = vi.fn();
-  const { api } = trendApi({ points }, { points: wealthPoints, change: null, recorded: true });
+  const { api } = trendApi({ points }, { points: wealthPoints, change: null, recorded: true, hasDeposits: false, hasPortfolio: false });
   renderTrend(api, '2026-06', onKind);
   await screen.findByRole('img', { name: 'Vermögen je Monat' });
   await user.click(screen.getByRole('button', { name: 'Linien' }));
@@ -336,4 +338,22 @@ test('archived accounts are not offered in the account filter', async () => {
   await userEvent.setup().click(await screen.findByRole('button', { name: 'Konto: Alle Konten' }));
   const names = screen.getAllByRole('option').map((o) => o.textContent?.replace('✓', ''));
   expect(names).toEqual(['Alle Konten', 'Girokonto']);
+});
+
+test('the trend shows the portfolio layer only for a book with a portfolio', async () => {
+  setLocale('de');
+  const { api } = trendApi({ points }, { points: wealthPoints, change: null, recorded: true, hasDeposits: false, hasPortfolio: true });
+  renderTrend(api);
+  await screen.findByRole('img', { name: 'Vermögen je Monat' });
+  const head = screen.getByRole('heading', { name: 'Vermögen' }).closest('.trend-wealth-head') as HTMLElement;
+  expect(within(head).getByText('Depot')).toBeTruthy();
+});
+
+test('without a portfolio the trend shows no portfolio layer', async () => {
+  setLocale('de');
+  const { api } = trendApi({ points }, { points: wealthPoints, change: null, recorded: true, hasDeposits: false, hasPortfolio: false });
+  renderTrend(api);
+  await screen.findByRole('img', { name: 'Vermögen je Monat' });
+  const head = screen.getByRole('heading', { name: 'Vermögen' }).closest('.trend-wealth-head') as HTMLElement;
+  expect(within(head).queryByText('Depot')).toBeNull();
 });

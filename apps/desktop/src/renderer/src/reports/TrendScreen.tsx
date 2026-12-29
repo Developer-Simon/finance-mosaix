@@ -12,7 +12,7 @@ import { formatEuro } from './format';
 import { useReport } from './useReport';
 import { WealthChart, WealthKindSwitch, WealthLegend } from './WealthChart';
 import { categoryOptions, flowAndRateOptions, trendRange, type TrendPreset } from './trendModel';
-import { fillRange, type WealthKind } from './wealthModel';
+import { fillRange, layersOf, type WealthKind } from './wealthModel';
 import { currentMonth } from '../ledger/shortcuts';
 
 const CHART_HEIGHT = 260;
@@ -124,12 +124,12 @@ export function TrendScreen({ api, ledger, month, setMonth, kind, onKind }: {
     <section className="card trend-wealth">
       <div className="trend-wealth-head">
         <h2>{t('wealth.title')}</h2>
-        <WealthLegend />
+        <WealthLegend layers={layersOf(wealth.data?.hasPortfolio ?? false)} />
         <span className="trend-wealth-grow" />
         <WealthKindSwitch kind={kind} onKind={onKind} table={table} onTable={setTable} />
       </div>
       <div className="trend-wealth-plot">
-        <WealthChart points={wealthPoints} kind={kind} table={table} selected={month} onPick={pick} tooltip />
+        <WealthChart points={wealthPoints} kind={kind} table={table} selected={month} layers={layersOf(wealth.data?.hasPortfolio ?? false)} onPick={pick} tooltip />
       </div>
     </section>
   ) : null;

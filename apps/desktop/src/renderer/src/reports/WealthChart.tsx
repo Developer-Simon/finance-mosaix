@@ -1,20 +1,23 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import type { WealthPoint } from '@mosaix/core';
 import { t } from '../i18n';
 import { monthLabel } from '../deposits/format';
 import { Segmented } from '../ui/Segmented';
 import { Chart } from './Chart';
-import { usePalette, type Palette } from './chartTheme';
+import { usePalette } from './chartTheme';
 import { formatEuro } from './format';
 import {
   PLOT,
+  carriedOf,
+  centsOf,
   indexAt,
+  layerColor,
   selectedPoint,
   wealthOption,
   wealthScale,
   wealthTotal,
   yOf,
   type ChartPoint,
+  type LayerId,
   type WealthKind,
 } from './wealthModel';
 
@@ -29,25 +32,13 @@ const xAt = (frac: number): string => `calc(${PLOT.left}px + (100% - ${PLOT_WIDT
 /** Breite einer von `n` Spalten als CSS-Ausdruck. */
 const colWidth = (n: number): string => `calc((100% - ${PLOT_WIDTH_OFFSET}px) / ${n})`;
 
-/** Schichten in der Reihenfolge der Tabelle und des Tooltips. */
-const LAYER_KEYS = ['cash', 'savings', 'deposit'] as const;
-
-function layerColor(palette: Palette, key: (typeof LAYER_KEYS)[number]): string {
-  return key === 'cash' ? palette.cash : key === 'savings' ? palette.liquid : palette.fixed;
-}
-
-function layerAmount(p: WealthPoint, key: (typeof LAYER_KEYS)[number]): number {
-  return key === 'cash' ? p.cashCents : key === 'savings' ? p.savingsCents : p.depositCents;
-}
-
-const isCarried = (p: WealthPoint): boolean => p.cashCarried || p.savingsCarried;
-
-/** Diagramm des Vermögens: Balken und Linien liegen übereinander, die gewählte Darstellung ist sichtbar. */
-export function WealthChart({ points, kind, table, selected, onHot, onPick, tooltip }: {
+/** Diagramm des Vermögens: Balken und Linien liegen übereinander, die gewählte Darstellung ist sichtbar. `layers` von unten nach oben, Tabelle und Tooltip in dieser Reihenfolge. */
+export function WealthChart({ points, kind, table, selected, layers, onHot, onPick, tooltip }: {
   points: ChartPoint[];
   kind: WealthKind;
   table: boolean;
   selected: string;
+  layers: readonly LayerId[];
   /** Monat unter dem Zeiger, null außerhalb. */
   onHot?(month: string | null): void;
   /** Mit onPick sind Klick und Pfeiltasten aktiv. */
@@ -67,12 +58,12 @@ export function WealthChart({ points, kind, table, selected, onHot, onPick, tool
 
   const scale = useMemo(() => wealthScale(points), [points]);
   const bars = useMemo(
-    () => wealthOption(points, 'bars', palette, selected, scale, entering),
-    [points, palette, selected, scale, entering],
+    () => wealthOption(points, 'bars', palette, selected, scale, layers, entering),
+    [points, palette, selected, scale, layers, entering],
   );
   const lines = useMemo(
-    () => wealthOption(points, 'lines', palette, selected, scale, entering),
-    [points, palette, selected, scale, entering],
+    () => wealthOption(points, 'lines', palette, selected, scale, layers, entering),
+    [points, palette, selected, scale, layers, entering],
   );
 
   const count = points.length;
@@ -83,6 +74,7 @@ export function WealthChart({ points, kind, table, selected, onHot, onPick, tool
     return point ? points.indexOf(point) : -1;
   })();
   const hotIndex = hot === null ? -1 : points.findIndex((p) => p.month === hot);
+  const isCarried = (p: ChartPoint): boolean => layers.some((id) => carriedOf(p, id));
   const hasCarried = points.some(isCarried);
 
   if (table) {
@@ -92,7 +84,7 @@ export function WealthChart({ points, kind, table, selected, onHot, onPick, tool
           <thead>
             <tr>
               <th>{t('wealth.month')}</th>
-              {LAYER_KEYS.map((key) => <th key={key}>{t(`wealth.layer.${key}`)}</th>)}
+              {layers.map((id) => <th key={id}>{t(`wealth.layer.${id}`)}</th>)}
               <th>{t('wealth.sum')}</th>
             </tr>
           </thead>
@@ -103,7 +95,7 @@ export function WealthChart({ points, kind, table, selected, onHot, onPick, tool
                   {monthLabel(p.month)}
                   {isCarried(p) && <span className="wl-src">{t('wealth.carried')}</span>}
                 </td>
-                {LAYER_KEYS.map((key) => <td key={key}>{formatEuro(layerAmount(p, key))}</td>)}
+                {layers.map((id) => <td key={id}>{formatEuro(centsOf(p, id))}</td>)}
                 <td>{formatEuro(wealthTotal(p))}</td>
               </tr>
             ))}
@@ -198,17 +190,14 @@ export function WealthChart({ points, kind, table, selected, onHot, onPick, tool
         {kind === 'lines' && hotPoint && (
           <>
             <div className="wl-cross" style={{ left: hotCenter }} />
-            {(['deposit', 'savings', 'cash'] as const).map((key) => {
-              const cents = key === 'cash'
-                ? hotPoint.cashCents
-                : key === 'savings'
-                  ? hotPoint.cashCents + hotPoint.savingsCents
-                  : wealthTotal(hotPoint);
+            {/* Oben die Summe bis zur obersten Schicht, darunter je Schicht die Summe bis dorthin. */}
+            {[...layers].reverse().map((id, i) => {
+              const cents = layers.slice(0, layers.length - i).reduce((sum, l) => sum + centsOf(hotPoint, l), 0);
               return (
                 <div
-                  key={key}
+                  key={id}
                   className="wl-pt"
-                  style={{ left: hotCenter, top: yOf(cents, scale), background: layerColor(palette, key) }}
+                  style={{ left: hotCenter, top: yOf(cents, scale), background: layerColor(palette, id) }}
                 />
               );
             })}
@@ -224,15 +213,14 @@ export function WealthChart({ points, kind, table, selected, onHot, onPick, tool
             {hotPoint && (
               <>
                 <b>{monthLabel(hotPoint.month)}</b>
-                {(['deposit', 'savings', 'cash'] as const).map((key) => (
-                  <div key={key} className="num">
+                {[...layers].reverse().map((id) => (
+                  <div key={id} className="num">
                     <span>
-                      <span className="wl-sw" style={{ background: layerColor(palette, key) }} />
-                      {t(`wealth.layer.${key}`)}
-                      {key === 'cash' && hotPoint.cashCarried && <span className="wl-src">{t('wealth.carried')}</span>}
-                      {key === 'savings' && hotPoint.savingsCarried && <span className="wl-src">{t('wealth.carried')}</span>}
+                      <span className="wl-sw" style={{ background: layerColor(palette, id) }} />
+                      {t(`wealth.layer.${id}`)}
+                      {carriedOf(hotPoint, id) && <span className="wl-src">{t('wealth.carried')}</span>}
                     </span>
-                    <span>{formatEuro(layerAmount(hotPoint, key))}</span>
+                    <span>{formatEuro(centsOf(hotPoint, id))}</span>
                   </div>
                 ))}
                 <div className="num wl-sum">
@@ -250,14 +238,14 @@ export function WealthChart({ points, kind, table, selected, onHot, onPick, tool
 }
 
 /** Farben der beiden Darstellungen mit den Namen der Schichten. */
-export function WealthLegend(): ReactNode {
+export function WealthLegend({ layers }: { layers: readonly LayerId[] }): ReactNode {
   const palette = usePalette();
   return (
     <div className="legend">
-      {LAYER_KEYS.map((key) => (
-        <span key={key}>
-          <span className="swatch" style={{ background: layerColor(palette, key) }} />
-          {t(`wealth.layer.${key}`)}
+      {layers.map((id) => (
+        <span key={id}>
+          <span className="swatch" style={{ background: layerColor(palette, id) }} />
+          {t(`wealth.layer.${id}`)}
         </span>
       ))}
     </div>

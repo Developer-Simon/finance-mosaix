@@ -30,7 +30,7 @@ const fakeApi = (over: Partial<Api> = {}): Api => ({
   portfolio: vi.fn(() => ({}) as PortfolioApi),
   statements: vi.fn(() => ({}) as StatementsApi),
   assistant: vi.fn(() => ({}) as AssistantApi),
-  reports: vi.fn(() => ({ overview: () => new Promise(() => {}) }) as unknown as ReportsApi),
+  reports: vi.fn(() => ({ overview: () => new Promise(() => {}), wealth: () => new Promise(() => {}) }) as unknown as ReportsApi),
   ...over,
 });
 

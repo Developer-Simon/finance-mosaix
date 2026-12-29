@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from 'vitest';
 import { balanceReport } from '../src/balances';
 import type { Db } from '../src/db/database';
 import type { LedgerHistory } from '../src/ledger/history';
-import { portfolioReport, type PerformanceParts } from '../src/portfolio';
+import { listSecurities, portfolioReport, portfolioValues, type PerformanceParts } from '../src/portfolio';
 import { example, price, S, saves, security, setup, split, trade } from './portfolio-helpers';
 
 let db: Db;
@@ -84,4 +84,40 @@ test('cash figures do not change', () => {
   const before = balanceReport(db, '2026-03');
   example(db, history);
   expect(balanceReport(db, '2026-03')).toEqual(before);
+});
+
+test('values match the report month by month', () => {
+  history.apply([
+    security(1, 'Welt ETF'), security(2, 'Muster AG'),
+    ...saves(db,
+      trade('open', '2026-01-01', 10, null),
+      trade('buy', '2026-02-10', 5, 500_00),
+      split('2026-03-01', 2, 1),
+      trade('sell', '2026-03-15', 4, 300_00),
+      trade('buy', '2026-01-10', 4, 200_00, { securityId: 2 })),
+    price(1, '2026-01', 100), price(1, '2026-03', 60), price(2, '2026-02', 52),
+  ]);
+  const { months } = portfolioReport(db, { month: '2026-03', through: '2026-03' });
+  const values = portfolioValues(listSecurities(db), months.map((m) => m.month));
+  expect(values.map((v) => v.month)).toEqual(months.map((m) => m.month));
+  months.forEach((m, i) => {
+    const v = values[i]!;
+    expect(v.valueCents).toBe(m.valueCents);
+    expect(v.tradedCents + v.openings.reduce((s, o) => s + o.cents, 0)).toBe(m.flowCents);
+  });
+});
+
+test('values count positions, carried prices and positions without any price', () => {
+  history.apply([
+    security(1, 'A'), security(2, 'B'), security(3, 'C'), security(4, 'D'),
+    ...saves(db,
+      trade('buy', '2026-01-10', 1, 100_00, { securityId: 1 }),
+      trade('buy', '2026-01-10', 1, 100_00, { securityId: 2 }),
+      trade('open', '2026-01-01', 1, null, { securityId: 3 }),
+      trade('buy', '2026-01-10', 1, 100_00, { securityId: 4 }),
+      trade('sell', '2026-02-10', 1, 120_00, { securityId: 4 })),
+    price(1, '2026-03', 110), price(2, '2026-02', 105),
+  ]);
+  const values = portfolioValues(listSecurities(db), ['2026-03']);
+  expect(values[0]).toMatchObject({ positions: 3, carriedPrices: 1, unpriced: 1 });
 });

@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
-import type { BreakdownGroup, CategoryNode, MonthTotals, OverviewReport, Totals } from '@mosaix/core';
+import type { BreakdownGroup, CategoryNode, MonthTotals, OverviewReport, Totals, WealthPoint, WealthReport } from '@mosaix/core';
 import type { LedgerApi } from '../../src/renderer/src/api/ledger';
 import type { ReportsApi } from '../../src/renderer/src/api/reports';
 import type { Palette } from '../../src/renderer/src/reports/chartTheme';
@@ -211,6 +211,7 @@ function reportsApi(over: Partial<ReportsApi> = {}): ReportsApi {
     overview: vi.fn(async () => withBreakdown),
     trend: vi.fn(),
     flow: vi.fn(),
+    wealth: vi.fn(async () => ({ points: [], change: null, recorded: false, hasDeposits: false, hasPortfolio: false })),
     ...over,
   } as unknown as ReportsApi;
 }
@@ -229,9 +230,9 @@ function ledgerApi(tree: CategoryNode[] = categoryTree): LedgerApi {
   return { categories: vi.fn(async () => tree) } as unknown as LedgerApi;
 }
 
-function renderPage(api: ReportsApi, setMonth = vi.fn(), ledger = ledgerApi(), onOpenBalances = vi.fn()) {
-  render(<OverviewScreen api={api} ledger={ledger} month="2026-06" setMonth={setMonth} onOpenBalances={onOpenBalances} />);
-  return { setMonth, onOpenBalances };
+function renderPage(api: ReportsApi, setMonth = vi.fn(), ledger = ledgerApi(), onOpenBalances = vi.fn(), onOpenWealth = vi.fn()) {
+  render(<OverviewScreen api={api} ledger={ledger} month="2026-06" setMonth={setMonth} onOpenBalances={onOpenBalances} onOpenWealth={onOpenWealth} />);
+  return { setMonth, onOpenBalances, onOpenWealth };
 }
 
 const tile = () => screen.queryByRole('button', { name: /Kontostand-Differenz/ });
@@ -350,7 +351,7 @@ test('the balance tile shows progress while incomplete', async () => {
 
 test('no tile without balances, but a tile in a month without bookings', async () => {
   setLocale('de');
-  const { unmount } = render(<OverviewScreen api={reportsApi()} ledger={ledgerApi()} month="2026-06" setMonth={vi.fn()} onOpenBalances={vi.fn()} />);
+  const { unmount } = render(<OverviewScreen api={reportsApi()} ledger={ledgerApi()} month="2026-06" setMonth={vi.fn()} onOpenBalances={vi.fn()} onOpenWealth={vi.fn()} />);
   await screen.findByText('3.850,00 €');
   expect(tile()).toBeNull();
   unmount();
@@ -359,4 +360,64 @@ test('no tile without balances, but a tile in a month without bookings', async (
   renderPage(reportsApi({ overview: vi.fn(async () => empty) }));
   expect(await screen.findByText('Noch keine Buchungen in diesem Monat.')).toBeTruthy();
   expect(tile()?.textContent).toContain('0 von 2 erfasst');
+});
+
+function wealthPoint(month: string, cashCents: number): WealthPoint {
+  return {
+    month, cashCents, savingsCents: 0, depositCents: 0, cashCarried: false, savingsCarried: false,
+    portfolioCents: 0, portfolio: { positions: 0, carriedPrices: 0, unpriced: 0 },
+    deltaCents: null, averageExpenseCents: null, items: [],
+  };
+}
+
+function wealthReport(point: WealthPoint): WealthReport {
+  return { points: [point], change: null, recorded: true, hasDeposits: true, hasPortfolio: false };
+}
+
+test('the overview asks for the header month only', async () => {
+  setLocale('de');
+  const wealth = vi.fn(async () => wealthReport(wealthPoint('2026-06', 1_000_000)));
+  renderPage(reportsApi({ wealth }));
+  await screen.findByRole('button', { name: /Vermögen, Juni 2026/ });
+  expect(wealth).toHaveBeenCalledWith({ from: '2026-06', to: '2026-06' });
+});
+
+test('while the next month loads, the card keeps month and sum together', async () => {
+  setLocale('de');
+  let resolveJuli!: (r: WealthReport) => void;
+  const wealth = vi.fn()
+    .mockResolvedValueOnce(wealthReport(wealthPoint('2026-06', 1_000_000)))
+    .mockReturnValueOnce(new Promise<WealthReport>((resolve) => { resolveJuli = resolve; }));
+  const api = reportsApi({ wealth });
+  const page = (month: string) => (
+    <OverviewScreen api={api} ledger={ledgerApi()} month={month} setMonth={vi.fn()} onOpenBalances={vi.fn()} onOpenWealth={vi.fn()} />
+  );
+  const { rerender } = render(page('2026-06'));
+  await screen.findByRole('button', { name: /Vermögen, Juni 2026/ });
+
+  rerender(page('2026-07'));
+  const card = screen.getByRole('button', { name: /Vermögen, Juni 2026/ });
+  expect(card.textContent).toContain(formatEuro(1_000_000));
+
+  await act(async () => resolveJuli(wealthReport(wealthPoint('2026-07', 2_000_000))));
+  const next = await screen.findByRole('button', { name: /Vermögen, Juli 2026/ });
+  await waitFor(() => expect(next.textContent).toContain(formatEuro(2_000_000)));
+});
+
+test('a failing wealth report leaves the overview alone', async () => {
+  setLocale('de');
+  renderPage(reportsApi({ wealth: vi.fn(async () => { throw new Error('boom'); }) }));
+  expect((await screen.findByRole('alert')).textContent).toContain('boom');
+  expect(screen.getByText('3.850,00 €')).toBeTruthy();
+});
+
+test('a month without bookings still shows the card', async () => {
+  setLocale('de');
+  const empty = { ...juni, current: EMPTY, previous: EMPTY, months: [], breakdown: [] };
+  renderPage(reportsApi({
+    overview: vi.fn(async () => empty),
+    wealth: vi.fn(async () => wealthReport(wealthPoint('2026-06', 1_000_000))),
+  }));
+  expect(await screen.findByText('Noch keine Buchungen in diesem Monat.')).toBeTruthy();
+  expect(await screen.findByRole('button', { name: /Vermögen, Juni 2026/ })).toBeTruthy();
 });
