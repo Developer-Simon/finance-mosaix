@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CategoryNode, CombineBlock } from '@mosaix/core';
 import { formatCents } from '@mosaix/core/money';
 import type { BookingCandidate, GroupSuggestion, PlannedStatement, RowDecision, StatementPlan, StatementRow } from '@mosaix/core/statements';
+import type { PlannedRowLink } from '@mosaix/core/documents';
 import { errorText, t, type MessageKey } from '../i18n';
 import { counted } from '../assistant/fields';
 import { Icon } from '../shell/icons';
@@ -56,7 +57,7 @@ function takenLinksOf(plan: StatementPlan, decisions: Decisions, groups: readonl
 }
 
 /** Prüfung: links die Auszüge, rechts die Umsätze. Weiter erst, wenn nichts offen ist. */
-export function StatementReview({ plan, decisions, categories, groups, kept, onKeep, mode = 'uncategorised', onChange, onGroups, checkGroup, blocked = false, onBack, onNext, onAsk }: {
+export function StatementReview({ plan, decisions, categories, groups, kept, onKeep, mode = 'uncategorised', onChange, onGroups, checkGroup, blocked = false, before, extra, links = [], onLink, onBack, onNext, onAsk }: {
   plan: StatementPlan;
   decisions: Decisions;
   categories: CategoryNode[];
@@ -73,6 +74,14 @@ export function StatementReview({ plan, decisions, categories, groups, kept, onK
   checkGroup(keys: string[]): Promise<{ block: CombineBlock | null; candidates: BookingCandidate[] }>;
   /** Sperrt „Weiter“, etwa solange die Bestätigungen darüber offen sind. */
   blocked?: boolean;
+  /** Zusatz neben „Weiter“, etwa der Knopf für offene Belegentscheidungen. */
+  /** Teile über den Umsätzen; sie gehören zum selben Bereich, damit die Fußleiste auch dort unten steht. */
+  before?: ReactNode;
+  extra?: ReactNode;
+  /** Neue Einzelbuchungen, die zu einem älteren Vorgang aus den Belegen gehören. */
+  links?: PlannedRowLink[];
+  /** Schalter an einer Zeile: zählt sie zu dem Vorgang oder nicht. */
+  onLink?(row: string, linked: boolean): void;
   onBack(): void;
   onNext(): void;
   onAsk?: (count: number, byKey: boolean) => void;
@@ -84,6 +93,7 @@ export function StatementReview({ plan, decisions, categories, groups, kept, onK
   const open = openCount(plan, decisions) + openGroups(groups);
   const { count } = assistantRows(plan, decisions, mode);
   const { arrivals, settle } = useArrivals(plan);
+  const linkByRow = new Map(links.map((link) => [link.row, link]));
 
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -220,6 +230,8 @@ export function StatementReview({ plan, decisions, categories, groups, kept, onK
         } : undefined}
         member={member}
         grouped={grouped}
+        link={linkByRow.get(key)}
+        onLink={onLink ? (linked) => onLink(key, linked) : undefined}
         onDecide={(change) => patch(key, change)}
         onApplyParty={() => {
           settle();
@@ -264,6 +276,7 @@ export function StatementReview({ plan, decisions, categories, groups, kept, onK
 
   return (
     <div className="statement-review">
+      {before}
       <div className="statement-review-head">
         <p>{t('statements.review.head', { n: all.length, m: duplicates })}</p>
         {onAsk && count > 0 && (
@@ -353,6 +366,7 @@ export function StatementReview({ plan, decisions, categories, groups, kept, onK
           {open > 0 && (
             <span className="review-warn review-open"><Icon name="alert" />{t('statements.review.open', { n: open })}</span>
           )}
+          {extra}
           <button type="button" className="btn primary with-icon" disabled={open > 0 || busy || blocked} onClick={onNext}>
             {t('import.next')}<Icon name="chevron" />
           </button>

@@ -1,6 +1,6 @@
 import { useState, type DragEvent } from 'react';
 import { formatCents, parseAmountInput } from '@mosaix/core/money';
-import type { DraftBalances, StatementDraft, UploadedStatement, StatementRejection } from '../api/statements';
+import type { DocumentSummary, DraftBalances, StatementDraft, UploadedStatement, StatementRejection } from '../api/statements';
 import { t, type MessageKey } from '../i18n';
 import { formatEuro } from '../reports/format';
 import { formatDate } from '../deposits/format';
@@ -13,6 +13,23 @@ function rejectionText(rejection: StatementRejection): string {
     ? t('statements.rejectPage', { page: rejection.page })
     : t('statements.rejectAt', { page: rejection.page, line: rejection.line });
   return `${reason} ${place}`;
+}
+
+/** Art eines Belegs; eine Abrechnung ist eine Dividende, wenn ihre Art das sagt. */
+function documentLabel(document: DocumentSummary): string {
+  if (document.form === 'trade') {
+    if (document.kind === 'buy') return t('statements.document.buy');
+    if (document.kind === 'sell') return t('statements.document.sell');
+    return t(document.kind === 'dividend' ? 'statements.document.dividend' : 'statements.document.trade');
+  }
+  return t(`statements.document.${document.form}` as MessageKey);
+}
+
+/** Anzahl der Positionen, nur bei Depotauszügen und Depotübertrag; sonst null. */
+function positionsText(document: DocumentSummary): string | null {
+  if (document.form !== 'holdings' && document.form !== 'transfer') return null;
+  const n = document.positions.length;
+  return n === 1 ? t('statements.document.position') : t('statements.document.positions', { n });
 }
 
 /** Betrag aus dem Feld in Cent, null bei ungültiger Eingabe. */
@@ -216,7 +233,15 @@ export function StatementFiles({ files, busy, error, onAdd, onRemove, onAcceptDr
                   </button>
                 )}
               </div>
-              {file.accepted && file.confirmation !== null ? (
+              {file.accepted && file.document ? (
+                <ul className="statement-accounts">
+                  <li>
+                    <span>{documentLabel(file.document)}</span>
+                    {file.document.date && <span className="statement-period">{formatDate(file.document.date)}</span>}
+                    {positionsText(file.document) && <span className="statement-lines">{positionsText(file.document)}</span>}
+                  </li>
+                </ul>
+              ) : file.accepted && file.confirmation !== null ? (
                 <ul className="statement-accounts">
                   <li>
                     <span>{file.confirmation.bank}</span>

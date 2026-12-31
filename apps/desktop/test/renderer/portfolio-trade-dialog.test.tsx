@@ -252,3 +252,94 @@ test('ein Kauf lässt sich in eine kostenlose Gutschrift umstellen', async () =>
   await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
   expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ kind: 'buy', quantity: 500_000_000, amountCents: 0, feeCents: 0, priceMicro: null }));
 });
+
+describe('Dialog: Übertrag', () => {
+  test('Übertrag zeigt Von, Nach, Datum und Stück, aber keinen Kurs, keine Gebühr und keinen Betrag', async () => {
+    const user = userEvent.setup();
+    setup();
+    await pick(user, 'Art: Kauf', 'Übertrag');
+    expect(await screen.findByText('Von Depot')).toBeTruthy();
+    expect(screen.getByText('Nach Depot')).toBeTruthy();
+    expect(screen.getByLabelText('Stück')).toBeTruthy();
+    expect(screen.queryByLabelText('Kurs')).toBeNull();
+    expect(screen.queryByLabelText('Gebühr')).toBeNull();
+    expect(screen.queryByLabelText('Bezahlter Betrag in €')).toBeNull();
+  });
+
+  test('Übertrag schickt Quelle, Ziel und Stück', async () => {
+    const user = userEvent.setup();
+    // Im Quelldepot liegen Stücke, sonst wäre der Übertrag unterdeckt.
+    const { onSubmit } = setup({ api: apiOf([row({})]) });
+    await pick(user, 'Art: Kauf', 'Übertrag');
+    await user.click(screen.getByRole('button', { name: /^Von Depot/ }));
+    await user.click(screen.getByRole('option', { name: 'Trade Republic' }));
+    await user.click(screen.getByRole('button', { name: 'Nach Depot: Auswählen …' }));
+    await user.click(screen.getAllByRole('option', { name: 'Leer' }).at(-1) as HTMLElement);
+    await user.type(screen.getByLabelText('Stück'), '2');
+    await user.click(screen.getByRole('button', { name: 'Eintragen' }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit).toHaveBeenCalledWith({
+      kind: 'transfer', security: { id: 1 }, depot: { id: 2 }, toDepot: { id: 3 }, date: today,
+      quantity: 200_000_000, amountCents: null, feeCents: 0, priceMicro: null, split: null,
+    });
+  });
+});
+
+describe('Dialog: Übertrag, gültige Depot-Auswahl', () => {
+  test('ein neues Quelldepot, das bisherige Ziel war, setzt das Ziel zurück', async () => {
+    const user = userEvent.setup();
+    setup({ api: apiOf([row({})]) });
+    await pick(user, 'Art: Kauf', 'Übertrag');
+    await user.click(screen.getByRole('button', { name: /^Nach Depot/ }));
+    await user.click(screen.getAllByRole('option', { name: 'Leer' }).at(-1) as HTMLElement);
+    expect(screen.getByRole('button', { name: /^Nach Depot: Leer/ })).toBeTruthy();
+    // Als Quelle wird das gewählte Ziel gewählt: das Ziel muss danach wieder leer sein.
+    await user.click(screen.getByRole('button', { name: /^Von Depot/ }));
+    await user.click(screen.getAllByRole('option', { name: 'Leer' })[0] as HTMLElement);
+    expect(screen.getByRole('button', { name: /^Von Depot: Leer/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Nach Depot: Auswählen …' })).toBeTruthy();
+  });
+
+  test('Übertrag in ein neues Depot schickt dessen Namen', async () => {
+    const user = userEvent.setup();
+    const { onSubmit } = setup({ api: apiOf([row({})]) });
+    await pick(user, 'Art: Kauf', 'Übertrag');
+    await user.click(screen.getByRole('button', { name: /^Von Depot/ }));
+    await user.click(screen.getByRole('option', { name: 'Trade Republic' }));
+    await user.click(screen.getByRole('button', { name: 'Nach Depot: Auswählen …' }));
+    await user.click(screen.getByRole('option', { name: 'Neues Depot' }));
+    await user.type(screen.getByLabelText('Stück'), '2');
+    expect((screen.getByRole('button', { name: 'Eintragen' }) as HTMLButtonElement).disabled).toBe(true);
+    await user.type(screen.getByLabelText('Name'), 'Zweitdepot');
+    await user.click(screen.getByRole('button', { name: 'Eintragen' }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'transfer', depot: { id: 2 }, toDepot: { create: { name: 'Zweitdepot' } }, quantity: 200_000_000,
+    }));
+  });
+
+  test('Wechsel auf Übertrag ohne Quelldepot übernimmt das erste Depot, das nicht Ziel ist', async () => {
+    const user = userEvent.setup();
+    setup();
+    await pick(user, 'Art: Kauf', 'Übertrag');
+    expect(await screen.findByRole('button', { name: 'Von Depot: Trade Republic' })).toBeTruthy();
+  });
+
+  test('Wechsel auf Übertrag mit „Neues Depot“ übernimmt ein vorhandenes Depot', async () => {
+    const user = userEvent.setup();
+    setup();
+    // Der Kauf wählt „Neues Depot“; der Wechsel auf Übertrag darf dann kein neues Depot übernehmen.
+    await user.click(screen.getByRole('button', { name: /^Depot:/ }));
+    await user.click(screen.getByRole('option', { name: 'Neues Depot' }));
+    await pick(user, 'Art: Kauf', 'Übertrag');
+    expect(await screen.findByRole('button', { name: 'Von Depot: Trade Republic' })).toBeTruthy();
+  });
+
+  test('ohne vorhandenes Depot bleibt Eintragen bei einem Übertrag gesperrt', async () => {
+    const user = userEvent.setup();
+    setup({ api: { ...apiOf(), options: vi.fn(async () => ({ securities, depots: [] })) } });
+    await pick(user, 'Art: Kauf', 'Übertrag');
+    await user.type(await screen.findByLabelText('Stück'), '2');
+    expect((screen.getByRole('button', { name: 'Eintragen' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { extractPages } from '@mosaix/anonymize/extract';
 import { groupLines } from '@mosaix/anonymize/lines';
+import { DOCUMENT_PARSERS } from '../documents/parsers/index.ts';
 import { PARSERS } from './parsers/index.ts';
 import { raisin } from './parsers/raisin.ts';
 import { StatementRejectedError, type ParsedStatement, type ReadResult, type Rejection, type RejectionReason } from './types.ts';
@@ -31,6 +32,17 @@ export async function readStatement(data: Uint8Array): Promise<ReadResult> {
   }
 
   const lines = pages.flatMap((page, i) => groupLines(page, i + 1));
+
+  // Broker-Belege zuerst; ein Beleg mit nicht aufgehenden Summen hat keinen Entwurf.
+  const documentParser = DOCUMENT_PARSERS.find((p) => p.detect(lines));
+  if (documentParser !== undefined) {
+    try {
+      return { ok: true, kind: 'document', sha256, document: documentParser.parse(lines) };
+    } catch (err) {
+      if (err instanceof StatementRejectedError) return { ok: false, rejection: err.rejection };
+      throw err;
+    }
+  }
 
   // Einlagebestätigungen haben keine Umsätze und daher keine Summenprüfung.
   if (raisin.detect(lines)) {

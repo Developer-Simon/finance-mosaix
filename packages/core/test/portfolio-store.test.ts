@@ -152,3 +152,38 @@ test('a trade links to a booking of the same batch, aliases are undone', () => {
   history.redo();
   expect(getTrade(db, 1).transactionId).toBe(created[1]);
 });
+
+test('a transfer is stored, undone and redone', () => {
+  history.apply([depot(1, 'Bank A'), depot(2, 'Bank B'), security(1, 'Welt ETF'), ...saves(db, trade('buy', '2026-01-05', 10, 500_00, { depotId: 1 }))]);
+  const before = state();
+  history.apply(saves(db, trade('transfer', '2026-02-01', 4, null, { depotId: 1, toDepotId: 2 })));
+  expect(getTrade(db, 2)).toMatchObject({ kind: 'transfer', depotId: 1, toDepotId: 2, amountCents: null, transactionId: null });
+  const after = state();
+  history.undo();
+  expect(state()).toEqual(before);
+  history.redo();
+  expect(state()).toEqual(after);
+});
+
+test('a depot used only as a target cannot be deleted', () => {
+  history.apply([depot(1, 'Bank A'), depot(2, 'Bank B'), security(1, 'Welt ETF'),
+    ...saves(db, trade('buy', '2026-01-05', 10, 500_00, { depotId: 1 }), trade('transfer', '2026-02-01', 4, null, { depotId: 1, toDepotId: 2 }))]);
+  expect(() => history.apply([{ type: 'deleteDepot', depotId: 2 }])).toThrow(expect.objectContaining({ code: 'invalid_trade' }));
+});
+
+test('a transfer to its own depot is refused, and only a transfer has a target depot', () => {
+  history.apply([depot(1, 'Bank A'), depot(2, 'Bank B'), security(1, 'Welt ETF'), ...saves(db, trade('buy', '2026-01-05', 10, 500_00, { depotId: 1 }))]);
+  expect(() => history.apply(saves(db, trade('transfer', '2026-02-01', 4, null, { depotId: 1, toDepotId: 1 }))))
+    .toThrow(expect.objectContaining({ code: 'invalid_trade' }));
+  expect(() => history.apply(saves(db, trade('buy', '2026-02-01', 4, 200_00, { depotId: 1, toDepotId: 2 }))))
+    .toThrow(expect.objectContaining({ code: 'invalid_trade' }));
+});
+
+test('saving a trade again releases its excel mark', () => {
+  history.apply([security(1, 'Welt ETF'), ...saves(db, trade('buy', '2026-01-05', 10, 500_00))]);
+  history.apply([{ type: 'setExcelMark', securityId: 1, month: '2026-01', kind: 'bridge', quantity: 10, tradeId: 1 }]);
+  expect(getSecurity(db, 1).marks).toMatchObject([{ kind: 'bridge', tradeId: 1 }]);
+  history.apply([{ type: 'saveTrade', tradeId: 1, trade: trade('buy', '2026-01-05', 10, 501_00) }]);
+  expect(getSecurity(db, 1).marks).toMatchObject([{ kind: 'bridge', tradeId: null }]);
+  expect(getTrade(db, 1).amountCents).toBe(501_00);
+});

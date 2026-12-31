@@ -1,0 +1,30 @@
+               TRADE REPUBLIC BANK GMBH BEISPIELALLEE 1-3   12345 MUSTERSTADT
+               Erika Beispiel                                                 SEITE                 1 von 2
+               Musterweg 11                                                   DATUM              06.04.2020
+               12345 Musterstadt                                              DEPOT              1234567890
+                                                                                        DEPOTAUSZUG
+                                                                                             zum 31.03.2020
+               POSITIONEN
+               Übersicht über die Wertpapiere in Ihrem Depot 1234567890 zum 31.03.2020.
+               NOMINALE   WERTPAPIERBEZEICHNUNG   KURS PRO STÜCK   KAUFWERT IN EUR   GEWINN / VERLUST   KURSWERT IN EUR
+               0.310007 Stk.   Beispiel ETF    100,00       28,00         3,00                      31,00
+                                               28.03.2020                 6,79%
+                        ISIN: IE00BSPL0011
+                        Lagerland: Musterland
+               1 Stk.   Muster AG              45,00        50,50         -5,50                     45,00
+                        Inhaber-Aktien         28.03.2020                 6,79%
+                        o.N.
+                        ISIN: DE000MSTR014
+                        Lagerland: Musterland
+               Trade Republic Bank GmbH   www.beispiel.example   Sitz der Gesellschaft: Musterstadt   Geschäftsführer
+               Beispielallee 1-3                           AG Musterstadt HRB 123456 B   Max Muster
+               12345 Musterstadt                           USt-ID DE000000000        Mia Muster
+               ABCD / 1234-abcd
+                                                                              SEITE                 2 von 2
+                                                                              DATUM              06.04.2020
+                                                                              DEPOT              1234567890
+                        ANZAHL POSITIONEN: 2                                   SUMME KURSWERTE: 76,00 EUR
+               Dieser Beleg ist ein erfundenes Beispiel ohne echte Daten.
+               Trade Republic Bank GmbH   www.beispiel.example   Sitz der Gesellschaft: Musterstadt   Geschäftsführer
+               Beispielallee 1-3                           AG Musterstadt HRB 123456 B   Max Muster
+               12345 Musterstadt                           USt-ID DE000000000        Mia Muster

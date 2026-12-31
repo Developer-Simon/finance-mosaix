@@ -84,7 +84,8 @@ export function securityDetail(db: Db, securityId: number, month: string): Secur
 
 /** Auswahl für die Formulare: alle Wertpapiere, alle Depots mit Angabe, ob ein Vorgang sie benutzt. */
 export function portfolioOptions(db: Db): { securities: Security[]; depots: (Depot & { used: boolean })[] } {
-  const used = new Set((db.prepare('SELECT DISTINCT depot_id AS id FROM trades WHERE depot_id IS NOT NULL').all() as { id: number }[])
+  const used = new Set((db.prepare(`SELECT depot_id AS id FROM trades WHERE depot_id IS NOT NULL
+                                    UNION SELECT to_depot_id AS id FROM trades WHERE to_depot_id IS NOT NULL`).all() as { id: number }[])
     .map((r) => r.id));
   return {
     securities: listSecurities(db).map((d) => d.security),

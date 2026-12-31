@@ -110,7 +110,9 @@
 .pf-trade-depot .stacked { flex: 1; }
 .pf-invest-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 12px; border-radius: 12px; background: var(--bg); }
 .pf-invest-row > .pf-invest-head { grid-column: 1 / -1; font-size: 13px; color: var(--text); }
-.pf-invest-row > label > input { text-align: right; font-variant-numeric: tabular-nums; }
+/* Die Kachel hat schon die Grundfläche: Die Felder heben sich wie die Auswahlfelder mit eigener Fläche und Kante ab. */
+.pf-invest-row > label > input { text-align: right; font-variant-numeric: tabular-nums; background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line-strong), 0 1px 2px rgba(0,0,0,.06); }
 .pf-sheet .pf-sheet-sec { margin-top: 22px; }
 .pf-sheet .pf-sheet-sec h3 { font-size: 12px; font-weight: 600; color: var(--text-2); margin: 0 0 6px; }
 .pf-sheet .pf-facts { display: grid; grid-template-columns: auto auto; gap: 7px 16px; margin: 0; }
@@ -142,7 +144,9 @@
 .pf-menu { position: absolute; top: 100%; right: 0; z-index: 30; display: flex; flex-direction: column; gap: 2px; min-width: 180px; margin-top: 6px; padding: 6px; border-radius: 10px; background: var(--surface); box-shadow: 0 0 0 .5px var(--line-strong), 0 12px 32px rgba(0,0,0,.18); }
 .pf-depot-end { display: flex; align-items: center; gap: 8px; }
 .pf-rename { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; padding: 6px 0 2px; }
-.pf-rename input { flex: 1; min-width: 120px; }
+.pf-rename input { flex: 1; min-width: 120px; font: inherit; font-size: 13px; color: var(--text); padding: 5px 11px; border: 0; border-radius: 8px;
+  background: var(--surface); box-shadow: 0 0 0 1px var(--line-strong), 0 1px 2px rgba(0,0,0,.06); }
+.pf-rename input:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--accent); }
 
 .pf-pos tbody tr:not(.pf-sold, .pf-sum) { cursor: pointer; }
 .pf-trade-main .pf-estimated { margin-left: 8px; }

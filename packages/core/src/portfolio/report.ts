@@ -1,6 +1,6 @@
 import { lastMonths, monthsBetween } from '../analytics/months';
 import type { Db } from '../db/database';
-import { holdingAt, openingValue, priceHistory, type PriceAt } from './calc';
+import { holdingAt, isExit, openingValue, priceHistory, type PriceAt } from './calc';
 import { depotsOf, hasInvest, partsOf } from './detail';
 import { listDepots, listSecurities } from './store';
 import type { Security, SecurityData } from './types';
@@ -57,12 +57,13 @@ function dividendsBetween(data: SecurityData, from: string, to: string): number 
   }, 0);
 }
 
-/** Käufe minus Verkäufe eines Monats, ohne Anfangsbestände. */
+/** Käufe minus Verkäufe eines Monats, ohne Anfangsbestände. Ein Übertrag in ein fremdes Depot zählt als Abgang zum Wert. */
 function tradedOf(data: SecurityData, month: string): number {
   return data.trades.reduce((sum, t) => {
     if (t.date.slice(0, 7) !== month) return sum;
     if (t.kind === 'buy') return sum + t.amountCents!;
     if (t.kind === 'sell') return sum - t.amountCents!;
+    if (isExit(t)) return sum - openingValue(data.trades, data.prices, t);
     return sum;
   }, 0);
 }
@@ -170,7 +171,7 @@ export function portfolioReport(db: Db, options: { month: string; through: strin
     if (data.trades[0]!.date.slice(0, 7) > month) return [];
     const h = holdingAt(data.trades, data.prices, month);
     const lastSale = data.trades
-      .filter((t) => t.kind === 'sell' && t.date.slice(0, 7) <= month)
+      .filter((t) => isExit(t) && t.date.slice(0, 7) <= month)
       .map((t) => t.date).sort().at(-1) ?? null;
     return [{
       security: data.security, quantity: h.quantity, price: h.price, valueCents: h.valueCents, investCents: h.investCents,

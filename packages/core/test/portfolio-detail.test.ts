@@ -37,7 +37,7 @@ test('options list every security and whether a trade uses the depot', () => {
   const options = portfolioOptions(db);
   expect(options.securities.map((s) => s.name)).toEqual(['Welt ETF', 'Muster AG', 'Gold']);
   expect(options.depots).toEqual([
-    { id: 1, name: 'Bank A', bankAccountId: null, used: true },
-    { id: 2, name: 'Bank B', bankAccountId: null, used: false },
+    { id: 1, name: 'Bank A', bankAccountId: null, archived: false, used: true },
+    { id: 2, name: 'Bank B', bankAccountId: null, archived: false, used: false },
   ]);
 });

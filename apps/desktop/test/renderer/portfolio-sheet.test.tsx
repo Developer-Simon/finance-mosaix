@@ -336,3 +336,15 @@ describe('Seitenblatt: Wertpapier pflegen', () => {
     expect(document.activeElement).toBe(trigger);
   });
 });
+
+describe('Seitenblatt: Übertrag', () => {
+  test('Übertrag zeigt Quelle und Ziel ohne Knopf zum Verknüpfen', async () => {
+    setup(detailOf([
+      trade({ id: 1, kind: 'open', date: '2026-01-01', amountCents: null }),
+      trade({ id: 5, kind: 'transfer', date: '2026-02-20', quantity: 100_000_000, amountCents: null, depotId: 2, toDepotId: 3 }),
+    ]));
+    await userEvent.click(await screen.findByRole('button', { name: /Übertrag/ }));
+    expect(screen.getByText(/Trade Republic → Depot 3/)).toBeTruthy();
+    expect(screen.queryByText('Buchung verknüpfen')).toBeNull();
+  });
+});

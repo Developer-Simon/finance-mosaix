@@ -363,6 +363,7 @@ describe('Schnelle Eingabe auf der Seite', () => {
     const props: PortfolioScreenProps = {
       api: portfolio as unknown as PortfolioApi,
       ledger: ledger as unknown as LedgerApi,
+      balances: { bankAccounts: vi.fn(async () => []) } as unknown as PortfolioScreenProps['balances'],
       month: '2026-03',
       setMonth: vi.fn(),
       registerActions: vi.fn(),

@@ -67,6 +67,8 @@ export function ImportHub({ api, ledger, bookId, onNavigate, anonymizeBridge }: 
         <StatementImport
           api={statementsApi}
           ledger={ledger}
+          portfolio={api.portfolio(bookId)}
+          balances={api.balances(bookId)}
           onNavigate={onNavigate}
           initialFiles={mode.files}
           onLeave={leave}

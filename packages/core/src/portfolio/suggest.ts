@@ -11,7 +11,7 @@ const DAYS = 5;
 /** Buchungen, die zu einem Vorgang passen: gleicher Betrag, höchstens 5 Tage Abstand, noch nicht verknüpft. */
 export function suggestTradeBookings(db: Db, tradeId: number): TradeLinkCandidate[] {
   const trade = getTrade(db, tradeId);
-  if (trade.transactionId !== null || trade.amountCents === null || trade.kind === 'open' || trade.kind === 'split') return [];
+  if (trade.transactionId !== null || trade.amountCents === null || ['open', 'split', 'transfer'].includes(trade.kind)) return [];
   const cents = trade.kind === 'buy' ? -trade.amountCents : trade.amountCents;
   return db.prepare(
     `SELECT t.id AS transactionId, t.date, t.text, t.account_id AS accountId, SUM(l.amount_cents) AS cents

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { holdingAt, openingValue, priceAt, priceHistory, unitPrice, valueOf, type MonthPrice } from '../src/portfolio';
+import { holdingAt, lotsOn, openingValue, priceAt, priceHistory, shortfalls, unitPrice, valueOf, type MonthPrice, type TradeInput } from '../src/portfolio';
 import { numbered, S, split, trade } from './portfolio-helpers';
 
 const at = (month: string, euro: number): MonthPrice =>
@@ -84,6 +84,34 @@ test('the price history speaks in shares of its last month', () => {
   expect(priceHistory(list, [at('2026-02', 100), at('2026-03', 11)], '2025-06', '2026-03')).toEqual([
     { month: '2026-01', micro: 9_000_000 }, { month: '2026-02', micro: 10_000_000 }, { month: '2026-03', micro: 11_000_000 },
   ]);
+});
+
+const moved = (to: number | null, more: TradeInput[] = []) => numbered(
+  trade('buy', '2026-01-01', 5, 100_00, { depotId: 1 }), trade('buy', '2026-01-02', 5, 200_00, { depotId: 1 }),
+  trade('transfer', '2026-02-01', 7, null, { depotId: 1, toDepotId: to }), ...more);
+
+test('a transfer moves the oldest lots with their invest and order', () => {
+  expect(holdingAt(moved(2), [], '2026-02')).toMatchObject({ quantity: 10 * S, investCents: 300_00, soldInvestCents: 0, realisedCents: 0 });
+  const h = holdingAt(moved(2, [trade('sell', '2026-03-01', 6, 200_00, { depotId: 2 })]), [], '2026-03');
+  expect(h.soldInvestCents).toBe(140_00);
+  expect(h.lots).toEqual([{ depotId: 1, quantity: 3 * S, costCents: 120_00 }, { depotId: 2, quantity: 1 * S, costCents: 40_00 }]);
+});
+test('a transfer to a foreign depot removes lots without a gain', () => {
+  expect(holdingAt(moved(null), [], '2026-02')).toMatchObject({ quantity: 3 * S, investCents: 120_00, soldInvestCents: 0, realisedCents: 0 });
+});
+test('on one day: buy, transfer, sell', () => {
+  const list = numbered(trade('sell', '2026-01-05', 1, 12_00, { depotId: 2 }), trade('transfer', '2026-01-05', 1, null, { depotId: 1, toDepotId: 2 }),
+    trade('buy', '2026-01-05', 1, 10_00, { depotId: 1 }));
+  expect(holdingAt(list, [], '2026-01').realisedCents).toBe(2_00);
+});
+test('shortfalls names every uncovered trade and does not throw', () => {
+  const list = numbered(trade('buy', '2026-01-01', 5, 100_00, { depotId: 1 }), trade('sell', '2026-01-02', 7, 1, { depotId: 1 }),
+    trade('transfer', '2026-01-03', 1, null, { depotId: 1, toDepotId: 2 }));
+  expect(shortfalls(list)).toEqual([{ tradeId: 2, missing: 2 * S }, { tradeId: 3, missing: 1 * S }]);
+  expect(shortfalls(list.slice(0, 1))).toEqual([]);
+});
+test('lotsOn stops at the day', () => {
+  expect(lotsOn(moved(2), '2026-01-01')).toEqual([{ depotId: 1, quantity: 5 * S, costCents: 100_00 }]);
 });
 
 test('a free credit as the first purchase is not taken as a price of zero', () => {

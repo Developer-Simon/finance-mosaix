@@ -91,6 +91,24 @@ test('rows follow sortOrder, sold rows come last, the code falls back from excel
   ]);
 });
 
+test('a transfer out of the book is a sale row at its value, a transfer to an own depot changes nothing', () => {
+  const sold = data(
+    sec(1),
+    numbered(trade('open', '2026-01-01', 10, null, { depotId: 1 }), trade('transfer', '2026-02-05', 10, null, { depotId: 1, toDepotId: null })),
+    [px('2026-01', 30), px('2026-02', 30)],
+  );
+  expect(portfolioTable([sold], '2026-02')?.rows).toEqual([
+    { name: 'Wert 1', code: null, quantity: 10 * S, previousMicro: 30_000_000, micro: 30_000_000, carried: false, sold: true },
+  ]);
+  const plain = data(sec(1), numbered(trade('open', '2026-01-01', 10, null, { depotId: 1 })), [px('2026-01', 30), px('2026-02', 30)]);
+  const moved = data(
+    sec(1),
+    numbered(trade('open', '2026-01-01', 10, null, { depotId: 1 }), trade('transfer', '2026-02-05', 4, null, { depotId: 1, toDepotId: 2 })),
+    [px('2026-01', 30), px('2026-02', 30)],
+  );
+  expect(portfolioTable([moved], '2026-02')).toEqual(portfolioTable([plain], '2026-02'));
+});
+
 // ---- Export: Depotblock in der Mappe ----
 
 const freshDb = (seed = true): Db => {

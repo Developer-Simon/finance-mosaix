@@ -193,12 +193,6 @@
   gap: 8px;
 }
 
-.statement-commit {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
 @container (max-width: 640px) {
   .statement-review-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -207,7 +201,7 @@
 
 /* ── Dialoge der Kontoauszüge: Karten, feine Trennlinien, ruhige Bewegung ─────────── */
 
-.statement-accounts-step, .statement-review, .statement-commit {
+.statement-accounts-step, .statement-review {
   transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out);
   @starting-style { opacity: 0; transform: translateY(6px); }
 }
@@ -256,9 +250,6 @@
 @media (hover: hover) and (pointer: fine) { .category-trigger:hover { background: var(--accent-soft); } }
 .float.category-pop { padding: 0; background: none; border: 0; box-shadow: none; backdrop-filter: none; z-index: 60; }
 
-/* Übernehmen */
-.statement-commit .commit-tiles { margin: 4px 0; }
-
 /* Karten der Einlagebestätigungen (ConfirmationReview.tsx). */
 .confirmation-review { display: flex; flex-direction: column; gap: 12px; }
 .confirmation-title { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
@@ -287,7 +278,7 @@
 .confirmation-deviations { margin: 0; padding-left: 18px; font-size: 13px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .statement-accounts-step, .statement-review, .statement-commit { transition: opacity 160ms ease; @starting-style { opacity: 0; transform: none; } }
+  .statement-accounts-step, .statement-review { transition: opacity 160ms ease; @starting-style { opacity: 0; transform: none; } }
   .category-trigger:active { transform: none; }
 }
 
@@ -334,12 +325,13 @@
 
 /* Vorgang und Verwendungszweck: vollständig lesbar und markierbar */
 .statement-row-details { margin: 0; font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; user-select: text; }
+.statement-row-link { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-2); }
 
 /* Zusammenrechnen: Auswahl, Gruppe und Leiste */
 /* Die Kopfzeile bis zum Betrag gehört zum Kästchen; die Fläche reicht bis an den Zeilenrand. */
 .row-select { display: flex; flex: 1 1 auto; align-items: center; gap: 10px; min-width: 0; margin: -10px 0 -6px -14px; padding: 10px 0 6px 14px; }
 /* Mit der Tastatur erreichte Felder bleiben über dem Sockel sichtbar. */
-.statement-review-rows :is(input, button) { scroll-margin-block: 24px 140px; }
+.statement-review-rows :is(input, button), .document-review :is(input, button) { scroll-margin-block: 24px 140px; }
 .statement-row:has(.row-select > :checked) { background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .statement-group { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px 14px; background: var(--accent-soft); }
 .statement-group:focus { outline: none; }

@@ -86,6 +86,44 @@ test('cash figures do not change', () => {
   expect(balanceReport(db, '2026-03')).toEqual(before);
 });
 
+test('a transfer out of the book is an outflow at its value, a transfer to an own depot is no flow', () => {
+  history.apply([
+    { type: 'saveDepot', depotId: 1, name: 'Bank A', bankAccountId: null },
+    security(1, 'Welt ETF'),
+    ...saves(db, trade('open', '2026-01-01', 10, 300_00, { depotId: 1 }), trade('transfer', '2026-02-05', 7, null, { depotId: 1, toDepotId: null })),
+    price(1, '2026-01', 30), price(1, '2026-02', 30),
+  ]);
+  const { months } = portfolioReport(db, { month: '2026-02', through: '2026-02' });
+  expect(months.map((m) => [m.flowCents, m.priceChangeCents])).toEqual([[300_00, null], [-210_00, 0]]);
+});
+
+test('a transfer to an own depot moves the invest between depots without flow', () => {
+  history.apply([
+    { type: 'saveDepot', depotId: 1, name: 'Bank A', bankAccountId: null },
+    { type: 'saveDepot', depotId: 2, name: 'Bank B', bankAccountId: null },
+    security(1, 'Welt ETF'),
+    ...saves(db, trade('open', '2026-01-01', 10, 300_00, { depotId: 1 }), trade('transfer', '2026-02-05', 7, null, { depotId: 1, toDepotId: 2 })),
+    price(1, '2026-01', 30), price(1, '2026-02', 30),
+  ]);
+  const report = portfolioReport(db, { month: '2026-02', through: '2026-02' });
+  expect(report.months.at(-1)).toMatchObject({ flowCents: 0, investCents: 300_00 });
+  expect(report.positions[0]!.depots).toEqual([
+    { depotId: 1, name: 'Bank A', quantity: 3 * S, investCents: 90_00 },
+    { depotId: 2, name: 'Bank B', quantity: 7 * S, investCents: 210_00 },
+  ]);
+});
+
+test('a full transfer to a foreign depot counts as the last sale', () => {
+  history.apply([
+    { type: 'saveDepot', depotId: 1, name: 'Bank A', bankAccountId: null },
+    security(1, 'Welt ETF'),
+    ...saves(db, trade('open', '2026-01-01', 10, 300_00, { depotId: 1 }), trade('transfer', '2026-02-05', 10, null, { depotId: 1, toDepotId: null })),
+    price(1, '2026-01', 30), price(1, '2026-02', 30),
+  ]);
+  const report = portfolioReport(db, { month: '2026-02', through: '2026-02' });
+  expect(report.positions[0]).toMatchObject({ quantity: 0, lastSale: '2026-02-05' });
+});
+
 test('values match the report month by month', () => {
   history.apply([
     security(1, 'Welt ETF'), security(2, 'Muster AG'),

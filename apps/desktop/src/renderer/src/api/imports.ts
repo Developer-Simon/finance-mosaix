@@ -89,7 +89,7 @@ export interface ImportSession {
   /** Vorhandene Wertpapiere für die Auswahl. */
   securityOptions: { id: number; name: string }[];
   /** Vorhandene Depots für die Auswahl. */
-  depotOptions: { id: number; name: string }[];
+  depotOptions: { id: number; name: string; archived?: boolean }[];
 }
 
 export interface PreviewBody {

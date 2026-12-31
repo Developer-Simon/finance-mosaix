@@ -1,0 +1,28 @@
+              Scalable Capital Bank GmbH • Beispielallee 1, 12345 Musterstadt
+              Erika   Beispiel
+              Musterweg 11
+              12345 Musterstadt                                                         Datum     24.09.2025
+              Musterland                                                                Seite         1 / 2
+              Dividende
+              Für 01.07.2024 - 30.06.2025
+              Zugehöriges Wertpapier   Muster AG
+              ISIN                DE000MSTR014
+              Berechtigte Anzahl   100
+              Ex Tag              22.09.2025
+              Verrechnungskonto   DE83120345670000086420 (BEISPIELBIC)
+              Buchung   Wertstellung   Typ                                      Betrag / Stk.   Anzahl   Gesamt
+              24.09.2025   25.09.2025   Gutschrift                              0,50 EUR   100   50,00 EUR
+                                                                                       Steuern   -13,19 EUR
+                                                                                     Nettobetrag   36,81 EUR
+              Bitte prüfen Sie die Angaben auf ihre Richtigkeit.
+              Steuerliche Aufteilung der Erträge
+              Gewinn und Verlust                                                                 50,00 EUR
+                                                                                   Zu versteuern   50,00 EUR
+              Dieser Beleg ist ein erfundenes Beispiel ohne echte Daten.
+              Scalable Capital Bank GmbH   HRB 123456   Geschäftsführung: Max Muster
+              12345 Musterstadt   USt.-Id. Nr.: DE000000000                                           1 / 2
+              Dividende
+              Kapitalertragsteuer                                                                12,50 EUR
+              Dieser Beleg ist ein erfundenes Beispiel ohne echte Daten.
+              Scalable Capital Bank GmbH   HRB 123456   Geschäftsführung: Max Muster
+              12345 Musterstadt   USt.-Id. Nr.: DE000000000                                           2 / 2

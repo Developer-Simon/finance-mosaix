@@ -1,7 +1,8 @@
 import type { FastifyPluginAsync } from 'fastify';
 import {
+  createDepot,
   createTrade, enterPrice, fillInvest, mergeSecurities, missingPriceCount, portfolioOptions, portfolioReport, removeDepot, removeSecurity, removeTrade,
-  renameDepot, searchTradeBookings, securityDetail, setTradeLink, suggestTradeBookings, updateSecurity, updateTrade,
+  searchTradeBookings, securityDetail, setTradeLink, suggestTradeBookings, updateDepot, updateSecurity, updateTrade,
   type BookRegistry, type TradeEntry, type TradeFields,
 } from '@mosaix/core';
 import type { BookSessions } from '../sessions';
@@ -21,7 +22,7 @@ const idSchema = { type: 'integer' } as const;
 const nullableId = { type: ['integer', 'null'] } as const;
 const name = { type: 'string', minLength: 1, maxLength: 60 } as const;
 const nullableText = { type: ['string', 'null'], maxLength: 200 } as const;
-const TRADE_KINDS = ['open', 'buy', 'sell', 'dividend', 'split'] as const;
+const TRADE_KINDS = ['open', 'buy', 'sell', 'dividend', 'split', 'transfer'] as const;
 
 const bookParams = {
   type: 'object',
@@ -138,8 +139,10 @@ const securityRef = {
   ],
 } as const;
 
+/** Zieldepot eines Übertrags: vorhandenes oder neues wie bei depot, null für ein fremdes Depot. Fehlt das Feld, bleibt das bisherige. */
 const tradeFieldProperties = {
   depot: depotRef,
+  toDepot: depotRef,
   date: ISO_DATE,
   quantity: idSchema,
   amountCents: nullableId,
@@ -152,7 +155,8 @@ const tradeFieldProperties = {
     ],
   },
 } as const;
-const tradeFieldNames = Object.keys(tradeFieldProperties);
+// toDepot ist optional: bei allen Arten außer dem Übertrag fehlt es.
+const tradeFieldNames = Object.keys(tradeFieldProperties).filter((key) => key !== 'toDepot');
 
 const tradeFieldsBody = {
   type: 'object',
@@ -179,11 +183,20 @@ const linkBody = {
   properties: { transactionId: nullableId, align: { type: 'boolean' } },
 } as const;
 
+const depotBankAccount = { anyOf: [{ type: 'null' }, { type: 'integer', minimum: 1 }] } as const;
+
 const depotBody = {
+  type: 'object',
+  minProperties: 1,
+  additionalProperties: false,
+  properties: { name, bankAccountId: depotBankAccount, archived: { type: 'boolean' } },
+} as const;
+
+const depotCreateBody = {
   type: 'object',
   required: ['name'],
   additionalProperties: false,
-  properties: { name },
+  properties: { name, bankAccountId: depotBankAccount },
 } as const;
 
 type BookParams = { Params: { id: string } };
@@ -497,14 +510,36 @@ export const portfolioRoutes: FastifyPluginAsync<PortfolioRoutesOptions> = async
     },
   );
 
-  app.put<{ Params: { id: string; depotId: number }; Body: { name: string } }>(
+  app.post<{ Params: { id: string }; Body: { name: string; bankAccountId?: number | null } }>(
+    '/api/books/:id/portfolio/depots',
+    {
+      schema: {
+        params: bookParams,
+        body: depotCreateBody,
+        operationId: 'createDepot',
+        summary: 'Legt ein leeres Depot an.',
+        tags: ['portfolio'],
+        response: {
+          200: { description: 'Der Historienzustand', $ref: 'HistoryState#' },
+          ...errors(400, 401, 403, 404, 409),
+        },
+      },
+    },
+    async (request) => {
+      const { id } = request.params;
+      createDepot(db(id), sessions.history(id), { name: request.body.name, bankAccountId: request.body.bankAccountId ?? null });
+      return withHistory(id);
+    },
+  );
+
+  app.put<{ Params: { id: string; depotId: number }; Body: { name?: string; bankAccountId?: number | null; archived?: boolean } }>(
     '/api/books/:id/portfolio/depots/:depotId',
     {
       schema: {
         params: depotParams,
         body: depotBody,
-        operationId: 'renameDepot',
-        summary: 'Benennt ein Depot um.',
+        operationId: 'updateDepot',
+        summary: 'Ändert Name, Verrechnungskonto oder Archivstand eines Depots.',
         tags: ['portfolio'],
         response: {
           200: { description: 'Der Historienzustand', $ref: 'HistoryState#' },
@@ -514,7 +549,7 @@ export const portfolioRoutes: FastifyPluginAsync<PortfolioRoutesOptions> = async
     },
     async (request) => {
       const { id, depotId } = request.params;
-      renameDepot(db(id), sessions.history(id), depotId, request.body.name);
+      updateDepot(db(id), sessions.history(id), depotId, request.body);
       return withHistory(id);
     },
   );

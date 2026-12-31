@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
+import { DOCUMENT_PARSERS } from '../src/documents/parsers/index.ts';
 import { PARSERS } from '../src/statements/parsers/index.ts';
 import { textOf } from '../src/statements/parsers/text.ts';
 import { checkBalances, readStatement } from '../src/statements/read.ts';
@@ -143,7 +144,7 @@ describe('comdirect: Lesen', () => {
       const files = fs.readdirSync(path.join(FIXTURES, dir)).filter((f) => f.endsWith('.items.json'));
       expect(files.length).toBeGreaterThan(0);
       for (const file of files) {
-        const claimed = PARSERS.filter((p) => p.detect(fixtureLines(dir, file)));
+        const claimed = [...PARSERS, ...DOCUMENT_PARSERS].filter((p) => p.detect(fixtureLines(dir, file)));
         expect(claimed.length, `${dir}/${file}`).toBe(1);
       }
     }

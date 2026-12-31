@@ -121,3 +121,31 @@ test('ein Kauf über 0 € öffnet als Gutschrift', () => {
   expect(formOfTrade(trade({ amountCents: 0, feeCents: 0, priceMicro: null })).free).toBe(true);
   expect(formOfTrade(trade()).free).toBe(false);
 });
+
+describe('Form: Übertrag', () => {
+  const transferForm = (patch: Partial<TradeForm> = {}): TradeForm =>
+    ({ ...emptyTrade(options), kind: 'transfer', depotId: 1, toDepotId: 2, quantity: '2', ...patch });
+
+  test('ohne Quelldepot, ohne Ziel oder mit gleichem Depot gibt es keinen Vorgang', () => {
+    expect(parseTrade(transferForm({ depotId: null }), today)).toBeNull();
+    expect(parseTrade(transferForm({ toDepotId: null }), today)).toBeNull();
+    expect(parseTrade(transferForm({ toDepotId: 1 }), today)).toBeNull();
+  });
+
+  test('ein Übertrag zwischen zwei Depots nennt Quelle und Ziel, ohne Kurs, Gebühr und Betrag', () => {
+    expect(parseTrade(transferForm(), today)).toEqual({
+      kind: 'transfer', security: { id: 1 }, depot: { id: 1 }, toDepot: { id: 2 }, date: today,
+      quantity: 200_000_000, amountCents: null, feeCents: 0, priceMicro: null, split: null,
+    });
+  });
+
+  test('„fremdes Depot“ ergibt toDepot null', () => {
+    expect(parseTrade(transferForm({ toDepotId: 'foreign' }), today)).toMatchObject({ kind: 'transfer', toDepot: null });
+  });
+
+  test('ein Übertrag öffnet mit seinem Zieldepot', () => {
+    expect(formOfTrade(trade({ kind: 'transfer', toDepotId: 3 })).toDepotId).toBe(3);
+    expect(formOfTrade(trade({ kind: 'transfer', toDepotId: null })).toDepotId).toBe('foreign');
+    expect(formOfTrade(trade()).toDepotId).toBeNull();
+  });
+});

@@ -389,7 +389,7 @@ describe('statement groups and the account step', () => {
       accounts: [{ iban: 'DE11', name: 'Tagesgeld', from: '2026-03-01', to: '2026-03-31', lines: 2 }],
       rejection: null,
       draft: null,
-      confirmation: null,
+      confirmation: null, document: null,
     };
     const rows = plan([row('a'), row('b', { text: 'Kiosk', cents: -750 })]);
     const api = {
@@ -398,6 +398,7 @@ describe('statement groups and the account step', () => {
       removeFile: vi.fn(async () => {}),
       accounts: vi.fn(async () => [SAVINGS]),
       preview: vi.fn(async () => rows),
+      documentPlan: vi.fn(async () => ({ securities: [], depots: [], entries: [], known: 0, holdings: [], interest: [], rowLinks: [], open: [], counts: { trades: 0, prices: 0, rates: 0 } })),
       group: vi.fn(async () => ({ block: null, candidates: [] })),
       commit: vi.fn(async (_id: string, _body: unknown) => ({ created: 1, linked: 0, skipped: 0, pairs: 0, balances: 0, conflicts: 0, needsSplit: false, month: '2026-03', backupFile: 'b.db', canUndo: true, canRedo: false })),
       discard: vi.fn(async () => {}),
@@ -425,7 +426,7 @@ describe('statement groups and the account step', () => {
     expect(groupEl()).toBeNull();
 
     await user.click(screen.getByRole('button', { name: t('import.next') }));
-    await user.click(await screen.findByRole('button', { name: t('statements.commit.go') }));
+    await user.click(await screen.findByRole('button', { name: / übernehmen$/ }));
     expect(api.commit).toHaveBeenCalledTimes(1);
     expect(api.commit.mock.calls[0]![1]).not.toHaveProperty('groups');
   });

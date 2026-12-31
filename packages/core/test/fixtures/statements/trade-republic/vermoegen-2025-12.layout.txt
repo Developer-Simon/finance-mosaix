@@ -1,0 +1,53 @@
+               TRADE REPUBLIC BANK GMBH BEISPIELALLEE 1-3   12345 MUSTERSTADT
+               Erika Beispiel                                                 DATUM              31.12.2025
+               Musterweg 11                                                   DEPOT              1234567890
+               12345 Musterstadt
+               VERMÖGENSÜBERSICHT
+               zum 31.12.2025
+               PORTFOLIO                                                                   KURSWERT IN EUR
+               Wertpapiere                                                                          295,00
+               Private Markets                                                                      105,00
+               Crypto Wallet                                                                        800,00
+               Cash                                                                                 100,00
+               GESAMT                                                                         1.300,00 EUR
+               WERTPAPIERE
+               Übersicht über die Wertpapiere in Ihrem Depot 1234567890 zum 31.12.2025.
+               STK. / NOMINALE   WERTPAPIERBEZEICHNUNG                   KURS PRO STÜCK      KURSWERT IN EUR
+               1,5 Stk.     Beispiel ETF                                 130,00                     195,00
+                            ISIN: IE00BSPL0011                           30.12.2025
+                            Wertpapierrechnung in Musterland
+                            Lagerland: Musterland
+               Trade Republic Bank GmbH   www.beispiel.example   Sitz der Gesellschaft: Musterstadt   Geschäftsführer
+               Beispielallee 1-3                           AG Musterstadt HRB 123456 B   Max Muster
+               12345 Musterstadt                           USt-ID DE000000000        Mia Muster
+               Erstellt am 2026-01-02 09:35:46 Europe/Berlin                                     Seite 1 von 3
+               TRADE REPUBLIC BANK GMBH BEISPIELALLEE 1-3 12345 MUSTERSTADT
+               2 Stk.       Muster AG                                    50,00                      100,00
+                            Inhaber-Aktien o.N.                          30.12.2025
+                            ISIN: DE000MSTR014
+                            ANZAHL POSITIONEN: 2                                                295,00 EUR
+               PRIVATE MARKETS
+               Übersicht über die Wertpapiere in Ihrem Depot 1234567890 zum 31.12.2025.
+               STK. / NOMINALE   WERTPAPIERBEZEICHNUNG                   KURS PRO STÜCK      KURSWERT IN EUR
+               10 Stk.      Beispiel Beteiligung                         10,50                      105,00
+                            ISIN: LU00BETG0012                           05.12.2025
+                            ANZAHL POSITIONEN: 1                                                105,00 EUR
+               CRYPTO WALLET
+               Übersicht über die Wertpapiere in Ihrem Depot 1234567890 zum 31.12.2025.
+               STK. / NOMINALE   WERTPAPIERBEZEICHNUNG                   KURS PRO STÜCK      KURSWERT IN EUR
+               0,01 Stk.    Bitcoin                                      80.000,00                  800,00
+                            BTC                                          31.12.2025
+                            ANZAHL POSITIONEN: 1                                                800,00 EUR
+               CASH
+               Übersicht über das Cash in Ihrem Konto zum 31.12.2025.
+               PRODUKT                                                                              SALDO
+               Cashkonto                                                                        100,00 EUR
+               Trade Republic Bank GmbH   www.beispiel.example   Sitz der Gesellschaft: Musterstadt   Geschäftsführer
+               Beispielallee 1-3                           AG Musterstadt HRB 123456 B   Max Muster
+               12345 Musterstadt                           USt-ID DE000000000        Mia Muster
+               Erstellt am 2026-01-02 09:35:46 Europe/Berlin                                     Seite 2 von 3
+               TRADE REPUBLIC BANK GMBH BEISPIELALLEE 1-3 12345 MUSTERSTADT
+               Trade Republic Bank GmbH   www.beispiel.example   Sitz der Gesellschaft: Musterstadt   Geschäftsführer
+               Beispielallee 1-3                           AG Musterstadt HRB 123456 B   Max Muster
+               12345 Musterstadt                           USt-ID DE000000000        Mia Muster
+               Erstellt am 2026-01-02 09:35:46 Europe/Berlin                                     Seite 3 von 3

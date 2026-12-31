@@ -62,7 +62,7 @@ node scripts/pdf-anonymize/synthetic/make-fixtures.ts [--out <ordner>] [--name "
 - `--out`: Ausgabeordner, Standard `packages/core/test/fixtures/statements`. Der Ordner muss nicht git-ignoriert sein, die Fixtures werden committet.
 - `--name`: prüft die erzeugten Seiten mit dem Leak-Check auf diesen Namen (kann mehrfach angegeben werden). Bei einem Fund Exit-Code `2` und es wird nichts geschrieben.
 - Pro Fixture entstehen `<pfad>.pdf`, `<pfad>.items.json` und `<pfad>.layout.txt`. Der Lauf ist deterministisch: zweimal ausgeführt ändert sich kein Byte.
-- Insgesamt 18 Fixtures: comdirect März (`ok`, `truncated`, `balance-error`), comdirect April und Mai (`ok`), Trade Republic und Scalable je drei Varianten pro Dokumenttyp, Raisin Einlagebestätigungen (`einlage-60-ok`, `einlage-60-truncated`, `einlage-60-term-mismatch`, `einlage-12-ok`).
+- Insgesamt 40 Fixtures: comdirect März (`ok`, `truncated`, `balance-error`), comdirect April und Mai (`ok`), Trade Republic und Scalable je drei Varianten pro Dokumenttyp, Raisin Einlagebestätigungen (`einlage-60-ok`, `einlage-60-truncated`, `einlage-60-term-mismatch`, `einlage-12-ok`), dazu 22 Broker-Belege: Trade Republic (Abrechnungen, altes Layout, Depotauszug, Vermögensübersicht, Zinsabrechnung), Scalable und Baader (Abrechnungen, Dividende, Eingang, Storno, Fusion, Ausgang, Depotauszug).
 
 Varianten:
 

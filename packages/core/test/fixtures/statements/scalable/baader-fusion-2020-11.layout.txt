@@ -1,0 +1,35 @@
+             Baader Bank AG                                                        Scalable Capital GmbH
+                                                                                   Seite 1/2
+                                                                                   Musterstadt
+                                                                                   25.11.2020
+             Erika Beispiel
+                                                                                   Kunden-Nr.: 1234567
+                                                                                   Depot-Nr.: 3456789012
+             12345 Musterstadt
+                                                                                   Rechnungs-Nr.: 7654321
+                                                                                   Referenz-Nr.: 900003
+             Kapitalmaßnahme
+             Fusion / Zusammenlegung
+             Ausbuchung aus Depot 3456789012 per 20.11.2020
+             Nominale                   ISIN: LU00ALTE0018     WKN: ALTE00
+             STK 100                    Alt Fonds
+                                        Actions au Porteur o.N.
+             Einbuchung in Depot 3456789012 per 20.11.2020
+             Nominale                   ISIN: LU00NEUE0019     WKN: NEUE00
+             STK 100                    Neu Fonds
+                                        Actions au Porteur o.N.
+             Verhältnis:                1 : 1
+             Devisenkurs:               EUR/USD   1,2000000
+             Kapitalertragsteuer                                                    EUR             40,00 -
+             Solidaritätszuschlag                                                   EUR              2,20 -
+             Zu Lasten Konto 1122334455                        Valuta: 24.11.2020 EUR                 42,20
+             Vermittelt und verwaltet für Rechnung der Baader Bank Aktiengesellschaft
+             T 01234 56 789* • post@beispiel.example                                                  KAPITAL-000.002
+             Fusion / Zusammenlegung
+             Fortsetzung:   Seite 2/2
+             Verrechnungstopf                                            EUR       1.500,00 -   EUR          0,00
+             Kapitalertragsteuer 25 %                                               EUR             40,00 -
+             Ausbuchung
+             Stück         100     Alt Fonds
+             Vermittelt und verwaltet für Rechnung der Baader Bank Aktiengesellschaft
+             T 01234 56 789* • post@beispiel.example                                                  KAPITAL-000.002

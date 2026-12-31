@@ -1,0 +1,16 @@
+              Scalable Capital Bank GmbH • Beispielallee 1, 12345 Musterstadt
+              Erika   Beispiel
+              Musterweg 11
+              12345 Musterstadt                                                         Datum     08.12.2021
+              Musterland                                                                Seite         1 / 1
+              Wertpapiereingang
+              in Depot 2345678901
+              Stückzahl   Wertpapier                    Verwahrung                  Buchung      Wertstellung
+                                                        Lagerland
+              140.125    Beispiel ETF                   Wertpapierrechnung        06.12.2021      09.12.2021
+                         IE00BSPL0011                   Musterland
+              25.0       Muster AG                      Wertpapierrechnung        06.12.2021      09.12.2021
+                         DE000MSTR014                   Musterland
+              Dieser Beleg ist ein erfundenes Beispiel ohne echte Daten.
+              Scalable Capital Bank GmbH   HRB 123456   Geschäftsführung: Max Muster
+              12345 Musterstadt   USt.-Id. Nr.: DE000000000                                           1 / 1

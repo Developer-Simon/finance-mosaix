@@ -4,7 +4,7 @@ import { Icon } from '../shell/icons';
 import { SelectMenu, type MenuChoice } from '../ui/SelectMenu';
 
 /** Vorhandenes Wertpapier oder Depot für die Auswahl. */
-export interface PositionOption { id: number; name: string }
+export interface PositionOption { id: number; name: string; archived?: boolean }
 
 /** Gewähltes Ziel einer Excel-Position oder, ohne Wahl, der Vorschlag der Sitzung. */
 export function positionTargetOf(proposal: PositionProposal, chosen: Record<string, PositionTarget>): PositionTarget {
@@ -97,9 +97,11 @@ export function PositionTargets({ proposals, chosen, securities, depots, onPick 
     { value: 'new', label: t('import.target.create'), icon: 'plus' },
     { value: 'skip', label: t('import.target.skip'), icon: 'ban' },
   ];
-  const depotChoices: MenuChoice<string>[] = [
+  // Archivierte Depots stehen nur bei der Zeile, die sie schon nutzt.
+  const depotChoices = (selected: string): MenuChoice<string>[] => [
     { value: 'none', label: t('import.position.noDepot'), icon: 'wallet' },
-    ...depots.map((d) => ({ value: `dep:${d.id}`, label: d.name, icon: 'wallet' as const })),
+    ...depots.filter((d) => !d.archived || selected === `dep:${d.id}`)
+      .map((d) => ({ value: `dep:${d.id}`, label: d.name, icon: 'wallet' as const })),
     { value: 'new', label: t('import.position.newDepot'), icon: 'plus' },
   ];
   return (
@@ -146,7 +148,7 @@ export function PositionTargets({ proposals, chosen, securities, depots, onPick 
                         label={t('import.positions')}
                         hideLabel
                         value={depotValueOf(create.depot)}
-                        choices={depotChoices}
+                        choices={depotChoices(depotValueOf(create.depot))}
                         onChange={(next) => {
                           const depot: DepotChoice = next === 'none' ? null
                             : next === 'new' ? 'new:'

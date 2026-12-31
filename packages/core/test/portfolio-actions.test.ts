@@ -4,7 +4,7 @@ import type { Db } from '../src/db/database';
 import { InvalidAmountError, InvalidTradeError, OversoldError, BookingLinkedError } from '../src/errors';
 import type { LedgerHistory } from '../src/ledger/history';
 import {
-  createTrade, enterPrice, fillInvest, getSecurity, getTrade, listDepots, listSecurities, removeTrade, renameDepot,
+  createTrade, enterPrice, fillInvest, getSecurity, getTrade, listDepots, listSecurities, removeTrade, createDepot, removeDepot, updateDepot,
   searchTradeBookings, setTradeLink, updateSecurity, updateTrade,
 } from '../src/portfolio';
 import { saves, S, security, setup, split, trade } from './portfolio-helpers';
@@ -128,10 +128,53 @@ test('no action touches bookings or balances', () => {
   setTradeLink(db, history, id, b);
   enterPrice(db, history, 1, '2026-06', '=510/10', TODAY);
   updateSecurity(db, history, 1, { name: 'Welt ETF neu', isin: null, symbol: null });
-  renameDepot(db, history, 1, 'Bank B');
+  updateDepot(db, history, 1, { name: 'Bank B' });
   removeTrade(db, history, id);
 
   expect([db.prepare('SELECT * FROM transactions ORDER BY id').all(), db.prepare('SELECT * FROM transaction_lines ORDER BY id').all()]).toEqual(bookingsBefore);
   expect(balanceReport(db, '2026-12')).toEqual(balancesBefore);
   expect(searchTradeBookings(db, 'Wertpapier').map((c) => c.transactionId)).toEqual([b]);
+});
+
+test('a transfer is created and edited with its target depot', () => {
+  history.apply([
+    { type: 'saveDepot', depotId: 1, name: 'Bank A', bankAccountId: null },
+    { type: 'saveDepot', depotId: 2, name: 'Bank B', bankAccountId: null },
+    security(1, 'Welt ETF'),
+    ...saves(db, trade('open', '2026-01-01', 10, 300_00, { depotId: 1 })),
+  ]);
+  const { id } = createTrade(db, history, {
+    ...fields('2026-02-05', 3 * S, null), kind: 'transfer', security: { id: 1 }, depot: { id: 1 }, toDepot: { id: 2 },
+  }, TODAY);
+  expect(getTrade(db, id)).toMatchObject({ kind: 'transfer', depotId: 1, toDepotId: 2, quantity: 3 * S });
+  updateTrade(db, history, id, { ...fields('2026-02-06', 4 * S, null), depot: { id: 1 }, toDepot: null }, TODAY);
+  expect(getTrade(db, id)).toMatchObject({ kind: 'transfer', toDepotId: null, quantity: 4 * S });
+});
+
+test('a transfer into a new depot creates it in the same undo step', () => {
+  history.apply([
+    { type: 'saveDepot', depotId: 1, name: 'Bank A', bankAccountId: null },
+    security(1, 'Welt ETF'),
+    ...saves(db, trade('open', '2026-01-01', 10, 300_00, { depotId: 1 })),
+  ]);
+  const { id } = createTrade(db, history, {
+    ...fields('2026-02-05', 3 * S, null), kind: 'transfer', security: { id: 1 }, depot: { id: 1 }, toDepot: { create: { name: 'Bank B' } },
+  }, TODAY);
+  const target = listDepots(db).find((d) => d.name === 'Bank B')!;
+  expect(getTrade(db, id)).toMatchObject({ depotId: 1, toDepotId: target.id });
+  history.undo();
+  expect(listDepots(db).map((d) => d.name)).toEqual(['Bank A']);
+});
+
+test('a depot is created, archived and restored; undo brings the old state back', () => {
+  const id = createDepot(db, history, { name: 'Bank A', bankAccountId: null });
+  expect(listDepots(db)).toEqual([{ id, name: 'Bank A', bankAccountId: null, archived: false }]);
+  updateDepot(db, history, id, { archived: true });
+  updateDepot(db, history, id, { name: 'Bank B' });
+  expect(listDepots(db)).toEqual([{ id, name: 'Bank B', bankAccountId: null, archived: true }]);
+  history.undo();
+  history.undo();
+  expect(listDepots(db)).toEqual([{ id, name: 'Bank A', bankAccountId: null, archived: false }]);
+  removeDepot(db, history, id);
+  expect(listDepots(db)).toEqual([]);
 });

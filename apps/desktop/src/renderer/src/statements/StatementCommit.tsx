@@ -1,11 +1,22 @@
 import { useState } from 'react';
 import type { AccountChoices, ConfirmationDecisions, StatementCommitResult, StatementPlan } from '@mosaix/core/statements';
-import { errorText, t } from '../i18n';
+import type { DocumentPlan } from '@mosaix/core/documents';
+import { errorText, t, type MessageKey } from '../i18n';
 import { currentMonth } from '../ledger/shortcuts';
 import type { ScreenId } from '../shell/nav';
-import type { StatementsApi } from '../api/statements';
+import type { DocumentCommitBody, StatementsApi } from '../api/statements';
+import { CommitCard, CommitDone, type CommitTile } from '../import/CommitSummary';
 import { effective, toCommitDecisions, type Decisions } from './rowsModel';
 import { toCommitGroups, type DraftGroup } from './groupsModel';
+
+/**
+ * Broker-Belege für die Übernahme. `counts` kommt aus der letzten Planabfrage und ist nur gesetzt, wenn der Import
+ * Belege enthält; ohne Belege (nur Verknüpfungen zu älteren Vorgängen) bleibt es bei `null` und ohne Kacheln.
+ */
+export interface DocumentCommit {
+  body: DocumentCommitBody;
+  counts: DocumentPlan['counts'] | null;
+}
 
 /** Zählt, was beim Übernehmen geschieht: neu, verknüpft, übersprungen, Überträge (je Paar eine), Kontostände. Eine Gruppe zählt als eine Buchung. */
 function summarize(plan: StatementPlan, decisions: Decisions, groups: readonly DraftGroup[]) {
@@ -22,15 +33,19 @@ function summarize(plan: StatementPlan, decisions: Decisions, groups: readonly D
 }
 
 /** Letzter Schritt: Zusammenfassung und Übernahme. Bei Fehler bleiben die Entscheidungen erhalten. */
-export function StatementCommit({ api, importId, plan, decisions, groups, accounts, confirmations, onBack, onNavigate }: {
+export function StatementCommit({ api, importId, fileNames, plan, decisions, groups, accounts, confirmations, documents, onBack, onNavigate }: {
   api: StatementsApi;
   importId: string;
+  /** Namen der angenommenen Dateien. */
+  fileNames: string[];
   plan: StatementPlan;
   decisions: Decisions;
   groups: DraftGroup[];
   accounts: AccountChoices;
   /** Entscheidungen zu den Einlagebestätigungen; fehlt ohne Bestätigungen im Import. */
   confirmations?: ConfirmationDecisions;
+  /** Belege und Verknüpfungen; fehlt ohne Belege und ohne Verknüpfungen. */
+  documents?: DocumentCommit;
   onBack(): void;
   onNavigate(screen: ScreenId, month: string): void;
 }) {
@@ -41,6 +56,8 @@ export function StatementCommit({ api, importId, plan, decisions, groups, accoun
   // Ohne Auszüge zählen nur die Festgelder.
   const onlyDeposits = plan.statements.length === 0;
   const depositCount = confirmations === undefined ? 0 : Object.values(confirmations).filter((d) => d.as !== 'skip').length;
+  // Kacheln nur mit Belegen im Import; die Zahlen stammen aus dem Plan, die Ergebnisse zeigt die Antwort.
+  const docCounts = documents?.counts ?? null;
 
   async function onCommit() {
     setBusy(true);
@@ -51,7 +68,11 @@ export function StatementCommit({ api, importId, plan, decisions, groups, accoun
       // Ohne Gruppen fehlt das Feld „groups“ in der Anfrage, ohne Bestätigungen das Feld „confirmations“.
       const sentGroups = groups.length > 0 ? { groups: toCommitGroups(groups) } : {};
       const sentConfirmations = confirmations === undefined ? {} : { confirmations };
-      setResult(await api.commit(importId, { accounts, decisions: toCommitDecisions(plan, decisions), ...sentGroups, ...sentConfirmations }));
+      // Belege gehen mit ihrer Wahl, auch wenn der Import nur Verknüpfungen hat; ohne beides fehlt das Feld.
+      const sentDocuments = documents === undefined ? {} : { documents: documents.body };
+      setResult(await api.commit(importId, {
+        accounts, decisions: toCommitDecisions(plan, decisions), ...sentGroups, ...sentConfirmations, ...sentDocuments,
+      }));
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -62,60 +83,79 @@ export function StatementCommit({ api, importId, plan, decisions, groups, accoun
   if (result !== null) {
     const needsNote = result.conflicts > 0 || result.needsSplit;
     return (
-      <div className="statement-commit">
-        <p className="import-done">{t('statements.commit.done')}</p>
-        {!onlyDeposits && (
-          <p className="statement-period">
-            {t('statements.commit.new')}: {result.created} · {t('statements.commit.linked')}: {result.linked} · {t('statements.commit.skipped')}: {result.skipped} · {t('statements.commit.transfers')}: {result.pairs}
-          </p>
-        )}
-        {confirmations !== undefined && (
-          <p className="statement-period">{t('statements.commit.deposits')}: {result.deposits}</p>
-        )}
-        {result.conflicts > 0 && <p className="statement-rejection">{t('statements.commit.conflicts', { n: result.conflicts })}</p>}
-        {result.needsSplit && <p className="statement-rejection">{t('statements.commit.needsSplit')}</p>}
-        {(needsNote || confirmations !== undefined) && (
-          <div className="statement-actions">
+      <CommitDone
+        actions={(needsNote || confirmations !== undefined || docCounts !== null) && (
+          <>
             {needsNote && (
               <button type="button" className="btn primary" onClick={() => onNavigate('balances', result.month ?? '')}>
                 {t('statements.commit.toBalances')}
               </button>
             )}
-            {confirmations !== undefined && (
-              <button type="button" className={needsNote ? 'btn' : 'btn primary'} onClick={() => onNavigate('deposits', currentMonth())}>
+            {docCounts !== null && (
+              <button type="button" className={needsNote ? 'btn' : 'btn primary'} onClick={() => onNavigate('portfolio', currentMonth())}>
+                {t('statements.commit.toPortfolio')}
+              </button>
+            )}
+            {(confirmations !== undefined || result.rates > 0) && (
+              <button type="button" className={needsNote || docCounts !== null ? 'btn' : 'btn primary'} onClick={() => onNavigate('deposits', currentMonth())}>
                 {t('statements.commit.toDeposits')}
               </button>
             )}
-          </div>
+          </>
         )}
-      </div>
+      >
+        {!onlyDeposits && (
+          <p className="commit-sub">
+            {t('statements.commit.new')}: {result.created} · {t('statements.commit.linked')}: {result.linked} · {t('statements.commit.skipped')}: {result.skipped} · {t('statements.commit.transfers')}: {result.pairs}
+          </p>
+        )}
+        {confirmations !== undefined && (
+          <p className="commit-sub">{t('statements.commit.deposits')}: {result.deposits}</p>
+        )}
+        {docCounts !== null && (
+          <p className="commit-sub">
+            {t('statements.commit.trades')}: {result.trades} · {t('statements.commit.prices')}: {result.prices} · {t('statements.commit.rates')}: {result.rates}
+          </p>
+        )}
+        {result.conflicts > 0 && <p className="statement-rejection">{t('statements.commit.conflicts', { n: result.conflicts })}</p>}
+        {result.needsSplit && <p className="statement-rejection">{t('statements.commit.needsSplit')}</p>}
+      </CommitDone>
     );
   }
 
+  // Die Grundkacheln der Importart stehen auch mit 0 da, alle übrigen nur, wenn es etwas zu zählen gibt.
+  const tile = (key: string, tone: string, icon: CommitTile['icon'], value: number, label: MessageKey): CommitTile =>
+    ({ key, tone, icon, value, label: t(label) });
+  const extra = (...args: Parameters<typeof tile>): CommitTile[] => (args[3] > 0 ? [tile(...args)] : []);
+  const documentTile = onlyDeposits && docCounts !== null ? (...args: Parameters<typeof tile>) => [tile(...args)] : extra;
+  const tiles: CommitTile[] = [
+    ...(onlyDeposits ? [] : [
+      tile('created', 'added', 'plus', summary.created, 'statements.commit.new'),
+      tile('linked', 'updated', 'edit', summary.linked, 'statements.commit.linked'),
+      tile('skipped', 'ignored', 'ban', summary.skipped, 'statements.commit.skipped'),
+      ...extra('pairs', 'added', 'split', summary.pairs, 'statements.commit.transfers'),
+      ...extra('balances', 'balances', 'bank', summary.balances, 'statements.commit.balances'),
+    ]),
+    ...extra('deposits', 'added', 'ledger', depositCount, 'statements.commit.deposits'),
+    ...(docCounts === null ? [] : [
+      ...documentTile('trades', 'added', 'trend', docCounts.trades, 'statements.commit.trades'),
+      ...documentTile('prices', 'updated', 'chart', docCounts.prices, 'statements.commit.prices'),
+      ...documentTile('rates', 'added', 'coins', docCounts.rates, 'statements.commit.rates'),
+    ]),
+  ];
+  const changes = summary.created + summary.linked + summary.balances + depositCount
+    + (docCounts === null ? 0 : docCounts.trades + docCounts.prices + docCounts.rates);
+  const [first = '', ...rest] = fileNames;
+
   return (
-    <div className="statement-commit">
-      <h3>{t('statements.commit.title')}</h3>
-      <ul className="commit-tiles" aria-label={t('statements.commit.title')}>
-        {!onlyDeposits && (
-          <>
-            <li className="tile added"><strong>{summary.created}</strong><span>{t('statements.commit.new')}</span></li>
-            <li className="tile updated"><strong>{summary.linked}</strong><span>{t('statements.commit.linked')}</span></li>
-            <li className="tile ignored"><strong>{summary.skipped}</strong><span>{t('statements.commit.skipped')}</span></li>
-            <li className="tile added"><strong>{summary.pairs}</strong><span>{t('statements.commit.transfers')}</span></li>
-            <li className="tile balances"><strong>{summary.balances}</strong><span>{t('statements.commit.balances')}</span></li>
-          </>
-        )}
-        {confirmations !== undefined && (
-          <li className="tile added"><strong>{depositCount}</strong><span>{t('statements.commit.deposits')}</span></li>
-        )}
-      </ul>
-      {error && <p className="import-error" role="alert">{error}</p>}
-      <div className="statement-actions">
-        <button type="button" className="btn" disabled={busy} onClick={onBack}>{t('import.back')}</button>
-        <button type="button" className="btn primary commit-go" disabled={busy} onClick={() => void onCommit()}>
-          {busy ? t('statements.commit.loading') : t('statements.commit.go')}
-        </button>
-      </div>
-    </div>
+    <CommitCard
+      source={rest.length === 0 ? first : t('statements.commit.files', { name: first, n: rest.length })}
+      tiles={tiles}
+      changes={changes}
+      busy={busy}
+      error={error}
+      onBack={onBack}
+      onCommit={() => void onCommit()}
+    />
   );
 }

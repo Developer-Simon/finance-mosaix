@@ -81,14 +81,14 @@ function renderReview(over: Partial<Parameters<typeof ReviewStep>[0]> = {}) {
 }
 
 describe('ReviewStep: Abgleich', () => {
-  test('ein Konflikt zeigt „Bitte wählen“, Weiter bleibt gesperrt bis zur Wahl', async () => {
+  test('ein Konflikt zeigt „Auswählen …“, Weiter bleibt gesperrt bis zur Wahl', async () => {
     const user = userEvent.setup();
     const { props, rerender } = renderReview();
 
-    expect(screen.getByText('Bitte wählen')).toBeTruthy();
+    expect(screen.getByText('Auswählen …')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Weiter' }) as HTMLButtonElement).disabled).toBe(true);
 
-    await user.click(screen.getByRole('button', { name: 'Strom: Bitte wählen' }));
+    await user.click(screen.getByRole('button', { name: 'Strom: Auswählen …' }));
     await user.click(screen.getByRole('option', { name: 'Excel übernehmen' }));
     expect(props.onDecide).toHaveBeenCalledWith('2026-06#4', 'take_excel');
 
@@ -156,7 +156,7 @@ describe('ReviewStep: Abgleich', () => {
     expect(screen.getByText('1 Konflikte offen – bitte für jede Zeile wählen')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Weiter' }) as HTMLButtonElement).disabled).toBe(true);
 
-    await user.click(screen.getByRole('button', { name: 'Kasse: Bitte wählen' }));
+    await user.click(screen.getByRole('button', { name: 'Kasse: Auswählen …' }));
     await user.click(screen.getByRole('option', { name: 'App behalten' }));
     expect(props.onDecide).toHaveBeenCalledWith('balance:2026-06#kasse', 'keep_app');
 
@@ -174,7 +174,7 @@ describe('ReviewStep: Abgleich', () => {
     const { props } = renderReview({ diffs: [{ ...diff, rows: [correction] }] });
 
     expect(document.querySelector('.old')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Lohn: Bitte wählen' }));
+    await user.click(screen.getByRole('button', { name: 'Lohn: Auswählen …' }));
     expect(screen.getByRole('option', { name: 'Das ist meine Korrektur' })).toBeTruthy();
     expect(screen.getByRole('option', { name: 'Neue Buchung' })).toBeTruthy();
     expect(screen.queryByRole('option', { name: 'Excel übernehmen' })).toBeNull();
@@ -219,7 +219,7 @@ describe('ReviewStep: Verknüpfung mit Auszug', () => {
     const { props, rerender } = renderReview({ diffs: [{ ...diff, rows: [ambiguous] }] });
 
     expect((screen.getByRole('button', { name: 'Weiter' }) as HTMLButtonElement).disabled).toBe(true);
-    await user.click(screen.getByRole('button', { name: 'Auszug Miete: Bitte wählen' }));
+    await user.click(screen.getByRole('button', { name: 'Auszug Miete: Auswählen …' }));
     expect(screen.getByRole('option', { name: 'Neue Buchung' })).toBeTruthy();
     await user.click(screen.getByRole('option', { name: LINK_TEXT }));
     expect(props.onDecide).toHaveBeenCalledWith('2026-06#70', 'link:42');
@@ -299,7 +299,7 @@ describe('ReviewStep: Festgeld', () => {
     });
 
     expect((screen.getByRole('button', { name: 'Weiter' }) as HTMLButtonElement).disabled).toBe(true);
-    await user.click(screen.getByRole('button', { name: 'Festgeld A: Bitte wählen' }));
+    await user.click(screen.getByRole('button', { name: 'Festgeld A: Auswählen …' }));
     await user.click(screen.getByRole('option', { name: 'Excel übernehmen' }));
     expect(props.onDecide).toHaveBeenCalledWith('deposit:2026-06#a', 'take_excel');
 

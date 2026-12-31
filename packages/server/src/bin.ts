@@ -30,9 +30,10 @@ async function main(): Promise<void> {
       if (data?.type === 'shutdown') void shutdown();
     });
   } else {
-    console.log(`MOSAIX_READY port=${server.port}`);
+    // Erst die Signale anmelden: Nach der Bereit-Meldung darf der Aufrufer sofort beenden.
     process.on('SIGTERM', () => void shutdown());
     process.on('SIGINT', () => void shutdown());
+    console.log(`MOSAIX_READY port=${server.port}`);
   }
 }
 

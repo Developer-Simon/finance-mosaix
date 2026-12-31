@@ -488,3 +488,14 @@ test('the code of the Excel row becomes the symbol of a new security', () => {
   commit([sheet('2026-01', [pos('Fonds A', 'A0RPWH', 10, 5_000_000)])]);
   expect(listSecurities(db)[0]!.security).toMatchObject({ symbol: 'A0RPWH', excelCode: 'A0RPWH' });
 });
+
+test('an export of a hand-made book with a later opening and an invest changes nothing', () => {
+  history.apply([security(1, 'Fonds A'), ...saves(db, trade('buy', '2026-01-05', 10, 500_00, { securityId: 1 }), trade('open', '2026-02-15', 3, 150_00, { securityId: 1 }))]);
+  const before = fonds().trades.map(({ kind, date, quantity, amountCents }) => ({ kind, date, quantity, amountCents }));
+  const sheets = [sheet('2026-01', [pos('Fonds A', null, 10, 50_000_000)]), sheet('2026-02', [pos('Fonds A', null, 13, 50_000_000)])];
+  const review = preview(sheets).positions;
+  expect(review.flatMap((p) => p.quantities)).toEqual([]);
+  expect(review.every((p) => p.openingMove === null)).toBe(true);
+  commit(sheets);
+  expect(fonds().trades.map(({ kind, date, quantity, amountCents }) => ({ kind, date, quantity, amountCents }))).toEqual(before);
+});

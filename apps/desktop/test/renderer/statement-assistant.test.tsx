@@ -35,9 +35,10 @@ const category = (categoryId: number) => new Map([['a', { categoryId }]]);
 function setup(withContext = true, plan: StatementPlan = PLAN) {
   const api = {
     start: vi.fn(async () => ({ importId: 'imp-1' })),
-    addFile: vi.fn(async () => ({ fileName: 'a.pdf', accepted: true, accounts: [], rejection: null, draft: null, confirmation: null })),
+    addFile: vi.fn(async () => ({ fileName: 'a.pdf', accepted: true, accounts: [], rejection: null, draft: null, confirmation: null, document: null })),
     accounts: vi.fn(async () => []),
     preview: vi.fn(async () => plan),
+    documentPlan: vi.fn(async () => ({ securities: [], depots: [], entries: [], known: 0, holdings: [], interest: [], rowLinks: [], open: [], counts: { trades: 0, prices: 0, rates: 0 } })),
     commit: vi.fn(async () => ({
       created: 1, linked: 0, skipped: 0, pairs: 0, balances: 0, conflicts: 0,
       needsSplit: false, month: '2026-03', backupFile: 'backup.db', canUndo: true, canRedo: false,
@@ -119,7 +120,7 @@ describe('StatementImport und Assistent', () => {
     await user.click(next());
 
     await suggest(category(5));
-    await user.click(screen.getByRole('button', { name: t('statements.commit.go') }));
+    await user.click(screen.getByRole('button', { name: / übernehmen$/ }));
     expect(api.commit).toHaveBeenCalledWith('imp-1', {
       accounts: {},
       decisions: { a: { text: 'Bäckerei', categoryId: null } },
@@ -136,7 +137,7 @@ describe('StatementImport und Assistent', () => {
     await user.click(screen.getByRole('button', { name: t('import.back') }));
     expect(screen.getByText(t('statements.source.assistant')).className).toBe('statement-source assistant');
     await user.click(next());
-    await user.click(screen.getByRole('button', { name: t('statements.commit.go') }));
+    await user.click(screen.getByRole('button', { name: / übernehmen$/ }));
     expect(api.commit).toHaveBeenCalledWith('imp-1', {
       accounts: {},
       decisions: { a: { text: 'Bäckerei', categoryId: 5 } },
@@ -204,7 +205,7 @@ describe('StatementImport und Assistent', () => {
     await suggest(suggestion, { replaceRules: true });
     await user.click(next());
     await suggest(suggestion, { replaceRules: false });
-    await user.click(screen.getByRole('button', { name: t('statements.commit.go') }));
+    await user.click(screen.getByRole('button', { name: / übernehmen$/ }));
     expect(api.commit).toHaveBeenCalledWith('imp-1', {
       accounts: {},
       decisions: { a: { text: 'Brot', categoryId: null } },

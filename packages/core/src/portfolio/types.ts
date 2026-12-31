@@ -3,9 +3,10 @@ export const UNITS_PER_SHARE = 100_000_000;
 export const MICRO_PER_EURO = 1_000_000;
 
 export interface Security { id: number; name: string; isin: string | null; symbol: string | null; excelCode: string | null; sortOrder: number }
-export interface Depot { id: number; name: string; bankAccountId: number | null }
+/** archived: steht in keiner Auswahl mehr; Verlauf und Werte zählen weiter. */
+export interface Depot { id: number; name: string; bankAccountId: number | null; archived: boolean }
 
-export type TradeKind = 'open' | 'buy' | 'sell' | 'dividend' | 'split';
+export type TradeKind = 'open' | 'buy' | 'sell' | 'dividend' | 'split' | 'transfer';
 export type TradeSource = 'manual' | 'excel' | 'statement' | 'note';
 /**
  * amountCents: bezahlt (mit Gebühr) oder erhalten (nach Gebühr und Steuern). null nur bei open (Invest fehlt) und split.
@@ -15,6 +16,8 @@ export interface TradeInput {
   securityId: number; depotId: number | null; kind: TradeKind; date: string; quantity: number; amountCents: number | null;
   feeCents: number; priceMicro: number | null; split: { new: number; old: number } | null;
   source: TradeSource; estimated: boolean; transactionId: number | null;
+  /** Zieldepot eines Übertrags; null = fremdes Depot. Bei allen anderen Arten weglassen. */
+  toDepotId?: number | null;
 }
 export interface Trade extends TradeInput { id: number }
 
@@ -38,7 +41,7 @@ export type PortfolioOp =
   | { type: 'saveSecurity'; securityId: number; name: string; isin: string | null; symbol: string | null; excelCode: string | null }
   | { type: 'deleteSecurity'; securityId: number }
   | { type: 'mergeSecurity'; fromId: number; intoId: number }
-  | { type: 'saveDepot'; depotId: number; name: string; bankAccountId: number | null }
+  | { type: 'saveDepot'; depotId: number; name: string; bankAccountId: number | null; archived?: boolean }
   | { type: 'deleteDepot'; depotId: number }
   | { type: 'saveTrade'; tradeId: number; trade: TradeInput }
   | { type: 'deleteTrade'; tradeId: number }
@@ -47,4 +50,15 @@ export type PortfolioOp =
   | { type: 'setExcelMark'; securityId: number; month: string; kind: ExcelMark['kind']; quantity: number | null; tradeId?: number | null }
   | { type: 'setSecurityAlias'; securityId: number; name: string; code: string | null }
   // create = Index unter den create-Operationen des Batches, wie bei linkNewBooking.
-  | { type: 'linkNewTrade'; tradeId: number; create: number };
+  | { type: 'linkNewTrade'; tradeId: number; create: number }
+  | { type: 'setTradeOrigin'; tradeId: number; origin: TradeOrigin }
+  // on false entfernt den Eintrag.
+  | { type: 'skipDocument'; broker: Broker; fingerprint: string; facts: string | null; kind: 'skipped' | 'storno'; on: boolean }
+  | { type: 'setDepotNumber'; broker: Broker; number: string; depotId: number }
+  // difference null entfernt den Merker.
+  | { type: 'setQuantityMark'; depotId: number; securityId: number; difference: number | null };
+
+/** Broker, aus dessen Dokumenten Vorgänge und Depots stammen. */
+export type Broker = 'trade_republic' | 'scalable';
+/** Herkunft eines Vorgangs aus einem Dokument. part: 0 Verkauf, 1 Kauf eines Umtauschs. valueDate: Valuta, falls das Dokument sie nennt. */
+export interface TradeOrigin { broker: Broker; fingerprint: string; part: number; valueDate: string | null }

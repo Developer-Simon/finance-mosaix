@@ -37,7 +37,7 @@ test('the import screen has two tabs and keeps the state of each', async () => {
       accounts: [{ iban: 'DE00', name: 'Girokonto', from: '2026-01-01', to: '2026-01-31', lines: 3 }],
       rejection: null,
       draft: null,
-      confirmation: null,
+      confirmation: null, document: null,
     })),
     removeFile: vi.fn(async () => {}),
   };
@@ -46,6 +46,8 @@ test('the import screen has two tabs and keeps the state of each', async () => {
     reports: () => ({ overview: () => new Promise(() => {}), wealth: () => new Promise(() => {}), flow: () => new Promise(() => {}) }),
     imports: () => ({}),
     statements: vi.fn(() => statements),
+    portfolio: () => ({}),
+    balances: () => ({}),
   } as unknown as Api;
   render(<AppShell bookName="Privat" bookId="privat" bookEncrypted={false} api={importTabsApi} bookSwitcher={null} />);
   await userEvent.click(screen.getByRole('button', { name: 'Import' }));

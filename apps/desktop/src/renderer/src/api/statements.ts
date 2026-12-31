@@ -12,6 +12,7 @@ import type {
   StatementPlan,
 } from '@mosaix/core/statements';
 import type { CombineBlock } from '@mosaix/core';
+import type { DepotChoices, DepotProposal, DocumentDecisions, DocumentPlan, InterestProposal } from '@mosaix/core/documents';
 import { ApiError, type Connection } from './client';
 import type { Request } from './ledger';
 
@@ -42,6 +43,17 @@ export interface StatementDraft {
 /** Korrigierte Salden je IBAN, in ganzen Cent. */
 export type DraftBalances = Record<string, { openingCents: number; closingCents: number }>;
 
+/** Eckdaten eines Broker-Belegs; ohne Dateiinhalt. Schlüssel ist die sha256 der Datei. */
+export interface DocumentSummary {
+  key: string;
+  form: 'trade' | 'storno' | 'transfer' | 'exchange' | 'holdings' | 'interest';
+  label: 'order' | 'savings_plan' | 'round_up' | 'saveback' | 'dividend' | null;
+  /** Kauf, Verkauf oder Dividende einer Abrechnung; sonst null. */
+  kind: 'buy' | 'sell' | 'dividend' | null;
+  date: string | null;
+  positions: { name: string; quantity: number }[];
+}
+
 /** Antwort auf den Upload einer Datei: angenommen mit Konten, oder abgelehnt mit Grund. */
 export interface UploadedStatement {
   fileName: string;
@@ -52,7 +64,21 @@ export interface UploadedStatement {
   draft: StatementDraft | null;
   /** Nur bei einer Einlagebestätigung: Schlüssel (sha256 der Datei) und Eckdaten; sonst null. */
   confirmation: { key: string; bank: string; principalCents: number; maturity: string } | null;
+  /** Nur bei einem Broker-Beleg: die Eckdaten; sonst null. */
+  document: DocumentSummary | null;
 }
+
+/** Körper von `POST …/documents/plan`: dieselben Entscheidungen wie beim Übernehmen. */
+export interface DocumentRequest {
+  accounts: AccountChoices;
+  depots: DepotChoices;
+  interestAccounts: Record<string, number>;
+  decisions: DocumentDecisions;
+  rows: string[];
+}
+
+/** Belege in der Übernahme: wie die Planabfrage, aber ohne Konten (die stehen schon in der Übernahme). */
+export type DocumentCommitBody = Omit<DocumentRequest, 'accounts'>;
 
 export interface StatementsApi {
   start(): Promise<{ importId: string }>;
@@ -67,12 +93,16 @@ export interface StatementsApi {
     decisions: Record<string, RowDecision>;
     groups?: StatementGroup[];
     confirmations?: ConfirmationDecisions;
+    documents?: DocumentCommitBody;
   }): Promise<StatementCommitResult>;
   discard(importId: string): Promise<void>;
   acceptDraft(importId: string, sha256: string, balances: DraftBalances): Promise<UploadedStatement>;
   confirmations(importId: string): Promise<ConfirmationPlan>;
   checkConfirmations(importId: string, decisions: ConfirmationDecisions): Promise<ConfirmationCheck>;
   removeConfirmation(importId: string, key: string): Promise<void>;
+  documentAccounts(importId: string): Promise<{ depots: DepotProposal[]; interest: InterestProposal[] }>;
+  documentPlan(importId: string, body: DocumentRequest): Promise<DocumentPlan>;
+  removeDocument(importId: string, key: string): Promise<void>;
 }
 
 export function createStatementsApi(
@@ -130,6 +160,13 @@ export function createStatementsApi(
       request<ConfirmationCheck>('POST', `${base}/${encodeURIComponent(importId)}/confirmations/check`, { decisions }),
     removeConfirmation: async (importId, key) => {
       await request<unknown>('DELETE', `${base}/${encodeURIComponent(importId)}/confirmations/${encodeURIComponent(key)}`);
+    },
+    documentAccounts: (importId) =>
+      request<{ depots: DepotProposal[]; interest: InterestProposal[] }>('GET', `${base}/${encodeURIComponent(importId)}/documents/accounts`),
+    documentPlan: (importId, body) =>
+      request<DocumentPlan>('POST', `${base}/${encodeURIComponent(importId)}/documents/plan`, body),
+    removeDocument: async (importId, key) => {
+      await request<unknown>('DELETE', `${base}/${encodeURIComponent(importId)}/documents/${encodeURIComponent(key)}`);
     },
   };
 }

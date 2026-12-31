@@ -11,7 +11,7 @@ import { t } from '../../src/renderer/src/i18n';
 const ACCOUNTS = [{ iban: 'DE00', name: 'Girokonto', from: '2026-01-01', to: '2026-01-31', lines: 3 }];
 
 function accepted(fileName: string): UploadedStatement {
-  return { fileName, accepted: true, accounts: ACCOUNTS, rejection: null, draft: null, confirmation: null };
+  return { fileName, accepted: true, accounts: ACCOUNTS, rejection: null, draft: null, confirmation: null, document: null };
 }
 
 const LEDGER: Account[] = [
@@ -26,6 +26,7 @@ function rendered(proposals: StatementAccountProposal[]) {
     removeFile: vi.fn(async () => {}),
     accounts: vi.fn(async () => proposals),
     preview: vi.fn(async () => ({ statements: [], omitted: [], transferCategoryId: null })),
+    documentPlan: vi.fn(async () => ({ securities: [], depots: [], entries: [], known: 0, holdings: [], interest: [], rowLinks: [], open: [], counts: { trades: 0, prices: 0, rates: 0 } })),
     commit: vi.fn(),
     discard: vi.fn(async () => {}),
   };

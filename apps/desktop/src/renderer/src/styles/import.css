@@ -239,8 +239,8 @@
   box-shadow: 0 0 0 .5px var(--line-strong), 0 1px 2px rgba(0,0,0,.04); animation: rise 320ms var(--ease-out) backwards; }
 /* Der Übernehmen-Schritt nutzt die volle Fensterbreite; Lesetext bleibt kurz, die Hauptaktion steht rechts. */
 .import:has(> .commit) { max-width: none; }
-.import > .commit { max-width: none; }
-.import > .commit:not(.commit-done) .commit-actions { justify-content: flex-end; }
+.import > .commit, .statements > .commit { max-width: none; }
+.import > .commit:not(.commit-done) .commit-actions, .statements > .commit:not(.commit-done) .commit-actions { justify-content: flex-end; }
 .commit-head { display: flex; align-items: center; gap: 14px; }
 .commit-head h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
 .commit-head p { margin: 2px 0 0; font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }

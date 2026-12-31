@@ -1,34 +1,41 @@
 import type { Db } from '../db/database';
-import { InvalidAmountError } from '../errors';
+import { InvalidAmountError, NotFoundError } from '../errors';
 import { MAX_ABS_CENTS } from '../money';
+import { saveRateChanges } from './bankAccounts';
 import type { BalanceValue, LedgerOp, StateOp } from '../ledger/types';
 
 type Row = Record<string, unknown>;
 
-/** Welche Stände und Eröffnungen ein Batch berührt. split ist nur gesetzt, wenn er setSplit enthält. */
+/**
+ * Welche Stände, Eröffnungen und Zinsänderungen ein Batch berührt. split ist nur gesetzt, wenn er setSplit enthält.
+ * rates: Bankkonten, deren Zinsänderungen der Batch ersetzt.
+ */
 export interface StateScope {
   balances: { bankAccountId: number; month: string }[];
   months: string[];
   split: boolean;
+  rates: number[];
 }
 
 /** Rohzeilen des Umfangs zu einem Zeitpunkt. split ist leer, wenn der Umfang keine Aufteilung umfasst. */
-export interface StateSnapshot { balances: Row[]; totals: Row[]; split: Row[] }
+export interface StateSnapshot { balances: Row[]; totals: Row[]; split: Row[]; rates: Row[] }
 
 export const isStateOp = (op: LedgerOp): op is StateOp =>
-  op.type === 'setBalance' || op.type === 'setSplit' || op.type === 'setOpeningTotal';
+  op.type === 'setBalance' || op.type === 'setSplit' || op.type === 'setOpeningTotal' || op.type === 'setRateChanges';
 
 export function stateScope(ops: readonly LedgerOp[]): StateScope {
   const balances = new Map<string, { bankAccountId: number; month: string }>();
   const months = new Set<string>();
+  const rates = new Set<number>();
   let split = false;
   for (const op of ops) {
     if (!isStateOp(op)) continue;
     if (op.type === 'setBalance') balances.set(`${op.bankAccountId}|${op.month}`, { bankAccountId: op.bankAccountId, month: op.month });
     else if (op.type === 'setOpeningTotal') months.add(op.month);
+    else if (op.type === 'setRateChanges') rates.add(op.bankAccountId);
     else split = true;
   }
-  return { balances: [...balances.values()], months: [...months], split };
+  return { balances: [...balances.values()], months: [...months], split, rates: [...rates] };
 }
 
 export function snapshotState(db: Db, scope: StateScope): StateSnapshot {
@@ -37,7 +44,9 @@ export function snapshotState(db: Db, scope: StateScope): StateSnapshot {
   const totals = scope.months.flatMap((month) =>
     db.prepare('SELECT * FROM opening_totals WHERE month = ?').all(month) as Row[]);
   const split = scope.split ? (db.prepare('SELECT * FROM opening_split').all() as Row[]) : [];
-  return { balances, totals, split };
+  const rates = scope.rates.flatMap((bankAccountId) =>
+    db.prepare('SELECT * FROM bank_rate_changes WHERE bank_account_id = ?').all(bankAccountId) as Row[]);
+  return { balances, totals, split, rates };
 }
 
 export function insertRow(db: Db, table: string, row: Row): void {
@@ -53,9 +62,14 @@ export function restoreState(db: Db, scope: StateScope, snap: StateSnapshot): vo
   }
   for (const month of scope.months) db.prepare('DELETE FROM opening_totals WHERE month = ?').run(month);
   if (scope.split) db.prepare('DELETE FROM opening_split').run();
+  for (const bankAccountId of scope.rates) db.prepare('DELETE FROM bank_rate_changes WHERE bank_account_id = ?').run(bankAccountId);
   for (const row of snap.balances) insertRow(db, 'balance_checks', row);
   for (const row of snap.totals) insertRow(db, 'opening_totals', row);
   for (const row of snap.split) insertRow(db, 'opening_split', row);
+  // Ein inzwischen gelöschtes Bankkonto nimmt seine Zinsänderungen mit; sie werden übersprungen.
+  for (const row of snap.rates) {
+    if (db.prepare('SELECT 1 FROM bank_accounts WHERE id = ?').get(row.bank_account_id)) insertRow(db, 'bank_rate_changes', row);
+  }
 }
 
 function assertCents(cents: number): void {
@@ -99,10 +113,15 @@ function writeBalance(db: Db, op: Extract<StateOp, { type: 'setBalance' }>): voi
     excel?.cents ?? null, excel?.expression ?? null, statementCents, decidedCents);
 }
 
-/** Schreibt eine Stand-, Aufteilungs- oder Eröffnungs-Operation. Liest op.id nicht. */
+/** Schreibt eine Stand-, Aufteilungs-, Eröffnungs- oder Zinsänderungs-Operation. Liest op.id nicht. */
 export function applyStateOp(db: Db, op: StateOp): void {
   if (op.type === 'setBalance') {
     writeBalance(db, op);
+    return;
+  }
+  if (op.type === 'setRateChanges') {
+    if (!db.prepare('SELECT 1 FROM bank_accounts WHERE id = ?').get(op.bankAccountId)) throw new NotFoundError('The bank account was not found.');
+    saveRateChanges(db, op.bankAccountId, op.changes);
     return;
   }
   if (op.type === 'setSplit') {

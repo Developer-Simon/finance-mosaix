@@ -1,23 +1,29 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { Account, CategoryNode } from '@mosaix/core';
+import type { Account, BankAccount, CategoryNode, Depot } from '@mosaix/core';
 import type { AccountChoices, ConfirmationCheck, ConfirmationPlan, StatementAccountProposal, StatementPlan } from '@mosaix/core/statements';
+import type { DocumentDecisions, DocumentPlan } from '@mosaix/core/documents';
 import { AssistantContext, type ImportStep } from '../assistant/AssistantContext';
 import type { RowSuggestion } from '../api/assistant';
 import type { LedgerApi } from '../api/ledger';
+import type { BalancesApi } from '../api/balances';
+import type { PortfolioApi } from '../api/portfolio';
 import type { DraftBalances, UploadedStatement, StatementsApi } from '../api/statements';
 import { errorText, t, type MessageKey } from '../i18n';
+import { Icon } from '../shell/icons';
 import { Steps } from '../ui/Steps';
 import { useScrollTop } from '../ui/useScrollTop';
 import type { ScreenId } from '../shell/nav';
 import { StatementFiles } from './StatementFiles';
 import { StatementAccounts } from './StatementAccounts';
 import { StatementReview } from './StatementReview';
-import { StatementCommit } from './StatementCommit';
+import { StatementCommit, type DocumentCommit } from './StatementCommit';
+import { DocumentReview } from './DocumentReview';
 import { ConfirmationReview } from './ConfirmationReview';
 import { initialDrafts, toDecisions, type ConfirmationDrafts } from './confirmationModel';
 import type { Decisions } from './rowsModel';
 import type { DraftGroup } from './groupsModel';
 import { assistantRows, withAssistant } from './assistantRows';
+import { documentRowKeys, documentsOpen, initialDocumentChoices, kindOf, sessionIndex, type DocumentChoices, type DocumentProposals } from './documentModel';
 
 const STEPS: readonly MessageKey[] = ['statements.step.files', 'statements.step.accounts', 'statements.step.review', 'statements.step.commit'];
 const NO_SUGGESTIONS: ReadonlyMap<string, RowSuggestion> = new Map();
@@ -25,10 +31,13 @@ const STEP_INDEX: Record<ImportStep, number> = { files: 0, accounts: 1, preview:
 /** Plan ohne Auszüge: der Ablauf mit nur Einlagebestätigungen zeigt keine Umsätze. */
 const NO_STATEMENTS: StatementPlan = { omitted: [], transferCategoryId: null, statements: [] };
 
-/** Reihenfolge der Dateien wie hochgeladen; eine identische Datei erscheint nur einmal. Bestätigungen gelten nach dem Schlüssel. */
+/** Reihenfolge der Dateien wie hochgeladen; eine identische Datei erscheint nur einmal. Bestätigungen und Belege gelten nach dem Schlüssel. */
 function sameAccepted(a: UploadedStatement, b: UploadedStatement): boolean {
   if (!a.accepted || !b.accepted) return false;
-  if (a.confirmation !== null || b.confirmation !== null) return a.confirmation?.key === b.confirmation?.key;
+  const kind = kindOf(a);
+  if (kind !== kindOf(b)) return false;
+  if (kind === 'confirmation') return a.confirmation?.key === b.confirmation?.key;
+  if (kind === 'document') return a.document?.key === b.document?.key;
   return a.fileName === b.fileName && JSON.stringify(a.accounts) === JSON.stringify(b.accounts);
 }
 
@@ -63,9 +72,13 @@ function PreviewLoader({ api, ledger, importId, choices, hasStatements, hasConfi
   return <p className="statement-busy" role="status">{t('statements.previewLoading')}</p>;
 }
 
-export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave }: {
+export function StatementImport({ api, ledger, portfolio, balances, onNavigate, initialFiles, onLeave }: {
   api: StatementsApi;
   ledger: LedgerApi;
+  /** Depots für die Auswahl bei Broker-Belegen; ohne sie gibt es nur die Vorschläge. */
+  portfolio?: PortfolioApi;
+  /** Bankkonten für die Zinskonten der Broker-Belege. */
+  balances?: BalancesApi;
   onNavigate(screen: ScreenId, month: string): void;
   /** Vom gemeinsamen Einstieg übergebene PDFs: werden sofort geprüft. */
   initialFiles?: File[];
@@ -78,6 +91,20 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
   const [proposals, setProposals] = useState<StatementAccountProposal[]>([]);
   const [ledgerAccounts, setLedgerAccounts] = useState<Account[]>([]);
   const [choices, setChoices] = useState<AccountChoices>({});
+  // Depots und Zinskonten der Broker-Belege; die Wahl gilt ab der Vorschau.
+  const [documents, setDocuments] = useState<DocumentProposals | null>(null);
+  const [documentChoices, setDocumentChoices] = useState<DocumentChoices>({ depots: {}, interestAccounts: {} });
+  const [depotOptions, setDepotOptions] = useState<Depot[]>([]);
+  const [bankOptions, setBankOptions] = useState<BankAccount[]>([]);
+  // Plan der Broker-Belege: wird bei jeder Änderung neu angefragt; der letzte gültige bleibt bis zur Antwort stehen.
+  const [documentPlan, setDocumentPlan] = useState<DocumentPlan | null>(null);
+  const [documentDecisions, setDocumentDecisions] = useState<DocumentDecisions>({});
+  const [documentBusy, setDocumentBusy] = useState(false);
+  // Die letzte Anfrage ist gescheitert: „Weiter“ bleibt zu, bis „Erneut versuchen“ eine Antwort bringt.
+  const [documentFailed, setDocumentFailed] = useState<string | null>(null);
+  const [documentRetries, setDocumentRetries] = useState(0);
+  const [documentFocus, setDocumentFocus] = useState(0);
+  const documentSeq = useRef(0);
   // Die Sitzung entsteht mit dem ersten Upload, nicht schon beim Öffnen des Reiters.
   const importId = useRef<string | null>(null);
   const [plan, setPlan] = useState<StatementPlan | null>(null);
@@ -91,14 +118,17 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
   // Ergebnis der Prüfung gilt nur für die Entwürfe, für die sie angefragt wurde.
   const [check, setCheck] = useState<{ drafts: ConfirmationDrafts; result: ConfirmationCheck } | null>(null);
   const checkSeq = useRef(0);
-  const hasStatements = files.some((f) => f.accepted && f.confirmation === null);
-  const hasConfirmations = files.some((f) => f.accepted && f.confirmation !== null);
+  // Belege haben keine Konten und lösen keine Vorschau beim Server aus.
+  const hasStatements = files.some((f) => f.accepted && kindOf(f) === 'statement');
+  const hasConfirmations = files.some((f) => f.accepted && kindOf(f) === 'confirmation');
   const confirmed = useMemo(() => toDecisions(drafts), [drafts]);
   const checkResult = check !== null && check.drafts === drafts ? check.result : null;
   // Weiter bleibt zu, solange eine Karte offen ist, die Prüfung läuft oder ein Problem meldet.
   const confirmationsBlocked = hasConfirmations && (
     confirmationPlan === null || confirmed.open > 0 || checkResult === null || checkResult.problems.length > 0
   );
+  // Belegs-Vorgänge sperren „Weiter“, solange eine Entscheidung offen ist, eine Anfrage läuft oder noch kein Plan da ist.
+  const documentsBlocked = documents !== null && (documentPlan === null || documentBusy || documentFailed !== null || documentPlan.open.length > 0);
   const onLoaded = useCallback((next: StatementPlan, cats: CategoryNode[], confirmations: ConfirmationPlan | null) => {
     setPlan(next);
     setCategories(cats);
@@ -139,6 +169,97 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
     );
   }, [api, step, confirmationPlan, drafts, confirmed]);
 
+  // Vorgänge der Belege: jede Änderung fragt den Plan neu an, auch ohne Beleg, damit ältere Vorgänge ihre Buchung finden. Nur die Antwort der neuesten Anfrage gilt.
+  const documentRows = useMemo(
+    () => (shown === null ? [] : documentRowKeys(shown, decisions, groups)),
+    [shown, decisions, groups],
+  );
+  useEffect(() => {
+    if (step !== 'preview' || shown === null || importId.current === null) return;
+    const mine = ++documentSeq.current;
+    setDocumentBusy(true);
+    setDocumentFailed(null);
+    api.documentPlan(importId.current, {
+      accounts: choices,
+      depots: documentChoices.depots,
+      interestAccounts: documentChoices.interestAccounts,
+      decisions: documentDecisions,
+      rows: documentRows,
+    }).then(
+      (next) => {
+        if (mine !== documentSeq.current) return;
+        setDocumentPlan(next);
+        setDocumentBusy(false);
+      },
+      (err: unknown) => {
+        if (mine !== documentSeq.current) return;
+        setDocumentBusy(false);
+        setDocumentFailed(errorText(err));
+      },
+    );
+  }, [api, step, shown, choices, documentChoices, documentDecisions, documentRows, documentRetries]);
+
+  // Was die Übernahme von den Belegen schickt. Ohne Belege gehen nur Verknüpfungen mit, und nur wenn die letzte
+  // Planabfrage nicht gescheitert ist; sonst bleibt „Weiter“ frei und die Übernahme ohne Verknüpfungen.
+  const linksChosen = Object.keys(documentDecisions.rowLinks ?? {}).length > 0;
+  // Der Schalter zeigt die eigene Wahl sofort; der Plan kommt erst mit der nächsten Antwort nach.
+  const rowLinksShown = useMemo(
+    () => documentPlan?.rowLinks.map((link) => ({ ...link, linked: documentDecisions.rowLinks?.[link.row] ?? link.linked })),
+    [documentPlan, documentDecisions],
+  );
+  const documentCommit: DocumentCommit | undefined = documents !== null || (linksChosen && documentFailed === null)
+    ? {
+      body: {
+        depots: documentChoices.depots,
+        interestAccounts: documentChoices.interestAccounts,
+        decisions: documentDecisions,
+        rows: documentRows,
+      },
+      counts: documents !== null ? (documentPlan?.counts ?? { trades: 0, prices: 0, rates: 0 }) : null,
+    }
+    : undefined;
+
+  // Meldung und „Erneut versuchen“ bei gescheiterter Anfrage; der letzte gültige Plan bleibt darunter stehen.
+  const documentRetry = documentFailed === null ? null : (
+    <div className="document-retry">
+      <p role="alert">{documentFailed}</p>
+      <button type="button" className="btn" onClick={() => setDocumentRetries((n) => n + 1)}>
+        {t('statements.documents.retry')}
+      </button>
+    </div>
+  );
+
+  // Knopf „n Entscheidungen offen“: öffnet die erste offene Stelle und setzt den Fokus dorthin.
+  const documentOpenButton = documentPlan !== null && documentPlan.open.length > 0 ? (
+    <button type="button" className="btn" onClick={() => setDocumentFocus((n) => n + 1)}>
+      {t('statements.documents.openCount', { n: documentPlan.open.length })}
+    </button>
+  ) : null;
+
+  // Meldungen und Belege der Prüfung. Sie stehen über den Umsätzen im selben Bereich wie die Fußleiste.
+  const previewExtras = (
+    <>
+      {error !== null && <p className="statement-rejection" role="alert">{error}</p>}
+      {confirmationPlan !== null && (
+        <ConfirmationReview plan={confirmationPlan} drafts={drafts} check={checkResult} onChange={setDrafts} />
+      )}
+      {documents !== null && (documentPlan === null ? (
+        documentRetry ?? <p className="statement-busy" role="status">{t('statements.previewLoading')}</p>
+      ) : (
+        <>
+          {documentRetry}
+          <DocumentReview
+            plan={documentPlan}
+            decisions={documentDecisions}
+            busy={documentBusy}
+            onChange={setDocumentDecisions}
+            focusRequest={documentFocus}
+          />
+        </>
+      ))}
+    </>
+  );
+
   useEffect(() => setStepReport?.(step), [setStepReport, step]);
   useEffect(() => () => setStepReport?.(null), [setStepReport]);
 
@@ -161,6 +282,12 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
     setConfirmationPlan(null);
     setDrafts({});
     setCheck(null);
+    setDocumentPlan(null);
+    setDocumentDecisions({});
+    setDocumentBusy(false);
+    setDocumentFailed(null);
+    // Anfragen aus der vorigen Vorschau gelten nicht mehr.
+    documentSeq.current += 1;
     setChoices(next);
     setStep('preview');
   }
@@ -203,10 +330,11 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
     try {
       if (file?.confirmation) {
         await api.removeConfirmation(id, file.confirmation.key);
+      } else if (file?.document) {
+        await api.removeDocument(id, file.document.key);
       } else {
-        // Der Index der Sitzung zählt nur angenommene Auszüge, nicht die Bestätigungen.
-        const sessionIndex = files.slice(0, index).filter((f) => f.accepted && f.confirmation === null).length;
-        await api.removeFile(id, sessionIndex);
+        // Der Index der Sitzung zählt nur angenommene Auszüge, nicht Bestätigungen und Belege.
+        await api.removeFile(id, sessionIndex(files, index));
       }
       setFiles((prev) => prev.filter((_, i) => i !== index));
     } catch (err) {
@@ -234,17 +362,33 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
 
   const anyAccepted = files.some((f) => f.accepted);
 
-  // Sind alle Konten schon zugeordnet, entfällt der Konten-Schritt.
+  // Sind alle Konten und Broker-Depots schon bekannt, entfällt der Konten-Schritt.
   async function onNextFiles() {
     const id = importId.current;
     if (id === null) return;
     setError(null);
     setBusy(true);
     try {
-      const [list, accounts] = await Promise.all([api.accounts(id), ledger.accounts()]);
+      const hasDocuments = files.some((f) => f.accepted && kindOf(f) === 'document');
+      const [list, accounts, docs] = await Promise.all([
+        api.accounts(id),
+        ledger.accounts(),
+        hasDocuments ? api.documentAccounts(id) : Promise.resolve(null),
+      ]);
       setProposals(list);
       setLedgerAccounts(accounts);
-      if (list.every((p) => p.settled)) {
+      setDocuments(docs);
+      if (docs !== null) setDocumentChoices(initialDocumentChoices(docs));
+      const docsOpen = docs !== null && documentsOpen(docs);
+      if (docsOpen) {
+        const [portfolioOptions, bankList] = await Promise.all([
+          portfolio ? portfolio.options() : Promise.resolve({ securities: [], depots: [] }),
+          balances ? balances.bankAccounts() : Promise.resolve([]),
+        ]);
+        setDepotOptions(portfolioOptions.depots);
+        setBankOptions(bankList);
+      }
+      if (list.every((p) => p.settled) && !docsOpen) {
         enterPreview({});
       } else {
         setStep('accounts');
@@ -283,6 +427,13 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
         <StatementAccounts
           proposals={proposals}
           ledgerAccounts={ledgerAccounts}
+          documents={documents === null ? undefined : {
+            proposals: documents,
+            depots: depotOptions,
+            bankAccounts: bankOptions,
+            choices: documentChoices,
+            onChange: setDocumentChoices,
+          }}
           onBack={() => setStep('files')}
           onNext={(next) => enterPreview(next)}
         />
@@ -299,10 +450,6 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
         />
       ) : (
         <>
-          {error !== null && <p className="statement-rejection" role="alert">{error}</p>}
-          {confirmationPlan !== null && (
-            <ConfirmationReview plan={confirmationPlan} drafts={drafts} check={checkResult} onChange={setDrafts} />
-          )}
           {hasStatements ? (
             <StatementReview
               plan={shown}
@@ -315,7 +462,11 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
               checkGroup={checkGroup}
               mode={mode}
               onChange={setDecisions}
-              blocked={confirmationsBlocked}
+              blocked={confirmationsBlocked || documentsBlocked}
+              before={previewExtras}
+              extra={documentOpenButton}
+              links={rowLinksShown}
+              onLink={(row, linked) => setDocumentDecisions((prev) => ({ ...prev, rowLinks: { ...prev.rowLinks, [row]: linked } }))}
               onBack={() => setStep('files')}
               onNext={() => {
                 setFrozen({ suggestions, replaceRules });
@@ -324,20 +475,24 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
               onAsk={assistant?.ask}
             />
           ) : (
-            <div className="statement-actions spread">
-              <button type="button" className="btn" onClick={() => setStep('files')}>{t('import.back')}</button>
-              <button
-                type="button"
-                className="btn primary"
-                disabled={confirmationsBlocked}
-                onClick={() => {
-                  setFrozen({ suggestions, replaceRules });
-                  setStep('commit');
-                }}
-              >
-                {t('import.next')}
-              </button>
-            </div>
+            <>
+              {previewExtras}
+              <footer className="review-foot">
+                <button type="button" className="btn review-back" onClick={() => setStep('files')}>{t('import.back')}</button>
+                {documentOpenButton}
+                <button
+                  type="button"
+                  className="btn primary with-icon"
+                  disabled={confirmationsBlocked || documentsBlocked}
+                  onClick={() => {
+                    setFrozen({ suggestions, replaceRules });
+                    setStep('commit');
+                  }}
+                >
+                  {t('import.next')}<Icon name="chevron" />
+                </button>
+              </footer>
+            </>
           )}
         </>
       ))}
@@ -345,11 +500,13 @@ export function StatementImport({ api, ledger, onNavigate, initialFiles, onLeave
         <StatementCommit
           api={api}
           importId={importId.current}
+          fileNames={files.filter((file) => file.accepted).map((file) => file.fileName)}
           plan={committed}
           decisions={decisions}
           groups={groups}
           accounts={choices}
           confirmations={hasConfirmations ? confirmed.decisions : undefined}
+          documents={documentCommit}
           onBack={() => setStep('preview')}
           onNavigate={onNavigate}
         />

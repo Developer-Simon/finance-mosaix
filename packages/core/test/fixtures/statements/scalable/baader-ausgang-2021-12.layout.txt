@@ -1,0 +1,29 @@
+             Baader Bank AG                                                        Scalable Capital GmbH
+                                                                                   Seite 1/2
+                                                                                   Musterstadt
+                                                                                   05.12.2021
+             Erika Beispiel
+                                                                                   Kunden-Nr.: 1234567
+                                                                                   Depot-Nr.: 3456789012
+             12345 Musterstadt
+                                                                                   Rechnungs-Nr.: 7654321
+                                                                                   Referenz-Nr.: 900004
+             Depotausgang
+             Nominale                ISIN: IE00BSPL0011                        WKN: BSPL00
+             STK 140,125             Beispiel ETF
+                                     Registered Shares o.N.
+             Verwahrart:             Wertpapierrechnung                           Handelstag:       03.12.2021
+             Lagerstelle:            1234                                         Valuta:           06.12.2021
+             Lagerland:              Musterland
+             Vermittelt und verwaltet für Rechnung der Baader Bank Aktiengesellschaft
+             T 01234 56 789* • post@beispiel.example                                              AUSLIEFERUNG-000.001
+             Depotausgang
+             Fortsetzung:   Seite 2/2
+             Nominale                ISIN: DE000MSTR014                        WKN: MSTR01
+             STK 25                  Muster AG
+                                     Registered Shares o.N.
+             Verwahrart:             Wertpapierrechnung                           Handelstag:       03.12.2021
+             Lagerstelle:            1234                                         Valuta:           06.12.2021
+             Lagerland:              Musterland
+             Vermittelt und verwaltet für Rechnung der Baader Bank Aktiengesellschaft
+             T 01234 56 789* • post@beispiel.example                                              AUSLIEFERUNG-000.001

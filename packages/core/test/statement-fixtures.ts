@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { groupLines } from '../../anonymize/src/lines.ts';
 import type { Line, PageText } from '../../anonymize/src/types.ts';
+import type { BrokerDocument } from '../src/documents/types.ts';
 import { readStatement } from '../src/statements/read.ts';
 import { StatementRejectedError, type Rejection, type ParsedStatement } from '../src/statements/types.ts';
 
@@ -35,6 +36,14 @@ export function rejectionOf(run: () => unknown): Rejection {
     throw err;
   }
   throw new Error('keine Ablehnung');
+}
+
+// Liest einen Beleg (Abrechnung, Depotauszug); wirft bei Ablehnung oder wenn es kein Beleg ist.
+export async function readDocument(dir: string, name: string): Promise<BrokerDocument> {
+  const result = await readStatement(pdf(dir, name));
+  if (!result.ok) throw new Error(`abgelehnt: ${result.rejection.reason}`);
+  if (result.kind !== 'document') throw new Error('kein Beleg');
+  return result.document;
 }
 
 export async function readOk(dir: string, name: string): Promise<ParsedStatement> {

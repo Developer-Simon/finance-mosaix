@@ -27,9 +27,9 @@ test('migrates a fresh database to the latest version', () => {
   expect(getSchemaVersion(db)).toBe(0);
   expect(needsMigration(db)).toBe(true);
   expect(migrate(db)).toEqual({ from: 0, to: LATEST_SCHEMA_VERSION });
-  expect(LATEST_SCHEMA_VERSION).toBe(16);
+  expect(LATEST_SCHEMA_VERSION).toBe(18);
   expect(tables()).toEqual(['account_aliases', 'accounts', 'balance_checks', 'bank_account_aliases', 'bank_accounts', 'bank_rate_changes', 'categories', 'category_mappings',
-    'deposit_aliases', 'deposit_links', 'deposit_stands', 'deposit_sum_stands', 'deposits', 'depots', 'import_files', 'import_sources', 'import_tombstones', 'interest_marks', 'meta', 'opening_split', 'opening_totals', 'securities', 'security_aliases', 'security_excel_marks', 'security_prices','statement_sources', 'statements', 'suggestion_rules', 'trades', 'transaction_lines', 'transactions']);
+    'deposit_aliases', 'deposit_links', 'deposit_stands', 'deposit_sum_stands', 'deposits', 'depot_numbers', 'depot_quantity_marks', 'depots', 'import_files', 'import_sources', 'import_tombstones', 'interest_marks', 'meta', 'opening_split', 'opening_totals', 'securities', 'security_aliases', 'security_excel_marks', 'security_prices','skipped_documents', 'statement_sources', 'statements', 'suggestion_rules', 'trade_sources', 'trades', 'transaction_lines', 'transactions']);
   expect(migrate(db)).toEqual({ from: LATEST_SCHEMA_VERSION, to: LATEST_SCHEMA_VERSION });
   expect(needsMigration(db)).toBe(false);
 });
@@ -208,4 +208,26 @@ test('the portfolio migration adds empty tables and guards trades', () => {
   // Ein Kauf braucht Betrag und Stückzahl.
   expect(() => db.prepare("INSERT INTO trades (security_id, kind, date, quantity, source) VALUES (1, 'buy', '2026-01-01', 5, 'manual')").run()).toThrow(/CHECK/);
   expect(() => db.prepare("INSERT INTO trades (security_id, kind, date, amount_cents, source) VALUES (1, 'buy', '2026-01-01', 5, 'manual')").run()).toThrow(/CHECK/);
+});
+
+test('rebuilding trades keeps bookings, depots and excel marks', () => {
+  db.exec(MIGRATIONS.filter((m) => m.version <= 16).map((m) => m.sql).join('\n'));
+  db.prepare("INSERT INTO meta (key, value) VALUES ('schema_version', '16')").run();
+  db.prepare("INSERT INTO accounts (id, name) VALUES (1, 'Giro')").run();
+  db.prepare("INSERT INTO transactions (id, date, account_id, text) VALUES (1, '2026-03-02', 1, 'Kauf')").run();
+  db.prepare("INSERT INTO securities (id, name) VALUES (1, 'A')").run();
+  db.prepare("INSERT INTO depots (id, name) VALUES (1, 'Depot')").run();
+  db.prepare(`INSERT INTO trades (id, security_id, depot_id, kind, date, quantity, amount_cents, fee_cents, source, transaction_id)
+    VALUES (1, 1, 1, 'buy', '2026-03-02', 500000000, -10000, 0, 'excel', 1)`).run();
+  db.prepare("INSERT INTO security_excel_marks (security_id, month, kind, quantity, trade_id) VALUES (1, '2026-03', 'bridge', 500000000, 1)").run();
+  const columns = 'id, security_id, depot_id, kind, date, quantity, amount_cents, fee_cents, price_micro, split_new, split_old, source, estimated, transaction_id';
+  const trade = `SELECT ${columns} FROM trades`;
+  const before = db.prepare(trade).all();
+
+  expect(migrate(db)).toEqual({ from: 16, to: LATEST_SCHEMA_VERSION });
+  expect(db.prepare(trade).all()).toEqual(before);
+  expect(db.prepare('SELECT to_depot_id FROM trades WHERE id = 1').get()).toEqual({ to_depot_id: null });
+  expect(db.prepare("SELECT trade_id FROM security_excel_marks WHERE kind = 'bridge'").get()).toEqual({ trade_id: 1 });
+  expect(db.pragma('foreign_key_check')).toEqual([]);
+  expect(() => db.prepare("INSERT INTO trades (security_id, kind, date, quantity, source) VALUES (1, 'transfer', '2026-04-01', 5, 'manual')").run()).toThrow(/CHECK/);
 });
