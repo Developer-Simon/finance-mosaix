@@ -27,9 +27,9 @@ The book keeps these files and data:
 
 A deposit confirmation is not stored as a file. For a fixed-term deposit the book keeps the contract data (amount, rate, start, term and interest), the contract reference (`FDA_…`) and the name that was chosen. The PDF, the account holder's name, the date of birth, the IBAN and the customer number of the confirmation are not stored.
 
-A broker document (settlement, depot statement or interest settlement) is not stored as a file either. The book keeps the trades, prices and interest rates read from it, the reference of the document or, without one, its key figures, the value date and the depot number. The PDF, the name, the address and the tax details are not stored.
+A broker document (settlement, depot statement or interest settlement) is not stored as a file either. The book keeps the trades, prices and interest rates read from it, the reference of the document or, without one, its key figures, the value date and the depot number. The PDF, the name, the address and the tax details are not stored. For a skipped or cancelled document, the book keeps its reference and key figures such as ISIN, date, quantity and amount. Quantity differences that were left are kept too. The IBAN of an interest settlement is added to the chosen bank account if that account has none.
 
-These files are part of the book file, so every backup of the book contains them too. **Undo** reverts the bookings of an import. It does not remove the stored PDF.
+The stored files are part of the book file, so every backup of the book contains them too. **Undo** reverts the bookings of an import. It does not remove the stored PDF.
 
 A password encrypts the whole book, including these files. Backups made before the password was set stay unencrypted.
 

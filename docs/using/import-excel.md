@@ -46,7 +46,7 @@ Amounts are read as follows:
    - **Columns**: each Excel column is mapped to a category. The source shows whether the mapping was **saved** from an earlier import, matched by **same name**, or is **new**. The target can be an existing category, **Create as …**, or **Do not import**.
    - **Accounts**: each Excel account is mapped to an existing account or to a new account.
    - **Bank accounts (balance check)**: each name of a balance block is assigned to an existing bank account, to a new bank account, or to **Skip**. The assignment is saved, so a later import finds the same bank account again. This also applies to bank accounts that were renamed or merged, because their earlier names are kept.
-   - **Portfolio**: each position of the portfolio blocks is assigned to an existing security, to a new one or to **Skip**. A new position can get a depot.
+   - **Portfolio**: each position of the portfolio blocks is assigned to an existing security, to a new one or to **Do not import**. A new position can get a depot.
    - **Fixed-term deposits**: each entry of a deposit block is assigned to an existing deposit, to **Several deposits …**, to **New fixed-term deposit**, to **Savings: {name}**, to **As a new savings account**, or to **Skip**. **Contract details** is optional. It needs an **Interest rate (%)** and a **Due on** date together. If the name also appears in the account balance check, **Skip** is preselected, because otherwise the money would count twice.
 
    **Next** stays disabled until every selected sheet has a valid month, every new account has a name, and no bank account is assigned to two names.
@@ -113,10 +113,10 @@ A deposit that is missing from the Excel block gets the status **MISSING IN EXCE
 
 The portfolio blocks of all selected sheets are compared with the [portfolio](portfolio.md) together, position by position.
 
-- The first month of the file becomes the **opening holdings** of a new position, without an invested amount.
-- A change in the quantity from one month to the next is a difference. It can be added as a purchase or a sale, marked **estimated**, or left with **Leave**. A booking with a fitting amount in that month is offered as the source. A share received for free can be recorded as **Free credit (reward, staking, cashback)**.
-- Monthly prices are taken over. A price that differs from the one in the app is shown as a conflict.
-- A file that starts before the opening holdings moves the start back. The holdings from the old start stay unchanged.
+- In a book without trades, the positions in the first month of the file become **opening holdings**, without an invested amount. A position that appears later, or that is new in a book with trades, is shown as a purchase to decide.
+- A change in the quantity from one month to the next is a difference. It can be added as a purchase or a sale, marked **estimated**, or left with **Leave**. A booking with a fitting amount in that month is offered as the source. A trade with a chosen booking takes its date and amount and is not marked **estimated**. A share received for free can be recorded as **Free credit (reward, staking, cashback)**.
+- Monthly prices are taken over. A different price is listed. If only Excel changed, the Excel price is preselected. If only the app changed, the app price is kept. If both changed, a choice is needed.
+- A file that starts before the opening holdings moves the start back. The holdings from the old start stay unchanged. If the invested amount is already set, a choice is needed: **Move the start, drop the invested amount** or **Keep the start**.
 - **Add all** and **Leave all** decide many differences at once. **Next** stays disabled while a choice is open or a sale would exceed the holdings.
 
 Bookings, balances and deposits are not changed by this comparison. Everything is applied together with the rest of the import, as one **Undo** step.

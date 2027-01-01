@@ -47,7 +47,7 @@ A price is entered directly in the table. The field also takes a calculation suc
 
 Missing prices are counted above the table, and the **Portfolio** menu item gets a dot.
 
-A position marked **estimated** contains a trade that was derived rather than read from a receipt, for example from the change in quantity in a workbook. Editing such a trade or matching it with a [document](portfolio-documents.md) removes the mark.
+A position marked **estimated** contains a trade that was derived rather than read from a receipt, for example from the change in quantity in a workbook. Editing such a trade, matching it with a [document](portfolio-documents.md) or aligning it with its booking removes the mark.
 
 ## One security
 

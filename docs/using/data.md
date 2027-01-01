@@ -9,7 +9,7 @@ The **Data** group of the sidebar holds the pages that bring data into the book,
 
 ## Importing
 
-Bookings come into the book from Excel workbooks, balances come from bank statements as PDF, and trades come from [broker documents](portfolio-documents.md). Both start on the **Import** page in the sidebar.
+Bookings come into the book from Excel workbooks, balances come from bank statements as PDF, and trades come from [broker documents](portfolio-documents.md). All of them start on the **Import** page in the sidebar.
 
 ![The Import page with the field for choosing files](../images/import.png){: .only-light loading="lazy"}
 ![The Import page with the field for choosing files](../images/import-dark.png){: .only-dark loading="lazy"}

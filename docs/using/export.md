@@ -49,7 +49,7 @@ Below the `Balance:` row, a balance check lists the balance of each bank account
 
 Below the balance check, a table `Fixed Deposit:` (`Festgeld:` in a German export) lists the fixed-term deposits, with one row for each deposit that has a balance in this month or the previous month. Its columns are `Name`, `Rate`, `Due`, `Start`, `In/Out`, `Interest` and `Balance`. The row `Total:` (`Summe:`) below the rows adds up the balances. With fewer than four category columns, only the name and the balance are written. The table is missing in the empty template and when there is no fixed-term deposit. `Balance:` and **Diff** do not change.
 
-With bookings, each month up to the last month with data also has the block `Portfolio / Wallet` (`Depot / Wallet` in a German export). It lists the positions with quantity, previous price, price, change and value, and the running portfolio value. A price carried forward from an earlier month has a yellow cell. A position sold completely in a month appears once more, with a total value of 0.
+With bookings, each month up to the last month with data also has the block `Portfolio / Wallet` (`Depot / Wallet` in a German export). It lists the positions with quantity, previous price, price, change and value, and the running portfolio value. A price that is not recorded for the month itself has a yellow cell. A position sold completely in a month appears once more, with a total value of 0.
 
 The block does not hold depots, dividends, splits or links to bookings. It is missing in the empty template and in months without a position.
 
@@ -82,6 +82,8 @@ The preview lists these warnings. They do not stop the export:
 The file can be imported back with [Importing Excel](import-excel.md). Importing it into the book it came from normally changes nothing. A booking entered in the app that Excel cannot hold exactly, such as one with several partial amounts in one category or a link written as a fixed value, can show up as **NEW** in the review. Choose **Skip** for it, so that it is not added twice. Importing it into a new book creates the bookings with the amounts and categories of the file. Their dates are set to the first day of the month and marked as estimated, because the file does not contain dates.
 
 When the file is imported again, only the name and the balance of each fixed-term deposit come back. In a new book, the contract data and the links of the deposits are therefore missing.
+
+In a new book, the portfolio comes back as opening holdings without an invested amount, later changes in quantity and monthly prices. Depots, dividends, splits, exact trade dates, fees and links to bookings are missing.
 
 ## Copying bookings into an existing workbook
 
