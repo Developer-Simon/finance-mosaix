@@ -4,7 +4,7 @@ title: "Data model"
 
 # Data model
 
-A book is one SQLite database in the file `books/<book id>.mosaix` inside the data directory. The schema is defined in `packages/core/src/db/schema/` as fourteen SQL migrations, and the diagram below shows their tables without the timestamp columns.
+A book is one SQLite database in the file `books/<book id>.mosaix` inside the data directory. The schema is defined in `packages/core/src/db/schema/` as eighteen SQL migrations, and the diagram below shows their tables without the timestamp columns.
 
 ## Tables
 
@@ -39,6 +39,16 @@ erDiagram
   TRANSACTIONS |o--o| INTEREST_MARKS : "marked as interest"
   BANK_ACCOUNTS |o--o{ INTEREST_MARKS : "interest of"
   BANK_ACCOUNTS ||--o{ BANK_RATE_CHANGES : "rate changes"
+  BANK_ACCOUNTS |o--o{ DEPOTS : "cash account of"
+  SECURITIES ||--o{ TRADES : has
+  DEPOTS |o--o{ TRADES : holds
+  TRANSACTIONS |o--o{ TRADES : "paid by"
+  SECURITIES ||--o{ SECURITY_PRICES : has
+  SECURITIES ||--o{ SECURITY_ALIASES : "named as"
+  SECURITIES ||--o{ SECURITY_EXCEL_MARKS : has
+  TRADES ||--o{ TRADE_SOURCES : "read from"
+  DEPOTS ||--o{ DEPOT_NUMBERS : "numbered as"
+  DEPOTS ||--o{ DEPOT_QUANTITY_MARKS : has
   ACCOUNTS {
     integer id PK
     text name "unique, case insensitive"
@@ -223,6 +233,83 @@ erDiagram
     text from_date PK "YYYY-MM-DD"
     integer rate_milli
   }
+  SECURITIES {
+    integer id PK
+    text name "unique, case insensitive"
+    text isin "unique, optional"
+    text symbol
+    text excel_code
+    integer sort_order
+  }
+  DEPOTS {
+    integer id PK
+    text name "unique, case insensitive"
+    integer bank_account_id FK
+    integer archived "0 or 1"
+  }
+  TRADES {
+    integer id PK
+    integer security_id FK
+    integer depot_id FK
+    integer to_depot_id FK "transfer only"
+    text kind "open, buy, sell, dividend, split or transfer"
+    text date "YYYY-MM-DD"
+    integer quantity "hundred millionths of a share"
+    integer amount_cents
+    integer fee_cents
+    integer price_micro "as printed, for display"
+    integer split_new
+    integer split_old
+    text source "manual, excel, statement or note"
+    integer estimated "0 or 1"
+    integer transaction_id FK
+  }
+  SECURITY_PRICES {
+    integer security_id PK, FK
+    text month PK "YYYY-MM"
+    integer price_micro "millionths of a euro"
+    text expression
+    text price_date
+    text source "manual, excel, online or statement"
+    text provider
+    integer excel_micro
+    text excel_expression
+  }
+  SECURITY_ALIASES {
+    text source_name PK
+    text source_code PK
+    integer security_id FK
+  }
+  SECURITY_EXCEL_MARKS {
+    integer security_id PK, FK
+    text month PK
+    text kind PK "quantity, sold, seen, bridge or loose"
+    integer quantity
+    integer trade_id FK
+  }
+  TRADE_SOURCES {
+    text broker PK
+    text fingerprint PK
+    integer part PK
+    integer trade_id FK
+    text value_date
+  }
+  SKIPPED_DOCUMENTS {
+    text broker PK
+    text fingerprint PK
+    text facts
+    text kind "skipped or storno"
+  }
+  DEPOT_NUMBERS {
+    text broker PK
+    text number PK
+    integer depot_id FK
+  }
+  DEPOT_QUANTITY_MARKS {
+    integer depot_id PK, FK
+    integer security_id PK, FK
+    integer difference
+  }
   META {
     text key PK
     text value
@@ -258,6 +345,10 @@ erDiagram
 - An Excel name can belong to several deposits, so `deposit_aliases` is keyed by the name and the deposit. `deposit_sum_stands` keeps the sum row of an Excel name per month. It has no foreign key.
 - A booking can be marked as the interest of one bank account (`interest_marks`). A `NULL` bank account marks the booking as explicitly not interest. Deleting the booking or the bank account deletes the mark (`ON DELETE CASCADE`).
 - Dated changes of the interest rate of a bank account are kept in `bank_rate_changes`. Deleting the bank account deletes them (`ON DELETE CASCADE`).
+
+- A security has many trades and at most one price per month. Deleting it deletes its trades, prices, aliases and marks (`ON DELETE CASCADE`).
+- A trade can name a depot and a booking. A depot with trades cannot be deleted (`ON DELETE RESTRICT`). Deleting the booking clears the link (`ON DELETE SET NULL`).
+- Holdings, invested amounts and gains are never stored. They are computed from the trades and prices (`packages/core/src/portfolio/calc.ts`).
 
 ## Bank accounts and balances
 
@@ -321,6 +412,8 @@ Amounts are stored as whole cents in `INTEGER` columns (`amount_cents`, `total_c
 
 When a user types an amount, the parser in `packages/core/src/money/` reads the input as an exact fraction (`Fraction`, with `BigInt` numerator and denominator), so that a formula such as `100/3` is evaluated without rounding errors along the way. Only the final result is rounded to cents, half away from zero. The formula as typed is kept in `expression`, so that the line can show it again. Amounts above `MAX_ABS_CENTS` (100 000 000 000 cents, one billion euros) are rejected.
 
+Share quantities are whole hundred millionths of a share, and prices are whole millionths of a euro (`price_micro`). Amounts of trades are whole cents.
+
 ## Migrations
 
 The migrations are listed in order in `packages/core/src/db/migrations.ts`:
@@ -341,6 +434,10 @@ The migrations are listed in order in `packages/core/src/db/migrations.ts`:
 | 12 | `012-deposit-split.ts` | Lets an Excel name and a booking belong to several deposits. The primary keys of `deposit_aliases` and `deposit_links` change, `deposit_links.amount_cents` is added (`NULL` is the whole booking), and `deposit_sum_stands` is added |
 | 13 | `013-interest.ts` | Adds `interest_marks`, the bookings assigned by hand to the interest of a bank account, and `bank_rate_changes`, the dated changes of the interest rate |
 | 14 | `014-deposit-contract-ref.ts` | Adds `deposits.contract_ref`, which is unique when set. It keeps the same contract from being created twice |
+| 15 | `015-portfolio.ts` | Adds `securities`, `depots`, `trades`, `security_prices` and `security_aliases` |
+| 16 | `016-excel-marks.ts` | Adds `security_excel_marks`, what the Excel import remembers per security and month |
+| 17 | `017-documents.ts` | Rebuilds `trades` for transfers (`to_depot_id`) and adds `trade_sources`, `skipped_documents`, `depot_numbers` and `depot_quantity_marks` |
+| 18 | `018-depot-archive.ts` | Adds `depots.archived` |
 
 `migrate` applies every migration above the version stored in `meta.schema_version`. Each migration runs in its own SQL transaction, and the version is written in the same transaction. A book whose version is higher than the app knows is refused with `BookTooNewError`, so an older app never writes to a newer file. When an existing book needs a migration, the registry first copies the file into the book's backup directory.
 

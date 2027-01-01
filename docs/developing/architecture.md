@@ -97,9 +97,11 @@ flowchart LR
 ```
 {% endraw %}
 
-The reader and the parsers are in `packages/core/src/statements/`. The supported documents are the comdirect Finanzreport, the Trade Republic Kontoauszug, and the Scalable Capital Verrechnungskonto and Tagesgeld statements. The parsers share their text helpers in `parsers/text.ts`. A statement account has a `kind` that is `null` when the document does not show it; the user then chooses the kind in the accounts step. A PDF that is neither a statement of a known bank nor a Raisin deposit confirmation is rejected with `unsupported`. The desktop smoke test uploads a generated PDF and expects exactly this answer, which also proves that the text layer of the packaged server can be read.
+The reader and the parsers are in `packages/core/src/statements/`. The supported documents are the comdirect Finanzreport, the Trade Republic Kontoauszug, and the Scalable Capital Verrechnungskonto and Tagesgeld statements. The parsers share their text helpers in `parsers/text.ts`. A statement account has a `kind` that is `null` when the document does not show it; the user then chooses the kind in the accounts step. A PDF that is neither a statement of a known bank, a Raisin deposit confirmation nor a broker document is rejected with `unsupported`. The desktop smoke test uploads a generated PDF and expects exactly this answer, which also proves that the text layer of the packaged server can be read.
 
 The Raisin deposit confirmation is read by `parsers/raisin.ts`, next to the bank parsers. It is not in `PARSERS`. `readStatement` tries it before the bank parsers, and it returns a `DepositConfirmation` (bank, contract reference, principal, rate, months, start and maturity) instead of accounts. The confirmation parser has no balance check.
+
+Broker documents are read by the parsers in `packages/core/src/documents/parsers/`. Every parser returns a `BrokerDocument`. `evaluateDocuments` in `documents/plan.ts` compares them with the portfolio, the statements and the decisions without writing anything, and the commit uses the same evaluation.
 
 ### Excel export
 
@@ -170,6 +172,8 @@ A bank is added in four places. The parser turns the text of its PDF into accoun
 - Deposits, savings accounts and interest: `packages/core/src/deposits/`. The routes are in `packages/server/src/routes/deposits.ts`.
 - Bank statements (PDF): `packages/core/src/statements/`, with the parsers in `parsers/`. The routes are in `packages/server/src/routes/statements.ts`.
 - Assistant: `packages/core/src/assistant/` and `packages/server/src/assistant/`, with the routes in `packages/server/src/routes/assistant*.ts`.
+- Portfolio: `packages/core/src/portfolio/`. The routes are in `packages/server/src/routes/portfolio.ts`.
+- Broker documents: `packages/core/src/documents/`.
 - Reports: `packages/core/src/analytics/`.
 - Book files, passwords and backups: `packages/core/src/books/` and `packages/core/src/db/`.
 - Error codes: `packages/core/src/errors.ts` and `packages/server/src/http-errors.ts`.

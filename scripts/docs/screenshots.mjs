@@ -128,7 +128,12 @@ async function main() {
   await page.waitForSelector('.reports, .ledger-body');
   // Fix the month, so the screenshots do not depend on the date they are taken.
   await page.locator('.month-trigger').click({ force: true });
-  await page.locator('.month-grid button[aria-label^="December"]').click({ force: true });
+  await page.locator('.month-grid button[aria-label^="December"]').waitFor();
+  // The picker opens on the year of the selected month; step back to the year of the demo data.
+  while (!(await page.locator('.month-grid button[aria-label^="December 2026"]').count())) {
+    await page.locator('.date-head .date-nav').first().click({ force: true });
+  }
+  await page.locator('.month-grid button[aria-label^="December 2026"]').click({ force: true });
   await page.waitForFunction(() => document.querySelector('.month-trigger')?.textContent?.includes('December 2026'));
   await shot(app, 'overview');
 
@@ -203,6 +208,15 @@ async function main() {
   await page.locator('.dep-dialog button', { hasText: 'Cancel' }).click({ force: true });
   await page.locator('.dep-sheet.on .dep-sheet-close').click({ force: true });
 
+  // Portfolio: the area, then one security in the sheet.
+  await goTo(page, 'Portfolio');
+  await page.waitForSelector('.pf-positions');
+  await shot(app, 'portfolio');
+  await page.locator('.pf-positions .pf-name', { hasText: 'World ETF' }).first().click({ force: true });
+  await page.waitForSelector('.dep-sheet.on');
+  await shot(app, 'portfolio-sheet');
+  await page.locator('.dep-sheet.on .dep-sheet-close').click({ force: true });
+
   // Raisin confirmations: two PDFs reviewed, not imported. Another menu item afterwards.
   const raisin = path.join(root, 'packages/core/test/fixtures/statements/raisin');
   await goTo(page, 'Import');
@@ -226,6 +240,21 @@ async function main() {
   await newCard.getByRole('option', { name: 'New deposit', exact: true }).click({ force: true });
   await newCard.getByLabel('Name', { exact: true }).fill('Muster Bank 12 months');
   await shot(app, 'confirmations-review');
+  await goTo(page, 'Balances');
+  await page.waitForSelector('.balances-table');
+
+  // Broker documents: purchase, sale and depot statement of the invented fixtures, reviewed but not imported.
+  const broker = path.join(root, 'packages/core/test/fixtures/statements/trade-republic');
+  await goTo(page, 'Import');
+  await page.locator('.import-hub input[type=file]').setInputFiles(
+    ['kauf-2025-06.pdf', 'verkauf-2025-09.pdf', 'depotauszug-2020-03.pdf'].map((file) => path.join(broker, file)),
+  );
+  await clickNext(page);
+  await page.locator('.document-depots').waitFor();
+  await clickNext(page);
+  await page.waitForSelector('.document-entries');
+  await page.locator('.document-entries button', { hasText: 'Expand all' }).click({ force: true });
+  await shot(app, 'documents-review');
   await goTo(page, 'Balances');
   await page.waitForSelector('.balances-table');
 

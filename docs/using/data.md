@@ -9,7 +9,7 @@ The **Data** group of the sidebar holds the pages that bring data into the book,
 
 ## Importing
 
-Bookings come into the book from Excel workbooks, and balances come from bank statements as PDF. Both start on the **Import** page in the sidebar.
+Bookings come into the book from Excel workbooks, balances come from bank statements as PDF, and trades come from [broker documents](portfolio-documents.md). All of them start on the **Import** page in the sidebar.
 
 ![The Import page with the field for choosing files](../images/import.png){: .only-light loading="lazy"}
 ![The Import page with the field for choosing files](../images/import-dark.png){: .only-dark loading="lazy"}
@@ -17,7 +17,7 @@ Bookings come into the book from Excel workbooks, and balances come from bank st
 Choose **Choose files …** or drop the files on the page. The file extension decides the import:
 
 - `.xlsx` files are imported as Excel workbooks. One workbook is imported at a time. See [Importing Excel](import-excel.md).
-- `.pdf` files are read as bank statements and deposit confirmations. Several PDFs can be imported at once. See [Bank statements (PDF)](import-statements.md).
+- `.pdf` files are read as bank statements, deposit confirmations and broker documents. Several PDFs can be imported at once. See [Bank statements (PDF)](import-statements.md) and [Documents and bookings](portfolio-documents.md).
 
 Excel and PDF files cannot be imported together. Start one import for each kind.
 

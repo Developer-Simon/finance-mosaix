@@ -33,7 +33,7 @@ redirect_from:
 
 ## What is Finance mosaix?
 
-Finance mosaix is a household budget book for people who already keep their budget in Excel. It is a desktop app with a spreadsheet-style grid for bookings, import of Excel ledgers and PDF bank statements, and export to Excel. It also shows bank balances against the bookings and reports for the months and years chosen. The sidebar lists the pages: overview, transactions, balances, reports, import, Create Excel, categories and **Savings & deposits**.
+Finance mosaix is a household budget book for people who already keep their budget in Excel. It is a desktop app with a spreadsheet-style grid for bookings, import of Excel ledgers and PDF bank statements, and export to Excel. It also shows bank balances against the bookings and reports for the months and years chosen. The sidebar lists the pages: overview, transactions, balances, reports, import, Create Excel, categories, **Savings & deposits** and **Portfolio**.
 
 It does not connect to a bank and has no cloud service of its own. Data stays on the computer unless the optional assistant is used. The assistant is off by default and passes only released data to an agent that is chosen and connected by hand. The Flatpak build has no network access. A statement can also be anonymized and submitted by hand as a GitHub issue, see [Privacy]({{ '/operating/privacy.html' | relative_url }}).
 

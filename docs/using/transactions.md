@@ -55,7 +55,7 @@ The result depends on the categories:
 - Bookings with the same category give one amount. It is written as a formula, for example `=4.10-1.08`.
 - Bookings with different categories give one partial amount per category.
 
-The date and the text come from the largest of the bookings, and the notes are joined. Combining is one undo step, so **Undo** reverts it. Links to a fixed-term deposit move to the new booking. When the bookings belong to different fixed-term deposits and mix incoming and outgoing amounts, or when their shares together would be larger than the new booking, the menu shows **Not for different fixed-term deposits** as the reason. See [Linking and splitting](deposits-bookings.md).
+The date and the text come from the largest of the bookings, and the notes are joined. Combining is one undo step, so **Undo** reverts it. Links to a fixed-term deposit and to trades of the [portfolio](portfolio.md) move to the new booking. When the bookings belong to different fixed-term deposits and mix incoming and outgoing amounts, or when their shares together would be larger than the new booking, the menu shows **Not for different fixed-term deposits** as the reason. See [Linking and splitting](deposits-bookings.md).
 
 **Separate** appears only for a booking that was made from at least two statement transactions. It creates one booking for each transaction. **Separate** is blocked when the amounts or the month no longer match the transactions, or when the booking is linked with Excel or a counter-booking. A booking entered by hand can only be separated again with **Undo**.
 

@@ -26,6 +26,10 @@
       url: "using/deposits.md"
       children:
         - { label: "Linking and splitting", url: "using/deposits-bookings.md" }
+    - label: "Portfolio"
+      url: "using/portfolio.md"
+      children:
+        - { label: "Documents and bookings", url: "using/portfolio-documents.md" }
     - label: "Reports"
       url: "using/reports.md"
       children:

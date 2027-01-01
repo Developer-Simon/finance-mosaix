@@ -18,9 +18,11 @@ The app recognizes these documents by their content:
 - Scalable Capital statement, for the clearing account (**Clearing account**) and the call money account (**Savings account**).
 - Raisin deposit confirmation, for fixed-term deposits. See [Deposit confirmations](#deposit-confirmations).
 
-A PDF can be up to 20 MB. Password-protected PDFs and scanned PDFs without text are rejected. Other documents are rejected with **Bank or document not supported**. Securities documents are not read.
+A PDF can be up to 20 MB. Up to 200 files fit into one import. Password-protected PDFs and scanned PDFs without text are rejected. Other documents are rejected with **Bank or document not supported**. Settlements, depot statements and interest settlements of brokers are read as well, see [Documents and bookings](portfolio-documents.md).
 
 Parts of a document that the app does not read are listed in the review as **Not read: …**. For a comdirect report, these are the parts that are not a current account or call money account. For a Trade Republic statement, this is the securities section.
+
+A row that belongs to a trade in the portfolio shows **belongs to {kind} {name}**, see [Link a booking](portfolio-documents.md#link-a-booking).
 
 ## Files
 

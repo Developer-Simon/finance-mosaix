@@ -4,7 +4,7 @@ title: "Importing Excel"
 
 # Importing Excel
 
-Finance mosaix can read bookings from an Excel workbook (`.xlsx`) that has the layout of a household ledger. Choose **Import** in the sidebar and then an `.xlsx` file. The import runs in four steps: **File**, **Sheets**, **Review** and **Apply**.
+Finance mosaix can read bookings from an Excel workbook (`.xlsx`) that has the layout of a household ledger. Choose **Import** in the sidebar and then an `.xlsx` file. The import runs in four steps: **File**, **Sheets**, **Review** and **Apply**. A workbook with a portfolio block adds the step **Portfolio** before **Apply**.
 
 ![The review step of the Excel import with the rows of one sheet](../images/import-review.png){: .only-light loading="lazy"}
 ![The review step of the Excel import with the rows of one sheet](../images/import-review-dark.png){: .only-dark loading="lazy"}
@@ -26,6 +26,7 @@ Other parts of a sheet are read as follows:
 - Accounts: the account of a booking is the cell to the right of the cash column.
 - Month: the month is taken from the sheet name, for example `Juni 2026` or `June 2026`. It can be set or changed in the **Sheets** step, in the format `MM.JJJJ`.
 - Balances: below the `Bilanz:` row, a block that starts with `Kontostandkontrolle:` or `Account Balance Check:` lists one bank account per line. The balance of a line is the first number to the right of its name. The block ends at `Summe:` or `Total:`, or at a `Festgeld:` or `Fixed Deposit:` line.
+- Portfolio: a block that starts with `Depot / Wallet` or `Portfolio / Wallet`, as described under [Portfolio](#portfolio).
 - Deposits: a block that starts with `Festgeld:`, `Fixed Deposit:` or `Sparen:` lists the fixed-term deposits. The word `Sparen:` counts only with its colon. The mark stands alone in its line, so no number or formula is to its right. The name and the balance are read, also from the table of an export. The block ends at `Summe:` or `Total:`. If a name occurs twice in the block, only the first one counts.
 
 Amounts are read as follows:
@@ -38,18 +39,20 @@ Amounts are read as follows:
 - A formula without a saved value cannot be read. That row is not imported. Save the file once in Excel and import it again.
 - A text that does not read as an amount is not imported, and the other cells of the row are still imported.
 
-## The four steps
+## The steps
 
 1. **File**: choose an `.xlsx` file or drop it on the field. Any other file type is rejected with the message that it is not an Excel file. The name of the last imported file is shown below the field.
 2. **Sheets**: choose the sheets to import and check the month of each one. Hidden sheets and sheets without a month are not selected by default. The sheets are followed by four tables:
    - **Columns**: each Excel column is mapped to a category. The source shows whether the mapping was **saved** from an earlier import, matched by **same name**, or is **new**. The target can be an existing category, **Create as …**, or **Do not import**.
    - **Accounts**: each Excel account is mapped to an existing account or to a new account.
    - **Bank accounts (balance check)**: each name of a balance block is assigned to an existing bank account, to a new bank account, or to **Skip**. The assignment is saved, so a later import finds the same bank account again. This also applies to bank accounts that were renamed or merged, because their earlier names are kept.
+   - **Portfolio**: each position of the portfolio blocks is assigned to an existing security, to a new one or to **Do not import**. A new position can get a depot.
    - **Fixed-term deposits**: each entry of a deposit block is assigned to an existing deposit, to **Several deposits …**, to **New fixed-term deposit**, to **Savings: {name}**, to **As a new savings account**, or to **Skip**. **Contract details** is optional. It needs an **Interest rate (%)** and a **Due on** date together. If the name also appears in the account balance check, **Skip** is preselected, because otherwise the money would count twice.
 
    **Next** stays disabled until every selected sheet has a valid month, every new account has a name, and no bank account is assigned to two names.
 3. **Review**: the app compares the workbook with the bookings in the book. See the next section.
-4. **Apply**: the summary shows the counts **New**, **Updated**, **Deleted** and **Ignored**. **Apply** writes the changes. See [Applying the changes](#applying-the-changes).
+4. **Portfolio**: only with a portfolio block, see [Portfolio](#portfolio).
+5. **Apply**: the summary shows the counts **New**, **Updated**, **Deleted** and **Ignored**. **Apply** writes the changes. See [Applying the changes](#applying-the-changes).
 
 ## Comparing the rows
 
@@ -105,6 +108,18 @@ If a name points to several deposits, the Excel sum is compared with the sum of 
 ### MISSING IN EXCEL
 
 A deposit that is missing from the Excel block gets the status **MISSING IN EXCEL** once, for the first month from which it is missing in all further sheets with a block. Its default action is **Keep in app**. The other action is **Mark as ended**. Sheets without a block change nothing.
+
+## Portfolio
+
+The portfolio blocks of all selected sheets are compared with the [portfolio](portfolio.md) together, position by position.
+
+- In a book without trades, the positions in the first month of the file become **opening holdings**, without an invested amount. A position that appears later, or that is new in a book with trades, is shown as a purchase to decide.
+- A change in the quantity from one month to the next is a difference. It can be added as a purchase or a sale, marked **estimated**, or left with **Leave**. A booking with a fitting amount in that month is offered as the source. A trade with a chosen booking takes its date and amount and is not marked **estimated**. A share received for free can be recorded as **Free credit (reward, staking, cashback)**.
+- Monthly prices are taken over. A different price is listed. If only Excel changed, the Excel price is preselected. If only the app changed, the app price is kept. If both changed, a choice is needed.
+- A file that starts before the opening holdings moves the start back. The holdings from the old start stay unchanged. If the invested amount is already set, a choice is needed: **Move the start, drop the invested amount** or **Keep the start**.
+- **Add all** and **Leave all** decide many differences at once. **Next** stays disabled while a choice is open or a sale would exceed the holdings.
+
+Bookings, balances and deposits are not changed by this comparison. Everything is applied together with the rest of the import, as one **Undo** step.
 
 ## Applying the changes
 

@@ -140,7 +140,7 @@ The import of bank statements (PDF) runs in a session, as the Excel import does.
 | Method | Path | Operation | Purpose |
 |---|---|---|---|
 | `POST` | `/api/books/{id}/statement-imports` | `startStatementImport` | Start a statement session; an older open session of the book is discarded |
-| `POST` | `/api/books/{id}/statement-imports/{importId}/files` | `uploadStatementFile` | Check one PDF, a statement or a deposit confirmation (up to 20 MB), and add it to the session if it can be read; the answer carries the reason when it is rejected |
+| `POST` | `/api/books/{id}/statement-imports/{importId}/files` | `uploadStatementFile` | Check one PDF, a statement, a deposit confirmation or a broker document (up to 20 MB), and add it to the session if it can be read; the answer carries the reason when it is rejected |
 | `DELETE` | `/api/books/{id}/statement-imports/{importId}/files/{index}` | `deleteStatementFile` | Remove an accepted file from the session; the index counts accepted files only |
 | `GET` | `/api/books/{id}/statement-imports/{importId}/accounts` | `getStatementAccounts` | Suggest a bank account and a booking account for each IBAN of the accepted files; each suggestion carries the `kind` (`null` when the document does not show it) and `accountByKind`, the booking account per kind |
 | `POST` | `/api/books/{id}/statement-imports/{importId}/drafts/{sha256}/accept` | `acceptStatementDraft` | Accept a statement whose balances do not add up, with corrected opening and closing balances per IBAN; the answer is the accepted file |
@@ -149,7 +149,10 @@ The import of bank statements (PDF) runs in a session, as the Excel import does.
 | `GET` | `/api/books/{id}/statement-imports/{importId}/confirmations` | `listStatementConfirmations` | List, for each deposit confirmation of the session, the proposal and the deposits that can be the target. Writes nothing |
 | `POST` | `/api/books/{id}/statement-imports/{importId}/confirmations/check` | `checkStatementConfirmations` | Check the decisions on the deposit confirmations and calculate the splits. Writes nothing |
 | `DELETE` | `/api/books/{id}/statement-imports/{importId}/confirmations/{sha256}` | `deleteStatementConfirmation` | Remove a deposit confirmation from the session. The ID is the SHA-256 of the file |
-| `POST` | `/api/books/{id}/statement-imports/{importId}/commit` | `commitStatementImport` | Apply the statements as one undo step; the session is discarded |
+| `GET` | `/api/books/{id}/statement-imports/{importId}/documents/accounts` | `getStatementDocumentAccounts` | Suggest depots and bank accounts for the broker documents of the session. Writes nothing |
+| `POST` | `/api/books/{id}/statement-imports/{importId}/documents/plan` | `planStatementDocuments` | Compare the broker documents with the book and the statements. Writes nothing |
+| `DELETE` | `/api/books/{id}/statement-imports/{importId}/documents/{sha256}` | `deleteStatementDocument` | Remove a broker document from the session |
+| `POST` | `/api/books/{id}/statement-imports/{importId}/commit` | `commitStatementImport` | Apply statements, deposit confirmations and broker documents as one undo step; the session is discarded |
 | `DELETE` | `/api/books/{id}/statement-imports/{importId}` | `deleteStatementImport` | Discard a session without applying it |
 
 When the balances of a statement do not add up, the upload answers with `accepted: false`, `balance_mismatch` and a `draft` that carries the read balances per account (`draft` is `null` otherwise). The draft stays in the session until `acceptStatementDraft` takes it with corrected `balances` for every IBAN of the draft.
@@ -184,6 +187,31 @@ Fixed-term deposits, savings accounts and the interest of savings accounts. The 
 | `GET` | `/api/books/{id}/savings/{bankAccountId}/candidates` | `listInterestCandidates` | Search bookings that can be assigned as interest of the account |
 | `GET` | `/api/books/{id}/transactions/{transactionId}/interest` | `getInterestChoice` | Return the accounts whose interest a booking can be, and the choice that is set |
 | `PUT` | `/api/books/{id}/transactions/{transactionId}/interest` | `setInterestMark` | Assign a booking as interest of an account, exclude it, or restore the automatic choice |
+
+### Portfolio
+
+Securities, depots, trades and prices. Every change is one undo step.
+
+| Method | Path | Operation | Purpose |
+|---|---|---|---|
+| `GET` | `/api/books/{id}/portfolio` | `getPortfolioReport` | Return the report: all months up to the current month and the positions of the chosen month |
+| `GET` | `/api/books/{id}/portfolio/missing` | `getMissingPrices` | Count the positions that have no price in the current month |
+| `GET` | `/api/books/{id}/portfolio/options` | `getPortfolioOptions` | Return the securities and depots for the forms |
+| `GET` | `/api/books/{id}/portfolio/securities/{securityId}` | `getSecurity` | Return a security with its stand, trades, prices and dividends for a month |
+| `PUT` | `/api/books/{id}/portfolio/securities/{securityId}` | `updateSecurity` | Change name, ISIN and symbol |
+| `DELETE` | `/api/books/{id}/portfolio/securities/{securityId}` | `deleteSecurity` | Delete a security with its trades and prices. The bookings stay |
+| `POST` | `/api/books/{id}/portfolio/securities/{securityId}/merge` | `mergeSecurity` | Merge a security into another one |
+| `PUT` | `/api/books/{id}/portfolio/securities/{securityId}/invest` | `fillInvest` | Enter the invested amount of opening holdings |
+| `PUT` | `/api/books/{id}/portfolio/securities/{securityId}/prices/{month}` | `setSecurityPrice` | Set the price of a month. An empty amount removes it |
+| `POST` | `/api/books/{id}/portfolio/trades` | `createTrade` | Create a trade, optionally with a new security and a new depot |
+| `PUT` | `/api/books/{id}/portfolio/trades/{tradeId}` | `updateTrade` | Change a trade. Security, kind, source and link stay |
+| `DELETE` | `/api/books/{id}/portfolio/trades/{tradeId}` | `deleteTrade` | Delete a trade. The booking stays |
+| `GET` | `/api/books/{id}/portfolio/trades/{tradeId}/candidates` | `searchTradeBookings` | Suggest or search bookings for a trade |
+| `PUT` | `/api/books/{id}/portfolio/trades/{tradeId}/link` | `linkTrade` | Link or unlink a booking; with `align`, take over amount and date |
+| `POST` | `/api/books/{id}/portfolio/depots` | `createDepot` | Create an empty depot |
+| `PUT` | `/api/books/{id}/portfolio/depots/{depotId}` | `updateDepot` | Change name, cash account or archive state |
+| `DELETE` | `/api/books/{id}/portfolio/depots/{depotId}` | `deleteDepot` | Delete a depot that no trade uses |
+| `POST` | `/api/books/{id}/imports/{importId}/portfolio` | `previewImportPortfolio` | Compare the portfolio blocks of an Excel import, without writing anything |
 
 ### Assistant
 

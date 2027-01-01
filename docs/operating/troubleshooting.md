@@ -44,11 +44,18 @@ A rejected file shows the reason, and sometimes the page and the line, for examp
 - **File is damaged**: the app cannot read the PDF. Download the statement from the bank again.
 - **Password-protected PDF, not supported**: the app cannot read a PDF that needs a password. Download a version without a password from the bank, if the bank provides one.
 - **Scanned PDF without text, not supported**: the PDF contains only images. Download the digital statement from the bank.
-- **Bank or document not supported**: the app reads the documents listed in [Bank statements (PDF)]({{ '/using/import-statements.html#supported-documents' | relative_url }}). For another bank or document, use **Submit a statement** on the **Import** page, see [Privacy]({{ '/operating/privacy.html#submit-a-statement' | relative_url }}).
+- **Bank or document not supported**: the app reads the documents listed in [Bank statements (PDF)]({{ '/using/import-statements.html#supported-documents' | relative_url }}). Broker documents are listed in [Documents and bookings]({{ '/using/portfolio-documents.html#supported-documents' | relative_url }}). For another bank or document, use **Submit a statement** on the **Import** page, see [Privacy]({{ '/operating/privacy.html#submit-a-statement' | relative_url }}).
 - **Document incomplete**: the file is cut short, so the app cannot read all of it. Download the complete statement or confirmation from the bank again.
 - **Term and maturity date do not match**: the term and the maturity date in a deposit confirmation do not fit together, so the app does not read it. Download the confirmation from the bank again.
 - **Balances do not add up**: the transactions do not match the opening and closing balance. If the transactions could be read, **Correct balances** sets the balances by hand, see [Bank statements (PDF)]({{ '/using/import-statements.html#files' | relative_url }}).
 - **Line not readable**: a line of the statement has a layout that the app cannot read. Download the statement from the bank again. If the message stays, report the problem as described below.
+
+## Messages about the portfolio
+
+- **Amounts in the document do not add up**: the figures of a broker document do not fit together, so the app does not read it. Download the document from the broker again. If the message stays, report the problem as described below.
+- **The sale on {date} exceeds the holdings.**: add the missing purchase, or leave out the sale.
+- **The trade details are invalid.**: check the values of the trade and enter them again.
+- **The booking already belongs to another deposit.**: shown as well when a booking of a deposit is linked to a trade. Remove the link of the deposit first.
 
 ## Messages about deposits
 
