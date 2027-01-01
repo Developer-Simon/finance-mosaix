@@ -7,8 +7,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  applySplit, balanceReport, BookRegistry, createAccount, createBankAccount, createDeposit, createTransaction, DEFAULT_ACCOUNT,
-  LedgerHistory, linkBooking, listAccounts, listCategories, nextDepositId, setBalance, updateAccount, updateCategory, type Db,
+  applySplit, balanceReport, BookRegistry, createAccount, createBankAccount, createDeposit, createDepot, createTrade, createTransaction,
+  DEFAULT_ACCOUNT, enterPrice,
+  LedgerHistory, linkBooking, listAccounts, listCategories, nextDepositId, setBalance, setTradeLink, updateAccount, updateCategory, type Db,
 } from '@mosaix/core';
 import { formatCents } from '@mosaix/core/money';
 import { createSuggestionRule } from '@mosaix/core/suggestions';
@@ -167,6 +168,11 @@ function buildHousehold(db: Db): void {
     date: '2026-12-16', accountId: checking, text: 'Repayment City Savings', lines: [{ categoryId: cat('Investment/Long-Pos'), amountCents: 205000 }],
   });
 
+  // The one purchase of the demo portfolio that is booked on checking; booked before the balances, so they include it.
+  const etfPurchase = createTransaction(db, {
+    date: '2026-04-15', accountId: checking, text: 'Buy World ETF', lines: [{ categoryId: cat('Investment/Long-Pos'), amountCents: -50000 }],
+  });
+
   // Bank accounts with balances. January is the opening split; from February on the stands equal the
   // booked balances, except Checking from June on, which is 12,40 EUR lower: a visible difference.
   const checkingBank = createBankAccount(db, {
@@ -225,9 +231,54 @@ function buildHousehold(db: Db): void {
     type: 'setDepositStand', depositId: portal, month: '2025-12', value: { cents: 3500000, expression: null }, source: 'manual',
   }]);
 
+  buildPortfolio(db, history, checkingBank.id, etfPurchase.id);
+
   createSuggestionRule(db, {
     kind: 'contains', pattern: 'Stadtwerke', text: 'Electricity and water', categoryId: cat('Home and Living/Rent and bills'),
   });
+}
+
+/** One share in the units of the portfolio. */
+const shares = (n: number): number => Math.round(n * 100_000_000);
+
+/** An invented portfolio: three securities, month prices for 2026, one linked purchase, one sale and one dividend. */
+function buildPortfolio(db: Db, history: LedgerHistory, bankAccountId: number, etfBookingId: number): void {
+  const today = '2026-12-31';
+  const depotId = createDepot(db, history, { name: 'Demo depot', bankAccountId });
+  const ids = new Map<string, number>();
+  const trade = (
+    name: string, kind: 'open' | 'buy' | 'sell' | 'dividend', date: string, quantity: number, amountCents: number,
+    isin: string | null = null, symbol: string | null = null,
+  ): number => {
+    const known = ids.get(name);
+    const created = createTrade(db, history, {
+      kind, date, quantity: shares(quantity), amountCents, feeCents: 0, split: null, depot: { id: depotId },
+      priceMicro: kind === 'dividend' ? null : Math.round((amountCents * 10_000) / quantity),
+      security: known === undefined ? { create: { name, isin, symbol } } : { id: known },
+    }, today);
+    ids.set(name, created.securityId);
+    return created.id;
+  };
+
+  trade('World ETF', 'open', '2026-01-01', 40, 360000, 'XD0000000017', 'WLDX');
+  trade('Sample Inc.', 'open', '2026-01-01', 25, 150000, 'XD0000000025', 'SMPL');
+  const linked = trade('World ETF', 'buy', '2026-04-15', 5, 50000);
+  setTradeLink(db, history, linked, etfBookingId);
+  trade('Demo Coin', 'buy', '2026-03-09', 0.5, 120000, null, 'DEMO');
+  trade('Sample Inc.', 'sell', '2026-09-10', 10, 72000);
+  trade('Sample Inc.', 'dividend', '2026-06-18', 0, 2100);
+  trade('World ETF', 'buy', '2026-10-15', 4, 41600);
+
+  const prices: Record<string, number[]> = {
+    'World ETF': [91.2, 93.4, 90.8, 95.1, 97.6, 96.3, 99.4, 101.2, 100.5, 104, 106.8, 108.3],
+    'Sample Inc.': [61.5, 63, 58.4, 60.2, 66.1, 68, 65.3, 70.4, 72, 69.8, 74.5, 77.2],
+    'Demo Coin': [2300, 2150, 2400, 2620, 2480, 2210, 2550, 2800, 2700, 2950, 3120, 3040],
+  };
+  for (const [name, months] of Object.entries(prices)) {
+    months.forEach((price, i) => {
+      enterPrice(db, history, ids.get(name)!, `2026-${pad2(i + 1)}`, price.toFixed(2).replace('.', ','), today);
+    });
+  }
 }
 
 function buildSavingsPlan(db: Db): void {
