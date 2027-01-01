@@ -8,7 +8,7 @@ This page lists what the app stores, where it stores it, and when data leaves th
 
 ## Without the assistant
 
-Without the assistant, books, bank statements and suggestions stay on this computer. The app does not connect to a bank and has no cloud service of its own. With the assistant switched on, data leaves the computer through the connected agent, see [The assistant](#the-assistant).
+Without the assistant, books, bank statements and suggestions stay on this computer. The app does not connect to a bank or a price service and has no cloud service of its own. With the assistant switched on, data leaves the computer through the connected agent, see [The assistant](#the-assistant).
 
 The app runs a server on this computer for its own window. By default the server listens on `127.0.0.1` only, so no other computer can reach it.
 
@@ -27,6 +27,8 @@ The book keeps these files and data:
 
 A deposit confirmation is not stored as a file. For a fixed-term deposit the book keeps the contract data (amount, rate, start, term and interest), the contract reference (`FDA_…`) and the name that was chosen. The PDF, the account holder's name, the date of birth, the IBAN and the customer number of the confirmation are not stored.
 
+A broker document (settlement, depot statement or interest settlement) is not stored as a file either. The book keeps the trades, prices and interest rates read from it, the reference of the document or, without one, its key figures, the value date and the depot number. The PDF, the name, the address and the tax details are not stored.
+
 These files are part of the book file, so every backup of the book contains them too. **Undo** reverts the bookings of an import. It does not remove the stored PDF.
 
 A password encrypts the whole book, including these files. Backups made before the password was set stay unencrypted.
@@ -43,7 +45,7 @@ The assistant is optional and switched off by default. When it is on, the transa
 - What the agent has received stays in its own history. Switching off, clearing the history and deleting notes do not take it back. What the agent or its provider does with it is outside the app.
 - Whether the data stays on this computer depends on the agent. It stays only if the agent runs a local model. The app cannot check which model an agent uses.
 - IBANs, card numbers and long digit strings are masked in transaction texts, earlier bookings and category names. They are not masked in the text of a message or in notes. Names of private persons are not recognized.
-- Fixed-term deposits and deposit confirmations are not sent to the agent. A booking linked to a deposit is an ordinary booking and can be released as **Earlier bookings**.
+- Fixed-term deposits, deposit confirmations, broker documents and the portfolio are not sent to the agent. A booking linked to a deposit or to a trade is an ordinary booking and can be released as **Earlier bookings**.
 
 See [Limits](../using/assistant.md#limits) on the assistant page for more.
 

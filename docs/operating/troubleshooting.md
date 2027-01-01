@@ -50,6 +50,13 @@ A rejected file shows the reason, and sometimes the page and the line, for examp
 - **Balances do not add up**: the transactions do not match the opening and closing balance. If the transactions could be read, **Correct balances** sets the balances by hand, see [Bank statements (PDF)]({{ '/using/import-statements.html#files' | relative_url }}).
 - **Line not readable**: a line of the statement has a layout that the app cannot read. Download the statement from the bank again. If the message stays, report the problem as described below.
 
+## Messages about the portfolio
+
+- **Amounts in the document do not add up**: the figures of a broker document do not fit together, so the app does not read it. Download the document from the broker again. If the message stays, report the problem as described below.
+- **The sale on {date} exceeds the holdings.**: add the missing purchase, or leave out the sale.
+- **The trade details are invalid.**: check the values of the trade and enter them again.
+- **The booking already belongs to another deposit.**: shown as well when a booking of a deposit is linked to a trade. Remove the link of the deposit first.
+
 ## Messages about deposits
 
 - **The name must have 1 to 60 characters.**: enter a name with 1 to 60 characters under **Name**.

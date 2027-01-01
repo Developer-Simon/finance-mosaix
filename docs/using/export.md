@@ -18,7 +18,7 @@ Changing the year sets **With bookings** for the current year and earlier years,
 
 The file name follows the language of the app: `Haushaltsbuch 2026.xlsx` in German and `Household ledger 2026.xlsx` in English. An empty template gets the suffix ` (Vorlage)` or ` (template)`.
 
-Dates and notes of bookings are not exported. Portfolio and physical assets are not included.
+Dates and notes of bookings are not exported. Physical assets are not included.
 
 ## What the file contains
 
@@ -48,6 +48,10 @@ Below the `Balance:` row, a balance check lists the balance of each bank account
 **Diff** stays empty while a balance of the month is missing. Without bank accounts, the block is not written.
 
 Below the balance check, a table `Fixed Deposit:` (`Festgeld:` in a German export) lists the fixed-term deposits, with one row for each deposit that has a balance in this month or the previous month. Its columns are `Name`, `Rate`, `Due`, `Start`, `In/Out`, `Interest` and `Balance`. The row `Total:` (`Summe:`) below the rows adds up the balances. With fewer than four category columns, only the name and the balance are written. The table is missing in the empty template and when there is no fixed-term deposit. `Balance:` and **Diff** do not change.
+
+With bookings, each month up to the last month with data also has the block `Portfolio / Wallet` (`Depot / Wallet` in a German export). It lists the positions with quantity, previous price, price, change and value, and the running portfolio value. A price carried forward from an earlier month has a yellow cell. A position sold completely in a month appears once more, with a total value of 0.
+
+The block does not hold depots, dividends, splits or links to bookings. It is missing in the empty template and in months without a position.
 
 Column structure:
 
