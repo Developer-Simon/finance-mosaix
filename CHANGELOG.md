@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.6.0](https://github.com/Developer-Simon/finance-mosaix/compare/v0.5.1...v0.6.0) (2027-01-01)
+
+
+### Features
+
+* count the portfolio as part of net worth ([#64](https://github.com/Developer-Simon/finance-mosaix/issues/64)) ([a304fad](https://github.com/Developer-Simon/finance-mosaix/commit/a304fadb4c31dd78d656fb2857cff4534e036926))
+* **desktop:** add the portfolio screen ([#63](https://github.com/Developer-Simon/finance-mosaix/issues/63)) ([1cfe041](https://github.com/Developer-Simon/finance-mosaix/commit/1cfe0411d48e6113580ef6f56f923dccbdc64494))
+* import and export the portfolio (stage 2) ([#60](https://github.com/Developer-Simon/finance-mosaix/issues/60)) ([da867a8](https://github.com/Developer-Simon/finance-mosaix/commit/da867a88cb3bf8fa42332fd3df9843e5c5ae5579))
+* **portfolio:** read broker documents ([#66](https://github.com/Developer-Simon/finance-mosaix/issues/66)) ([046772d](https://github.com/Developer-Simon/finance-mosaix/commit/046772d876ebae4b711be4414423677e7aa107f8))
+
+
+### Bug Fixes
+
+* **server:** keep a null interest mark from becoming account 0 ([#62](https://github.com/Developer-Simon/finance-mosaix/issues/62)) ([36eeb43](https://github.com/Developer-Simon/finance-mosaix/commit/36eeb43c63fb1b0e12809bf4a2bdc8d334e63b4d))
+
+
+### Performance Improvements
+
+* **server:** compile response serializers with referenced schemas only ([#65](https://github.com/Developer-Simon/finance-mosaix/issues/65)) ([a80c013](https://github.com/Developer-Simon/finance-mosaix/commit/a80c013b09a608e2d31c833472fc1f691e764d9a))
+
 ## [0.5.1](https://github.com/Developer-Simon/finance-mosaix/compare/v0.5.0...v0.5.1) (2026-12-28)
 
 
