@@ -130,7 +130,7 @@ export const importRoutes: FastifyPluginAsync<ImportRoutesOptions> = async (app,
           .map((a) => ({ id: a.id, name: a.name })),
         positions: proposePositions(db(bookId), workbook.sheets),
         securityOptions: listSecurities(db(bookId)).map((s) => ({ id: s.security.id, name: s.security.name })),
-        depotOptions: listDepots(db(bookId)).map((d) => ({ id: d.id, name: d.name })),
+        depotOptions: listDepots(db(bookId)).map((d) => ({ id: d.id, name: d.name, ...(d.archived ? { archived: true } : {}) })),
       });
     },
   );

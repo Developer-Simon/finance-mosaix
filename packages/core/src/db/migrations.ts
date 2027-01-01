@@ -17,6 +17,8 @@ import { INTEREST_SQL } from './schema/013-interest';
 import { DEPOSIT_CONTRACT_REF_SQL } from './schema/014-deposit-contract-ref';
 import { PORTFOLIO_SQL } from './schema/015-portfolio';
 import { EXCEL_MARKS_SQL } from './schema/016-excel-marks';
+import { DOCUMENTS_SQL } from './schema/017-documents';
+import { DEPOT_ARCHIVE_SQL } from './schema/018-depot-archive';
 
 export interface Migration { version: number; sql: string }
 
@@ -39,6 +41,8 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 14, sql: DEPOSIT_CONTRACT_REF_SQL },
   { version: 15, sql: PORTFOLIO_SQL },
   { version: 16, sql: EXCEL_MARKS_SQL },
+  { version: 17, sql: DOCUMENTS_SQL },
+  { version: 18, sql: DEPOT_ARCHIVE_SQL },
 ];
 
 export const LATEST_SCHEMA_VERSION = Math.max(...MIGRATIONS.map((m) => m.version));

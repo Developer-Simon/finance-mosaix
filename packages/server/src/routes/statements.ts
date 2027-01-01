@@ -3,8 +3,11 @@ import { MosaixError, NotFoundError, type BookRegistry } from '@mosaix/core';
 import {
   attachSuggestions, checkConfirmations, commitStatements, groupCheck, planConfirmations, planStatements, proposeStatementAccounts, readStatement,
   type AccountChoices, type ConfirmationDecisions, type ConfirmationFile, type ReadResult, type RejectionReason, type RowDecision,
-  type StatementFile, type StatementGroup,
+  type StatementFile, type StatementGroup, type StatementPlan,
 } from '@mosaix/core/statements';
+import {
+  planDocuments, proposeDepots, type BrokerDocument, type DepotChoices, type DocumentDecisions, type DocumentFile, type ImportRow,
+} from '@mosaix/core/documents';
 import type { BookSessions } from '../sessions';
 import { errorResponses as errors } from '../schemas';
 
@@ -16,7 +19,9 @@ export interface StatementRoutesOptions {
 }
 
 const MAX_PDF_BYTES = 20 * 1024 * 1024;
-const MAX_FILES = 24;
+const MAX_FILES = 200;
+// Entwürfe mit Summenfehler halten die ganze Datei im Speicher, daher eine eigene, kleinere Grenze.
+const MAX_DRAFTS = 24;
 const FILE_LIMIT_MESSAGE = `Es sind höchstens ${MAX_FILES} Dateien je Import erlaubt.`;
 
 const bookParams = {
@@ -180,6 +185,74 @@ const confirmationCheckBody = {
   properties: { decisions: confirmationDecisions },
 } as const;
 
+// Broker-Belege: Depot je Schlüssel, Bankkonto je IBAN der Zinsabrechnungen, Entscheidungen und Zeilen (Schlüssel).
+const documentChoice = {
+  anyOf: [
+    { type: 'object', required: ['id'], additionalProperties: false, properties: { id: { type: 'integer' } } },
+    {
+      type: 'object', required: ['create'], additionalProperties: false,
+      properties: { create: { type: 'object', required: ['name'], additionalProperties: false, properties: { name: { type: 'string', minLength: 1, maxLength: 60 } } } },
+    },
+  ],
+} as const;
+const documentPick = {
+  anyOf: [
+    { type: 'object', required: ['id'], additionalProperties: false, properties: { id: { type: 'integer' } } },
+    { type: 'object', required: ['row'], additionalProperties: false, properties: { row: { type: 'string' } } },
+  ],
+} as const;
+const documentDecisions = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    securities: { type: 'object', additionalProperties: documentChoice },
+    entries: {
+      type: 'object',
+      additionalProperties: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          choice: {
+            anyOf: [
+              { type: 'object', required: ['as'], additionalProperties: false, properties: { as: { type: 'string', enum: ['new', 'skip', 'keep'] } } },
+              {
+                type: 'object', required: ['as', 'tradeId'], additionalProperties: false,
+                properties: { as: { type: 'string', enum: ['fill', 'remove'] }, tradeId: { type: 'integer' } },
+              },
+            ],
+          },
+          // null: ausdrücklich nicht verknüpfen.
+          booking: { anyOf: [documentPick, { type: 'null' }] },
+          otherDepot: { anyOf: [{ type: 'integer' }, { type: 'string', enum: ['foreign'] }] },
+          investCents: { type: ['integer', 'null'] },
+        },
+      },
+    },
+    prices: { type: 'object', additionalProperties: { type: 'string', enum: ['take', 'keep'] } },
+    quantities: { type: 'object', additionalProperties: { type: 'string', enum: ['add', 'leave', 'assign'] } },
+    rates: { type: 'object', additionalProperties: { type: 'string', enum: ['take', 'keep'] } },
+    interest: { type: 'object', additionalProperties: { type: 'boolean' } },
+    rowLinks: { type: 'object', additionalProperties: { type: 'boolean' } },
+  },
+} as const;
+const documentRequest = {
+  type: 'object',
+  required: ['depots', 'interestAccounts', 'decisions', 'rows'],
+  additionalProperties: false,
+  properties: {
+    depots: { type: 'object', additionalProperties: documentChoice },
+    interestAccounts: { type: 'object', additionalProperties: { type: 'integer' } },
+    decisions: documentDecisions,
+    rows: { type: 'array', items: { type: 'string' } },
+  },
+} as const;
+const documentPlanBody = {
+  type: 'object',
+  required: ['accounts', 'depots', 'interestAccounts', 'decisions', 'rows'],
+  additionalProperties: false,
+  properties: { accounts: accountChoices, ...documentRequest.properties },
+} as const;
+
 const commitBody = {
   type: 'object',
   required: ['accounts', 'decisions'],
@@ -187,6 +260,8 @@ const commitBody = {
   properties: {
     accounts: accountChoices,
     decisions,
+    // Broker-Belege der Sitzung; die Entscheidungen dazu fehlen sie, antwortet der Kern mit 409.
+    documents: documentRequest,
     // Entscheidungen zu den Einlagebestätigungen; liegen Bestätigungen in der Sitzung, fehlen aber diese Entscheidungen, antwortet der Kern mit 409.
     confirmations: confirmationDecisions,
     // Zusammengerechnete Zeilen; der Kern prüft, ob sie zusammenpassen.
@@ -233,6 +308,7 @@ type FileParams = { Params: { id: string; importId: string; index: number } };
 type DraftParams = { Params: { id: string; importId: string; sha256: string } };
 type ConfirmationBody = { Body: { decisions: ConfirmationDecisions } };
 type Balances = Record<string, { openingCents: number; closingCents: number }>;
+type DocumentRequest = { depots: DepotChoices; interestAccounts: Record<string, number>; decisions: DocumentDecisions; rows: string[] };
 
 // Dateiname aus dem Header; ungültige Kodierung ist ein Fehler der Anfrage.
 function decodeFileName(header: string): string {
@@ -243,8 +319,36 @@ function decodeFileName(header: string): string {
   }
 }
 
-// Auszüge und Einlagebestätigungen zählen zusammen zum Limit.
-const fileCount = (session: { files: StatementFile[]; confirmations: ConfirmationFile[] }) => session.files.length + session.confirmations.length;
+// Auszüge, Einlagebestätigungen und Broker-Belege zählen zusammen zum Limit.
+const fileCount = (session: { files: StatementFile[]; confirmations: ConfirmationFile[]; documents: DocumentFile[] }) =>
+  session.files.length + session.confirmations.length + session.documents.length;
+
+// Eckdaten eines Broker-Belegs für die Antwort: Art, Datum, Positionen; nie die Datei.
+function documentSummary(key: string, document: BrokerDocument) {
+  const positions = (list: { security: { name: string }; quantity: number }[]) =>
+    list.map((p) => ({ name: p.security.name, quantity: p.quantity }));
+  switch (document.form) {
+    // Kind nur bei einer Abrechnung: Kauf, Verkauf oder Dividende; sonst null.
+    case 'trade':
+      return { key, form: document.form, label: document.label, kind: document.kind, date: document.date, positions: positions([{ security: document.security, quantity: document.quantity }]) };
+    case 'storno':
+      return {
+        key, form: document.form, label: document.trade.label, kind: null, date: document.trade.date,
+        positions: positions([{ security: document.trade.security, quantity: document.trade.quantity }]),
+      };
+    case 'transfer':
+      return { key, form: document.form, label: null, kind: null, date: document.positions[0]?.date ?? null, positions: positions(document.positions) };
+    case 'exchange':
+      return {
+        key, form: document.form, label: null, kind: null, date: document.date,
+        positions: positions([{ security: document.from.security, quantity: document.from.quantity }, { security: document.to.security, quantity: document.to.quantity }]),
+      };
+    case 'holdings':
+      return { key, form: document.form, label: null, kind: null, date: document.date, positions: positions(document.positions) };
+    case 'interest':
+      return { key, form: document.form, label: null, kind: null, date: document.date, positions: [] };
+  }
+}
 
 // Rückgabe für eine angenommene Datei: Konten und Zeitraum, nie Buchungen.
 function acceptedResult(file: StatementFile) {
@@ -255,7 +359,19 @@ function acceptedResult(file: StatementFile) {
     rejection: null,
     draft: null,
     confirmation: null,
+    document: null,
   };
+}
+
+// Zeilen des Abgleichs zu den gewählten Schlüsseln; unbekannte Schlüssel fallen weg. Wie bei der Übernahme gilt der Text der Zeile.
+function importRows(plan: StatementPlan, keys: string[]): ImportRow[] {
+  const wanted = new Set(keys);
+  return plan.statements.flatMap((st) => st.rows
+    .filter((row) => wanted.has(row.key))
+    .map((row) => ({
+      key: row.key, iban: st.iban, accountId: typeof st.account === 'number' ? st.account : null,
+      date: row.bookingDate, cents: row.cents, text: row.text,
+    })));
 }
 
 // Entwurf mit Salden je Konto, damit der Nutzer sie korrigieren kann; ohne Buchungen.
@@ -303,7 +419,7 @@ export const statementRoutes: FastifyPluginAsync<StatementRoutesOptions> = async
     async (request, reply) => {
       const bookId = request.params.id;
       db(bookId); // wirft, wenn das Buch nicht offen ist
-      const importId = sessions.statements.create(bookId, { files: [], drafts: new Map(), confirmations: [] });
+      const importId = sessions.statements.create(bookId, { files: [], drafts: new Map(), confirmations: [], documents: [] });
       onRowsReset(bookId);
       return reply.status(201).send({ importId });
     },
@@ -338,15 +454,15 @@ export const statementRoutes: FastifyPluginAsync<StatementRoutesOptions> = async
       }
       if (!result.ok) {
         if (result.draft === undefined) {
-          return { fileName, accepted: false, accounts: [], rejection: result.rejection, draft: null, confirmation: null };
+          return { fileName, accepted: false, accounts: [], rejection: result.rejection, draft: null, confirmation: null, document: null };
         }
         const draft: StatementFile = { fileName, data: request.body, sha256: result.draft.sha256, statement: result.draft.statement };
-        // Höchstens MAX_FILES Entwürfe; ein neuer Entwurf ersetzt den ältesten.
-        if (!session.drafts.has(draft.sha256) && session.drafts.size >= MAX_FILES) {
+        // Höchstens MAX_DRAFTS Entwürfe; ein neuer Entwurf ersetzt den ältesten.
+        if (!session.drafts.has(draft.sha256) && session.drafts.size >= MAX_DRAFTS) {
           session.drafts.delete(session.drafts.keys().next().value!);
         }
         session.drafts.set(draft.sha256, draft);
-        return { fileName, accepted: false, accounts: [], rejection: result.rejection, draft: draftResult(draft), confirmation: null };
+        return { fileName, accepted: false, accounts: [], rejection: result.rejection, draft: draftResult(draft), confirmation: null, document: null };
       }
       // Einlagebestätigung: nur die Eckdaten je Datei; die Datei selbst wird nicht gespeichert. Dieselbe zweimal ist eine.
       if (result.kind === 'confirmation') {
@@ -358,8 +474,21 @@ export const statementRoutes: FastifyPluginAsync<StatementRoutesOptions> = async
         }
         const [item] = planConfirmations(db(id), [entry]).items;
         return {
-          fileName, accepted: true, accounts: [], rejection: null, draft: null,
+          fileName, accepted: true, accounts: [], rejection: null, draft: null, document: null,
           confirmation: { key: item!.key, bank: item!.bank, principalCents: item!.principalCents, maturity: item!.maturity },
+        };
+      }
+      // Broker-Beleg: nur das gelesene Ergebnis; die PDF wird nicht gespeichert. Dasselbe zweimal ist ein Beleg.
+      if (result.kind === 'document') {
+        let entry = session.documents.find((d) => d.sha256 === result.sha256);
+        if (!entry) {
+          if (fileCount(session) >= MAX_FILES) throw new MosaixError('invalid_file', FILE_LIMIT_MESSAGE);
+          entry = { fileName, sha256: result.sha256, document: result.document };
+          session.documents.push(entry);
+        }
+        return {
+          fileName, accepted: true, accounts: [], rejection: null, draft: null, confirmation: null,
+          document: documentSummary(entry.sha256, entry.document),
         };
       }
       // Dieselbe Datei zweimal ist eine Datei: gleiche Antwort wie beim ersten Mal.
@@ -575,14 +704,14 @@ export const statementRoutes: FastifyPluginAsync<StatementRoutesOptions> = async
     },
   );
 
-  app.post<ImportParams & { Body: { accounts: AccountChoices; decisions: Record<string, RowDecision>; groups?: StatementGroup[]; confirmations?: ConfirmationDecisions } }>(
+  app.post<ImportParams & { Body: { accounts: AccountChoices; decisions: Record<string, RowDecision>; groups?: StatementGroup[]; confirmations?: ConfirmationDecisions; documents?: DocumentRequest } }>(
     '/api/books/:id/statement-imports/:importId/commit',
     {
       schema: {
         params: importParams,
         body: commitBody,
         operationId: 'commitStatementImport',
-        summary: 'Übernimmt Auszüge und Einlagebestätigungen als einen Undo-Schritt. Die Sitzung wird danach verworfen.',
+        summary: 'Übernimmt Auszüge, Einlagebestätigungen und Broker-Belege als einen Undo-Schritt. Die Sitzung wird danach verworfen.',
         tags: ['statements'],
         response: {
           200: { description: 'Ergebnis der Übernahme', $ref: 'StatementCommitResult#' },
@@ -593,7 +722,7 @@ export const statementRoutes: FastifyPluginAsync<StatementRoutesOptions> = async
     async (request) => {
       const { id, importId } = request.params;
       const session = sessions.statements.get(id, importId);
-      const { confirmations } = request.body;
+      const { confirmations, documents } = request.body;
       const result = commitStatements(db(id), sessions.history(id), () => registry.backup(id), {
         files: session.files,
         accounts: request.body.accounts,
@@ -603,10 +732,83 @@ export const statementRoutes: FastifyPluginAsync<StatementRoutesOptions> = async
         confirmations: session.confirmations.length > 0 || confirmations !== undefined
           ? { files: session.confirmations, decisions: confirmations ?? {} }
           : undefined,
+        // Broker-Belege, sobald welche in der Sitzung liegen; fehlen die Entscheidungen, antwortet der Kern mit 409.
+        documents: session.documents.length > 0 || documents !== undefined
+          ? { files: session.documents, ...(documents ?? { depots: {}, interestAccounts: {}, decisions: {}, rows: [] }) }
+          : undefined,
       });
       sessions.statements.drop(id, importId);
       onRowsReset(id);
       return result;
+    },
+  );
+
+  app.get<ImportParams>(
+    '/api/books/:id/statement-imports/:importId/documents/accounts',
+    {
+      schema: {
+        params: importParams,
+        operationId: 'getStatementDocumentAccounts',
+        summary: 'Schlägt zu den Broker-Belegen der Sitzung Depots und Bankkonten der Zinsabrechnungen vor. Schreibt nichts.',
+        tags: ['statements'],
+        response: { 200: { description: 'Vorschläge', $ref: 'DocumentAccounts#' }, ...errors(401, 403, 404, 409) },
+      },
+    },
+    async (request) => {
+      const { id, importId } = request.params;
+      const session = sessions.statements.get(id, importId);
+      const statementIbans = session.files.flatMap((file) => file.statement.accounts.map((account) => account.iban));
+      return proposeDepots(db(id), session.documents, statementIbans);
+    },
+  );
+
+  app.post<ImportParams & { Body: DocumentRequest & { accounts: AccountChoices } }>(
+    '/api/books/:id/statement-imports/:importId/documents/plan',
+    {
+      schema: {
+        params: importParams,
+        body: documentPlanBody,
+        operationId: 'planStatementDocuments',
+        summary: 'Prüft die Broker-Belege der Sitzung gegen den Bestand und die Auszüge. Schreibt nichts.',
+        tags: ['statements'],
+        response: { 200: { description: 'Plan der Belege', $ref: 'DocumentPlan#' }, ...errors(400, 401, 403, 404, 409) },
+      },
+    },
+    async (request) => {
+      const { id, importId } = request.params;
+      const session = sessions.statements.get(id, importId);
+      const { accounts, depots, interestAccounts, decisions, rows } = request.body;
+      // Unbekannte Schlüssel fallen hier weg; die Übernahme lehnt sie ab.
+      const statements = planStatements(db(id), session.files, accounts);
+      return planDocuments(db(id), {
+        files: session.documents,
+        depots,
+        interestAccounts,
+        decisions,
+        rows: importRows(statements, rows),
+        statementIbans: [...new Set(statements.statements.map((st) => st.iban))],
+      });
+    },
+  );
+
+  app.delete<DraftParams>(
+    '/api/books/:id/statement-imports/:importId/documents/:sha256',
+    {
+      schema: {
+        params: draftParams,
+        operationId: 'deleteStatementDocument',
+        summary: 'Entfernt einen Broker-Beleg aus der Sitzung. Die Kennung ist die sha256 der Datei.',
+        tags: ['statements'],
+        response: { 204: { description: 'Beleg entfernt' }, ...errors(401, 403, 404, 409) },
+      },
+    },
+    async (request, reply) => {
+      const { id, importId, sha256 } = request.params;
+      const session = sessions.statements.get(id, importId);
+      const index = session.documents.findIndex((d) => d.sha256 === sha256);
+      if (index < 0) throw new NotFoundError('Der Broker-Beleg wurde nicht gefunden.');
+      session.documents.splice(index, 1);
+      return reply.status(204).send();
     },
   );
 

@@ -1,0 +1,30 @@
+              Scalable Capital Bank GmbH • Beispielallee 1, 12345 Musterstadt
+              Erika   Beispiel
+              Musterweg 11
+              12345 Musterstadt                                                         Datum     02.07.2025
+              Musterland                                                                Seite         1 / 2
+              Depotauszug
+              per 30.06.2025 • Depot 2345678901
+              Gesamtübersicht
+              Portfolio                                                                  Anteil   Gesamtwert
+              Beispiel Portfolio Welt                                                 23,08 %   1.500,00 EUR
+              Beispiel Portfolio Aktien                                               76,92 %   5.000,00 EUR
+                                                                                      Gesamt   6.500,00 EUR
+              Dieser Beleg ist ein erfundenes Beispiel ohne echte Daten.
+              Scalable Capital Bank GmbH   HRB 123456   Geschäftsführung: Max Muster
+              12345 Musterstadt   USt.-Id. Nr.: DE000000000                                           1 / 2
+              Depotauszug
+              per 30.06.2025 • Depot 2345678901
+              Beispiel Portfolio Welt
+              Stückzahl   Wertpapier                                                 Verwahrung   Gesamtwert
+              12.5000   Beispiel ETF                                          Wertpapierrechnung   1.500,00 EUR
+                        IE00BSPL0011                                                      LU
+                                                                                      Gesamt   1.500,00 EUR
+              Beispiel Portfolio Aktien
+              Stückzahl   Wertpapier                                                 Verwahrung   Gesamtwert
+              100.0     Muster AG                                             Wertpapierrechnung   5.000,00 EUR
+                        DE000MSTR014                                                      LU
+                                                                                      Gesamt   5.000,00 EUR
+              Dieser Beleg ist ein erfundenes Beispiel ohne echte Daten.
+              Scalable Capital Bank GmbH   HRB 123456   Geschäftsführung: Max Muster
+              12345 Musterstadt   USt.-Id. Nr.: DE000000000                                           2 / 2

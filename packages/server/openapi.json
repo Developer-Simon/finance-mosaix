@@ -1553,6 +1553,9 @@
                 },
                 "name": {
                   "type": "string"
+                },
+                "archived": {
+                  "type": "boolean"
                 }
               }
             }
@@ -3396,7 +3399,8 @@
               "truncated",
               "balance_mismatch",
               "unreadable_line",
-              "term_mismatch"
+              "term_mismatch",
+              "document_mismatch"
             ]
           },
           "page": {
@@ -3421,7 +3425,8 @@
           "accounts",
           "rejection",
           "draft",
-          "confirmation"
+          "confirmation",
+          "document"
         ],
         "additionalProperties": false,
         "properties": {
@@ -3430,6 +3435,16 @@
           },
           "accepted": {
             "type": "boolean"
+          },
+          "document": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "accounts": {
             "type": "array",
@@ -4253,6 +4268,9 @@
           "balances",
           "conflicts",
           "deposits",
+          "trades",
+          "prices",
+          "rates",
           "needsSplit",
           "month",
           "backupFile",
@@ -4280,6 +4298,15 @@
             "type": "integer"
           },
           "deposits": {
+            "type": "integer"
+          },
+          "trades": {
+            "type": "integer"
+          },
+          "prices": {
+            "type": "integer"
+          },
+          "rates": {
             "type": "integer"
           },
           "needsSplit": {
@@ -4682,6 +4709,1049 @@
                 "bookings": {
                   "type": "integer"
                 }
+              }
+            }
+          }
+        }
+      },
+      "DocumentSummary": {
+        "type": "object",
+        "required": [
+          "key",
+          "form",
+          "label",
+          "kind",
+          "date",
+          "positions"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "form": {
+            "type": "string",
+            "enum": [
+              "trade",
+              "storno",
+              "transfer",
+              "exchange",
+              "holdings",
+              "interest"
+            ]
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "order",
+              "savings_plan",
+              "round_up",
+              "saveback",
+              "dividend",
+              null
+            ]
+          },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "buy",
+              "sell",
+              "dividend",
+              null
+            ]
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "positions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "quantity"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        }
+      },
+      "DocumentAccounts": {
+        "type": "object",
+        "required": [
+          "depots",
+          "interest"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "depots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "key",
+                "broker",
+                "number",
+                "depotId",
+                "suggestion",
+                "bankAccountId",
+                "settled"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "broker": {
+                  "type": "string",
+                  "enum": [
+                    "trade_republic",
+                    "scalable"
+                  ]
+                },
+                "number": {
+                  "type": "string"
+                },
+                "depotId": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "suggestion": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "id"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "create"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "create": {
+                          "type": "object",
+                          "required": [
+                            "name"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "bankAccountId": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "settled": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "interest": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "iban",
+                "bankAccountId",
+                "settled"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "iban": {
+                  "type": "string"
+                },
+                "bankAccountId": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "settled": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      },
+      "DocumentPlan": {
+        "type": "object",
+        "required": [
+          "securities",
+          "depots",
+          "entries",
+          "known",
+          "holdings",
+          "interest",
+          "rowLinks",
+          "open",
+          "counts"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "securities": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "key",
+                "ref",
+                "target",
+                "known"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "ref": {
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "isin",
+                    "symbol"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "isin": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "symbol": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "target": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "id"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "create"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "create": {
+                          "type": "object",
+                          "required": [
+                            "name"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "known": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "depots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "archived": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "key",
+                "form",
+                "label",
+                "securityKey",
+                "toSecurityKey",
+                "depotId",
+                "otherDepot",
+                "date",
+                "valueDate",
+                "quantity",
+                "amountCents",
+                "feeCents",
+                "choice",
+                "options",
+                "reason",
+                "estimate",
+                "missing",
+                "booking"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "form": {
+                  "type": "string",
+                  "enum": [
+                    "trade",
+                    "storno",
+                    "transfer",
+                    "exchange"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "enum": [
+                    "order",
+                    "savings_plan",
+                    "round_up",
+                    "saveback",
+                    "dividend",
+                    "storno",
+                    "in",
+                    "out",
+                    "exchange"
+                  ]
+                },
+                "securityKey": {
+                  "type": "string"
+                },
+                "toSecurityKey": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "depotId": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "otherDepot": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "foreign"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "date": {
+                  "type": "string"
+                },
+                "valueDate": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "number"
+                },
+                "amountCents": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "feeCents": {
+                  "type": "integer"
+                },
+                "choice": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "as"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "as": {
+                              "type": "string",
+                              "enum": [
+                                "new",
+                                "skip",
+                                "keep"
+                              ]
+                            }
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "as",
+                            "tradeId"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "as": {
+                              "type": "string",
+                              "enum": [
+                                "fill",
+                                "remove"
+                              ]
+                            },
+                            "tradeId": {
+                              "type": "integer"
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "tradeId",
+                      "date",
+                      "quantity",
+                      "amountCents"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "tradeId": {
+                        "type": "integer"
+                      },
+                      "date": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "number"
+                      },
+                      "amountCents": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "estimated",
+                    "manual",
+                    "before_opening",
+                    "skipped",
+                    "stornoed",
+                    "cancelled",
+                    "no_match",
+                    "same_depot",
+                    null
+                  ]
+                },
+                "estimate": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "from",
+                        "to"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "from": {
+                          "type": "number"
+                        },
+                        "to": {
+                          "type": "number"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "missing": {
+                  "type": "number"
+                },
+                "depotFixed": {
+                  "type": "boolean"
+                },
+                "booking": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "candidates",
+                        "picked"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "candidates": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "pick",
+                              "date",
+                              "text"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "pick": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "id"
+                                    ],
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "id": {
+                                        "type": "integer"
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "type": "object",
+                                    "required": [
+                                      "row"
+                                    ],
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "row": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  }
+                                ]
+                              },
+                              "date": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "picked": {
+                          "anyOf": [
+                            {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "id"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "id": {
+                                      "type": "integer"
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "row"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "row": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "known": {
+            "type": "integer"
+          },
+          "holdings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "key",
+                "broker",
+                "depotId",
+                "date",
+                "omitted",
+                "prices",
+                "equalPrices",
+                "quantities"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "broker": {
+                  "type": "string",
+                  "enum": [
+                    "trade_republic",
+                    "scalable"
+                  ]
+                },
+                "depotId": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "date": {
+                  "type": "string"
+                },
+                "omitted": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "prices": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "key",
+                      "securityKey",
+                      "month",
+                      "micro",
+                      "appMicro",
+                      "state",
+                      "choice"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "key": {
+                        "type": "string"
+                      },
+                      "securityKey": {
+                        "type": "string"
+                      },
+                      "month": {
+                        "type": "string"
+                      },
+                      "micro": {
+                        "type": "integer"
+                      },
+                      "appMicro": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "new",
+                          "conflict"
+                        ]
+                      },
+                      "choice": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "take",
+                          "keep",
+                          null
+                        ]
+                      }
+                    }
+                  }
+                },
+                "equalPrices": {
+                  "type": "integer"
+                },
+                "quantities": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "key",
+                      "securityKey",
+                      "statement",
+                      "app",
+                      "loose",
+                      "options",
+                      "addAs",
+                      "choice"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "key": {
+                        "type": "string"
+                      },
+                      "securityKey": {
+                        "type": "string"
+                      },
+                      "statement": {
+                        "type": "number"
+                      },
+                      "app": {
+                        "type": "number"
+                      },
+                      "loose": {
+                        "type": "number"
+                      },
+                      "options": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "add",
+                            "leave",
+                            "assign"
+                          ]
+                        }
+                      },
+                      "addAs": {
+                        "type": "string",
+                        "enum": [
+                          "open",
+                          "buy",
+                          "sell"
+                        ]
+                      },
+                      "choice": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "add",
+                          "leave",
+                          "assign",
+                          null
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "interest": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "key",
+                "bankAccountId",
+                "bankName",
+                "date",
+                "netCents",
+                "bookedOn",
+                "rates",
+                "state",
+                "booking",
+                "mark",
+                "firstRate"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "bankAccountId": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "bankName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "date": {
+                  "type": "string"
+                },
+                "netCents": {
+                  "type": "integer"
+                },
+                "bookedOn": {
+                  "type": "string"
+                },
+                "rates": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "key",
+                      "from",
+                      "rateMilli",
+                      "appMilli",
+                      "state",
+                      "choice"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "key": {
+                        "type": "string"
+                      },
+                      "from": {
+                        "type": "string"
+                      },
+                      "rateMilli": {
+                        "type": "integer"
+                      },
+                      "appMilli": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "new",
+                          "conflict"
+                        ]
+                      },
+                      "choice": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "enum": [
+                          "take",
+                          "keep",
+                          null
+                        ]
+                      },
+                      "restore": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "from",
+                              "rateMilli"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "from": {
+                                "type": "string"
+                              },
+                              "rateMilli": {
+                                "type": "integer"
+                              }
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "done",
+                    "mark",
+                    "no_category",
+                    "other_amount",
+                    "missing",
+                    "with_statement"
+                  ]
+                },
+                "booking": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "date",
+                        "cents"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        },
+                        "date": {
+                          "type": "string"
+                        },
+                        "cents": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "mark": {
+                  "type": "boolean"
+                },
+                "firstRate": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "rowLinks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "row",
+                "tradeId",
+                "kind",
+                "securityName",
+                "linked"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "row": {
+                  "type": "string"
+                },
+                "tradeId": {
+                  "type": "integer"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "buy",
+                    "sell",
+                    "dividend"
+                  ]
+                },
+                "securityName": {
+                  "type": "string"
+                },
+                "linked": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "open": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "counts": {
+            "type": "object",
+            "required": [
+              "trades",
+              "prices",
+              "rates"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "trades": {
+                "type": "integer"
+              },
+              "prices": {
+                "type": "integer"
+              },
+              "rates": {
+                "type": "integer"
               }
             }
           }
@@ -6564,7 +7634,8 @@
         "required": [
           "id",
           "name",
-          "bankAccountId"
+          "bankAccountId",
+          "archived"
         ],
         "additionalProperties": false,
         "properties": {
@@ -6579,6 +7650,9 @@
               "integer",
               "null"
             ]
+          },
+          "archived": {
+            "type": "boolean"
           }
         }
       },
@@ -6872,6 +7946,7 @@
                 "id",
                 "name",
                 "bankAccountId",
+                "archived",
                 "used"
               ],
               "additionalProperties": false,
@@ -6887,6 +7962,9 @@
                     "integer",
                     "null"
                   ]
+                },
+                "archived": {
+                  "type": "boolean"
                 },
                 "used": {
                   "type": "boolean"
@@ -7040,7 +8118,8 @@
               "buy",
               "sell",
               "dividend",
-              "split"
+              "split",
+              "transfer"
             ]
           },
           "date": {
@@ -7100,6 +8179,12 @@
             "type": "boolean"
           },
           "transactionId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "toDepotId": {
             "type": [
               "integer",
               "null"
@@ -14649,7 +15734,8 @@
                       "buy",
                       "sell",
                       "dividend",
-                      "split"
+                      "split",
+                      "transfer"
                     ]
                   },
                   "security": {
@@ -14708,6 +15794,48 @@
                     ]
                   },
                   "depot": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "id"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "create"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "create": {
+                            "type": "object",
+                            "required": [
+                              "name"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "name": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 60
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "toDepot": {
                     "anyOf": [
                       {
                         "type": "object",
@@ -14898,6 +16026,48 @@
                 "additionalProperties": false,
                 "properties": {
                   "depot": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "id"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "create"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "create": {
+                            "type": "object",
+                            "required": [
+                              "name"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "name": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 60
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "toDepot": {
                     "anyOf": [
                       {
                         "type": "object",
@@ -15364,10 +16534,10 @@
         }
       }
     },
-    "/api/books/{id}/portfolio/depots/{depotId}": {
-      "put": {
-        "operationId": "renameDepot",
-        "summary": "Benennt ein Depot um.",
+    "/api/books/{id}/portfolio/depots": {
+      "post": {
+        "operationId": "createDepot",
+        "summary": "Legt ein leeres Depot an.",
         "tags": [
           "portfolio"
         ],
@@ -15386,6 +16556,131 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 60
+                  },
+                  "bankAccountId": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Der Historienzustand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/portfolio/depots/{depotId}": {
+      "put": {
+        "operationId": "updateDepot",
+        "summary": "Ändert Name, Verrechnungskonto oder Archivstand eines Depots.",
+        "tags": [
+          "portfolio"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  "bankAccountId": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    ]
+                  },
+                  "archived": {
+                    "type": "boolean"
                   }
                 }
               }
@@ -17618,7 +18913,7 @@
     "/api/books/{id}/statement-imports/{importId}/commit": {
       "post": {
         "operationId": "commitStatementImport",
-        "summary": "Übernimmt Auszüge und Einlagebestätigungen als einen Undo-Schritt. Die Sitzung wird danach verworfen.",
+        "summary": "Übernimmt Auszüge, Einlagebestätigungen und Broker-Belege als einen Undo-Schritt. Die Sitzung wird danach verworfen.",
         "tags": [
           "statements"
         ],
@@ -17770,6 +19065,267 @@
                             "integer",
                             "null"
                           ]
+                        }
+                      }
+                    }
+                  },
+                  "documents": {
+                    "type": "object",
+                    "required": [
+                      "depots",
+                      "interestAccounts",
+                      "decisions",
+                      "rows"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "depots": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "id"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "id": {
+                                  "type": "integer"
+                                }
+                              }
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "create"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "create": {
+                                  "type": "object",
+                                  "required": [
+                                    "name"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "name": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 60
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "interestAccounts": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "integer"
+                        }
+                      },
+                      "decisions": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "securities": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "id"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "id": {
+                                      "type": "integer"
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "create"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "create": {
+                                      "type": "object",
+                                      "required": [
+                                        "name"
+                                      ],
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "name": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 60
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          "entries": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "properties": {
+                                "choice": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "as"
+                                      ],
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "as": {
+                                          "type": "string",
+                                          "enum": [
+                                            "new",
+                                            "skip",
+                                            "keep"
+                                          ]
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "as",
+                                        "tradeId"
+                                      ],
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "as": {
+                                          "type": "string",
+                                          "enum": [
+                                            "fill",
+                                            "remove"
+                                          ]
+                                        },
+                                        "tradeId": {
+                                          "type": "integer"
+                                        }
+                                      }
+                                    }
+                                  ]
+                                },
+                                "booking": {
+                                  "anyOf": [
+                                    {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "id"
+                                          ],
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "id": {
+                                              "type": "integer"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "row"
+                                          ],
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "row": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "otherDepot": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "foreign"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "investCents": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ]
+                                }
+                              }
+                            }
+                          },
+                          "prices": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string",
+                              "enum": [
+                                "take",
+                                "keep"
+                              ]
+                            }
+                          },
+                          "quantities": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string",
+                              "enum": [
+                                "add",
+                                "leave",
+                                "assign"
+                              ]
+                            }
+                          },
+                          "rates": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string",
+                              "enum": [
+                                "take",
+                                "keep"
+                              ]
+                            }
+                          },
+                          "interest": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "boolean"
+                            }
+                          },
+                          "rowLinks": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "boolean"
+                            }
+                          }
+                        }
+                      },
+                      "rows": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
                         }
                       }
                     }
@@ -17978,6 +19534,623 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/statement-imports/{importId}/documents/accounts": {
+      "get": {
+        "operationId": "getStatementDocumentAccounts",
+        "summary": "Schlägt zu den Broker-Belegen der Sitzung Depots und Bankkonten der Zinsabrechnungen vor. Schreibt nichts.",
+        "tags": [
+          "statements"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "importId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Vorschläge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentAccounts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/statement-imports/{importId}/documents/plan": {
+      "post": {
+        "operationId": "planStatementDocuments",
+        "summary": "Prüft die Broker-Belege der Sitzung gegen den Bestand und die Auszüge. Schreibt nichts.",
+        "tags": [
+          "statements"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "accounts",
+                  "depots",
+                  "interestAccounts",
+                  "decisions",
+                  "rows"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "accounts": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "ignore"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "ignore": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            }
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "bank",
+                            "account"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "bank": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "bankAccountId"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "bankAccountId": {
+                                      "type": "integer"
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "create"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "create": {
+                                      "type": "object",
+                                      "required": [
+                                        "name"
+                                      ],
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "name": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "kind": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ],
+                                          "enum": [
+                                            "giro",
+                                            "savings",
+                                            "broker_cash",
+                                            null
+                                          ]
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            "account": {
+                              "anyOf": [
+                                {
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "string",
+                                  "pattern": "^new:"
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "depots": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "id"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "id": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "create"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "create": {
+                              "type": "object",
+                              "required": [
+                                "name"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 60
+                                }
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "interestAccounts": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "integer"
+                    }
+                  },
+                  "decisions": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "securities": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "id"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "id": {
+                                  "type": "integer"
+                                }
+                              }
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "create"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "create": {
+                                  "type": "object",
+                                  "required": [
+                                    "name"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "name": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 60
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "entries": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "choice": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "as"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "as": {
+                                      "type": "string",
+                                      "enum": [
+                                        "new",
+                                        "skip",
+                                        "keep"
+                                      ]
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "as",
+                                    "tradeId"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "as": {
+                                      "type": "string",
+                                      "enum": [
+                                        "fill",
+                                        "remove"
+                                      ]
+                                    },
+                                    "tradeId": {
+                                      "type": "integer"
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            "booking": {
+                              "anyOf": [
+                                {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "id"
+                                      ],
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "id": {
+                                          "type": "integer"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "row"
+                                      ],
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "row": {
+                                          "type": "string"
+                                        }
+                                      }
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "otherDepot": {
+                              "anyOf": [
+                                {
+                                  "type": "integer"
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "foreign"
+                                  ]
+                                }
+                              ]
+                            },
+                            "investCents": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            }
+                          }
+                        }
+                      },
+                      "prices": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string",
+                          "enum": [
+                            "take",
+                            "keep"
+                          ]
+                        }
+                      },
+                      "quantities": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string",
+                          "enum": [
+                            "add",
+                            "leave",
+                            "assign"
+                          ]
+                        }
+                      },
+                      "rates": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string",
+                          "enum": [
+                            "take",
+                            "keep"
+                          ]
+                        }
+                      },
+                      "interest": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "boolean"
+                        }
+                      },
+                      "rowLinks": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  },
+                  "rows": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "importId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Plan der Belege",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentPlan"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token fehlt oder ist ungültig",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Host nicht erlaubt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Der Zustand des Buches verhindert die Aktion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{id}/statement-imports/{importId}/documents/{sha256}": {
+      "delete": {
+        "operationId": "deleteStatementDocument",
+        "summary": "Entfernt einen Broker-Beleg aus der Sitzung. Die Kennung ist die sha256 der Datei.",
+        "tags": [
+          "statements"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "importId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "sha256",
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Beleg entfernt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Beleg entfernt"
                 }
               }
             }

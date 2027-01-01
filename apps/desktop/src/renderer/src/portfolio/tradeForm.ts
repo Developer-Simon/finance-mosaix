@@ -8,6 +8,8 @@ export interface TradeForm {
   kind: TradeKind;
   securityId: number | 'new'; newSecurity: { name: string; isin: string; symbol: string };
   depotId: number | 'new' | null; newDepot: string;
+  /** Nur Übertrag: Zieldepot, „new“ für ein neues (Name in newToDepot), „foreign“ für ein fremdes, null solange nicht gewählt. */
+  toDepotId: number | 'new' | 'foreign' | null; newToDepot: string;
   date: string; quantity: string; price: string; fee: string;
   amount: string; amountFixed: boolean;   // true: von Hand überschrieben
   splitOld: string; splitNew: string;
@@ -63,6 +65,7 @@ export function emptyTrade(options: { today: string; month: string; securityId: 
     kind: 'buy',
     securityId: options.securityId ?? 'new', newSecurity: { name: '', isin: '', symbol: '' },
     depotId: options.lastDepotId, newDepot: '',
+    toDepotId: null, newToDepot: '',
     date: options.today, quantity: '', price: '', fee: '',
     amount: '', amountFixed: false,
     splitOld: '', splitNew: '',
@@ -76,6 +79,7 @@ export function formOfTrade(trade: Trade): TradeForm {
     kind: trade.kind,
     securityId: trade.securityId, newSecurity: { name: '', isin: '', symbol: '' },
     depotId: trade.depotId, newDepot: '',
+    toDepotId: trade.kind === 'transfer' ? (trade.toDepotId ?? 'foreign') : null, newToDepot: '',
     date: trade.date,
     quantity: trade.quantity === 0 ? '' : inputDecimal(trade.quantity, 8),
     price: trade.priceMicro === null ? '' : inputDecimal(trade.priceMicro, 6),
@@ -157,6 +161,25 @@ export function parseTrade(form: TradeForm, today: string): TradeEntry | null {
 
   const depot = depotOf(form);
   if (depot === null) return null;
+
+  if (form.kind === 'transfer') {
+    // Übertrag: Quelle und Ziel sind Depots, sonst gibt es nur Stück und Datum. Ein fremdes Depot hat keine Id.
+    const units = decimal(form.quantity, 8);
+    if (units === null || units <= 0 || depot.depot === null || form.toDepotId === null) return null;
+    let toDepot: TradeEntry['toDepot'] = null;
+    if (form.toDepotId === 'new') {
+      const name = form.newToDepot.trim();
+      if (name === '') return null;
+      toDepot = { create: { name } };
+    } else if (form.toDepotId !== 'foreign') {
+      if ('id' in depot.depot && depot.depot.id === form.toDepotId) return null;
+      toDepot = { id: form.toDepotId };
+    }
+    return {
+      kind: 'transfer', security, depot: depot.depot, toDepot, date,
+      quantity: units, amountCents: null, feeCents: 0, priceMicro: null, split: null,
+    };
+  }
 
   if (form.kind === 'dividend') {
     const cents = amount(form.amount);

@@ -14,21 +14,28 @@ import { dropIgnored, proposeStatementAccounts, type AccountChoices, type Resolv
 import { groupCheck, rowPart, type StatementGroup } from './groups.ts';
 import { monthStands, planStatements, type BookingChoice, type RowDecision, type StatementRow } from './plan.ts';
 import { confirmationOps, type ConfirmationDecisions, type ConfirmationFile } from './confirmations.ts';
+import { assertDocuments, documentOps, type DocumentEvaluation } from '../documents/commit.ts';
+import type { DocumentInput, ImportRow } from '../documents/planTypes.ts';
 
 export type { RowDecision };
 export interface StatementCommitRequest {
   files: StatementFile[]; accounts: AccountChoices; decisions: Record<string, RowDecision>; groups?: StatementGroup[];
   confirmations?: { files: ConfirmationFile[]; decisions: ConfirmationDecisions };
+  // Broker-Dokumente desselben Imports. rows: Schlüssel der Auszugszeilen, die einzeln neu gebucht werden.
+  documents?: Omit<DocumentInput, 'rows' | 'statementIbans'> & { rows: string[] };
 }
 export interface StatementCommitResult {
   created: number; linked: number; skipped: number; pairs: number; balances: number; conflicts: number;
   deposits: number;                                   // übernommene Bestätigungen (Festgelder neu, ergänzt oder aufgeteilt)
+  trades: number; prices: number; rates: number;      // übernommene Vorgänge, Kurse und Zinssätze der Dokumente
   needsSplit: boolean; month: string | null;          // letzter Monat mit Umsatz oder Stand
   backupFile: string; canUndo: boolean; canRedo: boolean;
 }
 
 // Schlüssel einer gespeicherten Auszugszeile im Plan: `source:<id>`.
 const SOURCE_PREFIX = 'source:';
+
+const normIban = (iban: string): string => iban.replace(/\s+/g, '').toUpperCase();
 
 /**
  * Übernimmt die Auszüge samt Entscheidungen als ein Undo-Schritt. Alle Entscheidungen werden vor der Sicherung
@@ -138,6 +145,26 @@ export function commitStatements(db: Db, history: LedgerHistory, backup: () => s
     ? confirmationOps(db, request.confirmations.files, request.confirmations.decisions)
     : { ops: [], count: 0 };
 
+  // Dokumente: Zeilen für den Abgleich bilden, dann alles prüfen, bevor etwas geschrieben wird.
+  const docRequest = request.documents;
+  const stOf = new Map(rows.map(({ st, row }) => [row.key, st] as const));
+  let docInput: DocumentInput | null = null;
+  let evaluated: DocumentEvaluation | null = null;
+  if (docRequest) {
+    const importRows: ImportRow[] = docRequest.rows.map((key) => {
+      const row = rowByKey.get(key);
+      const st = stOf.get(key);
+      if (!row || !st) throw conflict('Eine Zeile passt zu keinem Auszug.');
+      if (choiceOf.get(key) !== 'new' || groupByKey.has(key)) throw conflict('Diese Zeile lässt sich nicht mit einem Dokument verknüpfen.');
+      return {
+        key, iban: st.iban, accountId: typeof st.account === 'number' ? st.account : null,
+        date: row.bookingDate, cents: row.cents, text: decisionOf(key).text ?? row.text,
+      };
+    });
+    docInput = { ...docRequest, rows: importRows, statementIbans: [...new Set(plan.statements.map((st) => st.iban))] };
+    evaluated = assertDocuments(db, docInput);
+  }
+
   // 2. Sicherung vor jedem Schreiben.
   const backupFile = backup();
 
@@ -202,10 +229,29 @@ export function commitStatements(db: Db, history: LedgerHistory, backup: () => s
       fileIds.set(file.sha256, Number(info.lastInsertRowid));
     }
 
+    // Bankkonten der Zinsabrechnungen ohne IBAN bekommen sie wie bei Auszügen.
+    for (const [iban, bankAccountId] of Object.entries(docRequest?.interestAccounts ?? {})) {
+      const bank = listBankAccounts(db).find((b) => b.id === bankAccountId);
+      if (!bank) throw new NotFoundError('Das Bankkonto wurde nicht gefunden.');
+      if (bank.iban === null) {
+        updateBankAccount(db, bankAccountId, { iban: normIban(iban), institution: bank.institution, accountId: bank.accountId });
+      }
+    }
+
     const transferId = needsTransfer ? rememberedCategory(db, TRANSFER_CATEGORY.key, TRANSFER_CATEGORY.name) : null;
     return { ledgerIds, bankIds, fileIds, transferId };
   })();
   const ledgerIdOf = (target: LedgerTarget): number => (typeof target === 'number' ? target : ids.ledgerIds.get(target)!);
+  // Buchung je Zeile dieses Batches, für die Verknüpfung der Dokumente.
+  const bookingByRow = new Map<string, BookingRef>();
+  const interestIds = new Map(Object.entries(docRequest?.interestAccounts ?? {}).map(([iban, id]) => [normIban(iban), id] as const));
+  const bankIdOf = (iban: string): number | null => {
+    const key = normIban(iban);
+    const known = ids.bankIds.get(key) ?? interestIds.get(key) ?? null;
+    if (known !== null) return known;
+    const row = db.prepare('SELECT id FROM bank_accounts WHERE iban = ?').get(key) as { id: number } | undefined;
+    return row?.id ?? null;
+  };
 
   // 4. Operationen: Buchungen, Verknüpfungen, Auszüge, Stände und Übertragskategorien als ein Undo-Schritt.
   const ops: LedgerOp[] = [];
@@ -305,6 +351,7 @@ export function commitStatements(db: Db, history: LedgerHistory, backup: () => s
         });
         booking = { id: tx.id };
       }
+      bookingByRow.set(row.key, booking);
       if (row.previous !== null) {
         // Gelöschte oder übersprungene Zeile: nur eine neue Buchung wird nachgetragen.
         if (booking !== null) rebook.push({ sourceId: row.sourceId!, booking, skipped: false, line });
@@ -369,9 +416,23 @@ export function commitStatements(db: Db, history: LedgerHistory, backup: () => s
   ].sort();
   const month = months.length > 0 ? months[months.length - 1]! : null;
 
-  // Auszüge und Bestätigungen zusammen in einem Batch: ein Undo-Schritt.
-  const result = history.apply([...ops, ...stateOps, ...confirmed.ops]);
+  // Dokumente nach den Buchungen: ihre Verknüpfungen zeigen auf Buchungen des Batches.
+  const documents = docInput && evaluated
+    ? documentOps(db, docInput, {
+      bookingOf: (key) => {
+        if (!bookingByRow.has(key)) throw conflict('Diese Zeile wird nicht neu gebucht.');
+        return bookingByRow.get(key)!;
+      },
+      bankIdOf,
+    }, evaluated)
+    : { ops: [], trades: 0, prices: 0, rates: 0 };
+
+  // Auszüge, Bestätigungen und Dokumente zusammen in einem Batch: ein Undo-Schritt.
+  const result = history.apply([...ops, ...stateOps, ...confirmed.ops, ...documents.ops]);
   return {
+    trades: documents.trades,
+    prices: documents.prices,
+    rates: documents.rates,
     created: result.created.length,
     linked,
     skipped,

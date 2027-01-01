@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import type { StatementPlan, StatementRow } from '@mosaix/core/statements';
 import type { CategoryNode } from '@mosaix/core';
+import type { PlannedRowLink } from '@mosaix/core/documents';
 import { formatCents } from '@mosaix/core/money';
 import { StatementReview } from '../../src/renderer/src/statements/StatementReview';
 import type { Decisions } from '../../src/renderer/src/statements/rowsModel';
@@ -326,5 +327,68 @@ describe('statement review: arriving assistant suggestions', () => {
     expect(assistant!.textContent).toBe(t('statements.source.text', { source: t('statements.source.assistant') }));
     expect(assistant!.classList.contains('assistant')).toBe(true);
     expect(assistant!.querySelector('svg')).not.toBeNull();
+  });
+});
+
+/** Hält den Schalter wie die Eltern-Komponente: die Wahl wird an die Zeile zurückgegeben. */
+function LinkHarness({ value, links, onLink }: { value: StatementPlan; links: PlannedRowLink[]; onLink: (row: string, linked: boolean) => void }) {
+  const [decisions, setDecisions] = useState<Decisions>({});
+  const [switched, setSwitched] = useState<Record<string, boolean>>({});
+  const current = links.map((link) => ({ ...link, linked: switched[link.row] ?? link.linked }));
+  return (
+    <StatementReview
+      plan={value}
+      decisions={decisions}
+      categories={[]}
+      groups={[]}
+      onGroups={vi.fn()}
+      checkGroup={vi.fn()}
+      kept={new Set()}
+      onKeep={vi.fn()}
+      onChange={setDecisions}
+      links={current}
+      onLink={(row, linked) => {
+        onLink(row, linked);
+        setSwitched((prev) => ({ ...prev, [row]: linked }));
+      }}
+      onBack={vi.fn()}
+      onNext={vi.fn()}
+    />
+  );
+}
+
+describe('statement review: linked trades', () => {
+  const LINK: PlannedRowLink = { row: 'a', tradeId: 11, kind: 'buy', securityName: 'Beispiel ETF', linked: true };
+
+  test('a row that belongs to an older trade shows the hint with a switch', () => {
+    render(<LinkHarness value={plan([row('a'), row('b', { text: 'Kiosk' })])} links={[LINK]} onLink={vi.fn()} />);
+
+    expect(within(rowEl(0)).getByText('gehört zu Kauf Beispiel ETF')).toBeTruthy();
+    expect((within(rowEl(0)).getByRole('switch', { name: t('statements.row.linkSwitch') }) as HTMLInputElement).checked).toBe(true);
+    // Ohne Vorgang kein Hinweis.
+    expect(within(rowEl(1)).queryByRole('switch')).toBeNull();
+  });
+
+  test('the switch hands the choice to the row and shows it', async () => {
+    const user = userEvent.setup();
+    const onLink = vi.fn();
+    render(<LinkHarness value={plan([row('a')])} links={[LINK]} onLink={onLink} />);
+
+    const toggle = within(rowEl(0)).getByRole('switch', { name: t('statements.row.linkSwitch') }) as HTMLInputElement;
+    await user.click(toggle);
+    expect(onLink).toHaveBeenCalledWith('a', false);
+    expect(toggle.checked).toBe(false);
+    expect(within(rowEl(0)).getByText('gehört zu Kauf Beispiel ETF')).toBeTruthy();
+  });
+
+  test('the hint names sales and dividends by their kind', () => {
+    const links: PlannedRowLink[] = [
+      { ...LINK, row: 'a', kind: 'sell', securityName: 'Welt ETF' },
+      { ...LINK, row: 'b', kind: 'dividend', securityName: 'Welt ETF' },
+    ];
+    render(<LinkHarness value={plan([row('a'), row('b', { text: 'Kiosk' })])} links={links} onLink={vi.fn()} />);
+
+    expect(within(rowEl(0)).getByText('gehört zu Verkauf Welt ETF')).toBeTruthy();
+    expect(within(rowEl(1)).getByText('gehört zu Dividende Welt ETF')).toBeTruthy();
   });
 });

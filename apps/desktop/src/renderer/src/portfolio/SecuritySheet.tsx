@@ -299,10 +299,14 @@ export function SecuritySheet({ selected, api, month, revision, commit, onClose,
                     const isOpen = expanded === tr.id;
                     const free = tr.kind === 'buy' && tr.amountCents === 0;
                     const kind = free ? t('portfolio.sheet.free') : t(`portfolio.kind.${tr.kind}`);
+                    // Name eines Depots aus der Ansicht; ein Depot ohne Bestand kennt sie nicht, dann die Nummer.
+                    const depotName = (id: number) => d.depots.find((x) => x.depotId === id)?.name ?? t('portfolio.sheet.depotNumber', { id: String(id) });
                     const quantity = tr.kind === 'split' && tr.split !== null
                       ? `${tr.split.old} → ${tr.split.new}`
-                      : tr.kind === 'dividend' || tr.kind === 'split' ? '' : t('portfolio.sheet.shares', { n: formatQuantity(tr.quantity) });
-                    const amount = tr.kind === 'split' ? '' : tr.amountCents === null ? '–' : formatEuro(tr.amountCents);
+                      : tr.kind === 'transfer'
+                        ? `${depotName(tr.depotId ?? 0)} → ${tr.toDepotId == null ? t('portfolio.trade.foreign') : depotName(tr.toDepotId)}`
+                        : tr.kind === 'dividend' || tr.kind === 'split' ? '' : t('portfolio.sheet.shares', { n: formatQuantity(tr.quantity) });
+                    const amount = tr.kind === 'split' || tr.kind === 'transfer' ? '' : tr.amountCents === null ? '–' : formatEuro(tr.amountCents);
                     return (
                       <li key={tr.id} className="pf-trade">
                         <button
@@ -330,7 +334,7 @@ export function SecuritySheet({ selected, api, month, revision, commit, onClose,
                             </button>
                           </div>
                         )}
-                        {isOpen && !free && tr.kind !== 'open' && tr.kind !== 'split' && (
+                        {isOpen && !free && tr.kind !== 'open' && tr.kind !== 'split' && tr.kind !== 'transfer' && (
                           <TradeLink
                             api={api}
                             tradeId={tr.id}

@@ -3,6 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { BookRegistry } from '@mosaix/core';
+import { planDocuments, type DepotChoices, type DocumentDecisions, type DocumentFile, type DocumentPlan } from '@mosaix/core/documents';
+import { readStatement } from '@mosaix/core/statements';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { buildServer } from '../src/app';
 import { AssistantHub } from '../src/assistant/hub';
@@ -126,7 +128,7 @@ test('rejections and server output carry no document content', async () => {
   for (const res of [bad, rejected]) {
     expect(res.body).not.toContain(iban);
     expect(res.body).not.toContain(name);
-    expect(Object.keys(res.json()).sort()).toEqual(['accepted', 'accounts', 'confirmation', 'draft', 'fileName', 'rejection']);
+    expect(Object.keys(res.json()).sort()).toEqual(['accepted', 'accounts', 'confirmation', 'document', 'draft', 'fileName', 'rejection']);
   }
   expect(rejected.json().rejection).toEqual({ reason: 'not_pdf', page: null, line: null });
   expect(JSON.stringify(logs)).not.toContain(iban);
@@ -478,19 +480,34 @@ test('a confirmation can be removed by its key, an unknown key answers 404', asy
   expect((await req(app, 'GET', `${base}/confirmations`)).json().items).toEqual([]);
 });
 
-test('statements and confirmations together count against one limit of 24 files', async () => {
+test('statements, confirmations and documents together count against one limit of 200 files', async () => {
   const app = await make();
   const id = await book(app);
   const importId = await start(app, id);
   const statement = await upload(app, id, importId, pdf('finanzreport-2025-03-ok.pdf'), 'maerz.pdf');
   expect(statement.statusCode).toBe(200);
-  for (let i = 0; i < 23; i++) {
+  for (let i = 0; i < 199; i++) {
     const body = Buffer.concat([confirmationPdf('einlage-60-ok.pdf'), Buffer.from(String(i))]);
     await upload(app, id, importId, body, `c${i}.pdf`);
   }
   const over = await upload(app, id, importId, confirmationPdf('einlage-12-ok.pdf'), 'zuviel.pdf');
   expect(over.statusCode).toBe(400);
-  expect(over.json().message).toBe('Es sind höchstens 24 Dateien je Import erlaubt.');
+  expect(over.json().message).toBe('Es sind höchstens 200 Dateien je Import erlaubt.');
+}, 120_000);
+
+test('a sum mismatch keeps at most 24 drafts, the oldest one goes first', async () => {
+  const app = await make();
+  const id = await book(app);
+  const importId = await start(app, id);
+  const url = `/api/books/${id}/statement-imports/${importId}/drafts`;
+  const sums: string[] = [];
+  for (let i = 0; i < 25; i++) {
+    const up = await upload(app, id, importId, Buffer.concat([pdf('finanzreport-2025-03-balance-error.pdf'), Buffer.from(String(i))]), `f${i}.pdf`);
+    sums.push(up.json().draft.sha256);
+  }
+  // Der erste Entwurf ist verdrängt, der zweite noch da.
+  expect((await req(app, 'POST', `${url}/${sums[0]}/accept`, { balances: {} })).statusCode).toBe(404);
+  expect((await req(app, 'POST', `${url}/${sums[1]}/accept`, { balances: {} })).statusCode).toBe(400);
 });
 
 test('personal data of a confirmation reaches neither answers nor the book', async () => {
@@ -521,4 +538,176 @@ test('personal data of a confirmation reaches neither answers nor the book', asy
   expect(seen.join('\n')).not.toContain('FDA_');
   expect(stored).toContain('FDA_111_222_333_444');
   expect(db.prepare('SELECT COUNT(*) AS n FROM import_files').get()).toEqual({ n: 0 });
+});
+
+// Broker-Belege aus den Testdaten der Kerns; erfunden.
+const TRADE_REPUBLIC = path.join(__dirname, '../../core/test/fixtures/statements/trade-republic');
+const SCALABLE = path.join(__dirname, '../../core/test/fixtures/statements/scalable');
+// Dateinamen sind in beiden Ordnern verschieden; der Ordner wird am Namen erkannt.
+const broker = (name: string) => fs.readFileSync(path.join(fs.existsSync(path.join(TRADE_REPUBLIC, name)) ? TRADE_REPUBLIC : SCALABLE, name));
+// IBAN aus dem Zinsbeleg zinsen-2025-06 (erfunden).
+const INTEREST_IBAN = 'DE44100123450000013579';
+const BROKER_FILES = ['kauf-2025-06.pdf', 'depotauszug-2020-03.pdf', 'alt-uebertrag-2020-01.pdf'];
+// Je Dokumentform eines: Zinsabrechnung, Umtausch, Storno. Ohne Stücke für den Umtausch bleibt er offen, der Plan
+// wird dann nur verglichen, nicht übernommen.
+const ALL_FORMS_FILES = ['zinsen-2025-06.pdf', 'baader-fusion-2020-11.pdf', 'baader-storno-2017-06.pdf'];
+
+// Entscheidet alles, was der Plan offen lässt, wie im Kern: Vorgänge neu, Kurse übernehmen, Stücke addieren, Sätze übernehmen.
+function decideAll(plan: DocumentPlan): DocumentDecisions {
+  const decisions: DocumentDecisions = { entries: {}, prices: {}, quantities: {}, rates: {}, interest: {} };
+  for (const entry of plan.entries) {
+    if (entry.choice !== null && entry.missing === 0) continue;
+    // Ein Storno ohne Treffer behält man; mit Treffern wäre das Entfernen eine Wahl, die der Test nicht trifft.
+    const choice = entry.form === 'storno' ? { as: 'keep' as const } : { as: 'new' as const };
+    decisions.entries![entry.key] = { choice, ...(entry.form === 'transfer' ? { otherDepot: 'foreign' as const } : {}) };
+  }
+  for (const item of plan.holdings) {
+    for (const price of item.prices) decisions.prices![price.key] = 'take';
+    for (const quantity of item.quantities) decisions.quantities![quantity.key] = 'add';
+  }
+  for (const item of plan.interest) {
+    for (const rate of item.rates) decisions.rates![rate.key] = 'take';
+    decisions.interest![item.key] = true;
+  }
+  return decisions;
+}
+
+test('a broker document is listed once, can be removed and answers 404 after', async () => {
+  const app = await make();
+  const id = await book(app);
+  const importId = await start(app, id);
+  const first = await upload(app, id, importId, broker('kauf-2025-06.pdf'), 'kauf.pdf');
+  expect(first.statusCode).toBe(200);
+  expect(first.json()).toMatchObject({ accepted: true, rejection: null, draft: null, document: { form: 'trade', kind: 'buy' } });
+  const key = first.json().document.key as string;
+  expect(key).toMatch(/^[0-9a-f]{64}$/);
+  // Dieselbe Datei zweimal ist ein Beleg, mit gleicher Kennung.
+  expect((await upload(app, id, importId, broker('kauf-2025-06.pdf'), 'kauf.pdf')).json().document.key).toBe(key);
+  const base = `/api/books/${id}/statement-imports/${importId}/documents/${key}`;
+  expect((await req(app, 'DELETE', base)).statusCode).toBe(204);
+  expect((await req(app, 'DELETE', base)).statusCode).toBe(404);
+});
+
+test('the plan answers what planDocuments gives, and a commit with the decisions is one undo step', async () => {
+  const registry = new BookRegistry(dataDir);
+  const app = await buildServer({ registry, token: TOKEN, version: '0.0.0-test' });
+  const id = await book(app);
+  const importId = await start(app, id);
+  for (const name of BROKER_FILES) expect((await upload(app, id, importId, broker(name), name)).json().document).not.toBeNull();
+  // Ein Kontoauszug in derselben Sitzung; zwei seiner Zeilen gehen als Einzelbuchungen in die Dokumente.
+  expect((await upload(app, id, importId, broker('kontoauszug-2025-03-ok.pdf'), 'auszug.pdf')).json()).toMatchObject({ accepted: true });
+  const accounts = await choicesFor(app, id, importId);
+  const preview = (await req(app, 'POST', `/api/books/${id}/statement-imports/${importId}/preview`, { accounts })).json() as {
+    statements: { iban: string; account: number | string; rows: { key: string; bookingDate: string; cents: number; text: string; open: string[] }[] }[];
+  };
+  const statementRows = preview.statements.flatMap((st) => st.rows.map((row) => ({ st, row })));
+  const picked = statementRows.slice(0, 2);
+  const rowKeys = picked.map(({ row }) => row.key);
+  const statementDecisions = Object.fromEntries(statementRows.map(({ row }) => [row.key, { booking: 'new', ...(row.open.includes('partner') ? { partner: null } : {}) }]));
+  const base = `/api/books/${id}/statement-imports/${importId}/documents`;
+
+  const accountsOfDocs = (await req(app, 'GET', `${base}/accounts`)).json() as { depots: { key: string; suggestion: object }[] };
+  const depots = Object.fromEntries(accountsOfDocs.depots.map((d) => [d.key, d.suggestion])) as DepotChoices;
+  // Das Bankkonto der Zinsabrechnung (erfundene IBAN) ist ein Konto der Bücher und wird ausdrücklich gewählt.
+  const interestBank = (await req(app, 'POST', `/api/books/${id}/bank-accounts`, { name: 'Verrechnung', iban: INTEREST_IBAN })).json().id as number;
+  const interestAccounts = { [INTEREST_IBAN]: interestBank };
+  const body = (decisions: DocumentDecisions, rows: string[]) => ({ accounts, depots, interestAccounts, decisions, rows });
+
+  const open = (await req(app, 'POST', `${base}/plan`, body({}, rowKeys))).json() as DocumentPlan;
+  if (open.open === undefined) throw new Error(JSON.stringify(open).slice(0, 600));
+  const decisions = decideAll(open);
+  const plan = await req(app, 'POST', `${base}/plan`, body(decisions, rowKeys));
+  expect(plan.statusCode, plan.body).toBe(200);
+  expect(plan.json().open).toEqual([]);
+
+  // Dieselben Eingaben direkt im Kern: die Antwort ist tief gleich.
+  const docs: DocumentFile[] = [];
+  for (const name of BROKER_FILES) {
+    const read = await readStatement(broker(name));
+    if (!read.ok || read.kind !== 'document') throw new Error(`${name} ist kein Beleg`);
+    docs.push({ fileName: name, sha256: read.sha256, document: read.document });
+  }
+  const importRows = picked.map(({ st, row }) => ({
+    key: row.key, iban: st.iban, accountId: typeof st.account === 'number' ? st.account : null,
+    date: row.bookingDate, cents: row.cents, text: row.text,
+  }));
+  const expected = planDocuments(registry.get(id).db, { files: docs, depots, interestAccounts, decisions, rows: importRows, statementIbans: [...new Set(preview.statements.map((st) => st.iban))] });
+  expect(plan.json()).toEqual(JSON.parse(JSON.stringify(expected)));
+
+  const done = await req(app, 'POST', `/api/books/${id}/statement-imports/${importId}/commit`, {
+    accounts, decisions: statementDecisions, documents: { depots, interestAccounts, decisions, rows: rowKeys },
+  });
+  expect(done.statusCode, done.body).toBe(200);
+  expect(done.json().trades).toBeGreaterThan(0);
+  expect(done.json().created).toBeGreaterThan(0);
+  expect((await req(app, 'POST', `/api/books/${id}/undo`)).statusCode).toBe(200);
+  // Die Sitzung ist nach der Übernahme verworfen.
+  expect((await req(app, 'GET', `${base}/accounts`)).statusCode).toBe(404);
+}, 60_000);
+
+test('the plan with every form of document answers what planDocuments gives, each field once', async () => {
+  const registry = new BookRegistry(dataDir);
+  const app = await buildServer({ registry, token: TOKEN, version: '0.0.0-test' });
+  const id = await book(app);
+  const importId = await start(app, id);
+  for (const name of [...BROKER_FILES, ...ALL_FORMS_FILES]) expect((await upload(app, id, importId, broker(name), name)).json().document).not.toBeNull();
+  const base = `/api/books/${id}/statement-imports/${importId}/documents`;
+  const interestBank = (await req(app, 'POST', `/api/books/${id}/bank-accounts`, { name: 'Verrechnung', iban: INTEREST_IBAN })).json().id as number;
+  const interestAccounts = { [INTEREST_IBAN]: interestBank };
+  const accountsOfDocs = (await req(app, 'GET', `${base}/accounts`)).json() as { depots: { key: string; suggestion: object }[] };
+  const depots = Object.fromEntries(accountsOfDocs.depots.map((d) => [d.key, d.suggestion])) as DepotChoices;
+  const body = (decisions: DocumentDecisions) => ({ accounts: {}, depots, interestAccounts, decisions, rows: [] });
+
+  const open = (await req(app, 'POST', `${base}/plan`, body({}))).json() as DocumentPlan;
+  expect(open.open, JSON.stringify(open).slice(0, 300)).toBeDefined();
+  const plan = await req(app, 'POST', `${base}/plan`, body(decideAll(open)));
+  expect(plan.statusCode, plan.body).toBe(200);
+
+  // Dieselben Dateien direkt im Kern: die Antwort ist tief gleich.
+  const docs: DocumentFile[] = [];
+  for (const name of [...BROKER_FILES, ...ALL_FORMS_FILES]) {
+    const read = await readStatement(broker(name));
+    if (!read.ok || read.kind !== 'document') throw new Error(`${name} ist kein Beleg`);
+    docs.push({ fileName: name, sha256: read.sha256, document: read.document });
+  }
+  const expected = planDocuments(registry.get(id).db, { files: docs, depots, interestAccounts, decisions: decideAll(open), rows: [], statementIbans: [] });
+  expect(plan.json()).toEqual(JSON.parse(JSON.stringify(expected)));
+  expect(plan.json().interest.length).toBeGreaterThan(0);
+  expect(plan.json().entries.map((entry: { form: string }) => entry.form)).toEqual(expect.arrayContaining(['trade', 'transfer', 'exchange', 'storno']));
+}, 60_000);
+
+test('an unknown id in the document input answers 409 and writes nothing', async () => {
+  const app = await make();
+  const id = await book(app);
+  const importId = await start(app, id);
+  await upload(app, id, importId, broker('kauf-2025-06.pdf'), 'kauf.pdf');
+  const base = `/api/books/${id}/statement-imports/${importId}/documents`;
+  const accounts = (await req(app, 'GET', `${base}/accounts`)).json() as { depots: { key: string; suggestion: object }[] };
+  const depots = Object.fromEntries(accounts.depots.map((d) => [d.key, d.suggestion])) as DepotChoices;
+  const unknownDepot = { ...depots, 'scalable|2345678901': { id: 999 } };
+  const plan = await req(app, 'POST', `${base}/plan`, { accounts: {}, depots: unknownDepot, interestAccounts: {}, decisions: {}, rows: [] });
+  expect([plan.statusCode, plan.json().error]).toEqual([409, 'unresolved_conflicts']);
+  const done = await req(app, 'POST', `/api/books/${id}/statement-imports/${importId}/commit`, {
+    accounts: {}, decisions: {}, documents: { depots: unknownDepot, interestAccounts: {}, decisions: {}, rows: [] },
+  });
+  expect([done.statusCode, done.json().error]).toEqual([409, 'unresolved_conflicts']);
+  expect((await req(app, 'POST', `/api/books/${id}/undo`)).json().error).toBe('nothing_to_undo');
+});
+
+test('an unknown row key is ignored by the plan and refused by the commit', async () => {
+  const app = await make();
+  const id = await book(app);
+  const importId = await start(app, id);
+  await upload(app, id, importId, broker('kauf-2025-06.pdf'), 'kauf.pdf');
+  const base = `/api/books/${id}/statement-imports/${importId}/documents`;
+  const accounts = (await req(app, 'GET', `${base}/accounts`)).json() as { depots: { key: string; suggestion: object }[] };
+  const depots = Object.fromEntries(accounts.depots.map((d) => [d.key, d.suggestion])) as DepotChoices;
+  const withRows = (await req(app, 'POST', `${base}/plan`, { accounts: {}, depots, interestAccounts: {}, decisions: {}, rows: ['unbekannt'] }));
+  const without = (await req(app, 'POST', `${base}/plan`, { accounts: {}, depots, interestAccounts: {}, decisions: {}, rows: [] }));
+  expect(withRows.statusCode).toBe(200);
+  expect(withRows.json()).toEqual(without.json());
+  const done = await req(app, 'POST', `/api/books/${id}/statement-imports/${importId}/commit`, {
+    accounts: {}, decisions: {}, documents: { depots, interestAccounts: {}, decisions: {}, rows: ['unbekannt'] },
+  });
+  expect(done.statusCode).toBe(409);
 });

@@ -1,0 +1,28 @@
+              TRADE REPUBLIC BANK GMBH BEISPIELALLEE 1-3 12345 MUSTERSTADT
+               Erika Beispiel                                     SEITE           1 von 1
+               Musterweg 11                                       DATUM         12.03.2019
+               12345 Musterstadt                                  ORDER          cccc-9999
+                                                                  AUSFÜHRUNG    bbbb-1111
+                                                                  DEPOT        1234567890
+                                                         WERTPAPIERABRECHNUNG
+               ÜBERSICHT
+               Market-Order Kauf am 12.03.2019, um 08:40 Uhr (Europe/Berlin) an der Beispielbörse.
+               Der Kontrahent der Transaktion ist die Beispiel Bank AG.
+               POSITION                     ANZAHL        KURS                   BETRAG
+               Muster AG                    2 Stk.        50,00 EUR           100,00 EUR
+               Inhaber-Aktien o.N.
+               ISIN: DE000MSTR014
+                                                          GESAMT              100,00 EUR
+               ABRECHNUNG
+               POSITION                                                         BETRAG
+               Fremdkosten                                                      -1,00 EUR
+                                                          GESAMT              -101,00 EUR
+               BUCHUNG
+               VERRECHNUNGSKONTO                          VALUTA                BETRAG
+               DE44100123450000013579                     14.03.2019          -101,00 EUR
+               Diese Abrechnung wird maschinell erstellt und daher nicht unterschrieben.
+               Dieser Beleg ist ein erfundenes Beispiel ohne echte Daten.
+               Trade Republic Bank GmbH   www.beispiel.example   Sitz der Gesellschaft: Musterstadt   Geschäftsführer
+               Beispielallee 1-3                     AG Musterstadt HRB 123456 B   Max Muster
+               12345 Musterstadt                     USt-ID DE000000000    Mia Muster
+               ABCD / 12.03.2019 / 12345678 / bbbb-1111

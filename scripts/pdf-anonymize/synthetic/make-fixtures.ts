@@ -6,6 +6,9 @@ import { buildComdirect } from './comdirect.ts';
 import { buildScalable } from './scalable.ts';
 import { buildTradeRepublic } from './trade-republic.ts';
 import { buildRaisin, RAISIN_12, RAISIN_60 } from './raisin.ts';
+import { buildTradeRepublicDepot, type DepotFixture } from './trade-republic-depot.ts';
+import { buildScalableDepot, type ScalableDepotFixture } from './scalable-depot.ts';
+import { buildBaader, type BaaderFixture } from './baader.ts';
 import type { Fixture, Variant } from './core.ts';
 
 // Erzeugt alle committeten synthetischen Fixtures. Alle Daten sind erfunden.
@@ -14,7 +17,41 @@ const defaultOut = fileURLToPath(new URL('../../../packages/core/test/fixtures/s
 
 const VARIANTS: Variant[] = ['ok', 'truncated', 'balance-error'];
 
-// Alle 18 Fixtures; path ist relativ zum Ausgabeordner, ohne Endung.
+// Abrechnungen im neuen und alten Trade-Republic-Layout sowie der Depotübertrag; nur die Variante ok, die übrigen entstehen in den Tests.
+const DEPOT_FIXTURES: DepotFixture[] = [
+  'kauf-2025-06',
+  'verkauf-2025-09',
+  'sparplan-2025-06',
+  'saveback-2025-07',
+  'roundup-2025-07',
+  'dividende-2025-07',
+  'alt-kauf-2019-03',
+  'alt-verkauf-2019-11',
+  'alt-dividende-2019-06',
+  'alt-uebertrag-2020-01',
+  'depotauszug-2020-03',
+  'vermoegen-2025-12',
+  'zinsen-2025-06',
+];
+
+// Belege der Scalable Capital Bank; nur die Variante ok, die übrigen entstehen in den Tests.
+const SCALABLE_DEPOT_FIXTURES: ScalableDepotFixture[] = [
+  'abrechnung-sparplan-2025-10',
+  'abrechnung-verkauf-2025-11',
+  'dividende-2025-09',
+  'eingang-2021-12',
+  'depotauszug-2025-06',
+];
+
+// Belege der Baader Bank (Broker scalable); nur die Variante ok, die übrigen entstehen in den Tests.
+const BAADER_FIXTURES: BaaderFixture[] = [
+  'baader-kauf-2017-06',
+  'baader-storno-2017-06',
+  'baader-fusion-2020-11',
+  'baader-ausgang-2021-12',
+];
+
+// Alle 40 Fixtures; path ist relativ zum Ausgabeordner, ohne Endung.
 /** Kompaktes JSON: je Seite ein Kopf, je Item eine Zeile (diff-freundlich, deutlich kleiner als eingerückt). */
 export function formatItems(pages: Fixture['pages']): string {
   const blocks = pages.map((page) => {
@@ -45,6 +82,15 @@ export async function allFixtures(): Promise<{ path: string; fixture: Fixture }[
   out.push({ path: 'raisin/einlage-60-truncated', fixture: await buildRaisin(RAISIN_60, 'truncated') });
   out.push({ path: 'raisin/einlage-60-term-mismatch', fixture: await buildRaisin(RAISIN_60, 'term-mismatch') });
   out.push({ path: 'raisin/einlage-12-ok', fixture: await buildRaisin(RAISIN_12, 'ok') });
+  for (const name of DEPOT_FIXTURES) {
+    out.push({ path: `trade-republic/${name}`, fixture: await buildTradeRepublicDepot(name) });
+  }
+  for (const name of SCALABLE_DEPOT_FIXTURES) {
+    out.push({ path: `scalable/${name}`, fixture: await buildScalableDepot(name) });
+  }
+  for (const name of BAADER_FIXTURES) {
+    out.push({ path: `scalable/${name}`, fixture: await buildBaader(name) });
+  }
   return out;
 }
 

@@ -6,9 +6,10 @@ import { unitPrice } from './calc';
 import { getSecurity, getTrade, listDepots, nextPortfolioId } from './store';
 import type { PortfolioOp, PriceValue, Trade, TradeInput, TradeKind } from './types';
 
-/** Felder, die ein Vorgang von Hand trägt. depot: vorhandenes Depot, neues Depot oder keins. */
+/** Felder, die ein Vorgang von Hand trägt. depot: vorhandenes Depot, neues Depot oder keins. toDepot: Zieldepot eines Übertrags (vorhanden oder neu), null = fremdes Depot. */
 export interface TradeFields {
   depot: { id: number } | { create: { name: string } } | null;
+  toDepot?: TradeFields['depot'];
   date: string; quantity: number; amountCents: number | null; feeCents: number; priceMicro: number | null;
   split: { new: number; old: number } | null;
 }
@@ -22,6 +23,12 @@ export interface TradeEntry extends TradeFields {
 const assertNotFuture = (date: string, today: string): void => {
   if (date > today) throw new InvalidTradeError('The date is in the future.');
 };
+
+/** Zieldepot eines Übertrags. Ohne Angabe bleibt das bisherige; bei allen anderen Arten gibt es keins. */
+function targetOf(db: Db, kind: TradeKind, toDepot: TradeFields['toDepot'], previous: number | null, ops: PortfolioOp[]): Pick<TradeInput, 'toDepotId'> {
+  if (kind !== 'transfer') return {};
+  return { toDepotId: toDepot === undefined ? previous : depotOf(db, toDepot, ops) };
+}
 
 /** Gibt die Depot-Id zurück. Ein neues Depot wird als Operation vorgemerkt. */
 function depotOf(db: Db, depot: TradeFields['depot'], ops: PortfolioOp[]): number | null {
@@ -49,6 +56,7 @@ export function createTrade(db: Db, history: LedgerHistory, entry: TradeEntry, t
   const trade: TradeInput = {
     securityId, depotId, kind: entry.kind, date: entry.date, quantity: entry.quantity, amountCents: entry.amountCents,
     feeCents: entry.feeCents, priceMicro: entry.priceMicro, split: entry.split, source: 'manual', estimated: false, transactionId: null,
+    ...targetOf(db, entry.kind, entry.toDepot, null, ops),
   };
   ops.push({ type: 'saveTrade', tradeId: id, trade });
   history.apply(ops);
@@ -65,6 +73,7 @@ export function updateTrade(db: Db, history: LedgerHistory, tradeId: number, fie
     securityId: existing.securityId, depotId, kind: existing.kind, date: fields.date, quantity: fields.quantity,
     amountCents: fields.amountCents, feeCents: fields.feeCents, priceMicro: fields.priceMicro, split: fields.split,
     source: existing.source, estimated: false,
+    ...targetOf(db, existing.kind, fields.toDepot, existing.toDepotId ?? null, ops),
     // Eine kostenlose Gutschrift hat keine Zahlung; die Verknüpfung entfällt.
     transactionId: existing.kind === 'buy' && fields.amountCents === 0 ? null : existing.transactionId,
   };
@@ -85,7 +94,9 @@ export function removeTrade(db: Db, history: LedgerHistory, tradeId: number): vo
 export function setTradeLink(db: Db, history: LedgerHistory, tradeId: number, transactionId: number | null, align = false): void {
   const trade = getTrade(db, tradeId);
   if (transactionId !== null) {
-    if (trade.kind === 'open' || trade.kind === 'split') throw new InvalidTradeError('An opening or a split cannot be linked to a booking.');
+    if (trade.kind === 'open' || trade.kind === 'split' || trade.kind === 'transfer') {
+      throw new InvalidTradeError('An opening, a split or a transfer cannot be linked to a booking.');
+    }
     if (db.prepare('SELECT 1 FROM deposit_links WHERE transaction_id = ?').get(transactionId)) throw new BookingLinkedError();
   }
   if (align && transactionId !== null) {
@@ -169,11 +180,21 @@ export function mergeSecurities(db: Db, history: LedgerHistory, fromId: number, 
   history.apply([{ type: 'mergeSecurity', fromId, intoId }]);
 }
 
-/** Benennt ein Depot um; das Bankkonto bleibt. */
-export function renameDepot(db: Db, history: LedgerHistory, depotId: number, name: string): void {
+/** Legt ein leeres Depot an. */
+export function createDepot(db: Db, history: LedgerHistory, input: { name: string; bankAccountId: number | null }): number {
+  const depotId = nextPortfolioId(db, 'depots');
+  history.apply([{ type: 'saveDepot', depotId, name: input.name, bankAccountId: input.bankAccountId }]);
+  return depotId;
+}
+
+/** Ändert Name, Verrechnungskonto oder Archivstand; was fehlt, bleibt. */
+export function updateDepot(
+  db: Db, history: LedgerHistory, depotId: number, patch: { name?: string; bankAccountId?: number | null; archived?: boolean },
+): void {
   const depot = listDepots(db).find((d) => d.id === depotId);
   if (!depot) throw new NotFoundError('The depot was not found.');
-  history.apply([{ type: 'saveDepot', depotId, name, bankAccountId: depot.bankAccountId }]);
+  const { name, bankAccountId, archived } = { ...depot, ...patch };
+  history.apply([{ type: 'saveDepot', depotId, name, bankAccountId, archived }]);
 }
 
 /** Entfernt ein Depot, das keine Vorgänge mehr hat. */

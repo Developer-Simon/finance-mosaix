@@ -15,6 +15,7 @@ import './styles/deposits.css';
 import './styles/portfolio.css';
 import './styles/wealth.css';
 import './styles/statements.css';
+import './styles/documents.css';
 import './styles/export.css';
 import './styles/modal.css';
 import './styles/assistant.css';

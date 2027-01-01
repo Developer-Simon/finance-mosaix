@@ -1,5 +1,6 @@
 import type { BankAccountKind } from '../balances/bankAccounts.ts';
 import type { Line } from '@mosaix/anonymize/types';
+import type { BrokerDocument } from '../documents/types.ts';
 
 // Eine Buchung aus einem Kontoauszug, Beträge in ganzen Cent.
 export interface StatementLine {
@@ -51,7 +52,8 @@ export type RejectionReason =
   | 'truncated'
   | 'balance_mismatch'
   | 'unreadable_line'
-  | 'term_mismatch';
+  | 'term_mismatch'
+  | 'document_mismatch';
 
 // Ablehnung trägt nur Grund, Seite und Zeile (1-based innerhalb der Seite), nie Inhalte.
 export interface Rejection {
@@ -77,5 +79,6 @@ export interface StatementParser {
 export type ReadResult =
   | { ok: true; kind: 'statement'; sha256: string; statement: ParsedStatement }
   | { ok: true; kind: 'confirmation'; sha256: string; confirmation: DepositConfirmation }
+  | { ok: true; kind: 'document'; sha256: string; document: BrokerDocument }
   // draft: nur bei balance_mismatch aus der Summenprüfung; der Nutzer kann die Salden korrigieren.
   | { ok: false; rejection: Rejection; draft?: { sha256: string; statement: ParsedStatement } };

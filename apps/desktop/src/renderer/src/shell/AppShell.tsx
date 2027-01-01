@@ -100,10 +100,12 @@ function PortfolioPage({ api, bookId, month, setMonth, ledger, registerActions, 
   onChanged(): void;
 }) {
   const portfolioApi = useMemo(() => api.portfolio(bookId), [api, bookId]);
+  const balancesApi = useMemo(() => api.balances(bookId), [api, bookId]);
   return (
     <PortfolioScreen
       api={portfolioApi}
       ledger={ledger}
+      balances={balancesApi}
       month={month}
       setMonth={setMonth}
       registerActions={registerActions}

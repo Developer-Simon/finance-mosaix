@@ -588,7 +588,7 @@ const importSession = {
         type: 'object',
         required: ['id', 'name'],
         additionalProperties: false,
-        properties: { id: { type: 'integer' }, name: { type: 'string' } },
+        properties: { id: { type: 'integer' }, name: { type: 'string' }, archived: { type: 'boolean' } },
       },
     },
   },
@@ -1376,7 +1376,7 @@ const statementRejection = {
   properties: {
     reason: {
       type: 'string',
-      enum: ['not_pdf', 'damaged', 'encrypted', 'no_text', 'unsupported', 'truncated', 'balance_mismatch', 'unreadable_line', 'term_mismatch'],
+      enum: ['not_pdf', 'damaged', 'encrypted', 'no_text', 'unsupported', 'truncated', 'balance_mismatch', 'unreadable_line', 'term_mismatch', 'document_mismatch'],
     },
     page: nullableInt,
     line: nullableInt,
@@ -1386,11 +1386,13 @@ const statementRejection = {
 const statementFileResult = {
   $id: 'StatementFileResult',
   type: 'object',
-  required: ['fileName', 'accepted', 'accounts', 'rejection', 'draft', 'confirmation'],
+  required: ['fileName', 'accepted', 'accounts', 'rejection', 'draft', 'confirmation', 'document'],
   additionalProperties: false,
   properties: {
     fileName: { type: 'string' },
     accepted: { type: 'boolean' },
+    // Nur bei einem Broker-Beleg: die Eckdaten; die Datei selbst wird nicht gespeichert.
+    document: { anyOf: [{ $ref: 'DocumentSummary#' }, { type: 'null' }] },
     accounts: {
       type: 'array',
       items: {
@@ -1687,7 +1689,7 @@ const statementCommitResult = {
   $id: 'StatementCommitResult',
   type: 'object',
   required: [
-    'created', 'linked', 'skipped', 'pairs', 'balances', 'conflicts', 'deposits', 'needsSplit', 'month',
+    'created', 'linked', 'skipped', 'pairs', 'balances', 'conflicts', 'deposits', 'trades', 'prices', 'rates', 'needsSplit', 'month',
     'backupFile', 'canUndo', 'canRedo',
   ],
   additionalProperties: false,
@@ -1700,6 +1702,10 @@ const statementCommitResult = {
     conflicts: { type: 'integer' },
     // Übernommene Einlagebestätigungen: neu angelegt, ergänzt oder aufgeteilt.
     deposits: { type: 'integer' },
+    // Übernommene Broker-Belege: Vorgänge, Kurse und Zinssätze.
+    trades: { type: 'integer' },
+    prices: { type: 'integer' },
+    rates: { type: 'integer' },
     needsSplit: { type: 'boolean' },
     month: nullableString,
     backupFile: { type: 'string' },
@@ -2468,9 +2474,9 @@ const security = {
 const portfolioDepot = {
   $id: 'Depot',
   type: 'object',
-  required: ['id', 'name', 'bankAccountId'],
+  required: ['id', 'name', 'bankAccountId', 'archived'],
   additionalProperties: false,
-  properties: { id: portfolioInt, name: { type: 'string' }, bankAccountId: portfolioNullableInt },
+  properties: { id: portfolioInt, name: { type: 'string' }, bankAccountId: portfolioNullableInt, archived: { type: 'boolean' } },
 } as const;
 
 const priceAt = {
@@ -2578,9 +2584,11 @@ const portfolioOptions = {
       type: 'array',
       items: {
         type: 'object',
-        required: ['id', 'name', 'bankAccountId', 'used'],
+        required: ['id', 'name', 'bankAccountId', 'archived', 'used'],
         additionalProperties: false,
-        properties: { id: portfolioInt, name: { type: 'string' }, bankAccountId: portfolioNullableInt, used: { type: 'boolean' } },
+        properties: {
+          id: portfolioInt, name: { type: 'string' }, bankAccountId: portfolioNullableInt, archived: { type: 'boolean' }, used: { type: 'boolean' },
+        },
       },
     },
   },
@@ -2627,7 +2635,7 @@ const tradeLinkCandidate = {
 const tradeProperties = {
   securityId: portfolioInt,
   depotId: portfolioNullableInt,
-  kind: { type: 'string', enum: ['open', 'buy', 'sell', 'dividend', 'split'] },
+  kind: { type: 'string', enum: ['open', 'buy', 'sell', 'dividend', 'split', 'transfer'] },
   date: { type: 'string' },
   quantity: portfolioInt,
   amountCents: portfolioNullableInt,
@@ -2647,6 +2655,8 @@ const tradeRow = {
   properties: {
     id: portfolioInt,
     ...tradeProperties,
+    // Nur bei Übertragen; die übrigen Vorgänge haben kein Zieldepot.
+    toDepotId: portfolioNullableInt,
     booking: { anyOf: [{ $ref: 'TradeLinkCandidate#' }, { type: 'null' }] },
   },
 } as const;
@@ -2681,6 +2691,330 @@ const tradeCreated = {
   properties: { id: portfolioInt, securityId: portfolioInt, canUndo: { type: 'boolean' }, canRedo: { type: 'boolean' } },
 } as const;
 
+// Broker-Beleg einer Datei: Art, Datum und Positionen; ohne Dateiinhalt.
+const documentSummary = {
+  $id: 'DocumentSummary',
+  type: 'object',
+  required: ['key', 'form', 'label', 'kind', 'date', 'positions'],
+  additionalProperties: false,
+  properties: {
+    key: { type: 'string' },
+    form: { type: 'string', enum: ['trade', 'storno', 'transfer', 'exchange', 'holdings', 'interest'] },
+    label: { type: ['string', 'null'], enum: ['order', 'savings_plan', 'round_up', 'saveback', 'dividend', null] },
+    kind: { type: ['string', 'null'], enum: ['buy', 'sell', 'dividend', null] },
+    date: { type: ['string', 'null'] },
+    positions: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['name', 'quantity'],
+        additionalProperties: false,
+        properties: { name: { type: 'string' }, quantity: { type: 'number' } },
+      },
+    },
+  },
+} as const;
+
+// Depotvorschläge und Bankkonten der Zinsabrechnungen einer Sitzung.
+const documentAccounts = {
+  $id: 'DocumentAccounts',
+  type: 'object',
+  required: ['depots', 'interest'],
+  additionalProperties: false,
+  properties: {
+    depots: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['key', 'broker', 'number', 'depotId', 'suggestion', 'bankAccountId', 'settled'],
+        additionalProperties: false,
+        properties: {
+          key: { type: 'string' },
+          broker: { type: 'string', enum: ['trade_republic', 'scalable'] },
+          number: { type: 'string' },
+          depotId: { type: ['integer', 'null'] },
+          suggestion: {
+            anyOf: [
+              { type: 'object', required: ['id'], additionalProperties: false, properties: { id: { type: 'integer' } } },
+              { type: 'object', required: ['create'], additionalProperties: false, properties: { create: { type: 'object', required: ['name'], additionalProperties: false, properties: { name: { type: 'string' } } } } },
+            ],
+          },
+          bankAccountId: { type: ['integer', 'null'] },
+          settled: { type: 'boolean' },
+        },
+      },
+    },
+    interest: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['iban', 'bankAccountId', 'settled'],
+        additionalProperties: false,
+        properties: { iban: { type: 'string' }, bankAccountId: { type: ['integer', 'null'] }, settled: { type: 'boolean' } },
+      },
+    },
+  },
+} as const;
+
+const documentPickSchema = {
+  anyOf: [
+    { type: 'object', required: ['id'], additionalProperties: false, properties: { id: { type: 'integer' } } },
+    { type: 'object', required: ['row'], additionalProperties: false, properties: { row: { type: 'string' } } },
+  ],
+} as const;
+
+const documentChoiceSchema = {
+  anyOf: [
+    { type: 'object', required: ['id'], additionalProperties: false, properties: { id: { type: 'integer' } } },
+    { type: 'object', required: ['create'], additionalProperties: false, properties: { create: { type: 'object', required: ['name'], additionalProperties: false, properties: { name: { type: 'string' } } } } },
+  ],
+} as const;
+
+const documentEntryChoice = {
+  anyOf: [
+    { type: 'object', required: ['as'], additionalProperties: false, properties: { as: { type: 'string', enum: ['new', 'skip', 'keep'] } } },
+    { type: 'object', required: ['as', 'tradeId'], additionalProperties: false, properties: { as: { type: 'string', enum: ['fill', 'remove'] }, tradeId: { type: 'integer' } } },
+  ],
+} as const;
+
+const documentPlanFields = {
+  securities: {
+    type: 'array',
+    items: {
+      type: 'object',
+      required: ['key', 'ref', 'target', 'known'],
+      additionalProperties: false,
+      properties: {
+        key: { type: 'string' },
+        ref: {
+          type: 'object',
+          required: ['name', 'isin', 'symbol'],
+          additionalProperties: false,
+          properties: { name: { type: 'string' }, isin: { type: ['string', 'null'] }, symbol: { type: ['string', 'null'] } },
+        },
+        target: documentChoiceSchema,
+        known: { type: 'boolean' },
+      },
+    },
+  },
+  depots: {
+    type: 'array',
+    items: {
+      type: 'object',
+      required: ['id', 'name'],
+      additionalProperties: false,
+      properties: { id: { type: 'integer' }, name: { type: 'string' }, archived: { type: 'boolean' } },
+    },
+  },
+  entries: {
+    type: 'array',
+    items: {
+      type: 'object',
+      required: [
+        'key', 'form', 'label', 'securityKey', 'toSecurityKey', 'depotId', 'otherDepot', 'date', 'valueDate', 'quantity',
+        'amountCents', 'feeCents', 'choice', 'options', 'reason', 'estimate', 'missing', 'booking',
+      ],
+      additionalProperties: false,
+      properties: {
+        key: { type: 'string' },
+        form: { type: 'string', enum: ['trade', 'storno', 'transfer', 'exchange'] },
+        label: { type: 'string', enum: ['order', 'savings_plan', 'round_up', 'saveback', 'dividend', 'storno', 'in', 'out', 'exchange'] },
+        securityKey: { type: 'string' },
+        toSecurityKey: { type: ['string', 'null'] },
+        depotId: { type: ['integer', 'null'] },
+        otherDepot: { anyOf: [{ type: 'integer' }, { type: 'string', enum: ['foreign'] }, { type: 'null' }] },
+        date: { type: 'string' },
+        valueDate: { type: 'string' },
+        quantity: { type: 'number' },
+        amountCents: { type: ['integer', 'null'] },
+        feeCents: { type: 'integer' },
+        choice: { anyOf: [documentEntryChoice, { type: 'null' }] },
+        options: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['tradeId', 'date', 'quantity', 'amountCents'],
+            additionalProperties: false,
+            properties: { tradeId: { type: 'integer' }, date: { type: 'string' }, quantity: { type: 'number' }, amountCents: { type: ['integer', 'null'] } },
+          },
+        },
+        reason: { type: ['string', 'null'], enum: ['estimated', 'manual', 'before_opening', 'skipped', 'stornoed', 'cancelled', 'no_match', 'same_depot', null] },
+        estimate: {
+          anyOf: [
+            { type: 'object', required: ['from', 'to'], additionalProperties: false, properties: { from: { type: 'number' }, to: { type: 'number' } } },
+            { type: 'null' },
+          ],
+        },
+        missing: { type: 'number' },
+        depotFixed: { type: 'boolean' },
+        booking: {
+          anyOf: [
+            {
+              type: 'object',
+              required: ['candidates', 'picked'],
+              additionalProperties: false,
+              properties: {
+                candidates: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    required: ['pick', 'date', 'text'],
+                    additionalProperties: false,
+                    properties: { pick: documentPickSchema, date: { type: 'string' }, text: { type: 'string' } },
+                  },
+                },
+                picked: { anyOf: [documentPickSchema, { type: 'null' }] },
+              },
+            },
+            { type: 'null' },
+          ],
+        },
+      },
+    },
+  },
+  known: { type: 'integer' },
+  holdings: {
+    type: 'array',
+    items: {
+      type: 'object',
+      required: ['key', 'broker', 'depotId', 'date', 'omitted', 'prices', 'equalPrices', 'quantities'],
+      additionalProperties: false,
+      properties: {
+        key: { type: 'string' },
+        broker: { type: 'string', enum: ['trade_republic', 'scalable'] },
+        depotId: { type: ['integer', 'null'] },
+        date: { type: 'string' },
+        omitted: { type: 'array', items: { type: 'string' } },
+        prices: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['key', 'securityKey', 'month', 'micro', 'appMicro', 'state', 'choice'],
+            additionalProperties: false,
+            properties: {
+              key: { type: 'string' },
+              securityKey: { type: 'string' },
+              month: { type: 'string' },
+              micro: { type: 'integer' },
+              appMicro: { type: ['integer', 'null'] },
+              state: { type: 'string', enum: ['new', 'conflict'] },
+              choice: { type: ['string', 'null'], enum: ['take', 'keep', null] },
+            },
+          },
+        },
+        equalPrices: { type: 'integer' },
+        quantities: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['key', 'securityKey', 'statement', 'app', 'loose', 'options', 'addAs', 'choice'],
+            additionalProperties: false,
+            properties: {
+              key: { type: 'string' },
+              securityKey: { type: 'string' },
+              statement: { type: 'number' },
+              app: { type: 'number' },
+              loose: { type: 'number' },
+              options: { type: 'array', items: { type: 'string', enum: ['add', 'leave', 'assign'] } },
+              addAs: { type: 'string', enum: ['open', 'buy', 'sell'] },
+              choice: { type: ['string', 'null'], enum: ['add', 'leave', 'assign', null] },
+            },
+          },
+        },
+      },
+    },
+  },
+  interest: {
+    type: 'array',
+    items: {
+      type: 'object',
+      required: ['key', 'bankAccountId', 'bankName', 'date', 'netCents', 'bookedOn', 'rates', 'state', 'booking', 'mark', 'firstRate'],
+      additionalProperties: false,
+      properties: {
+        key: { type: 'string' },
+        bankAccountId: { type: ['integer', 'null'] },
+        bankName: { type: ['string', 'null'] },
+        date: { type: 'string' },
+        netCents: { type: 'integer' },
+        bookedOn: { type: 'string' },
+        rates: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['key', 'from', 'rateMilli', 'appMilli', 'state', 'choice'],
+            additionalProperties: false,
+            properties: {
+              key: { type: 'string' },
+              from: { type: 'string' },
+              rateMilli: { type: 'integer' },
+              appMilli: { type: ['integer', 'null'] },
+              state: { type: 'string', enum: ['new', 'conflict'] },
+              choice: { type: ['string', 'null'], enum: ['take', 'keep', null] },
+              // Satz ab dem Tag nach dem Zeitraum, nur wenn er wiederhergestellt werden muss.
+              restore: {
+                anyOf: [
+                  {
+                    type: 'object',
+                    required: ['from', 'rateMilli'],
+                    additionalProperties: false,
+                    properties: { from: { type: 'string' }, rateMilli: { type: 'integer' } },
+                  },
+                  { type: 'null' },
+                ],
+              },
+            },
+          },
+        },
+        state: { type: 'string', enum: ['done', 'mark', 'no_category', 'other_amount', 'missing', 'with_statement'] },
+        booking: {
+          anyOf: [
+            {
+              type: 'object',
+              required: ['id', 'date', 'cents'],
+              additionalProperties: false,
+              properties: { id: { type: 'integer' }, date: { type: 'string' }, cents: { type: 'integer' } },
+            },
+            { type: 'null' },
+          ],
+        },
+        mark: { type: 'boolean' },
+        firstRate: { type: 'boolean' },
+      },
+    },
+  },
+  rowLinks: {
+    type: 'array',
+    items: {
+      type: 'object',
+      required: ['row', 'tradeId', 'kind', 'securityName', 'linked'],
+      additionalProperties: false,
+      properties: {
+        row: { type: 'string' },
+        tradeId: { type: 'integer' },
+        kind: { type: 'string', enum: ['buy', 'sell', 'dividend'] },
+        securityName: { type: 'string' },
+        linked: { type: 'boolean' },
+      },
+    },
+  },
+  open: { type: 'array', items: { type: 'string' } },
+  counts: {
+    type: 'object',
+    required: ['trades', 'prices', 'rates'],
+    additionalProperties: false,
+    properties: { trades: { type: 'integer' }, prices: { type: 'integer' }, rates: { type: 'integer' } },
+  },
+} as const;
+
+// Plan der Broker-Belege; Antwort von `POST /documents/plan`, tief gleich `planDocuments` im Kern.
+const documentPlan = {
+  $id: 'DocumentPlan',
+  type: 'object',
+  required: ['securities', 'depots', 'entries', 'known', 'holdings', 'interest', 'rowLinks', 'open', 'counts'],
+  additionalProperties: false,
+  properties: documentPlanFields,
+} as const;
+
 export const SCHEMAS = [
   error, bookInfo, account, category, categoryNode, line, transaction, ledgerOp, batchResult, historyState,
   categoryKeySchema, accountKeySchema, sheetIssue, categoryTarget, accountTarget, columnProposal, accountProposal,
@@ -2692,6 +3026,7 @@ export const SCHEMAS = [
   bankAccount, balanceSummary, bankRow, balanceCorrection, balanceGroup, pendingCorrection, balanceReport, splitProposal, mergePreview, transferCategory,
   statementRejection, statementFileResult, statementAccountProposal, suggestionSource, suggestion, statementRow, statementPlan, statementCommitResult, statementGroupCheck,
   confirmationPlan, confirmationCheck,
+  documentSummary, documentAccounts, documentPlan,
   combineCheck, duplicatePreview,
   ruleInput, suggestionRule, learnedEntry, ruleOverview,
   assistantStatus, assistantView, scopeSample, balancePreview,

@@ -80,7 +80,7 @@ function checkRate(rateMilli: number | null): number | null {
 }
 
 /** Jedes Datum höchstens einmal, echte Kalendertage, Sätze wie beim Zinssatz. */
-function saveRateChanges(db: Db, id: number, changes: readonly RateChange[]): void {
+export function saveRateChanges(db: Db, id: number, changes: readonly RateChange[]): void {
   const dates = new Set<string>();
   for (const { from, rateMilli } of changes) {
     const time = Date.parse(`${from}T00:00:00Z`);

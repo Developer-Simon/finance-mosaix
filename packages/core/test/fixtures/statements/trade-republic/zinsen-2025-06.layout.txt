@@ -1,0 +1,41 @@
+               TRADE REPUBLIC BANK GMBH BEISPIELALLEE 1-3   12345 MUSTERSTADT
+               Erika Beispiel                                                 DATUM               01.07.2025
+               Musterweg 11                                                   VERRECHNUNGSKONTO   0000013579
+               12345 Musterstadt
+                                                                                ABRECHNUNG ZINSEN
+                                                                                             zum 30.06.2025
+               ÜBERSICHT
+               RATE                                DATUM
+               2,25%                               01.06.2025 - 16.06.2025
+               2,00%                               17.06.2025 - 30.06.2025
+               VERMÖGENSWERT                       ERTRAGSART                                     GESAMT
+               Cash                                Zinsen                                        17,63 EUR
+               Geldmarkt                           Dividende                                      0,00 EUR
+                                                   Gesamt                                        17,63 EUR
+               ABRECHNUNG - ZINSEN
+               POSITION                                                                           BETRAG
+               Besteuerungsgrundlage                                                             17,63 EUR
+               Kapitalertragsteuer                                                               -4,41 EUR
+               Solidaritätszuschlag                                                              -0,24 EUR
+                                                                    Gesamt                       12,98 EUR
+               ABRECHNUNG - DIVIDENDE
+               POSITION                                                                           BETRAG
+               Besteuerungsgrundlage                                                              0,00 EUR
+                                                                    Gesamt                        0,00 EUR
+               BUCHUNG
+               IBAN                                                 BUCHUNGSDATUM GUTSCHRIFT NACH STEUERN
+               DE44100123450000013579                               01.07.2025                   12,98 EUR
+               Trade Republic Bank GmbH   www.beispiel.example   Sitz der Gesellschaft: Musterstadt   Geschäftsführer
+               Beispielallee 1-3                           AG Musterstadt HRB 123456 B   Max Muster
+               12345 Musterstadt                           USt-ID DE000000000        Mia Muster
+               Erstellt am 2025-07-02 08:25:00 Europe/Berlin                                      Seite 1 von 2
+               TRADE REPUBLIC BANK GMBH BEISPIELALLEE 1-3   12345 MUSTERSTADT
+               Erika Beispiel                                                 DATUM               01.07.2025
+               Musterweg 11                                                   VERRECHNUNGSKONTO   0000013579
+               12345 Musterstadt
+               STEUERLICHE DETAILS
+               Kapitalertragsteuer                                                               -8,88 EUR
+               Trade Republic Bank GmbH   www.beispiel.example   Sitz der Gesellschaft: Musterstadt   Geschäftsführer
+               Beispielallee 1-3                           AG Musterstadt HRB 123456 B   Max Muster
+               12345 Musterstadt                           USt-ID DE000000000        Mia Muster
+               Erstellt am 2025-07-02 08:25:00 Europe/Berlin                                      Seite 2 von 2

@@ -37,6 +37,8 @@ const dash = '–';
 const centsOfMicro = (micro: number): number => Math.round(micro / 10_000);
 /** Depot-Auswahl: Zahl für ein Depot, „none“ ohne Depot, „new“ für ein neues Depot. */
 type DepotChoice = number | 'none' | 'new';
+/** Zieldepot eines Übertrags: Zahl für ein Depot, „new“ für ein neues, „foreign“ für ein fremdes, „none“ solange nichts gewählt ist. */
+type TargetChoice = number | 'new' | 'foreign' | 'none';
 
 /** Wert und Kursgewinn eines Anfangsbestands im gezeigten Monat, mit dem neuen Vorgang. Null, wenn nicht rechenbar. */
 function openingFigures(trades: Trade[], prices: Detail['prices'], month: string): { value: number; gain: number } | null {
@@ -97,6 +99,8 @@ export function TradeDialog({ api, mode, trade, securityId, month, today, onSubm
       securityId: typeof sid === 'number' ? sid : 0, depotId, kind: entry.kind, date: entry.date,
       quantity: entry.quantity, amountCents: entry.amountCents, feeCents: entry.feeCents, priceMicro: entry.priceMicro,
       split: entry.split, source: 'manual', estimated: false, transactionId: null,
+      // Ein neues Zieldepot hat noch keine Id; -1 hält es in der Vorschau vom fremden Depot (null) getrennt.
+      ...(entry.kind === 'transfer' ? { toDepotId: entry.toDepot == null ? null : 'id' in entry.toDepot ? entry.toDepot.id : -1 } : {}),
     };
     preview = previewTrade(data, input, editId);
     if (entry.kind === 'open') {
@@ -147,16 +151,33 @@ export function TradeDialog({ api, mode, trade, securityId, month, today, onSubm
   };
 
   // Auswahl Art: in der Funktion, damit ein Sprachwechsel greift.
-  const kinds: MenuChoice<TradeKind>[] = (['buy', 'sell', 'dividend', 'split', 'open'] as const).map((k) => ({ value: k, label: kindName(k) }));
+  const kinds: MenuChoice<TradeKind>[] = (['buy', 'sell', 'dividend', 'split', 'open', 'transfer'] as const).map((k) => ({ value: k, label: kindName(k) }));
   const securityChoices: MenuChoice<number | 'new'>[] = [
     ...(options?.securities ?? []).map((s) => ({ value: s.id, label: s.name })),
     { value: 'new', label: t('portfolio.form.newSecurity') },
   ];
+  // Archivierte Depots stehen nur da, wenn der Vorgang sie schon nutzt.
+  const offered = (selected: number | 'new' | 'foreign' | null) => (options?.depots ?? []).filter((d) => !d.archived || d.id === selected);
   const depotChoices: MenuChoice<DepotChoice>[] = [
     { value: 'none', label: t('portfolio.form.noDepot') },
-    ...(options?.depots ?? []).map((d) => ({ value: d.id, label: d.name })),
-    { value: 'new', label: t('portfolio.form.newDepot') },
+    ...offered(form.depotId).map((d) => ({ value: d.id, label: d.name, icon: 'depot' as const })),
+    { value: 'new', label: t('portfolio.form.newDepot'), icon: 'plus' },
   ];
+  // Ein Übertrag braucht ein Quelldepot: „Ohne Depot“ und ein neues Depot gibt es dafür nicht.
+  // Ohne gewähltes Quelldepot steht der Platzhalter in der Auswahl, sonst zeigte sie einen Wert, den sie nicht anbietet.
+  const sourceChoices: MenuChoice<DepotChoice>[] = form.kind === 'transfer'
+    ? [
+      ...(form.depotId === null ? [{ value: 'none' as const, label: t('portfolio.form.chooseDepot') }] : []),
+      ...offered(form.depotId).map((d) => ({ value: d.id, label: d.name, icon: 'depot' as const })),
+    ]
+    : depotChoices;
+  const targetChoices: MenuChoice<TargetChoice>[] = [
+    ...(form.toDepotId === null ? [{ value: 'none' as const, label: t('portfolio.form.chooseDepot') }] : []),
+    ...offered(form.toDepotId).filter((d) => d.id !== form.depotId).map((d) => ({ value: d.id, label: d.name, icon: 'depot' as const })),
+    { value: 'new', label: t('portfolio.form.newDepot'), icon: 'plus' },
+    { value: 'foreign', label: t('portfolio.trade.foreign'), icon: 'bank' },
+  ];
+  const targetValue: TargetChoice = form.toDepotId ?? 'none';
   const depotValue: DepotChoice = form.depotId === null ? 'none' : form.depotId;
   const chosenDepot = typeof form.depotId === 'number' ? options?.depots.find((d) => d.id === form.depotId) : undefined;
   const securityName = (id: number | 'new') => (id === 'new' ? t('portfolio.form.newSecurity') : options?.securities.find((s) => s.id === id)?.name ?? (detail?.data.security.id === id ? detail.data.security.name : ''));
@@ -192,6 +213,9 @@ export function TradeDialog({ api, mode, trade, securityId, month, today, onSubm
         calc.push([t('portfolio.dlg.preview.value'), opening === null ? dash : euro(opening.value)]);
         calc.push([t('portfolio.dlg.preview.priceGain'), opening === null ? dash : euro(opening.gain)]);
         break;
+      case 'transfer':
+        calc.push([t('portfolio.dlg.preview.after'), formatQuantity(preview.quantityAfter)]);
+        break;
     }
   }
 
@@ -213,7 +237,13 @@ export function TradeDialog({ api, mode, trade, securityId, month, today, onSubm
               className="stacked fill"
               value={form.kind}
               choices={kinds}
-              onChange={(kind) => setForm((f) => withAmount(withKindOf(f, kind, { today, month })))}
+              onChange={(kind) => setForm((f) => {
+                const next = withAmount(withKindOf(f, kind, { today, month }));
+                // Ein Übertrag braucht ein Quelldepot: ohne oder mit neuem Depot nimmt er das erste vorhandene, das nicht Ziel ist.
+                if (kind !== 'transfer' || (next.depotId !== null && next.depotId !== 'new')) return next;
+                const target = typeof next.toDepotId === 'number' ? next.toDepotId : null;
+                return { ...next, depotId: options?.depots.find((d) => d.id !== target && !d.archived)?.id ?? null };
+              })}
             />
           </div>
         ) : (
@@ -262,13 +292,15 @@ export function TradeDialog({ api, mode, trade, securityId, month, today, onSubm
         {form.kind !== 'split' && (
           <div className="pf-trade-depot wide">
             <SelectMenu<DepotChoice>
-              label={t('portfolio.dlg.depot')}
+              label={form.kind === 'transfer' ? t('portfolio.trade.fromDepot') : t('portfolio.dlg.depot')}
               className="stacked fill"
               value={depotValue}
-              choices={depotChoices}
+              choices={sourceChoices}
               onChange={(value) => {
                 depotTouched.current = true;
-                set('depotId')(value === 'none' ? null : value);
+                const depotId = value === 'none' ? null : value;
+                // Wird das bisherige Ziel zum Quelldepot, gibt es kein Ziel mehr.
+                setForm((f) => ({ ...f, depotId, toDepotId: f.kind === 'transfer' && depotId === f.toDepotId ? null : f.toDepotId }));
               }}
             />
             {mode === 'create' && chosenDepot !== undefined && !chosenDepot.used && (
@@ -292,6 +324,23 @@ export function TradeDialog({ api, mode, trade, securityId, month, today, onSubm
               </button>
             )}
           </div>
+        )}
+        {form.kind === 'transfer' && (
+          <div className="wide">
+            <SelectMenu<TargetChoice>
+              label={t('portfolio.trade.toDepot')}
+              className="stacked fill"
+              value={targetValue}
+              choices={targetChoices}
+              onChange={(value) => set('toDepotId')(value === 'none' ? null : value)}
+            />
+          </div>
+        )}
+        {form.kind === 'transfer' && form.toDepotId === 'new' && (
+          <label className="wide">
+            {t('portfolio.dlg.name')}
+            <input value={form.newToDepot} onChange={(e) => set('newToDepot')(e.target.value)} />
+          </label>
         )}
         {form.depotId === 'new' && (
           <label className="wide">
@@ -355,6 +404,12 @@ export function TradeDialog({ api, mode, trade, securityId, month, today, onSubm
             </label>
             <p className="dep-sub wide">{t('portfolio.form.freeHint')}</p>
           </>
+        ) : form.kind === 'transfer' ? (
+          // Übertrag: nur Stück, kein Kurs, keine Gebühr, kein Betrag.
+          <label className="wide">
+            {t('portfolio.dlg.quantity')}
+            <input inputMode="decimal" value={form.quantity} onChange={(e) => set('quantity')(e.target.value)} />
+          </label>
         ) : (
           <>
             <label>

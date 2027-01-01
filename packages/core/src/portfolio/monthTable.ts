@@ -1,4 +1,4 @@
-import { holdingAt, openingValue, priceAt, unitPrice, type Holding } from './calc';
+import { holdingAt, isExit, openingValue, priceAt, unitPrice, type Holding } from './calc';
 import type { SecurityData, Trade } from './types';
 
 export interface PortfolioTableRow {
@@ -48,12 +48,14 @@ export function portfolioTable(data: readonly SecurityData[], month: string): Po
         micro: now.price?.micro ?? null, carried: now.price !== null && now.price.kind !== 'actual', sold: false,
       });
     } else {
-      const sales = monthTrades.filter((t) => t.kind === 'sell');
+      const sales = monthTrades.filter(isExit);
       if (sales.length === 0) continue;
       const quantity = sales.reduce((sum, t) => sum + t.quantity, 0);
+      // Ein Übertrag in ein fremdes Depot hat kein Entgelt; er zählt zum Wert des Anfangsbestands.
+      const cents = (t: Trade): number => (t.kind === 'sell' ? t.amountCents! : openingValue(trades, prices, t));
       sold.push({
         name: security.name, code, quantity, previousMicro: previousPrice(item, before, month, monthTrades),
-        micro: unitPrice(sales.reduce((sum, t) => sum + t.amountCents!, 0), quantity), carried: false, sold: true,
+        micro: unitPrice(sales.reduce((sum, t) => sum + cents(t), 0), quantity), carried: false, sold: true,
       });
     }
   }

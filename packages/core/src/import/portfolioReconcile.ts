@@ -1,5 +1,5 @@
 import { OversoldError } from '../errors';
-import { assertCovered, holdingAt, priceAt, quantityBefore, valueOf } from '../portfolio/calc';
+import { assertCovered, holdingAt, isExit, netQuantity, priceAt, quantityBefore, valueOf } from '../portfolio/calc';
 import type { ExcelMark, MonthPrice, SecurityData, Trade, TradeInput } from '../portfolio/types';
 import { uniqueMatches } from '../statements/match';
 import type { ParsedPosition } from './types';
@@ -104,7 +104,6 @@ function bridgesOf(data: SecurityData | null, fixed: string[]): Bridge[] {
     return trade && trade.source === 'excel' && trade.estimated && trade.transactionId === null ? [{ month, trade }] : [];
   });
 }
-const signed = (t: Pick<Trade, 'kind' | 'quantity'>): number => (t.kind === 'sell' ? -t.quantity : t.quantity);
 
 /**
  * Vergleicht ein Wertpapier mit der Datei. Manche Bestände stehen fest und dürfen sich durch ältere Blätter nicht ändern:
@@ -117,7 +116,9 @@ function draftOf(p: PositionInput, input: ReconcileInput): Draft {
   const seen = new Set(input.seen);
   const trades = data?.trades ?? [];
   const openings = trades.filter((t) => t.kind === 'open');
-  const start = openings.length > 0 ? openings.map((t) => monthOf(t.date)).sort()[0]! : bookStart;
+  // Ein Vorgang von Hand oder aus einem Beleg vor dem Anfangsbestand erklärt den Bestand des Buchs: Er ist der Anfang, nicht der Anfangsbestand.
+  const own = trades.filter((t) => t.source !== 'excel').map((t) => monthOf(t.date));
+  const start = [...openings.map((t) => monthOf(t.date)), ...own].sort()[0] ?? bookStart;
   const older = start !== null && input.blocks.length > 0 && input.blocks[0]! < start;
   let blocks = input.blocks;
   let openingMove: OpeningMove | null = null;
@@ -158,17 +159,17 @@ function draftOf(p: PositionInput, input: ReconcileInput): Draft {
   });
   const fixed = [...fixedMonths].sort();
   // Deckt der Bestand davor einen Vorgang nach einer Änderung von Hand nicht mehr, gilt er als gewöhnlicher Vorgang.
-  const bridges = candidates.filter(({ month, trade }) => monthOf(trade.date) !== month || quantityBefore(trades, month) + signed(trade) >= 0);
+  const bridges = candidates.filter(({ month, trade }) => monthOf(trade.date) !== month || quantityBefore(trades, month) + netQuantity(trade) >= 0);
   const bridgeIds = new Set(bridges.map((b) => b.trade.id));
   /** Monat, ab dem der Bestand samt Ausgleich gilt. */
   const visibleFrom = new Map(bridges.map(({ month, trade }) => [trade.id, monthOf(trade.date) >= month ? month : fixed.find((m) => m > monthOf(trade.date))!]));
   const heldIn = (month: string): number =>
     holdingAt(trades.filter((t) => (visibleFrom.get(t.id) ?? '') <= month), [], month).quantity;
   const soldIn = (after: string, until: string): number => trades
-    .reduce((n, t) => (t.kind === 'sell' && !bridgeIds.has(t.id) && monthOf(t.date) > after && monthOf(t.date) <= until ? n + t.quantity : n), 0);
+    .reduce((n, t) => (isExit(t) && !bridgeIds.has(t.id) && monthOf(t.date) > after && monthOf(t.date) <= until ? n + t.quantity : n), 0);
   /** Bestand der App zu Beginn eines festen Monats: vor dessen Vorgängen, mit Anfangsbestand und Ausgleich. */
   const fixedAt = (month: string): number => quantityBefore(trades, month)
-    + trades.reduce((n, t) => (monthOf(t.date) === month && (bridges.some((b) => b.month === month && b.trade.id === t.id) || (moved && t.kind === 'open')) ? n + signed(t) : n), 0);
+    + trades.reduce((n, t) => (monthOf(t.date) === month && (bridges.some((b) => b.month === month && b.trade.id === t.id) || (moved && t.kind === 'open')) ? n + netQuantity(t) : n), 0);
   /** Früher gelassene Abweichung, die vor `month` noch gilt. Ein fester Monat gleicht ältere aus. */
   const leftMark = (month: string): ExcelMark | undefined => {
     const since = [...known, ...earlier.values()].filter((m) => m < month).sort().at(-1) ?? '';
@@ -280,7 +281,7 @@ function draftOf(p: PositionInput, input: ReconcileInput): Draft {
         if (gone && !entry.sold) loosen(row, next);
       }
     } else {
-      if (following === undefined && !fixed.some((m) => m > month) && !trades.some((t) => t.kind === 'sell' && monthOf(t.date) > previousBlock)) {
+      if (following === undefined && !fixed.some((m) => m > month) && !trades.some((t) => isExit(t) && monthOf(t.date) > previousBlock)) {
         pushRow(month, 'sell', entry.quantity, 0, entry.quantity, price, 'maybe_sold');
       }
       if (entry.micro !== null) draft.prices.push(priceRow(p, month, entry.micro));
@@ -319,7 +320,7 @@ function draftOf(p: PositionInput, input: ReconcileInput): Draft {
       // Steht danach nichts mehr im Bestand, liegt der Verkauf im letzten Monat mit Bestand, sonst am festen Monat.
       const lastMonth = [...current.map((t) => monthOf(t.date)), ...(own ? [monthOf(own.date)] : []), ...(lastSeen ? [lastSeen] : [])].filter((m) => m < month).sort().at(-1);
       const place = quantity === 0 && lastMonth !== undefined ? lastMonth : month;
-      if (own && signed(own) === delta && monthOf(own.date) === place) {
+      if (own && netQuantity(own) === delta && monthOf(own.date) === place) {
         current.push(own);
         if (!known.includes(month)) draft.fixed.push({ month, quantity, row: null, keep: own.id });
       } else {

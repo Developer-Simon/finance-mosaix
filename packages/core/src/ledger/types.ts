@@ -1,3 +1,4 @@
+import type { RateChange } from '../balances/bankAccounts';
 import type { CategoryKind } from '../db/migrations';
 import type { DepositOp } from '../deposits/types';
 import type { PortfolioOp } from '../portfolio/types';
@@ -30,7 +31,8 @@ export interface StatementBalance { cents: number; decided: boolean }
 export type StateOp =
   | { type: 'setBalance'; bankAccountId: number; month: string; value: BalanceValue | null; source: BalanceSource; excel?: BalanceValue | null; statement?: StatementBalance }
   | { type: 'setSplit'; month: string; amounts: { accountId: number; cents: number }[] }
-  | { type: 'setOpeningTotal'; month: string; cents: number; accountId: number };
+  | { type: 'setOpeningTotal'; month: string; cents: number; accountId: number }
+  | { type: 'setRateChanges'; bankAccountId: number; changes: RateChange[] };
 // Buchung im Batch: create = Index unter den create-Operationen des Batches.
 export type BookingRef = { create: number } | { id: number } | null;
 export type SourceRef = { statement: number; line: number } | { sourceId: number };

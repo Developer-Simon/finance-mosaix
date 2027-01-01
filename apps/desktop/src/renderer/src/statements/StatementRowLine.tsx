@@ -1,11 +1,13 @@
 import type { CategoryNode } from '@mosaix/core';
 import { formatCents } from '@mosaix/core/money';
 import type { BookingCandidate, BookingChoice, RowDecision, StatementPlan, StatementRow } from '@mosaix/core/statements';
+import type { PlannedRowLink } from '@mosaix/core/documents';
 import type { Choice } from '../ledger/ChoiceEditor';
 import { CategoryPicker } from './CategoryPicker';
 import { categoryPath } from '../ledger/listModel';
-import { t } from '../i18n';
+import { t, type MessageKey } from '../i18n';
 import { Icon } from '../shell/icons';
+import { Switch } from '../ui/Switch';
 import { CategoryPill } from '../ui/CategoryPill';
 import { SelectMenu, type MenuChoice } from '../ui/SelectMenu';
 import { effective } from './rowsModel';
@@ -33,8 +35,15 @@ function categoryChoices(categories: CategoryNode[]): Choice[] {
     .map((c) => ({ id: c.id, label: categoryPath(c.id, categories) }));
 }
 
+/** Beschriftung der Art eines Vorgangs im Hinweis an der Auszugszeile. */
+const LINK_KIND: Record<PlannedRowLink['kind'], MessageKey> = {
+  buy: 'statements.row.linkKind.buy',
+  sell: 'statements.row.linkKind.sell',
+  dividend: 'statements.row.linkKind.dividend',
+};
+
 /** Eine Zeile der Prüfung: Buchung, Übertrag, Text und Kategorie. */
-export function StatementRowLine({ plan, row, decision, takenLinks, categories, edited, arrival, partyCount, select, member, grouped, onDecide, onApplyParty }: {
+export function StatementRowLine({ plan, row, decision, takenLinks, categories, edited, arrival, partyCount, select, member, grouped, link, onLink, onDecide, onApplyParty }: {
   plan: StatementPlan;
   row: StatementRow;
   decision: RowDecision | undefined;
@@ -53,6 +62,10 @@ export function StatementRowLine({ plan, row, decision, takenLinks, categories, 
   member?: 'new' | 'linked';
   /** Schlüssel gruppierter Zeilen; sie sind keine Übertragspartner. */
   grouped?: ReadonlySet<string>;
+  /** Älterer Vorgang aus den Belegen, zu dem diese Zeile gehört. */
+  link?: PlannedRowLink;
+  /** Schalter: die Zeile zu dem Vorgang zählen oder nicht. */
+  onLink?(linked: boolean): void;
   onDecide(patch: RowDecision): void;
   onApplyParty(): void;
 }) {
@@ -139,6 +152,12 @@ export function StatementRowLine({ plan, row, decision, takenLinks, categories, 
         {row.previous === 'skipped' && <span className="chip none">{t('statements.row.skipped')}</span>}
       </div>
       {details !== row.text && <p className="statement-row-details">{details}</p>}
+      {link && (
+        <div className="statement-row-link">
+          <span>{t('statements.row.linkTo', { kind: t(LINK_KIND[link.kind]), name: link.securityName })}</span>
+          <Switch checked={link.linked} label={t('statements.row.linkSwitch')} onChange={(on) => onLink?.(on)} />
+        </div>
+      )}
       {member !== 'linked' && (
         <div className="statement-row-controls">
           {editable && (

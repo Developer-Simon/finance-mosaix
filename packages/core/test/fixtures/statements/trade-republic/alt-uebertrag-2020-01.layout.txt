@@ -1,0 +1,16 @@
+              TRADE REPUBLIC BANK GMBH BEISPIELALLEE 1-3 12345 MUSTERSTADT
+               Erika Beispiel                                     SEITE           1 von 1
+               Musterweg 11                                       DATUM         15.01.2020
+               12345 Musterstadt                                  DEPOT        1234567890
+                                                      DEPOTÜBERTRAG EINGEHEND
+               ÜBERSICHT
+               NR.    BUCHUNG               WERTPAPIER                           BETRAG
+               1      Depotübertrag eingehend   Muster AG                          2 Stk.
+                                            Inhaber-Aktien o.N.
+                                            DE000MSTR014
+               Diese Abrechnung wird maschinell erstellt und daher nicht unterschrieben.
+               Dieser Beleg ist ein erfundenes Beispiel ohne echte Daten.
+               Trade Republic Bank GmbH   www.beispiel.example   Sitz der Gesellschaft: Musterstadt   Geschäftsführer
+               Beispielallee 1-3                     AG Musterstadt HRB 123456 B   Max Muster
+               12345 Musterstadt                     USt-ID DE000000000    Mia Muster
+               ABCD / 15.01.2020 / 12345678 / bbbb-3333

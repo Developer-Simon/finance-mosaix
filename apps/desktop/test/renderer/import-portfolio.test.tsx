@@ -200,7 +200,7 @@ describe('PortfolioStep: Vorlesenamen und Anzeige', () => {
     expect(screen.getByRole('button', { name: /Alpha, Stückzahl März 2026/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Alpha, Kurs März 2026/ })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: /Alpha, Kurs März 2026/ }));
-    expect(screen.getByRole('option', { name: 'Bitte wählen' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'Auswählen …' })).toBeTruthy();
   });
 
   test('„Geschätzt“ steht ohne Betrag, wenn die Zeile keinen Betrag hat', () => {
@@ -226,7 +226,7 @@ describe('PortfolioStep: Vorlesenamen und Anzeige', () => {
       ]),
     });
     await user.click(screen.getByRole('button', { name: /Alpha, Anfangsbestand März 2026/ }));
-    expect(screen.getByRole('option', { name: 'Bitte wählen' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'Auswählen …' })).toBeTruthy();
   });
 });
 

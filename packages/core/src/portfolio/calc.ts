@@ -11,7 +11,7 @@ export interface Holding {
   dividendCents: number; price: PriceAt | null; valueCents: number;
 }
 
-const ORDER: Record<TradeKind, number> = { open: 0, split: 1, buy: 2, sell: 3, dividend: 4 };
+const ORDER: Record<TradeKind, number> = { open: 0, split: 1, buy: 2, transfer: 3, sell: 4, dividend: 5 };
 
 /** Reihenfolge: Datum, dann Anfangsbestand, Split, Kauf, Verkauf, Dividende, dann Anlage. */
 export function sortTrades(trades: readonly Trade[]): Trade[] {
@@ -113,57 +113,114 @@ export function openingValue(trades: readonly Trade[], prices: readonly MonthPri
   return valueOf(quantity, priceAt(trades, prices, month)?.micro ?? 0);
 }
 
-/** Nimmt `quantity` nach FIFO aus den Losen: erst aus dem Depot, dann ohne Depotangabe. Ohne Depot aus allen. */
-function takeLots(lots: Lot[], trade: Trade): number {
+/**
+ * Nimmt `trade.quantity` nach FIFO aus den Losen: erst aus dem Depot, dann ohne Depotangabe. Ohne Depot aus allen.
+ * Ein Übertrag legt die genommenen Lose in das Zieldepot: ein ganz genommenes Los wechselt an seiner Stelle das Depot,
+ * von einem geteilten kommt das neue Stück direkt hinter den Rest. Ohne Ziel (null) verschwinden sie.
+ * Fehlt Bestand, wird der Fehlbetrag gemeldet und ohne ihn weitergerechnet.
+ */
+function takeLots(lots: Lot[], trade: Trade, onShort: (missing: number) => void): number {
   let open = trade.quantity;
   let costCents = 0;
   const own = lots.filter((l) => trade.depotId === null || l.depotId === trade.depotId);
   const queue = trade.depotId === null ? own : [...own, ...lots.filter((l) => l.depotId === null)];
+  const target = trade.kind === 'transfer' ? trade.toDepotId : undefined;
   for (const lot of queue) {
     if (open === 0) break;
     const take = Math.min(open, lot.quantity);
     if (take === 0) continue;
-    // Der letzte Rest eines Loses nimmt den ganzen Restbetrag mit, damit kein Cent übrig bleibt.
-    const cost = take === lot.quantity ? lot.costCents : mulDiv(lot.costCents, take, lot.quantity);
-    lot.quantity -= take;
-    lot.costCents -= cost;
+    if (take === lot.quantity) {
+      // Der letzte Rest eines Loses nimmt den ganzen Restbetrag mit, damit kein Cent übrig bleibt.
+      costCents += lot.costCents;
+      if (typeof target === 'number') lot.depotId = target;
+      else lot.quantity = 0;
+    } else {
+      const cost = mulDiv(lot.costCents, take, lot.quantity);
+      lot.quantity -= take;
+      lot.costCents -= cost;
+      costCents += cost;
+      if (typeof target === 'number') {
+        // Das neue Stück liegt direkt hinter dem Rest des geteilten Loses.
+        lots.splice(lots.indexOf(lot) + 1, 0, { depotId: target, quantity: take, costCents: cost });
+      }
+    }
     open -= take;
-    costCents += cost;
   }
-  if (open > 0) throw new OversoldError(trade.date);
+  if (open > 0) onShort(open);
+  // Leere Lose fallen weg; die Reihenfolge der übrigen bleibt.
+  const live = lots.filter((l) => l.quantity > 0);
+  lots.splice(0, lots.length, ...live);
   return costCents;
 }
 
-/** Bestand, Invest und aufgelaufene Erträge am Ende von `month`. Wirft OversoldError, wenn ein Verkauf nicht gedeckt ist. */
-export function holdingAt(trades: readonly Trade[], prices: readonly MonthPrice[], month: string): Holding {
+/**
+ * Rechnet alle Vorgänge bis einschließlich des Tages `end` (YYYY-MM-DD) durch. `onShort` bekommt jeden Fehlbetrag
+ * mit dem Vorgang, der ihn verursacht.
+ */
+function replay(
+  trades: readonly Trade[], prices: readonly MonthPrice[], end: string,
+  onShort: (trade: Trade, missing: number) => void,
+): { lots: Lot[]; soldInvestCents: number; realisedCents: number; dividendCents: number } {
   const lots: Lot[] = [];
   let soldInvestCents = 0;
   let realisedCents = 0;
   let dividendCents = 0;
   for (const t of sortTrades(trades)) {
-    const tradeMonth = t.date.slice(0, 7);
-    if (tradeMonth > month) break;
+    if (t.date > end) break;
     if (t.kind === 'open' || t.kind === 'buy') {
       // Fehlt das Invest, steht ersatzweise der Marktwert im ersten Monat.
       lots.push({ depotId: t.depotId, quantity: t.quantity, costCents: t.amountCents ?? openingValue(trades, prices, t) });
     } else if (t.kind === 'split' && t.split) {
       for (const lot of lots) lot.quantity = mulDiv(lot.quantity, t.split.new, t.split.old);
+    } else if (t.kind === 'transfer') {
+      takeLots(lots, t, (missing) => onShort(t, missing));
     } else if (t.kind === 'sell') {
-      const costCents = takeLots(lots, t);
+      const costCents = takeLots(lots, t, (missing) => onShort(t, missing));
       soldInvestCents += costCents;
       realisedCents += t.amountCents! - costCents;
     } else if (t.kind === 'dividend') {
       dividendCents += t.amountCents!;
     }
   }
-  const live = lots.filter((l) => l.quantity > 0);
-  const quantity = live.reduce((sum, l) => sum + l.quantity, 0);
+  return { lots, soldInvestCents, realisedCents, dividendCents };
+}
+
+/** Bestand, Invest und aufgelaufene Erträge am Ende von `month`. Wirft OversoldError, wenn ein Verkauf nicht gedeckt ist. */
+export function holdingAt(trades: readonly Trade[], prices: readonly MonthPrice[], month: string): Holding {
+  const { lots, soldInvestCents, realisedCents, dividendCents } = replay(trades, prices, `${month}-31`, (t) => {
+    throw new OversoldError(t.date);
+  });
+  const quantity = lots.reduce((sum, l) => sum + l.quantity, 0);
   const price = priceAt(trades, prices, month);
   return {
-    lots: live, quantity, soldInvestCents, realisedCents, dividendCents, price,
-    investCents: live.reduce((sum, l) => sum + l.costCents, 0),
+    lots, quantity, soldInvestCents, realisedCents, dividendCents, price,
+    investCents: lots.reduce((sum, l) => sum + l.costCents, 0),
     valueCents: price === null ? 0 : valueOf(quantity, price.micro),
   };
+}
+
+/** Lose am Ende von `date` (YYYY-MM-DD). Rechnet nach einem Fehlbetrag mit null weiter und wirft nicht. */
+export function lotsOn(trades: readonly Trade[], date: string): Lot[] {
+  return replay(trades, [], date, () => {}).lots;
+}
+
+/** Verkäufe und Überträge ohne genug Stücke. Rechnet nach einem Fehlbetrag mit null weiter und wirft nicht. */
+export function shortfalls(trades: readonly Trade[]): { tradeId: number; missing: number }[] {
+  const result: { tradeId: number; missing: number }[] = [];
+  replay(trades, [], '9999-12-31', (t, missing) => result.push({ tradeId: t.id, missing }));
+  return result;
+}
+
+/** Abgang aus dem Buch: Verkauf oder Übertrag in ein fremdes Depot (ohne Ziel). */
+export function isExit(t: Pick<Trade, 'kind' | 'toDepotId'>): boolean {
+  return t.kind === 'sell' || (t.kind === 'transfer' && (t.toDepotId ?? null) === null);
+}
+
+/** Änderung des Gesamtbestands: Kauf und Anfang +, Abgang −, sonst 0. */
+export function netQuantity(t: Pick<Trade, 'kind' | 'quantity' | 'toDepotId'>): number {
+  if (t.kind === 'open' || t.kind === 'buy') return t.quantity;
+  if (isExit(t)) return -t.quantity;
+  return 0;
 }
 
 /** Stückzahl vor Beginn von `month`, ohne Prüfung der Deckung; darf negativ sein. */
@@ -171,9 +228,8 @@ export function quantityBefore(trades: readonly Trade[], month: string): number 
   let quantity = 0;
   for (const t of sortTrades(trades)) {
     if (t.date.slice(0, 7) >= month) break;
-    if (t.kind === 'open' || t.kind === 'buy') quantity += t.quantity;
-    else if (t.kind === 'sell') quantity -= t.quantity;
-    else if (t.split) quantity = Math.sign(quantity) * mulDiv(Math.abs(quantity), t.split.new, t.split.old);
+    if (t.kind === 'split' && t.split) quantity = Math.sign(quantity) * mulDiv(Math.abs(quantity), t.split.new, t.split.old);
+    else quantity += netQuantity(t);
   }
   return quantity;
 }

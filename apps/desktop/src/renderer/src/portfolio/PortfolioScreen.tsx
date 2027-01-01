@@ -10,7 +10,9 @@ import { Icon } from '../shell/icons';
 import { useMonthReport } from '../ui/useMonthReport';
 import { ChartCard } from './ChartCard';
 import type { Filters, View } from './chartModel';
+import { DepotsDialog } from './DepotsDialog';
 import { InvestDialog, type InvestAmount } from './InvestDialog';
+import type { BalancesApi } from '../api/balances';
 import { PositionTable } from './PositionTable';
 import { SecuritySheet } from './SecuritySheet';
 import { TradeDialog } from './TradeDialog';
@@ -22,6 +24,8 @@ export type PortfolioPageReport = PortfolioReport & { today: string; month: stri
 export interface PortfolioScreenProps {
   api: PortfolioApi;
   ledger: LedgerApi;
+  /** Bankkonten für das Verrechnungskonto im Dialog „Depots“. */
+  balances: BalancesApi;
   month: string;
   setMonth(month: string): void;
   registerActions(actions: { undo(): void; redo(): void } | null): void;
@@ -56,7 +60,7 @@ function Empty({ onAdd, onOpenImport }: { onAdd(): void; onOpenImport(): void })
   );
 }
 
-export function PortfolioScreen({ api, ledger, month, setMonth, registerActions, onOpenImport, onChanged }: PortfolioScreenProps) {
+export function PortfolioScreen({ api, ledger, balances, month, setMonth, registerActions, onOpenImport, onChanged }: PortfolioScreenProps) {
   useLocale();
   // Nie über den laufenden Monat hinaus fragen: künftige Monate haben noch keine Kurse.
   const todayMonth = localMonth();
@@ -78,6 +82,7 @@ export function PortfolioScreen({ api, ledger, month, setMonth, registerActions,
     setEditing(null);
   }, [month]);
   const [adding, setAdding] = useState(false);
+  const [managing, setManaging] = useState(false);
   // Der Wertpapierbericht des Dialogs „Invest nachtragen“, nur solange er offen ist.
   const [investing, setInvesting] = useState<SecurityDetail | null>(null);
   // Ansicht und Filter gelten für die Seite, auch wenn der Monat wechselt.
@@ -114,7 +119,7 @@ export function PortfolioScreen({ api, ledger, month, setMonth, registerActions,
   // Speichern des Bearbeiten-Dialogs; bei Erfolg schließt er, bei Ablehnung bleibt er offen.
   const saveTrade = useCallback(async (trade: Trade, entry: TradeEntry): Promise<void> => {
     await commit(() => api.updateTrade(trade.id, {
-      depot: entry.depot, date: entry.date, quantity: entry.quantity, amountCents: entry.amountCents,
+      depot: entry.depot, toDepot: entry.toDepot, date: entry.date, quantity: entry.quantity, amountCents: entry.amountCents,
       feeCents: entry.feeCents, priceMicro: entry.priceMicro, split: entry.split,
     }));
     setEditing(null);
@@ -208,6 +213,7 @@ export function PortfolioScreen({ api, ledger, month, setMonth, registerActions,
           onClose={() => setEditing(null)}
         />
       ) : null}
+      {managing ? <DepotsDialog api={api} balances={balances} commit={commit} onClose={() => setManaging(false)} /> : null}
       {investing !== null ? (
         <InvestDialog
           detail={investing}
@@ -228,6 +234,8 @@ export function PortfolioScreen({ api, ledger, month, setMonth, registerActions,
         </button>
       </div>
       <div className="pf-actions">
+        <button type="button" className="btn with-icon" onClick={() => setManaging(true)}><Icon name="depot" />{t('portfolio.depots.manage')}</button>
+        <button type="button" className="btn with-icon" onClick={onOpenImport}><Icon name="import" />{t('portfolio.empty.import')}</button>
         <button type="button" className="btn primary with-icon" onClick={() => setAdding(true)}><Icon name="plus" />{t('portfolio.add')}</button>
       </div>
     </div>

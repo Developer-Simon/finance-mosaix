@@ -76,6 +76,15 @@ test('each change is one undo step over HTTP', async () => {
   expect(report).toMatchObject({ months: [], positions: [], missingPrices: 0, withoutInvest: [] });
 });
 
+test('a depot is created, linked and archived', async () => {
+  const { app, base } = await setup();
+  expect((await req(app, 'POST', `${base}/portfolio/depots`, { name: 'Neu' })).statusCode).toBe(200);
+  expect((await req(app, 'PUT', `${base}/portfolio/depots/1`, { archived: true })).statusCode).toBe(200);
+  expect((await req(app, 'GET', `${base}/portfolio/options`)).json().depots)
+    .toEqual([{ id: 1, name: 'Neu', bankAccountId: null, archived: true, used: false }]);
+  expect((await req(app, 'PUT', `${base}/portfolio/depots/1`, {})).statusCode).toBe(400);
+});
+
 test('errors map to status codes', async () => {
   const { app, base } = await setup();
   const { buy, sell } = await seed(app, base);
@@ -144,4 +153,21 @@ test('the count of missing prices follows the clock', async () => {
   expect(await count()).toBe(1);
   expect((await price('2027-01', '120')).statusCode).toBe(200);
   expect(await count()).toBe(0);
+});
+
+test('a transfer keeps its target depot over HTTP', async () => {
+  const { app, base } = await setup();
+  const { buy } = await seed(app, base);
+  // Zweites Depot über einen Kauf, damit es als Ziel bereitsteht.
+  await req(app, 'POST', `${base}/portfolio/trades`, {
+    kind: 'buy', security: { id: buy.securityId }, depot: { create: { name: 'Zweit' } },
+    date: '2026-02-01', quantity: S, amountCents: 1_000, feeCents: 0, priceMicro: 1_000_000, split: null,
+  });
+  const transfer = await req(app, 'POST', `${base}/portfolio/trades`, {
+    kind: 'transfer', security: { id: buy.securityId }, depot: { id: 1 }, toDepot: { id: 2 },
+    date: '2026-03-10', quantity: 2 * S, amountCents: null, feeCents: 0, priceMicro: null, split: null,
+  });
+  expect(transfer.statusCode).toBe(201);
+  const detail = (await req(app, 'GET', `${base}/portfolio/securities/${buy.securityId}?month=2026-12`)).json();
+  expect(detail.trades.find((tr: { kind: string }) => tr.kind === 'transfer')).toMatchObject({ depotId: 1, toDepotId: 2 });
 });

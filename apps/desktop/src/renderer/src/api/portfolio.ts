@@ -30,6 +30,8 @@ export interface PortfolioApi {
   /** `null` löst die Verknüpfung. `align` übernimmt Betrag und Datum der Buchung in den Vorgang. */
   link(tradeId: number, transactionId: number | null, align?: boolean): Promise<HistoryState>;
   renameDepot(id: number, name: string): Promise<HistoryState>;
+  createDepot(input: { name: string; bankAccountId: number | null }): Promise<HistoryState>;
+  updateDepot(id: number, patch: { name?: string; bankAccountId?: number | null; archived?: boolean }): Promise<HistoryState>;
   removeDepot(id: number): Promise<HistoryState>;
 }
 
@@ -59,6 +61,8 @@ export function createPortfolioApi(request: Request, bookId: string): PortfolioA
     },
     link: (tradeId, transactionId, align) => request('PUT', `${trade(tradeId)}/link`, { transactionId, ...(align ? { align } : {}) }),
     renameDepot: (id, name) => request('PUT', depot(id), { name }),
+    createDepot: (input) => request('POST', `${portfolio}/depots`, input),
+    updateDepot: (id, patch) => request('PUT', depot(id), patch),
     removeDepot: (id) => request('DELETE', depot(id)),
   };
 }

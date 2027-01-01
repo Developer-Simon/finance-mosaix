@@ -1,0 +1,24 @@
+                                                                                   Scalable Capital GmbH
+                                                                                   Seite 1/1
+                                                                                   Musterstadt
+                                                                                   07.06.2017
+             Erika Beispiel
+                                                                                   Kunden-Nr.: 1234567
+                                                                                   Depot-Nr.: 3456789012
+             12345 Musterstadt
+                                                                                   Rechnungs-Nr.: 7654321
+                                                                                   Referenz-Nr.: 900002
+             Wertpapierabrechnung: Kauf                                            KOPIE       STORNO
+             Auftragsdatum:   05.06.2017   Ausführungsplatz: BEISPIELBÖRSE
+             Auftragszeit:   08:01:02:03
+             Nominale                    ISIN: IE00BSPL0011    WKN: BSPL00          Kurs
+             STK 12,5                    Beispiel ETF                               EUR               18,20
+                                         Registered Shares o.N.
+             Kurswert                                                               EUR              227,50
+             Zu Lasten Konto 1122334455                      Valuta: 08.06.2017     EUR              227,50
+             Details zur Ausführung:
+             Handelstag      Handelsuhrzeit
+             06.06.2017      08:04:05:06
+             Verwahrart:     Wertpapierrechnung
+             Vermittelt und verwaltet für Rechnung der Baader Bank Aktiengesellschaft
+             T 01234 56 789* • post@beispiel.example                                               ABRECHNUNG-000.003

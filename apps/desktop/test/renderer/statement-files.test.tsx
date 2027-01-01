@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import type { LedgerApi } from '../../src/renderer/src/api/ledger';
-import type { StatementsApi, UploadedStatement } from '../../src/renderer/src/api/statements';
+import type { DocumentSummary, StatementsApi, UploadedStatement } from '../../src/renderer/src/api/statements';
 import type { ConfirmationCheck, ConfirmationItem, StatementPlan } from '@mosaix/core/statements';
 import { StatementImport } from '../../src/renderer/src/statements/StatementImport';
 import { t, setLocale } from '../../src/renderer/src/i18n';
@@ -16,7 +16,7 @@ const ledger = {
 const ACCOUNTS = [{ iban: 'DE00', name: 'Girokonto', from: '2026-01-01', to: '2026-01-31', lines: 3 }];
 
 function accepted(fileName: string): UploadedStatement {
-  return { fileName, accepted: true, accounts: ACCOUNTS, rejection: null, draft: null, confirmation: null };
+  return { fileName, accepted: true, accounts: ACCOUNTS, rejection: null, draft: null, confirmation: null, document: null };
 }
 
 function confirmed(fileName: string, key: string): UploadedStatement {
@@ -27,6 +27,7 @@ function confirmed(fileName: string, key: string): UploadedStatement {
     rejection: null,
     draft: null,
     confirmation: { key, bank: 'Raisin Bank', principalCents: 1000000, maturity: '2030-12-04' },
+    document: null,
   };
 }
 
@@ -46,6 +47,9 @@ function rendered(addFileImpl: StatementsApi['addFile']) {
     confirmations: vi.fn(async () => ({ items: [], targets: [] })),
     checkConfirmations: vi.fn(async () => ({ problems: [], splits: [] })),
     removeConfirmation: vi.fn(async () => {}),
+    documentAccounts: vi.fn(async () => ({ depots: [], interest: [] })),
+    documentPlan: vi.fn(async () => ({ securities: [], depots: [], entries: [], known: 0, holdings: [], interest: [], rowLinks: [], open: [], counts: { trades: 0, prices: 0, rates: 0 } })),
+    removeDocument: vi.fn(async () => {}),
   };
   render(<StatementImport api={api} ledger={ledger} onNavigate={vi.fn()} />);
   return api;
@@ -60,7 +64,7 @@ describe('StatementImport: Dateischritt', () => {
     const user = userEvent.setup();
     const api = rendered(async (_id, file) => {
       if (file.name === 'b.pdf') {
-        return { fileName: 'b.pdf', accepted: false, accounts: [], rejection: { reason: 'unreadable_line', page: 2, line: 5 }, draft: null, confirmation: null };
+        return { fileName: 'b.pdf', accepted: false, accounts: [], rejection: { reason: 'unreadable_line', page: 2, line: 5 }, draft: null, confirmation: null, document: null };
       }
       return accepted(file.name);
     });
@@ -182,7 +186,7 @@ describe('StatementImport: Dateischritt', () => {
       accounts: [],
       rejection: { reason: 'term_mismatch', page: null, line: null },
       draft: null,
-      confirmation: null,
+      confirmation: null, document: null,
     }));
 
     await user.upload(pdfInput(), [new File(['%PDF'], 'x.pdf', { type: 'application/pdf' })]);
@@ -236,7 +240,7 @@ function flowRendered({ item = CONFIRMATION, check = NO_CHECK }: {
     preview: vi.fn(async () => STATEMENT_PLAN),
     group: vi.fn(),
     commit: vi.fn(async () => ({
-      created: 0, linked: 0, skipped: 0, pairs: 0, balances: 0, conflicts: 0, deposits: 1,
+      created: 0, linked: 0, skipped: 0, pairs: 0, balances: 0, conflicts: 0, deposits: 1, trades: 0, prices: 0, rates: 0,
       needsSplit: false, month: null, backupFile: 'backup.db', canUndo: true, canRedo: false,
     })),
     discard: vi.fn(async () => {}),
@@ -246,6 +250,9 @@ function flowRendered({ item = CONFIRMATION, check = NO_CHECK }: {
     confirmations: vi.fn(async () => ({ items: [item], targets: [] })),
     checkConfirmations: vi.fn(async () => check),
     removeConfirmation: vi.fn(async () => {}),
+    documentAccounts: vi.fn(async () => ({ depots: [], interest: [] })),
+    documentPlan: vi.fn(async () => ({ securities: [], depots: [], entries: [], known: 0, holdings: [], interest: [], rowLinks: [], open: [], counts: { trades: 0, prices: 0, rates: 0 } })),
+    removeDocument: vi.fn(async () => {}),
   };
   const onNavigate = vi.fn();
   const view = render(<StatementImport api={api} ledger={ledger} onNavigate={onNavigate} />);
@@ -277,7 +284,7 @@ describe('StatementImport: Einlagebestätigungen im Ablauf', () => {
     await waitFor(() => expect(nextButton().disabled).toBe(false));
 
     await user.click(nextButton());
-    await user.click(screen.getByRole('button', { name: t('statements.commit.go') }));
+    await user.click(screen.getByRole('button', { name: / übernehmen$/ }));
     expect(api.commit).toHaveBeenCalledWith('imp-1', expect.objectContaining({
       confirmations: { k1: { as: 'new', name: 'Raisin 2031', mode: 'end' } },
     }));
@@ -341,5 +348,127 @@ describe('StatementImport: Einlagebestätigungen im Ablauf', () => {
     await user.click(await screen.findByRole('button', { name: t('import.back') }));
 
     expect((await screen.findByLabelText(t('statements.confirmation.name')) as HTMLInputElement).value).toBe('Eigener Name');
+  });
+});
+
+function broker(fileName: string, key: string, over: Partial<DocumentSummary> = {}): UploadedStatement {
+  return {
+    fileName,
+    accepted: true,
+    accounts: [],
+    rejection: null,
+    draft: null,
+    confirmation: null,
+    document: { key, form: 'trade', label: 'order', kind: 'buy', date: '2025-06-02', positions: [{ name: 'Testfonds', quantity: 2 }], ...over },
+  };
+}
+
+/** Upload mit fester Antwort je Dateiname; Rückgabe der Mock-API. */
+function renderedWith(results: Record<string, UploadedStatement>) {
+  return rendered(async (_id, file) => results[file.name] ?? accepted(file.name));
+}
+
+describe('StatementImport: Belege in der Dateiliste', () => {
+  test('a broker document sits in the list, and removing a statement after it keeps the session index', async () => {
+    const user = userEvent.setup();
+    const api = renderedWith({
+      'abrechnung.pdf': broker('abrechnung.pdf', 'doc-1'),
+      'auszug-a.pdf': accepted('auszug-a.pdf'),
+      'bestaetigung.pdf': confirmed('bestaetigung.pdf', 'k1'),
+      'auszug-b.pdf': accepted('auszug-b.pdf'),
+    });
+
+    await user.upload(pdfInput(), [
+      new File(['%PDF'], 'abrechnung.pdf', { type: 'application/pdf' }),
+      new File(['%PDF'], 'auszug-a.pdf', { type: 'application/pdf' }),
+      new File(['%PDF'], 'bestaetigung.pdf', { type: 'application/pdf' }),
+      new File(['%PDF'], 'auszug-b.pdf', { type: 'application/pdf' }),
+    ]);
+
+    const list = await screen.findByRole('list', { name: t('statements.list') });
+    const names = Array.from(list.querySelectorAll('.statement-file-name')).map((el) => el.textContent);
+    expect(names).toEqual(['abrechnung.pdf', 'auszug-a.pdf', 'bestaetigung.pdf', 'auszug-b.pdf']);
+
+    const second = within(list).getByText('auszug-b.pdf').closest('li') as HTMLElement;
+    await user.click(within(second).getByRole('button', { name: t('statements.remove') }));
+
+    // Vor Auszug B liegt nur ein angenommener Kontoauszug (auszug-a); Beleg und Bestätigung zählen nicht.
+    expect(api.removeFile).toHaveBeenCalledWith('imp-1', 1);
+    expect(api.removeDocument).not.toHaveBeenCalled();
+  });
+
+  test('removing a broker document calls removeDocument with its key, not removeFile', async () => {
+    const user = userEvent.setup();
+    const api = renderedWith({ 'abrechnung.pdf': broker('abrechnung.pdf', 'doc-1') });
+
+    await user.upload(pdfInput(), [new File(['%PDF'], 'abrechnung.pdf', { type: 'application/pdf' })]);
+    const list = await screen.findByRole('list', { name: t('statements.list') });
+    const item = within(list).getByText('abrechnung.pdf').closest('li') as HTMLElement;
+    await user.click(within(item).getByRole('button', { name: t('statements.remove') }));
+
+    expect(api.removeDocument).toHaveBeenCalledWith('imp-1', 'doc-1');
+    expect(api.removeFile).not.toHaveBeenCalled();
+    expect(screen.queryByText('abrechnung.pdf')).toBeNull();
+  });
+
+  test('the same broker document twice shows once', async () => {
+    const user = userEvent.setup();
+    renderedWith({ 'abrechnung.pdf': broker('abrechnung.pdf', 'doc-1') });
+
+    await user.upload(pdfInput(), [
+      new File(['%PDF'], 'abrechnung.pdf', { type: 'application/pdf' }),
+      new File(['%PDF'], 'abrechnung.pdf', { type: 'application/pdf' }),
+    ]);
+
+    expect(await screen.findAllByText('abrechnung.pdf')).toHaveLength(1);
+  });
+
+  test('a trade row shows its kind and date, a holdings row its positions', async () => {
+    const user = userEvent.setup();
+    renderedWith({
+      'kauf.pdf': broker('kauf.pdf', 'doc-1'),
+      'depot.pdf': broker('depot.pdf', 'doc-2', {
+        form: 'holdings',
+        label: null,
+        date: '2025-12-31',
+        positions: [{ name: 'A', quantity: 1 }, { name: 'B', quantity: 2 }, { name: 'C', quantity: 3 }],
+      }),
+    });
+
+    await user.upload(pdfInput(), [
+      new File(['%PDF'], 'kauf.pdf', { type: 'application/pdf' }),
+      new File(['%PDF'], 'depot.pdf', { type: 'application/pdf' }),
+    ]);
+
+    const list = await screen.findByRole('list', { name: t('statements.list') });
+    const trade = within(list).getByText('kauf.pdf').closest('li') as HTMLElement;
+    expect(within(trade).getByText('Kauf')).toBeTruthy();
+    expect(within(trade).getByText('02.06.2025')).toBeTruthy();
+
+    const holdings = within(list).getByText('depot.pdf').closest('li') as HTMLElement;
+    expect(within(holdings).getByText('Depotauszug')).toBeTruthy();
+    expect(within(holdings).getByText('31.12.2025')).toBeTruthy();
+    expect(within(holdings).getByText('3 Positionen')).toBeTruthy();
+  });
+
+  test('a trade row names buy, sell or dividend, and falls back to Abrechnung without a kind', async () => {
+    const user = userEvent.setup();
+    renderedWith({
+      'verkauf.pdf': broker('verkauf.pdf', 'doc-1', { kind: 'sell' }),
+      'dividende.pdf': broker('dividende.pdf', 'doc-2', { label: 'dividend', kind: 'dividend' }),
+      'unbekannt.pdf': broker('unbekannt.pdf', 'doc-3', { kind: null }),
+    });
+
+    await user.upload(pdfInput(), [
+      new File(['%PDF'], 'verkauf.pdf', { type: 'application/pdf' }),
+      new File(['%PDF'], 'dividende.pdf', { type: 'application/pdf' }),
+      new File(['%PDF'], 'unbekannt.pdf', { type: 'application/pdf' }),
+    ]);
+
+    const list = await screen.findByRole('list', { name: t('statements.list') });
+    const row = (name: string) => within(list).getByText(name).closest('li') as HTMLElement;
+    expect(within(row('verkauf.pdf')).getByText('Verkauf')).toBeTruthy();
+    expect(within(row('dividende.pdf')).getByText('Dividende')).toBeTruthy();
+    expect(within(row('unbekannt.pdf')).getByText('Abrechnung')).toBeTruthy();
   });
 });

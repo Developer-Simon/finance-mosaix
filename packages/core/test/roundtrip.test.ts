@@ -457,3 +457,30 @@ test('manual prices that the export carries re-import without a price write', as
   expect(result.prices).toBe(0);
   expect(byName(built.db)[0]!.prices.find((x) => x.month === '2026-01')).toMatchObject({ source: 'manual', value: { micro: 90_000_000, expression: null } });
 });
+
+test.each(['de', 'en'] as const)('transfers to a foreign and to an own depot survive export and import unchanged (%s)', async (language) => {
+  const source = freshBook();
+  source.history.apply([
+    { type: 'saveDepot', depotId: 1, name: 'Bank A', bankAccountId: null },
+    { type: 'saveDepot', depotId: 2, name: 'Bank B', bankAccountId: null },
+    security(1, 'Welt ETF', { isin: 'IE00B4L5Y983' }),
+    security(2, 'Muster AG', { symbol: 'MUS' }),
+    excelPrice(1, '2026-01', 90), excelPrice(1, '2026-02', 102), excelPrice(1, '2026-03', 104),
+    excelPrice(2, '2026-01', 50), excelPrice(2, '2026-02', 55),
+    ...saves(source.db,
+      trade('open', '2026-01-01', 10, 900_00, { depotId: 1 }),
+      trade('transfer', '2026-02-10', 3, null, { depotId: 1, toDepotId: 2 }),
+      trade('transfer', '2026-03-10', 2, null, { depotId: 1, toDepotId: null }),
+      trade('open', '2026-01-01', 4, 200_00, { securityId: 2, depotId: 1 }),
+      trade('transfer', '2026-03-10', 4, null, { securityId: 2, depotId: 1, toDepotId: null }),
+    ),
+  ]);
+  const { data } = await exportYear(source.db, { year: 2026, withBookings: true, language });
+  const workbook = await parseWorkbook(data);
+  expect(workbook.sheets.flatMap((s) => s.issues)).toEqual([]);
+  const review = previewPortfolio(source.db, allSheets(workbook, data));
+  const rows = review.positions.flatMap((p) => [...p.quantities, ...p.prices]);
+  expect(rows.filter((row) => row.defaultAction === null)).toEqual([]);
+  expect(review.trades).toBe(0);
+  expect(review.prices).toBe(0);
+});

@@ -1,0 +1,28 @@
+              Scalable Capital Bank GmbH • Beispielallee 1, 12345 Musterstadt
+              Erika   Beispiel
+              Musterweg 11
+              12345 Musterstadt                                                         Datum     14.11.2025
+              Musterland                                                                Seite         1 / 2
+              Wertpapierabrechnung
+              für Kundenauftrag
+              Typ                                     LIMIT   Order                            ORDER7777
+              Ausführung                   14.11.2025 08:00:00   Referenz                          SC2222
+              Ausführungsplatz                        XBSP    Lagerland                          Musterland
+              Depot                              2345678901   Verwahrung                  Wertpapierrechnung
+              Typ     Wertpapier                                               Anzahl      Kurs     Betrag
+              Verkauf   Muster AG                                           10,00 Stk.   50,00 EUR   500,00 EUR
+                      DE000MSTR014
+                                                                                    Ordergebühr   -0,99 EUR
+                                                                                       Steuern   -12,01 EUR
+                                                                                      Gutschrift   487,00 EUR
+              Der Betrag wird mit dem Verrechnungskonto DE83120345670000086420 (Valuta: 18.11.2025) verrechnet.
+              Dieser Beleg ist ein erfundenes Beispiel ohne echte Daten.
+              Scalable Capital Bank GmbH   HRB 123456   Geschäftsführung: Max Muster
+              12345 Musterstadt   USt.-Id. Nr.: DE000000000                                           1 / 2
+              Wertpapierabrechnung
+              Verkauf 10,00 Stk. Muster AG
+              Kapitalertragsteuer                                                                11,39 EUR
+                                                                                 Summe Steuern   12,01 EUR
+              Dieser Beleg ist ein erfundenes Beispiel ohne echte Daten.
+              Scalable Capital Bank GmbH   HRB 123456   Geschäftsführung: Max Muster
+              12345 Musterstadt   USt.-Id. Nr.: DE000000000                                           2 / 2
