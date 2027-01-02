@@ -136,7 +136,7 @@ export function PositionTable({ report, view, filters, selected, pending, errors
       return (
         <>
           <span className={toneOf(totalCents)}>{signed(totalCents)}</span>
-          <small>{`${t('portfolio.sold.realised')} · ${formatChange(baseCents === 0 ? null : totalCents / baseCents)}`}</small>
+          <small>{formatChange(baseCents === 0 ? null : totalCents / baseCents)}</small>
         </>
       );
     }

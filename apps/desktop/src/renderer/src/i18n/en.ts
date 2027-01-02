@@ -1369,7 +1369,6 @@ export const en: Messages = {
   'portfolio.state.later': 'Price from {month}',
   'portfolio.sold.one': '1 sold position',
   'portfolio.sold.many': '{n} sold positions',
-  'portfolio.sold.realised': 'realised',
   'portfolio.estimated': 'estimated',
   'portfolio.invest.add': 'Add invested amount',
   'portfolio.price.invalid': 'Please enter a price above 0',

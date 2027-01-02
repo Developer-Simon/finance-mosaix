@@ -1367,7 +1367,6 @@ export const de = {
   'portfolio.state.later': 'Kurs von {month}',
   'portfolio.sold.one': '1 verkaufte Position',
   'portfolio.sold.many': '{n} verkaufte Positionen',
-  'portfolio.sold.realised': 'realisiert',
   'portfolio.estimated': 'geschätzt',
   'portfolio.invest.add': 'Invest nachtragen',
   'portfolio.price.invalid': 'Bitte einen Kurs über 0 eingeben',

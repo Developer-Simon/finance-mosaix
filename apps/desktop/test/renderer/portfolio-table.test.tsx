@@ -305,7 +305,7 @@ describe('Positionen: verkauft', () => {
   test.each<View>(['value', 'performance'])('in %s steht der realisierte Gewinn, ohne Filter „Verkäufe“', async (view) => {
     const cell = await soldCell({ ...zero, realisedCents: 2_000, soldInvestCents: 4_000 }, view);
     expect(cell.textContent).toContain('20,00');
-    expect(cell.textContent).toContain('realisiert');
+    expect(cell.textContent).not.toContain('realisiert');
     expect(cell.textContent).toContain('50');
   });
 
@@ -318,6 +318,6 @@ describe('Positionen: verkauft', () => {
   test('ohne bekannten Einsatz bleibt „Invest nachtragen“', async () => {
     const cell = await soldCell(null, 'value');
     expect(cell.querySelector('button')).toBeTruthy();
-    expect(cell.textContent).not.toContain('realisiert');
+    expect(cell.textContent).not.toContain('%');
   });
 });
