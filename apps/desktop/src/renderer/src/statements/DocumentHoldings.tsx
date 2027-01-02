@@ -74,7 +74,7 @@ function HoldingBlock({ plan, item, decisions, onChange }: BlockProps) {
   return (
     <div className="document-group document-holding" data-holding={item.key}>
       <div className="document-holding-head">
-        <strong>{depot === null ? BROKER_NAME[item.broker] : `${BROKER_NAME[item.broker]} · ${depot}`}</strong>
+        <strong>{depot === null || depot.trim() === BROKER_NAME[item.broker] ? BROKER_NAME[item.broker] : `${BROKER_NAME[item.broker]} · ${depot}`}</strong>
         <span className="document-cell num">{formatDate(item.date)}</span>
       </div>
       {known && <p className="document-count">{t('statements.holdings.known')}</p>}

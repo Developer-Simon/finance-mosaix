@@ -434,3 +434,19 @@ describe('DocumentEntries: Wahl hält Gruppe, Zeile und Fokus', () => {
     expect(document.getElementById(controls as string)).not.toBeNull();
   });
 });
+
+describe('DocumentReview: Kopf des Depotauszugs', () => {
+  const head = (depotName: string) => {
+    const holding: PlannedHoldings = { key: 'h', broker: 'trade_republic', depotId: 1, date: '2026-03-31', omitted: [], prices: [], equalPrices: 0, quantities: [] };
+    const { container } = render(<DocumentReview plan={{ ...PLAN, depots: [{ id: 1, name: depotName }], holdings: [holding] }} decisions={{}} busy={false} onChange={vi.fn()} />);
+    return container.querySelector('.document-holding-head strong')?.textContent;
+  };
+
+  test('a depot named like its broker shows the name once', () => {
+    expect(head('Trade Republic')).toBe('Trade Republic');
+  });
+
+  test('another depot name follows the broker', () => {
+    expect(head('Depot Eins')).toBe('Trade Republic · Depot Eins');
+  });
+});
