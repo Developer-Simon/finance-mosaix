@@ -414,7 +414,7 @@ export const en: Messages = {
   'import.hub.excel': 'Excel (.xlsx)',
   'import.hub.excelHint': 'Household book with monthly sheets',
   'import.hub.statements': 'PDF',
-  'import.hub.statementsHint': 'Bank statements and deposit confirmations, several at once',
+  'import.hub.statementsHint': 'Bank statements, deposit confirmations and broker documents, several at once',
   'import.hub.cancel': 'Cancel',
   'import.hub.error.unsupported': 'Only Excel files (.xlsx) and PDF files are supported.',
   'import.hub.error.mixed': 'Excel and PDF cannot be imported together. Please pick one kind.',

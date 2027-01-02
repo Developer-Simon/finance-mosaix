@@ -412,7 +412,7 @@ export const de = {
   'import.hub.excel': 'Excel (.xlsx)',
   'import.hub.excelHint': 'Haushaltsbuch mit Monatsblättern',
   'import.hub.statements': 'PDF',
-  'import.hub.statementsHint': 'Kontoauszüge und Einlagebestätigungen, mehrere gleichzeitig',
+  'import.hub.statementsHint': 'Kontoauszüge, Einlagebestätigungen und Broker-Belege, mehrere gleichzeitig',
   'import.hub.cancel': 'Abbrechen',
   'import.hub.error.unsupported': 'Nur Excel-Dateien (.xlsx) und PDF-Dateien werden unterstützt.',
   'import.hub.error.mixed': 'Excel und PDF lassen sich nicht zusammen importieren. Bitte nur eine Art auswählen.',
