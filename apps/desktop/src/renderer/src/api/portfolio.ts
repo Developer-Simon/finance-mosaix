@@ -26,7 +26,8 @@ export interface PortfolioApi {
   updateTrade(id: number, fields: TradeFields): Promise<HistoryState>;
   removeTrade(id: number): Promise<HistoryState>;
   /** Ohne Suchtext: Vorschläge zum Vorgang; mit Suchtext: Suche nach Text, Notiz oder Betrag. */
-  candidates(tradeId: number, q?: string): Promise<TradeLinkCandidate[]>;
+  /** `linked` nimmt auch schon verknüpfte Buchungen in die Suche auf. */
+  candidates(tradeId: number, q?: string, linked?: boolean): Promise<TradeLinkCandidate[]>;
   /** `null` löst die Verknüpfung. `align` übernimmt Betrag und Datum der Buchung in den Vorgang. */
   link(tradeId: number, transactionId: number | null, align?: boolean): Promise<HistoryState>;
   renameDepot(id: number, name: string): Promise<HistoryState>;
@@ -55,8 +56,8 @@ export function createPortfolioApi(request: Request, bookId: string): PortfolioA
     createTrade: (entry) => request('POST', `${portfolio}/trades`, entry),
     updateTrade: (id, fields) => request('PUT', trade(id), fields),
     removeTrade: (id) => request('DELETE', trade(id)),
-    candidates: (tradeId, q) => {
-      const query = q === undefined ? '' : `?${new URLSearchParams({ q }).toString()}`;
+    candidates: (tradeId, q, linked) => {
+      const query = q === undefined ? '' : `?${new URLSearchParams({ q, ...(linked ? { linked: '1' } : {}) }).toString()}`;
       return request('GET', `${trade(tradeId)}/candidates${query}`);
     },
     link: (tradeId, transactionId, align) => request('PUT', `${trade(tradeId)}/link`, { transactionId, ...(align ? { align } : {}) }),

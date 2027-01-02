@@ -8080,6 +8080,9 @@
           },
           "cents": {
             "type": "integer"
+          },
+          "securityName": {
+            "type": "string"
           }
         }
       },
@@ -16357,6 +16360,17 @@
             },
             "in": "query",
             "name": "q",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            },
+            "in": "query",
+            "name": "linked",
             "required": false
           },
           {

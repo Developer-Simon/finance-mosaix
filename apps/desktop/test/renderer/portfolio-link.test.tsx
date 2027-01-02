@@ -86,12 +86,12 @@ describe('Verknüpfung am Vorgang', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Buchung verknüpfen' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Buchung verknüpfen' });
-    await waitFor(() => expect(api.candidates).toHaveBeenLastCalledWith(2, ''));
+    await waitFor(() => expect(api.candidates).toHaveBeenLastCalledWith(2, '', false));
 
     // Die nächste Suche (nach der Verzögerung) liefert nur den Dauerauftrag.
     api.candidates.mockResolvedValueOnce([SUCHT]);
     await userEvent.type(within(dialog).getByRole('searchbox', { name: 'Text oder Betrag suchen' }), 'Dauer');
-    await waitFor(() => expect(api.candidates).toHaveBeenLastCalledWith(2, 'Dauer'));
+    await waitFor(() => expect(api.candidates).toHaveBeenLastCalledWith(2, 'Dauer', false));
     await userEvent.click(await within(dialog).findByRole('radio', { name: /Dauerauftrag Depot/ }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Verknüpfen' }));
 
@@ -137,7 +137,7 @@ describe('Verknüpfung am Vorgang', () => {
     // Die neue Suche liefert die gewählte Buchung nicht mehr.
     api.candidates.mockResolvedValueOnce([MIETE]);
     await userEvent.type(within(dialog).getByRole('searchbox', { name: 'Text oder Betrag suchen' }), 'Miete');
-    await waitFor(() => expect(api.candidates).toHaveBeenLastCalledWith(2, 'Miete'));
+    await waitFor(() => expect(api.candidates).toHaveBeenLastCalledWith(2, 'Miete', false));
     await waitFor(() => expect((within(dialog).getByRole('button', { name: 'Verknüpfen' }) as HTMLButtonElement).disabled).toBe(true));
     expect(api.link).not.toHaveBeenCalled();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));

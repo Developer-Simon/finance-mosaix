@@ -64,7 +64,7 @@ const monthQuery = {
 const candidatesQuery = {
   type: 'object',
   additionalProperties: false,
-  properties: { q: { type: 'string', maxLength: 200 } },
+  properties: { q: { type: 'string', maxLength: 200 }, linked: { type: 'string', enum: ['1'] } },
 } as const;
 
 const securityUpdateBody = {
@@ -468,7 +468,7 @@ export const portfolioRoutes: FastifyPluginAsync<PortfolioRoutesOptions> = async
     },
   );
 
-  app.get<TradeParams & { Querystring: { q?: string } }>(
+  app.get<TradeParams & { Querystring: { q?: string; linked?: '1' } }>(
     '/api/books/:id/portfolio/trades/:tradeId/candidates',
     {
       schema: {
@@ -485,7 +485,7 @@ export const portfolioRoutes: FastifyPluginAsync<PortfolioRoutesOptions> = async
     },
     async (request) => (request.query.q === undefined
       ? suggestTradeBookings(db(request.params.id), request.params.tradeId)
-      : searchTradeBookings(db(request.params.id), request.query.q)),
+      : searchTradeBookings(db(request.params.id), request.query.q, request.query.linked === '1')),
   );
 
   app.put<TradeParams & { Body: { transactionId: number | null; align?: boolean } }>(

@@ -1424,6 +1424,7 @@ export const de = {
   'portfolio.link.results': 'Buchungen ohne Verknüpfung',
   'portfolio.link.none': 'Keine passende Buchung gefunden.',
   'portfolio.link.limit': 'Nur die neuesten 50 werden gezeigt.',
+  'portfolio.link.hideLinked': 'Bereits verknüpfte ausblenden',
   'portfolio.dlg.kind': 'Art',
   'portfolio.dlg.security': 'Wertpapier',
   'portfolio.dlg.depot': 'Depot',

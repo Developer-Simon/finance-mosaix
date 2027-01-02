@@ -2628,6 +2628,7 @@ const tradeLinkCandidate = {
     text: { type: 'string' },
     accountId: portfolioInt,
     cents: portfolioInt,
+    securityName: { type: 'string' },
   },
 } as const;
 

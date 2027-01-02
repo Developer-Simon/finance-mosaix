@@ -1426,6 +1426,7 @@ export const en: Messages = {
   'portfolio.link.results': 'Bookings without a link',
   'portfolio.link.none': 'No matching booking found.',
   'portfolio.link.limit': 'Only the latest 50 are shown.',
+  'portfolio.link.hideLinked': 'Hide linked bookings',
   'portfolio.dlg.kind': 'Kind',
   'portfolio.dlg.security': 'Security',
   'portfolio.dlg.depot': 'Depot',
