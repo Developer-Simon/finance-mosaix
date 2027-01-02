@@ -1386,6 +1386,8 @@ export const en: Messages = {
   'portfolio.form.free': 'Free credit (€0)',
   'portfolio.form.freeHint': 'Received for free, e.g. as a reward, staking or cashback. Counts as a buy for €0; a linked booking is removed.',
   'portfolio.sheet.free': 'Free credit',
+  'portfolio.sheet.linked': 'Linked',
+  'portfolio.sheet.unlinked': 'No booking',
   'portfolio.form.recalc': 'Recalculate',
   'portfolio.form.newSecurity': 'New security',
   'portfolio.form.newDepot': 'New depot',

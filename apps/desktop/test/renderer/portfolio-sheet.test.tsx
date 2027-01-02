@@ -370,3 +370,16 @@ describe('Blatt: verkaufte Position', () => {
     expect(screen.queryByText('Kursgewinn')).toBeNull();
   });
 });
+
+describe('Blatt: Verknüpfung in der Liste', () => {
+  test('Kauf zeigt den Zustand ohne Aufklappen, der Anfangsbestand nicht', async () => {
+    const booking = { transactionId: 7, date: '2026-02-10', text: 'Order', accountId: 1, cents: -50_000 };
+    setup(detailOf([
+      trade({ id: 1, kind: 'open', date: '2026-01-01', amountCents: null }),
+      trade({ id: 2, date: '2026-02-10', transactionId: 7, booking: booking as never }),
+      trade({ id: 3, date: '2026-03-01' }),
+    ]));
+    expect(await screen.findByText('Verknüpft')).toBeTruthy();
+    expect(screen.getAllByText('Ohne Buchung')).toHaveLength(1);
+  });
+});

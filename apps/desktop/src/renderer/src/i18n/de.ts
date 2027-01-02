@@ -1384,6 +1384,8 @@ export const de = {
   'portfolio.form.free': 'Gutschrift (0 €)',
   'portfolio.form.freeHint': 'Kostenlos erhalten, etwa durch Reward, Staking oder Cashback. Zählt als Kauf für 0 €; eine verknüpfte Buchung wird gelöst.',
   'portfolio.sheet.free': 'Gutschrift',
+  'portfolio.sheet.linked': 'Verknüpft',
+  'portfolio.sheet.unlinked': 'Ohne Buchung',
   'portfolio.form.recalc': 'Neu berechnen',
   'portfolio.form.newSecurity': 'Neues Wertpapier',
   'portfolio.form.newDepot': 'Neues Depot',

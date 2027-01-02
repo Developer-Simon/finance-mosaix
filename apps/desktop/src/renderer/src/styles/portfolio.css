@@ -80,6 +80,8 @@
 .pf-name { all: unset; font-weight: 600; border-radius: 4px; cursor: pointer; }
 .pf-name:focus-visible, .pf-link:focus-visible, .pf-price:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .pf-estimated { margin-left: 8px; padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 500; color: var(--text-2); border: 1px solid var(--line-strong); white-space: nowrap; }
+.pf-linkstate { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; color: var(--text-2); }
+.pf-linkstate svg { width: 12px; height: 12px; }
 .pf-link { all: unset; color: var(--accent); font-weight: 500; border-radius: 4px; cursor: pointer; }
 .pf-price { position: relative; font: inherit; color: var(--text); border: 1px solid var(--line-strong); background: var(--surface); border-radius: 7px; padding: 3px 9px; font-weight: 500; min-width: 96px; text-align: right; cursor: pointer; }
 .pf-price:active { transform: scale(.97); transition: transform 100ms var(--ease-out); }
