@@ -541,6 +541,7 @@ export const en: Messages = {
   'statements.interest.newRate': 'New rate from {date}: {rate}',
   'statements.entries.head': 'Transactions · {n} new · {open} open · {known} already imported',
   'statements.entries.onlyOpen': 'Open only',
+  'statements.entries.tradePrices': 'Add prices from settlements',
   'statements.entries.collapseAll': 'Collapse all',
   'statements.entries.expandAll': 'Expand all',
   'statements.entries.groupOpen': '{n} open',

@@ -24,7 +24,7 @@ const holdings: PlannedHoldings = {
 const plan: DocumentPlan = {
   securities: [{ key: 'isin:a', ref: { name: 'Alpha ETF', isin: null, symbol: null }, target: { create: { name: 'Alpha ETF' } }, known: false }],
   depots: [{ id: 1, name: 'Depot Eins' }], entries: [entry], known: 0, holdings: [holdings], interest: [], rowLinks: [], open: ['e'],
-  counts: { trades: 1, prices: 0, rates: 0 },
+  tradePrices: 0, counts: { trades: 1, prices: 0, rates: 0 },
 };
 
 describe('Belege: Stückzahlen', () => {

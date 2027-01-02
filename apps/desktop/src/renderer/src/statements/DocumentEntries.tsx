@@ -7,6 +7,7 @@ import { t, useLocale } from '../i18n';
 import { Icon } from '../shell/icons';
 import { formatEuro } from '../reports/format';
 import { SelectMenu, type MenuChoice } from '../ui/SelectMenu';
+import { Switch } from '../ui/Switch';
 import { groupEntries, isOpenEntry, withEntry, withTransferDepot } from './documentModel';
 
 /** Ab so vielen Vorgängen ist „Nur offene“ von selbst an. */
@@ -115,6 +116,16 @@ export function DocumentEntries({ plan, decisions, onChange, focusRequest = 0 }:
           {t(allExpanded ? 'statements.entries.collapseAll' : 'statements.entries.expandAll')}
         </button>
       </header>
+      {plan.tradePrices > 0 && (
+        <label className="document-switch">
+          <Switch
+            checked={decisions.tradePrices === true}
+            label={t('statements.entries.tradePrices')}
+            onChange={(on) => onChange({ ...decisions, tradePrices: on })}
+          />
+          <span>{t('statements.entries.tradePrices')}</span>
+        </label>
+      )}
 
       {groups.map((group) => {
         const visible = onlyOpen ? group.entries.filter((e) => isOpenEntry(e) || pinned.has(e.key)) : group.entries;

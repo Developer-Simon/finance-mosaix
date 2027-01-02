@@ -48,7 +48,7 @@ function rendered(addFileImpl: StatementsApi['addFile']) {
     checkConfirmations: vi.fn(async () => ({ problems: [], splits: [] })),
     removeConfirmation: vi.fn(async () => {}),
     documentAccounts: vi.fn(async () => ({ depots: [], interest: [] })),
-    documentPlan: vi.fn(async () => ({ securities: [], depots: [], entries: [], known: 0, holdings: [], interest: [], rowLinks: [], open: [], counts: { trades: 0, prices: 0, rates: 0 } })),
+    documentPlan: vi.fn(async () => ({ securities: [], depots: [], entries: [], known: 0, holdings: [], interest: [], rowLinks: [], open: [], tradePrices: 0, counts: { trades: 0, prices: 0, rates: 0 } })),
     removeDocument: vi.fn(async () => {}),
   };
   render(<StatementImport api={api} ledger={ledger} onNavigate={vi.fn()} />);
@@ -251,7 +251,7 @@ function flowRendered({ item = CONFIRMATION, check = NO_CHECK }: {
     checkConfirmations: vi.fn(async () => check),
     removeConfirmation: vi.fn(async () => {}),
     documentAccounts: vi.fn(async () => ({ depots: [], interest: [] })),
-    documentPlan: vi.fn(async () => ({ securities: [], depots: [], entries: [], known: 0, holdings: [], interest: [], rowLinks: [], open: [], counts: { trades: 0, prices: 0, rates: 0 } })),
+    documentPlan: vi.fn(async () => ({ securities: [], depots: [], entries: [], known: 0, holdings: [], interest: [], rowLinks: [], open: [], tradePrices: 0, counts: { trades: 0, prices: 0, rates: 0 } })),
     removeDocument: vi.fn(async () => {}),
   };
   const onNavigate = vi.fn();

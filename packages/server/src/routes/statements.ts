@@ -229,6 +229,7 @@ const documentDecisions = {
       },
     },
     prices: { type: 'object', additionalProperties: { type: 'string', enum: ['take', 'keep'] } },
+    tradePrices: { type: 'boolean' },
     quantities: { type: 'object', additionalProperties: { type: 'string', enum: ['add', 'leave', 'assign'] } },
     rates: { type: 'object', additionalProperties: { type: 'string', enum: ['take', 'keep'] } },
     interest: { type: 'object', additionalProperties: { type: 'boolean' } },

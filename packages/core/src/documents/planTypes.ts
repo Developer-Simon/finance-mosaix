@@ -18,6 +18,7 @@ export interface DocumentDecisions {
   securities?: Record<string, { id: number } | { create: { name: string } }>;
   entries?: Record<string, EntryDecision>;
   prices?: Record<string, 'take' | 'keep'>;
+  tradePrices?: boolean;                 // Kurse aus Käufen und Verkäufen für Monate ohne Kurs übernehmen
   quantities?: Record<string, 'add' | 'leave' | 'assign'>;
   rates?: Record<string, 'take' | 'keep'>;
   interest?: Record<string, boolean>;    // Als Zins zählen
@@ -62,6 +63,7 @@ export interface DocumentPlan {
   depots: { id: number; name: string; archived?: boolean }[]; entries: PlannedEntry[]; known: number;
   holdings: PlannedHoldings[]; interest: PlannedInterest[]; rowLinks: PlannedRowLink[];
   open: string[];                         // Schlüssel mit fehlender Entscheidung, in Anzeigereihenfolge
+  tradePrices: number;                    // Monate ohne Kurs, die Abrechnungen füllen können
   counts: { trades: number; prices: number; rates: number };
 }
 

@@ -2875,6 +2875,7 @@ const documentPlanFields = {
     },
   },
   known: { type: 'integer' },
+  tradePrices: { type: 'integer' },
   holdings: {
     type: 'array',
     items: {
@@ -3013,7 +3014,7 @@ const documentPlanFields = {
 const documentPlan = {
   $id: 'DocumentPlan',
   type: 'object',
-  required: ['securities', 'depots', 'entries', 'known', 'holdings', 'interest', 'rowLinks', 'open', 'counts'],
+  required: ['securities', 'depots', 'entries', 'known', 'tradePrices', 'holdings', 'interest', 'rowLinks', 'open', 'counts'],
   additionalProperties: false,
   properties: documentPlanFields,
 } as const;

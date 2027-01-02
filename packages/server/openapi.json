@@ -4919,6 +4919,7 @@
           "depots",
           "entries",
           "known",
+          "tradePrices",
           "holdings",
           "interest",
           "rowLinks",
@@ -5362,6 +5363,9 @@
             }
           },
           "known": {
+            "type": "integer"
+          },
+          "tradePrices": {
             "type": "integer"
           },
           "holdings": {
@@ -19325,6 +19329,9 @@
                               ]
                             }
                           },
+                          "tradePrices": {
+                            "type": "boolean"
+                          },
                           "quantities": {
                             "type": "object",
                             "additionalProperties": {
@@ -20020,6 +20027,9 @@
                             "keep"
                           ]
                         }
+                      },
+                      "tradePrices": {
+                        "type": "boolean"
                       },
                       "quantities": {
                         "type": "object",

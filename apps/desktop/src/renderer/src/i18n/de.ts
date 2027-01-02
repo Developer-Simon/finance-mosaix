@@ -539,6 +539,7 @@ export const de = {
   'statements.interest.newRate': 'Neuer Satz ab {date}: {rate}',
   'statements.entries.head': 'Vorgänge · {n} neu · {open} offen · {known} schon importiert',
   'statements.entries.onlyOpen': 'Nur offene',
+  'statements.entries.tradePrices': 'Kurse aus Abrechnungen ergänzen',
   'statements.entries.collapseAll': 'Alle einklappen',
   'statements.entries.expandAll': 'Alle ausklappen',
   'statements.entries.groupOpen': '{n} offen',
