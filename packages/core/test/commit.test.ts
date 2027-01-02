@@ -266,6 +266,7 @@ test('a split row stays split on the next preview and a second commit creates no
   const again = previewImport(db, req(src)).flatMap((diff) => diff.rows).find((r) => r.excelNr === row.excelNr)!;
   expect(again).toMatchObject({ status: 'app_changed', defaultAction: 'keep_app', split: true });
   expect(commitImport(db, history, backups.fn, req(src)).created).toBe(0);
+  expect(db.prepare('SELECT split FROM import_sources WHERE excel_nr = ?').get(row.excelNr)).toEqual({ split: 1 });
 });
 
 test('splits that do not add up to the row amount are refused and nothing is written', async () => {

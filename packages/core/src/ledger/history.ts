@@ -227,8 +227,13 @@ export class LedgerHistory {
         if (op.type === 'create') created.push(tx.id);
       }
       // Herkunft erst nach allen Operationen: Buchungen im Batch dürfen Excel-Nummern tauschen.
-      for (const pending of pendingSources) db.prepare('DELETE FROM import_sources WHERE transaction_id = ?').run(pending.txId);
-      for (const pending of pendingSources) setImportSource(db, pending.txId, pending.source);
+      // Das Teilen-Merkmal wird vor dem Löschen gelesen, sonst ginge es bei Quellen ohne Angabe verloren.
+      const sources = pendingSources.map((pending) => {
+        const old = db.prepare('SELECT split FROM import_sources WHERE transaction_id = ?').get(pending.txId) as { split: number } | undefined;
+        return { txId: pending.txId, source: { ...pending.source, split: pending.source.split ?? old?.split === 1 } };
+      });
+      for (const pending of sources) db.prepare('DELETE FROM import_sources WHERE transaction_id = ?').run(pending.txId);
+      for (const pending of sources) setImportSource(db, pending.txId, pending.source);
       for (const link of pendingLinks) linkLine(db, link.lineId, link.ref);
       const statementIds = [...statementScopeBefore.statementIds];
       for (const op of importOps) statementIds.push(...applyStatementImport(db, op, created));
