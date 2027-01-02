@@ -127,8 +127,9 @@ export function StatementImport({ api, ledger, portfolio, balances, onNavigate, 
   const confirmationsBlocked = hasConfirmations && (
     confirmationPlan === null || confirmed.open > 0 || checkResult === null || checkResult.problems.length > 0
   );
-  // Belegs-Vorgänge sperren „Weiter“, solange eine Entscheidung offen ist, eine Anfrage läuft oder noch kein Plan da ist.
-  const documentsBlocked = documents !== null && (documentPlan === null || documentBusy || documentFailed !== null || documentPlan.open.length > 0);
+  // Eine laufende Planabfrage sperrt „Weiter“ immer, sonst gingen Verknüpfungen mit, die nie zu sehen waren.
+  // Belegs-Vorgänge sperren auch, solange eine Entscheidung offen ist, die Anfrage gescheitert oder noch kein Plan da ist.
+  const documentsBlocked = documentBusy || (documents !== null && (documentPlan === null || documentFailed !== null || documentPlan.open.length > 0));
   const onLoaded = useCallback((next: StatementPlan, cats: CategoryNode[], confirmations: ConfirmationPlan | null) => {
     setPlan(next);
     setCategories(cats);

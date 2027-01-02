@@ -543,6 +543,17 @@ describe('StatementImport: Verknüpfungen ohne Beleg übernehmen', () => {
     expect(await commit()).not.toHaveProperty('documents');
   });
 
+  test('"Next" waits for a running plan request, so nothing unseen is committed', async () => {
+    const answer = deferred<DocumentPlan>();
+    const { user } = await review(
+      vi.fn<(importId: string, body: unknown) => Promise<DocumentPlan>>().mockResolvedValueOnce(LINKED).mockReturnValue(answer.promise),
+    );
+    await user.click(toggle()!);
+    expect(next().disabled).toBe(true);
+    await act(async () => answer.resolve(LINKED));
+    expect(next().disabled).toBe(false);
+  });
+
   test('a decision for a row that left the plan is not sent', async () => {
     const { user, commit } = await review(
       vi.fn<(importId: string, body: unknown) => Promise<DocumentPlan>>().mockResolvedValueOnce(LINKED).mockResolvedValue(EMPTY),
