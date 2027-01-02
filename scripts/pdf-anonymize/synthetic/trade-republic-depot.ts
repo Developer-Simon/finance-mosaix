@@ -16,7 +16,8 @@ export type DepotFixture =
   | 'alt-uebertrag-2020-01'
   | 'depotauszug-2020-03'
   | 'vermoegen-2025-12'
-  | 'zinsen-2025-06';
+  | 'zinsen-2025-06'
+  | 'zinsen-2024-04';
 
 // rate: Umrechnungskurs in derselben Zeile (Dividende im neuen Layout).
 interface Fee { label: string; amount: string; rate?: string }
@@ -61,7 +62,7 @@ const LIST_COLUMNS: Columns = {
 const DEPOT_NUMBER = '1234567890';
 const TR_IBAN = makeIban('10012345', '0000013579');
 
-const TRADES: Record<Exclude<DepotFixture, 'dividende-2025-07' | 'alt-dividende-2019-06' | 'alt-uebertrag-2020-01' | 'depotauszug-2020-03' | 'vermoegen-2025-12' | 'zinsen-2025-06'>, TradeData> = {
+const TRADES: Record<Exclude<DepotFixture, 'dividende-2025-07' | 'alt-dividende-2019-06' | 'alt-uebertrag-2020-01' | 'depotauszug-2020-03' | 'vermoegen-2025-12' | 'zinsen-2025-06' | 'zinsen-2024-04'>, TradeData> = {
   'kauf-2025-06': {
     title: 'WERTPAPIERABRECHNUNG',
     overview: 'Market-Order Kauf am 02.06.2025, um 08:10 Uhr (Europe/Berlin) an der Beispielbörse.',
@@ -743,6 +744,56 @@ async function buildOverview(): Promise<Fixture> {
   return renderFixture(c);
 }
 
+// Zinsabrechnung ohne Satzwechsel: eine Tabelle mit Satz und Zeitraum in der Ertragszeile, ohne Dividende.
+// Zinsen 30,00 EUR, Steuern -7,50 und -0,41 EUR, gebucht 22,09 EUR am 01.05.2024.
+async function buildInterestFlat(): Promise<Fixture> {
+  const k: Columns = { ...LIST_COLUMNS, price: 342, right: 523 };
+  const c = await Canvas.create();
+  const labels: [string, string][] = [['DATUM', '01.05.2024'], ['VERRECHNUNGSKONTO', '0000013579']];
+  pageHead(c, k, labels);
+
+  c.at(690);
+  c.right(k.right, 'ABRECHNUNG ZINSEN', 11);
+  c.down(14);
+  c.right(k.right, `zum ${dmy('2024-04-30')}`);
+  c.down(24);
+  c.text(74, 'ÜBERSICHT', 9);
+  c.down(14);
+  c.text(74, 'VERMÖGENSWERT', 7);
+  c.text(163, 'ERTRAGSART', 7);
+  c.text(253, 'RATE', 7);
+  c.text(342, 'DATUM', 7);
+  c.right(k.right, 'GESAMT', 7);
+  c.down(14);
+  c.text(74, 'Cash');
+  c.text(163, 'Zinsen');
+  c.text(253, '4,00%');
+  c.text(342, '01.04.2024 - 30.04.2024');
+  c.right(k.right, '30,00 EUR');
+  c.down(14);
+  total(c, k, 'Gesamt', '30,00 EUR');
+
+  c.down(28);
+  c.text(74, 'ABRECHNUNG - ZINSEN', 9);
+  for (const [label, amount] of [['POSITION', 'BETRAG'], ['Besteuerungsgrundlage', '30,00 EUR'], ['Kapitalertragsteuer', '-7,50 EUR'], ['Solidaritätszuschlag', '-0,41 EUR']] as const) {
+    c.down(14);
+    line(c, k, label, amount);
+  }
+  c.down(14);
+  total(c, k, 'Gesamt', '22,09 EUR');
+
+  c.down(28);
+  c.text(74, 'BUCHUNG', 9);
+  c.down(14);
+  line(c, k, 'IBAN', 'GUTSCHRIFT NACH STEUERN', 'BUCHUNGSDATUM');
+  c.down(14);
+  line(c, k, TR_IBAN, '22,09 EUR', '01.05.2024');
+  pageFoot(c, k, 'Erstellt am 03.05.2024, 08:50:02');
+  c.right(k.right, 'Seite 1 von 1', 6);
+
+  return renderFixture(c);
+}
+
 // Baut einen Beleg (nur Variante "ok").
 export async function buildTradeRepublicDepot(name: DepotFixture): Promise<Fixture> {
   if (name === 'depotauszug-2020-03') return buildDepotStatement(DEPOT_STATEMENT);
@@ -751,5 +802,6 @@ export async function buildTradeRepublicDepot(name: DepotFixture): Promise<Fixtu
   if (name === 'alt-dividende-2019-06') return buildDividend(DIVIDEND_OLD);
   if (name === 'alt-uebertrag-2020-01') return buildTransfer();
   if (name === 'zinsen-2025-06') return buildInterest();
+  if (name === 'zinsen-2024-04') return buildInterestFlat();
   return buildTrade(TRADES[name]);
 }

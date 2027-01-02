@@ -21,6 +21,9 @@ const PERIOD_TEXT = /^(\d{2}\.\d{2}\.\d{4}) - (\d{2}\.\d{2}\.\d{4})$/;
 const INTEREST = {
   label: [40, 240], period: [240, 440], amount: [440, Number.POSITIVE_INFINITY],
 } as const;
+// Ohne Satzwechsel steht keine eigene Tabelle "RATE DATUM": Satz und Zeitraum stehen in der Ertragszeile.
+const COMBINED_HEAD = /RATE\s+DATUM\s+GESAMT$/;
+const COMBINED = { rate: [240, 335], period: [335, 440] } as const;
 // Stichtag in der Zeile unter dem Titel.
 const DATE_LINE = /^zum (\d{2}\.\d{2}\.\d{4})$/;
 // Summenzeile eines Depotauszugs oder Bereichs: Anzahl, im Depotauszug eine Beschriftung, Summe in EUR.
@@ -263,8 +266,9 @@ function parseInterest(rows: Row[], fail: Fail, options?: { sums?: boolean }): B
   const titleIdx = rows.findIndex((r) => r.text === INTEREST_TITLE);
   const date = dateOf(rows, fail);
 
-  const tableIdx = rows.findIndex((r, k) => k > titleIdx && r.text === 'RATE DATUM');
+  const tableIdx = rows.findIndex((r, k) => k > titleIdx && (r.text === 'RATE DATUM' || COMBINED_HEAD.test(r.text)));
   if (tableIdx === -1) return fail('truncated', null);
+  const combined = COMBINED_HEAD.test(rows[tableIdx]!.text);
   // Zwischen Titel und Tabelle darf kein Zinssatz und kein Betrag stehen.
   for (const row of rows.slice(titleIdx + 1, tableIdx)) {
     if (AMOUNT_LIKE.test(row.text)) return fail('unreadable_line', row.index);
@@ -277,15 +281,18 @@ function parseInterest(rows: Row[], fail: Fail, options?: { sums?: boolean }): B
   let gross = 0;
   for (const row of rows.slice(tableIdx + 1, totalIdx)) {
     const amountText = cell(row, INTEREST.amount);
-    const rate = RATE_TEXT.exec(cell(row, INTEREST.label));
+    const rate = RATE_TEXT.exec(cell(row, combined ? COMBINED.rate : INTEREST.label));
     if (rate !== null) {
-      const period = PERIOD_TEXT.exec(cell(row, INTEREST.period));
-      if (period === null || amountText !== '') return fail('unreadable_line', row.index);
+      const period = PERIOD_TEXT.exec(cell(row, combined ? COMBINED.period : INTEREST.period));
+      // Im neuen Layout trägt die Zeile auch den Ertrag, sonst darf sie keinen Betrag haben.
+      const cents = combined ? centsOf(amountText) : 0;
+      if (period === null || cents === null || (!combined && amountText !== '')) return fail('unreadable_line', row.index);
       const from = dayOf(period[1]!);
       const to = dayOf(period[2]!);
       const rateMilli = decimalOf(rate[1]!, 3, 'comma');
       if (from === null || to === null || from > to || rateMilli === null) return fail('unreadable_line', row.index);
       periods.push({ from, to, rateMilli, index: row.index });
+      gross += cents;
     } else if (amountText !== 'GESAMT') {
       // Zeile ohne lesbaren Satz oder Betrag: nicht übergehen.
       const cents = centsOf(amountText);
@@ -337,7 +344,10 @@ function parseInterest(rows: Row[], fail: Fail, options?: { sums?: boolean }): B
   }
   if (open !== null) return fail('truncated', null);
   const interest = sections.get(INTEREST_TAXES);
-  const dividend = sections.get(INTEREST_DIVIDENDS);
+  // Der Abschnitt Dividende darf fehlen, wenn die Übersicht keine Dividende nennt.
+  const dividendRow = rows.slice(tableIdx + 1, totalIdx).find((r) => /\bDividende\b/.test(r.text));
+  const noDividend = dividendRow === undefined || centsOf(cell(dividendRow, INTEREST.amount)) === 0;
+  const dividend = sections.get(INTEREST_DIVIDENDS) ?? (noDividend ? { base: 0, total: 0 } : undefined);
   if (interest === undefined || dividend === undefined) return fail('truncated', null);
   if (sums && interest.base + dividend.base !== gross) return fail('document_mismatch', totalRow.index);
   const netCents = interest.total + dividend.total;

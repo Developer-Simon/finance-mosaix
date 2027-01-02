@@ -32,6 +32,7 @@ const DEPOT_FIXTURES: DepotFixture[] = [
   'depotauszug-2020-03',
   'vermoegen-2025-12',
   'zinsen-2025-06',
+  'zinsen-2024-04',
 ];
 
 // Belege der Scalable Capital Bank; nur die Variante ok, die übrigen entstehen in den Tests.

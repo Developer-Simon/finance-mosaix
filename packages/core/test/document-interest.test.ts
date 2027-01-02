@@ -111,4 +111,31 @@ describe('Trade Republic: Zinsabrechnung', () => {
     const lines = insertBefore(linesOf('trade-republic', 'zinsen-2025-06.items.json'), 'ABRECHNUNG - DIVIDENDE', 'ABRECHNUNG - ZINSEN', 'ABRECHNUNG - ZINSEN');
     expect(rejectionOf(() => tradeRepublicLists.parse(lines)).reason).toBe('unreadable_line');
   });
+
+  test('ohne Satzwechsel: Satz in der Ertragszeile, ohne Dividende', async () => {
+    expect(await readDocument('trade-republic', 'zinsen-2024-04.pdf')).toEqual({
+      form: 'interest',
+      broker: 'trade_republic',
+      iban: TR_IBAN,
+      date: '2024-04-30',
+      periods: [{ from: '2024-04-01', to: '2024-04-30', rateMilli: 4000 }],
+      netCents: 22_09,
+      bookedOn: '2024-05-01',
+    });
+  });
+
+  test('ohne Satzwechsel: die Summe der Ertragszeilen wird geprüft', () => {
+    const lines = linesOf('trade-republic', 'zinsen-2024-04.items.json');
+    mutate(lines, '30,00 EUR', '30,01 EUR', 'Cash');
+    expect(rejectionOf(() => tradeRepublicLists.parse(lines)).reason).toBe('document_mismatch');
+  });
+
+  test('Dividende in der Übersicht ohne eigenen Abschnitt: unvollständig', () => {
+    const lines = linesOf('trade-republic', 'zinsen-2025-06.items.json');
+    mutate(lines, '0,00 EUR', '1,00 EUR', 'Geldmarkt');
+    const from = lines.findIndex((l) => l.text.replace(/\s+/g, ' ') === 'ABRECHNUNG - DIVIDENDE');
+    const to = lines.findIndex((l) => l.text === 'BUCHUNG');
+    const cut = [...lines.slice(0, from), ...lines.slice(to)];
+    expect(rejectionOf(() => tradeRepublicLists.parse(cut, { sums: false })).reason).toBe('truncated');
+  });
 });
