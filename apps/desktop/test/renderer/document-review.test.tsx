@@ -290,9 +290,9 @@ describe('DocumentHoldings: Stück', () => {
   test('Abweichung zeigt Auszug und App, Beschriftung je Art des Ergänzens', async () => {
     const user = userEvent.setup();
     const quantities: PlannedHoldings['quantities'] = [
-      { key: 'q1', securityKey: 'isin:a', statement: 14_500_000_000, app: 14_000_000_000, loose: 0, options: ['add', 'leave'], addAs: 'buy', choice: null },
-      { key: 'q2', securityKey: 'isin:b', statement: 3, app: 5, loose: 0, options: ['add', 'leave'], addAs: 'sell', choice: null },
-      { key: 'q3', securityKey: 'isin:c', statement: 4, app: 0, loose: 0, options: ['add', 'leave'], addAs: 'open', choice: null },
+      { key: 'q1', securityKey: 'isin:a', statement: 14_500_000_000, app: 14_000_000_000, loose: 0, options: ['add', 'leave'], addAs: 'buy', noPrice: false, choice: null },
+      { key: 'q2', securityKey: 'isin:b', statement: 3, app: 5, loose: 0, options: ['add', 'leave'], addAs: 'sell', noPrice: false, choice: null },
+      { key: 'q3', securityKey: 'isin:c', statement: 4, app: 0, loose: 0, options: ['add', 'leave'], addAs: 'open', noPrice: false, choice: null },
     ];
     const onChange = vi.fn();
     render(<DocumentReview plan={withHoldings([holding({ quantities })])} decisions={{}} busy={false} onChange={onChange} />);
@@ -305,7 +305,7 @@ describe('DocumentHoldings: Stück', () => {
   });
 
   test('„Diesem Depot zuordnen“ erscheint nur, wenn der Server es anbietet', () => {
-    const base = { key: 'q1', securityKey: 'isin:a', statement: 145, app: 140, loose: 5, addAs: 'buy' as const, choice: null };
+    const base = { key: 'q1', securityKey: 'isin:a', statement: 145, app: 140, loose: 5, addAs: 'buy' as const, noPrice: false, choice: null };
     const { unmount } = render(<DocumentReview plan={withHoldings([holding({ quantities: [{ ...base, options: ['add', 'leave'] }] })])} decisions={{}} busy={false} onChange={vi.fn()} />);
     expect(screen.queryByRole('button', { name: t('statements.holdings.assign') })).toBeNull();
     unmount();
@@ -315,7 +315,7 @@ describe('DocumentHoldings: Stück', () => {
 
   test('„Alle ergänzen“ und „Alle lassen“ lassen Zeilen mit „Zuordnen“ stehen', async () => {
     const user = userEvent.setup();
-    const q = (key: string, options: ('add' | 'leave' | 'assign')[]) => ({ key, securityKey: 'isin:a', statement: 145, app: 140, loose: 5, options, addAs: 'buy' as const, choice: null });
+    const q = (key: string, options: ('add' | 'leave' | 'assign')[]) => ({ key, securityKey: 'isin:a', statement: 145, app: 140, loose: 5, options, addAs: 'buy' as const, noPrice: false, choice: null });
     const onChange = vi.fn();
     render(<DocumentReview plan={withHoldings([holding({ quantities: [q('q1', ['add', 'leave']), q('q2', ['add', 'leave', 'assign'])] })])} decisions={{ quantities: { q2: 'assign' } }} busy={false} onChange={onChange} />);
     await user.click(screen.getByRole('button', { name: t('statements.holdings.addAll') }));
@@ -448,5 +448,20 @@ describe('DocumentReview: Kopf des Depotauszugs', () => {
 
   test('another depot name follows the broker', () => {
     expect(head('Depot Eins')).toBe('Trade Republic · Depot Eins');
+  });
+});
+
+describe('DocumentReview: Abweichung ohne Kurs', () => {
+  test('adding is disabled and the row names the reason', () => {
+    const holding: PlannedHoldings = {
+      key: 'h', broker: 'scalable', depotId: 1, date: '2026-03-31', omitted: [], prices: [], equalPrices: 0,
+      quantities: [{ key: 'q', securityKey: 'isin:a', statement: 0, app: 5, loose: 0, options: ['add', 'leave'], addAs: 'sell', noPrice: true, choice: null }],
+    };
+    render(<DocumentReview plan={{ ...PLAN, holdings: [holding] }} decisions={{}} busy={false} onChange={vi.fn()} />);
+    const row = within(document.querySelector('[data-quantity="q"]') as HTMLElement);
+    const add = row.getByRole('button', { name: t('statements.holdings.addAs.sell') }) as HTMLButtonElement;
+    expect(add.disabled).toBe(true);
+    expect((row.getByRole('button', { name: t('statements.holdings.leave') }) as HTMLButtonElement).disabled).toBe(false);
+    expect(row.getByText(t('statements.holdings.noPrice'))).toBeTruthy();
   });
 });

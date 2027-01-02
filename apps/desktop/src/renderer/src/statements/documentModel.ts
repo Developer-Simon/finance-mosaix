@@ -141,7 +141,7 @@ export function allQuantities(d: DocumentDecisions, plan: DocumentPlan, choice: 
   const changes: Record<string, 'add' | 'leave'> = {};
   for (const item of plan.holdings) {
     for (const quantity of item.quantities) {
-      if (d.quantities?.[quantity.key] === 'assign') continue;
+      if (d.quantities?.[quantity.key] === 'assign' || (choice === 'add' && quantity.noPrice)) continue;
       changes[quantity.key] = choice;
     }
   }

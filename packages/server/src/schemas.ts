@@ -2907,7 +2907,7 @@ const documentPlanFields = {
           type: 'array',
           items: {
             type: 'object',
-            required: ['key', 'securityKey', 'statement', 'app', 'loose', 'options', 'addAs', 'choice'],
+            required: ['key', 'securityKey', 'statement', 'app', 'loose', 'options', 'addAs', 'noPrice', 'choice'],
             additionalProperties: false,
             properties: {
               key: { type: 'string' },
@@ -2917,6 +2917,7 @@ const documentPlanFields = {
               loose: { type: 'number' },
               options: { type: 'array', items: { type: 'string', enum: ['add', 'leave', 'assign'] } },
               addAs: { type: 'string', enum: ['open', 'buy', 'sell'] },
+              noPrice: { type: 'boolean' },
               choice: { type: ['string', 'null'], enum: ['add', 'leave', 'assign', null] },
             },
           },

@@ -526,6 +526,7 @@ export const en: Messages = {
   'statements.holdings.addAs.open': 'Add as opening balance',
   'statements.holdings.addAs.buy': 'Add as purchase',
   'statements.holdings.addAs.sell': 'Add as sale',
+  'statements.holdings.noPrice': 'No price known, so it cannot be added.',
   'statements.holdings.compare': 'Statement {statement} · App {app}',
   'statements.interest.title': 'Interest',
   'statements.interest.done': 'done',

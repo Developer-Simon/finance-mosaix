@@ -98,7 +98,7 @@ const price = (key: string, state: 'new' | 'conflict', choice: 'take' | 'keep' |
   ({ key, securityKey: 'isin:a', month: '2026-03', micro: 1_000_000, appMicro: null, state, choice });
 
 const quantity = (key: string, over: Partial<PlannedHoldings['quantities'][number]> = {}): PlannedHoldings['quantities'][number] =>
-  ({ key, securityKey: 'isin:a', statement: 145, app: 140, loose: 0, options: ['add', 'leave'], addAs: 'buy', choice: null, ...over });
+  ({ key, securityKey: 'isin:a', statement: 145, app: 140, loose: 0, options: ['add', 'leave'], addAs: 'buy', noPrice: false, choice: null, ...over });
 
 const holdingsPlan = (items: PlannedHoldings[]): DocumentPlan => ({ ...plan([]), holdings: items });
 
@@ -140,5 +140,17 @@ describe('allQuantities', () => {
     const p = holdingsPlan([holding({ quantities: [quantity('q1'), quantity('q2', { options: ['add', 'leave', 'assign'] })] })]);
     const next = allQuantities({ quantities: { q2: 'assign' } }, p, 'leave');
     expect(next.quantities).toEqual({ q1: 'leave', q2: 'assign' });
+  });
+});
+
+describe('allQuantities ohne Kurs', () => {
+  const p = holdingsPlan([holding({ quantities: [quantity('q1'), quantity('q2', { noPrice: true })] })]);
+
+  test('adding all leaves out the rows without a price', () => {
+    expect(allQuantities({}, p, 'add').quantities).toEqual({ q1: 'add' });
+  });
+
+  test('leaving all includes them', () => {
+    expect(allQuantities({}, p, 'leave').quantities).toEqual({ q1: 'leave', q2: 'leave' });
   });
 });

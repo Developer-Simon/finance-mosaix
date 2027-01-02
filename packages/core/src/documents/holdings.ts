@@ -152,10 +152,12 @@ function quantitiesOf(
     const options: ('add' | 'leave' | 'assign')[] = explained ? ['add', 'leave', 'assign'] : ['add', 'leave'];
     const inDepot = trades.some((t) => t.depotId === depotId && t.date <= date);
     const addAs: 'open' | 'buy' | 'sell' = inDepot ? (diff > 0 ? 'buy' : 'sell') : 'open';
+    // Ein Kauf oder Verkauf braucht einen Betrag, ein Anfangsbestand nicht.
+    const noPrice = addAs !== 'open' && priceFor(draft, securityId, date, position) === null;
     const requested = decisions.quantities?.[key];
-    const choice = requested !== undefined && options.includes(requested) ? requested : null;
+    const choice = requested !== undefined && options.includes(requested) && !(requested === 'add' && noPrice) ? requested : null;
 
-    rows.push({ key, securityKey: sk, statement, app, loose, options, addAs, choice });
+    rows.push({ key, securityKey: sk, statement, app, loose, options, addAs, noPrice, choice });
 
     if (choice === 'add') {
       draft.add(addTrade(draft, securityId, depotId, date, addAs, Math.abs(diff), position));
@@ -178,6 +180,11 @@ function stockOn(trades: readonly Trade[], date: string, depotId: number): { app
   };
 }
 
+/** Kurs für eine Abweichung: der des Auszugs, sonst der des Monats im Entwurf. */
+function priceFor(draft: PortfolioDraft, securityId: number, date: string, position: HoldingPosition | null): number | null {
+  return position?.priceMicro ?? priceAt(draft.trades(securityId), draft.prices(securityId), monthOf(date))?.micro ?? null;
+}
+
 /** Der geschätzte Vorgang, der eine Abweichung ausgleicht: am Stichtag, aus dem Auszug. */
 function addTrade(
   draft: PortfolioDraft, securityId: number, depotId: number, date: string,
@@ -189,9 +196,8 @@ function addTrade(
       split: null, source: 'statement', estimated: true, transactionId: null,
     };
   }
-  // Stück mal Kurs: der Kurs des Auszugs, sonst der Kurs des Monats im Entwurf.
-  const priceMicro = position?.priceMicro
-    ?? priceAt(draft.trades(securityId), draft.prices(securityId), monthOf(date))?.micro ?? null;
+  // Stück mal Kurs. Ohne Kurs ist die Wahl gesperrt und kommt hier nicht an.
+  const priceMicro = priceFor(draft, securityId, date, position);
   return {
     securityId, depotId, kind, date, quantity, amountCents: priceMicro === null ? null : valueOf(quantity, priceMicro),
     feeCents: 0, priceMicro, split: null, source: 'statement', estimated: true, transactionId: null,

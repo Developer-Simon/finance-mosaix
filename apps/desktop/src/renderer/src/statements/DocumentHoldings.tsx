@@ -112,10 +112,13 @@ function HoldingBlock({ plan, item, decisions, onChange }: BlockProps) {
               {t('statements.holdings.compare', { statement: formatQuantity(quantity.statement), app: formatQuantity(quantity.app) })}
             </span>
             <ChoiceButtons
-              options={quantity.options.map((option) => ({ value: option, label: quantityLabel(option, quantity.addAs), icon: QUANTITY_ICON[option] }))}
+              options={quantity.options.map((option) => ({
+                value: option, label: quantityLabel(option, quantity.addAs), icon: QUANTITY_ICON[option], disabled: option === 'add' && quantity.noPrice,
+              }))}
               current={quantity.choice}
               onPick={(value) => onChange({ ...decisions, quantities: { ...decisions.quantities, [quantity.key]: value as 'add' | 'leave' | 'assign' } })}
             />
+            {quantity.noPrice && <span className="document-line-reason">{t('statements.holdings.noPrice')}</span>}
           </li>
         ))}
       </ul>
@@ -125,7 +128,7 @@ function HoldingBlock({ plan, item, decisions, onChange }: BlockProps) {
 
 /** Auswahl als Knopfreihe; die gewählte Stelle ist gedrückt, nichts ist vorausgewählt. */
 export function ChoiceButtons({ options, current, onPick }: {
-  options: { value: string; label: string; icon: IconName }[];
+  options: { value: string; label: string; icon: IconName; disabled?: boolean }[];
   current: string | null;
   onPick(value: string): void;
 }) {
@@ -137,6 +140,7 @@ export function ChoiceButtons({ options, current, onPick }: {
           type="button"
           className="btn"
           aria-pressed={current === option.value}
+          disabled={option.disabled}
           onClick={() => onPick(option.value)}
         >
           <Icon name={option.icon} />

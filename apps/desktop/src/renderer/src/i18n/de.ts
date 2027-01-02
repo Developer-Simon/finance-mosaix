@@ -524,6 +524,7 @@ export const de = {
   'statements.holdings.addAs.open': 'Als Anfangsbestand ergänzen',
   'statements.holdings.addAs.buy': 'Als Kauf ergänzen',
   'statements.holdings.addAs.sell': 'Als Verkauf ergänzen',
+  'statements.holdings.noPrice': 'Kein Kurs bekannt, daher nicht ergänzbar.',
   'statements.holdings.compare': 'Auszug {statement} · App {app}',
   'statements.interest.title': 'Zinsen',
   'statements.interest.done': 'erledigt',

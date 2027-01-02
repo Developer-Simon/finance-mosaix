@@ -18,7 +18,7 @@ const entry: PlannedEntry = {
 
 const holdings: PlannedHoldings = {
   key: 'h', broker: 'scalable', depotId: 1, date: '2026-03-31', omitted: [], prices: [], equalPrices: 0,
-  quantities: [{ key: 'q', securityKey: 'isin:a', statement: SHARES, app: 50_000_000, loose: 0, options: ['add', 'leave'], addAs: 'open', choice: null }],
+  quantities: [{ key: 'q', securityKey: 'isin:a', statement: SHARES, app: 50_000_000, loose: 0, options: ['add', 'leave'], addAs: 'open', noPrice: false, choice: null }],
 };
 
 const plan: DocumentPlan = {

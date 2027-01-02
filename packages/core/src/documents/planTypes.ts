@@ -48,7 +48,7 @@ export interface PlannedHoldings {
   prices: { key: string; securityKey: string; month: string; micro: number; appMicro: number | null; state: 'new' | 'conflict'; choice: 'take' | 'keep' | null }[];
   equalPrices: number;
   quantities: { key: string; securityKey: string; statement: number; app: number; loose: number;
-    options: ('add' | 'leave' | 'assign')[]; addAs: 'open' | 'buy' | 'sell'; choice: 'add' | 'leave' | 'assign' | null }[];
+    options: ('add' | 'leave' | 'assign')[]; addAs: 'open' | 'buy' | 'sell'; noPrice: boolean; choice: 'add' | 'leave' | 'assign' | null }[];
 }
 export type InterestState = 'done' | 'mark' | 'no_category' | 'other_amount' | 'missing' | 'with_statement';
 export interface PlannedInterest {
