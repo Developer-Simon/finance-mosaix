@@ -40,6 +40,13 @@ test('app_changed-Zeilen zählen mit (eingeklappte Zeilen sind sichtbar für die
   expect(bulkDecisions(s, 'keep_app')).toEqual({ decisions: { x: 'keep_app' }, applied: 1, skipped: 0 });
 });
 
+test('geteilte Zeilen bleiben bei „Excel übernehmen“ außen vor, andere Aktionen setzen sie', () => {
+  const split: DiffRow = { ...row('s', 'new', ['add', 'take_excel']), split: true };
+  const s = sheet([split, row('p', 'new', ['add', 'take_excel'])]);
+  expect(bulkDecisions(s, 'take_excel')).toEqual({ decisions: { p: 'take_excel' }, applied: 1, skipped: 1 });
+  expect(bulkDecisions(s, 'add')).toEqual({ decisions: { s: 'add', p: 'add' }, applied: 2, skipped: 0 });
+});
+
 function balance(key: string, status: BalanceDiffRow['status'], allowed: DiffAction[]): BalanceDiffRow {
   return {
     key, name: 'Kasse', bankAccountId: 1, status,
