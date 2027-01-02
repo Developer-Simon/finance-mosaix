@@ -5,9 +5,9 @@ import { InvalidAmountError, InvalidTradeError, OversoldError, BookingLinkedErro
 import type { LedgerHistory } from '../src/ledger/history';
 import {
   createTrade, enterPrice, fillInvest, getSecurity, getTrade, listDepots, listSecurities, removeTrade, createDepot, removeDepot, updateDepot,
-  searchTradeBookings, setTradeLink, updateSecurity, updateTrade,
+  removeSecurity, searchTradeBookings, setTradeLink, updateSecurity, updateTrade,
 } from '../src/portfolio';
-import { saves, S, security, setup, split, trade } from './portfolio-helpers';
+import { price, saves, S, security, setup, split, trade } from './portfolio-helpers';
 
 let db: Db;
 let history: LedgerHistory;
@@ -177,4 +177,12 @@ test('a depot is created, archived and restored; undo brings the old state back'
   expect(listDepots(db)).toEqual([{ id, name: 'Bank A', bankAccountId: null, archived: false }]);
   removeDepot(db, history, id);
   expect(listDepots(db)).toEqual([]);
+});
+
+test('removing a security removes its trades and prices and keeps the bookings', () => {
+  const b = booking(-500_00);
+  history.apply([security(1, 'Welt ETF'), ...saves(db, trade('buy', '2026-06-04', 10, 500_00, { transactionId: b })), price(1, '2026-06', 50)]);
+  removeSecurity(db, history, 1);
+  const count = (table: string): number => (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
+  expect([count('trades'), count('security_prices'), count('transactions')]).toEqual([0, 0, 1]);
 });

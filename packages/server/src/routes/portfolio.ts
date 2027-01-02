@@ -322,7 +322,7 @@ export const portfolioRoutes: FastifyPluginAsync<PortfolioRoutesOptions> = async
       schema: {
         params: securityParams,
         operationId: 'deleteSecurity',
-        summary: 'Löscht ein Wertpapier samt Kursen. Vorgänge und Buchungen bleiben.',
+        summary: 'Löscht ein Wertpapier samt Vorgängen und Kursen. Buchungen bleiben.',
         tags: ['portfolio'],
         response: {
           200: { description: 'Der Historienzustand', $ref: 'HistoryState#' },
