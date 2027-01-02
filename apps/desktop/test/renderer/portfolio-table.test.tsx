@@ -289,3 +289,35 @@ test('tauschen Positionen beim Monatswechsel die Plätze, gleiten ihre Zeilen', 
     delete (HTMLElement.prototype as { offsetTop?: unknown }).offsetTop;
   }
 });
+
+describe('Positionen: verkauft', () => {
+  const soldPos = (performance: PerformanceParts | null) => pos(9, {
+    quantity: 0, valueCents: 0, price: null, lastSale: '2026-02-10', performance,
+    security: { id: 9, name: 'Alt', isin: null, symbol: null, excelCode: null, sortOrder: 9 },
+  });
+
+  async function soldCell(performance: PerformanceParts | null, view: View) {
+    const { container } = renderTable({ view, report: { ...activeReport(), positions: [soldPos(performance)] } });
+    await userEvent.click(container.querySelector<HTMLButtonElement>('tr.pf-sold button')!);
+    return container.querySelector('tr[data-card="9"]')!.querySelectorAll('td')[5]!;
+  }
+
+  test.each<View>(['value', 'performance'])('in %s steht der realisierte Gewinn, ohne Filter „Verkäufe“', async (view) => {
+    const cell = await soldCell({ ...zero, realisedCents: 2_000, soldInvestCents: 4_000 }, view);
+    expect(cell.textContent).toContain('20,00');
+    expect(cell.textContent).toContain('realisiert');
+    expect(cell.textContent).toContain('50');
+  });
+
+  test('ein Verlust trägt Minus und Verlustfarbe', async () => {
+    const cell = await soldCell({ ...zero, realisedCents: -1_000, soldInvestCents: 4_000 }, 'value');
+    expect(cell.textContent).toMatch(/[-−]10,00/);
+    expect(cell.querySelector('span')!.className).not.toBe('');
+  });
+
+  test('ohne bekannten Einsatz bleibt „Invest nachtragen“', async () => {
+    const cell = await soldCell(null, 'value');
+    expect(cell.querySelector('button')).toBeTruthy();
+    expect(cell.textContent).not.toContain('realisiert');
+  });
+});

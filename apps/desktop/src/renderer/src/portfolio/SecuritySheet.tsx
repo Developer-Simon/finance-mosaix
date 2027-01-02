@@ -246,15 +246,22 @@ export function SecuritySheet({ selected, api, month, revision, commit, onClose,
                   <dl className="pf-facts num">
                     <dt>{t('portfolio.sheet.investPerShare')}</dt>
                     <dd>{perShare ?? '–'}</dd>
-                    <dt>{t('portfolio.sheet.gain')}</dt>
-                    <dd>
-                      {formatEuroSigned(perf.gainCents)}
-                      {perf.investCents > 0 && ` · ${percent(perf.gainCents, perf.investCents)}`}
-                    </dd>
-                    {perf.realisedCents !== 0 && (
+                    {d.quantity > 0 && (
+                      <>
+                        <dt>{t('portfolio.sheet.gain')}</dt>
+                        <dd>
+                          {formatEuroSigned(perf.gainCents)}
+                          {perf.investCents > 0 && ` · ${percent(perf.gainCents, perf.investCents)}`}
+                        </dd>
+                      </>
+                    )}
+                    {(d.quantity === 0 || perf.realisedCents !== 0) && (
                       <>
                         <dt>{t('portfolio.sheet.realised')}</dt>
-                        <dd>{formatEuroSigned(perf.realisedCents)}</dd>
+                        <dd>
+                          {formatEuroSigned(perf.realisedCents)}
+                          {d.quantity === 0 && perf.soldInvestCents > 0 && ` · ${percent(perf.realisedCents, perf.soldInvestCents)}`}
+                        </dd>
                       </>
                     )}
                     <dt>{t('portfolio.sheet.dividends')}</dt>
