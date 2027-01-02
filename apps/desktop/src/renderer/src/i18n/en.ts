@@ -570,6 +570,8 @@ export const en: Messages = {
   'statements.entries.remove': 'Remove',
   'statements.entries.fillGroup': 'Add to existing transaction',
   'statements.entries.option': '{date}, {n} pieces',
+  'statements.entries.replaces': 'Replaces estimate',
+  'statements.entries.replacesNone': 'None',
   'statements.entries.booking': 'Booking',
   'statements.entries.depot': 'Target depot',
   'statements.entries.depotChoose': 'Select …',

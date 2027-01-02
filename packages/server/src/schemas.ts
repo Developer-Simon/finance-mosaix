@@ -2841,6 +2841,16 @@ const documentPlanFields = {
           },
         },
         reason: { type: ['string', 'null'], enum: ['estimated', 'manual', 'before_opening', 'skipped', 'stornoed', 'cancelled', 'no_match', 'same_depot', null] },
+        estimates: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['tradeId', 'date', 'quantity'],
+            additionalProperties: false,
+            properties: { tradeId: { type: 'integer' }, date: { type: 'string' }, quantity: { type: 'number' } },
+          },
+        },
+        estimateId: { anyOf: [{ type: 'null' }, { type: 'integer' }] },
         estimate: {
           anyOf: [
             { type: 'object', required: ['from', 'to'], additionalProperties: false, properties: { from: { type: 'number' }, to: { type: 'number' } } },

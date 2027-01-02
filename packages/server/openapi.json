@@ -5230,6 +5230,39 @@
                     null
                   ]
                 },
+                "estimates": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "tradeId",
+                      "date",
+                      "quantity"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "tradeId": {
+                        "type": "integer"
+                      },
+                      "date": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                },
+                "estimateId": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
+                },
                 "estimate": {
                   "anyOf": [
                     {
@@ -19315,6 +19348,16 @@
                                     "integer",
                                     "null"
                                   ]
+                                },
+                                "estimate": {
+                                  "anyOf": [
+                                    {
+                                      "type": "null"
+                                    },
+                                    {
+                                      "type": "integer"
+                                    }
+                                  ]
                                 }
                               }
                             }
@@ -20013,6 +20056,16 @@
                               "type": [
                                 "integer",
                                 "null"
+                              ]
+                            },
+                            "estimate": {
+                              "anyOf": [
+                                {
+                                  "type": "null"
+                                },
+                                {
+                                  "type": "integer"
+                                }
                               ]
                             }
                           }

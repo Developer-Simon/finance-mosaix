@@ -221,6 +221,21 @@ function EntryRow({ plan, entry, decisions, onEdit }: RowProps) {
         {investable && (
           <InvestField cents={decision?.investCents} onCommit={(investCents) => onEdit(null, withEntry(decisions, entry.key, { investCents }))} />
         )}
+        {entry.estimates !== undefined && entry.estimates.length > 0 && (
+          <SelectMenu<string>
+            label={t('statements.entries.replaces')}
+            className="stacked"
+            value={entry.estimateId == null ? 'none' : String(entry.estimateId)}
+            choices={[
+              { value: 'none', label: t('statements.entries.replacesNone') },
+              ...entry.estimates.map((e) => ({
+                value: String(e.tradeId),
+                label: t('statements.entries.option', { date: formatDate(e.date), n: formatQuantity(e.quantity) }),
+              })),
+            ]}
+            onChange={(value) => onEdit(null, withEntry(decisions, entry.key, { estimate: value === 'none' ? null : Number(value) }))}
+          />
+        )}
         {entry.booking !== null && entry.booking.candidates.length > 0 && (
           <SelectMenu<string>
             label={t('statements.entries.booking')}

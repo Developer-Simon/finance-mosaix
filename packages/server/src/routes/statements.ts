@@ -225,6 +225,7 @@ const documentDecisions = {
           booking: { anyOf: [documentPick, { type: 'null' }] },
           otherDepot: { anyOf: [{ type: 'integer' }, { type: 'string', enum: ['foreign'] }] },
           investCents: { type: ['integer', 'null'] },
+          estimate: { anyOf: [{ type: 'null' }, { type: 'integer' }] },
         },
       },
     },

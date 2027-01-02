@@ -103,23 +103,40 @@ function replaceEstimate(draft: PortfolioDraft, t: Trade, next: { kind: TradeKin
   draft.put(t.id, { ...input, ...next });
 }
 
+type Move = { securityId: number; depotId: number | null; date: string; signed: number; costCents: number | null };
+
+/** Die Schätzung, die ohne Wahl verrechnet wird: Excel im selben Monat, sonst der früheste Auszug-Vorgang ab dem Tag. */
+export function autoEstimate(held: readonly Trade[], move: Move): Trade | undefined {
+  const direction: TradeKind = move.signed > 0 ? 'buy' : 'sell';
+  return held.find((t) => t.estimated && t.source === 'excel' && t.kind === direction
+    && t.date.slice(0, 7) === move.date.slice(0, 7) && sameAccount(t.depotId, move.depotId))
+    ?? held.find((t) => t.estimated && t.source === 'statement'
+      && (t.kind === 'open' || t.kind === 'buy' || t.kind === 'sell')
+      && t.date >= move.date && (move.depotId === null || t.depotId === move.depotId));
+}
+
+/** Wählbare Schätzungen: gleiche Richtung, bei Käufen auch der Anfangsbestand, dazu immer die automatische. */
+function estimatesFor(held: readonly Trade[], move: Move): Trade[] {
+  const auto = autoEstimate(held, move);
+  return held.filter((t) => t === auto || (t.estimated && sameAccount(t.depotId, move.depotId)
+    && (t.kind === (move.signed > 0 ? 'buy' : 'sell') || (move.signed > 0 && t.kind === 'open'))));
+}
+
 /**
  * Gleicht einen geschätzten Bestand nach einem Vorgang aus. signed: + Eingang, − Abgang.
  * Excel-Schätzung: Stück sinkt, der Betrag anteilig. Depotauszug-Schätzung: der Bestand sinkt um signed, ein Verkauf
  * der ihn vergrößert, rückt den Tag vor; ein Anfangsbestand verliert sein Invest bei einem Kauf.
+ * `target` ist die gewählte Schätzung (Vorgangs-Id); null: keine; ohne Angabe die automatische.
  */
-export function absorb(
-  ctx: EntryContext,
-  move: { securityId: number; depotId: number | null; date: string; signed: number; costCents: number | null },
-): PlannedEntry['estimate'] {
+export function absorb(ctx: EntryContext, move: Move, target?: number | null): PlannedEntry['estimate'] {
   const { draft } = ctx;
   const held = draft.trades(move.securityId);
-  const direction: TradeKind = move.signed > 0 ? 'buy' : 'sell';
+  if (target === null) return null;
+  const chosen = target === undefined ? autoEstimate(held, move) : held.find((t) => t.id === target);
+  if (!chosen) return null;
 
-  // Excel: gleiche Richtung, gleicher Monat, Depot gleich oder leer.
-  const excel = held.find((t) => t.estimated && t.source === 'excel' && t.kind === direction
-    && t.date.slice(0, 7) === move.date.slice(0, 7) && sameAccount(t.depotId, move.depotId));
-  if (excel) {
+  if (chosen.source === 'excel') {
+    const excel = chosen;
     const from = excel.quantity;
     const to = Math.max(0, from - Math.abs(move.signed));
     const amountCents = excel.amountCents === null || from === 0 ? excel.amountCents : Math.round(excel.amountCents * to / from);
@@ -129,10 +146,7 @@ export function absorb(
 
   // Depotauszug: der früheste geschätzte Vorgang ab dem Tag des Vorgangs, gleiches Depot. Ist das Depot des Vorgangs unbekannt,
   // darf er auch eine Schätzung mit Depot ausgleichen; eine Schätzung ohne Depot bleibt bei bekanntem Depot unberührt.
-  const statement = held.find((t) => t.estimated && t.source === 'statement'
-    && (t.kind === 'open' || t.kind === 'buy' || t.kind === 'sell')
-    && t.date >= move.date && (move.depotId === null || t.depotId === move.depotId));
-  if (!statement) return null;
+  const statement = chosen;
 
   const before = signedOf(statement);
   const after = before - move.signed;
@@ -239,10 +253,19 @@ export function planTrades(files: readonly DocumentFile[], ctx: EntryContext): {
       ctx.used.add(id);
       rowOfTrade.set(id, entry);
       if (d.kind !== 'dividend') {
-        entry.estimate = absorb(ctx, {
+        const move: Move = {
           securityId, depotId, date: d.date, signed: d.kind === 'buy' ? d.quantity : -d.quantity,
           costCents: d.kind === 'buy' ? d.amountCents : null,
-        });
+        };
+        const now = draft.trades(securityId).filter((t) => t.id !== id);
+        const options = estimatesFor(now, move);
+        const wanted = decisions.entries?.[fingerprint]?.estimate;
+        // Eine Wahl, die es nicht mehr gibt, fällt auf die Vorauswahl zurück.
+        const target = wanted === null ? null : (options.find((t) => t.id === wanted)?.id ?? autoEstimate(now, move)?.id ?? null);
+        entry.estimates = options.map((t) => ({ tradeId: t.id, date: t.date, quantity: t.quantity }));
+        entry.estimateId = target;
+        entry.estimate = absorb(ctx, move, target);
+        if (entry.estimate !== null && entry.reason === null) entry.reason = 'estimated';
       }
     }
   }

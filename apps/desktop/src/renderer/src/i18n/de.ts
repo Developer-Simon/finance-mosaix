@@ -568,6 +568,8 @@ export const de = {
   'statements.entries.remove': 'Entfernen',
   'statements.entries.fillGroup': 'Vorhandenen Vorgang ergänzen',
   'statements.entries.option': '{date}, {n} Stück',
+  'statements.entries.replaces': 'Ersetzt Schätzung',
+  'statements.entries.replacesNone': 'Keine',
   'statements.entries.booking': 'Buchung',
   'statements.entries.depot': 'Zieldepot',
   'statements.entries.depotChoose': 'Auswählen …',

@@ -254,3 +254,33 @@ test('a dividend filled from an earlier entry has quantity 0 in the draft', () =
   apply(db, ctx.draft);
   expect(db.prepare("SELECT quantity FROM trades WHERE kind = 'dividend'").all()).toEqual([{ quantity: 0 }]);
 });
+
+test('an excel estimate of another month is offered but not chosen', () => {
+  saveEtf(trade('buy', '2026-01-15', 10, 1000_00, { securityId: 1, source: 'excel', estimated: true }));
+  const { entries } = run([file(doc.buy('2026-02-10', 4, 400_00))]);
+  expect(entries[0]?.estimates).toEqual([expect.objectContaining({ tradeId: 1 })]);
+  expect(entries[0]).toMatchObject({ estimateId: null, estimate: null });
+});
+
+test('a chosen estimate of another month is replaced by the settlement', () => {
+  saveEtf(trade('buy', '2026-01-15', 10, 1000_00, { securityId: 1, source: 'excel', estimated: true }));
+  const buy = doc.buy('2026-02-10', 4, 400_00);
+  const { entries } = run([file(buy)], { entries: { [fingerprintOf(buy)]: { estimate: 1 } } });
+  expect(entries[0]).toMatchObject({ estimateId: 1, reason: 'estimated', estimate: { from: 10 * S, to: 6 * S } });
+});
+
+test('a same-month estimate is chosen automatically, null keeps it open', () => {
+  saveEtf(trade('buy', '2026-06-01', 10, 1000_00, { securityId: 1, source: 'excel', estimated: true }));
+  const buy = doc.buy('2026-06-10', 4, 400_00);
+  expect(run([file(buy)]).entries[0]).toMatchObject({ estimateId: 1, estimate: { from: 10 * S, to: 6 * S } });
+  const open = run([file(buy)], { entries: { [fingerprintOf(buy)]: { estimate: null } } });
+  expect(open.entries[0]).toMatchObject({ estimateId: null, estimate: null });
+});
+
+test('a second settlement cannot use an estimate the first one used up', () => {
+  saveEtf(trade('buy', '2026-01-15', 10, 1000_00, { securityId: 1, source: 'excel', estimated: true }));
+  const a = doc.buy('2026-02-10', 10, 1000_00, { ref: 'A' });
+  const b = doc.buy('2026-02-10', 10, 1000_00, { ref: 'B' });
+  const { entries } = run([file(a), file(b)], { entries: { [fingerprintOf(a)]: { estimate: 1 }, [fingerprintOf(b)]: { estimate: 1 } } });
+  expect(entries.map((e) => e.estimateId)).toEqual([1, null]);
+});
