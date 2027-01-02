@@ -185,7 +185,8 @@ test('a purchase larger than a statement estimate turns it into a sale', () => {
   scalableDepot();
   saveEtf(trade('buy', '2026-03-10', 4, 400_00, { securityId: 1, source: 'statement', estimated: true, depotId: DEPOT, priceMicro: 100_000_000 }));
   const { ctx, entries } = run([file(doc.buy('2026-03-01', 6, 600_00))]);
-  expect(entries[0]).toMatchObject({ estimate: { from: 4 * S, to: 2 * S } });
+  // Die ganze Schätzung ist ersetzt; der Rest läuft in die Gegenrichtung und zählt nicht.
+  expect(entries[0]).toMatchObject({ estimate: { from: 4 * S, to: 0 } });
   expect(ctx.draft.trades(1).find((t) => t.estimated)).toMatchObject({ kind: 'sell', quantity: 2 * S, amountCents: 200_00 });
 });
 

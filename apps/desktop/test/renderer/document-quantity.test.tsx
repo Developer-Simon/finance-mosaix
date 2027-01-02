@@ -37,6 +37,22 @@ describe('Belege: Stückzahlen', () => {
     expect(text).toContain(t('statements.entries.estimated', { n: formatQuantity(SHARES) }));
   });
 
+  test('die Meldung nennt die ersetzte Menge, nicht die ganze Schätzung', () => {
+    const one = { ...plan, entries: [{ ...entry, missing: 0, estimate: { from: 10 * 100_000_000, to: 6 * 100_000_000 } }] };
+    const { container } = render(<DocumentEntries plan={one} decisions={{}} onChange={vi.fn()} />);
+    expect(container.textContent).toContain(t('statements.entries.estimated', { n: formatQuantity(4 * 100_000_000) }));
+  });
+
+  test.each([
+    ['ohne Ausgleich', null],
+    ['wenn die Schätzung wächst', { from: 5 * 100_000_000, to: 8 * 100_000_000 }],
+  ])('%s steht keine „ersetzt“-Meldung', (_name, estimate) => {
+    const one = { ...plan, entries: [{ ...entry, missing: 0, estimate }] };
+    const { container } = render(<DocumentEntries plan={one} decisions={{}} onChange={vi.fn()} />);
+    const prefix = t('statements.entries.estimated', { n: '#' }).split('#')[0]!;
+    expect(container.textContent).not.toContain(prefix);
+  });
+
   test('der Vergleich im Depotauszug zeigt beide Stände formatiert', () => {
     const { container } = render(<DocumentHoldings plan={plan} decisions={{}} onChange={vi.fn()} />);
     expect(container.textContent).toContain(t('statements.holdings.compare', { statement: formatQuantity(SHARES), app: formatQuantity(50_000_000) }));

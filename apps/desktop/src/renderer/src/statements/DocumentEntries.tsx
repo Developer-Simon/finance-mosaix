@@ -245,7 +245,8 @@ function fieldTrigger(row: HTMLElement, field: ChoiceField): HTMLElement | null 
 /** Zustand einer Zeile: Grund, fehlende Stücke und der Stand der Buchung. */
 function stateLines(entry: PlannedEntry): string[] {
   const lines: string[] = [];
-  if (entry.reason !== null) lines.push(reasonText(entry));
+  const reason = entry.reason === null ? '' : reasonText(entry);
+  if (reason !== '') lines.push(reason);
   if (entry.missing > 0) lines.push(t('statements.entries.missing', { n: formatQuantity(entry.missing) }));
   if (entry.booking !== null) {
     const picked = entry.booking.picked;
@@ -259,7 +260,10 @@ function stateLines(entry: PlannedEntry): string[] {
 
 function reasonText(entry: PlannedEntry): string {
   switch (entry.reason) {
-    case 'estimated': return t('statements.entries.estimated', { n: formatQuantity(entry.estimate?.from ?? 0) });
+    case 'estimated': {
+      const replaced = entry.estimate === null ? 0 : entry.estimate.from - entry.estimate.to;
+      return replaced > 0 ? t('statements.entries.estimated', { n: formatQuantity(replaced) }) : '';
+    }
     case 'manual': return t('statements.entries.manual', { date: formatDate(entry.options[0]?.date ?? entry.date) });
     case 'before_opening': return t('statements.entries.before_opening');
     case 'skipped': return t('statements.entries.skipped');
