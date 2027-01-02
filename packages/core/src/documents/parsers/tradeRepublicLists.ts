@@ -6,7 +6,7 @@ import { hasHeader, labelled } from './tradeRepublic.ts';
 import { assertPrice, dayOf, decimalOf, digitsOf } from './values.ts';
 
 // Trade Republic: Depotauszug, Vermögensübersicht und Zinsabrechnung. Depotbelege werden über alle Seiten gelesen,
-// die Zinsabrechnung nur auf Seite 1.
+// die Zinsabrechnung auf Seite 1, mit ihrer Buchung notfalls auf Seite 2.
 
 const DEPOT_TITLE = 'DEPOTAUSZUG';
 const OVERVIEW_TITLE = 'VERMÖGENSÜBERSICHT';
@@ -259,8 +259,22 @@ function parseOverview(rows: Row[], titleIdx: number, fail: Fail, options?: { su
   return doc;
 }
 
+// Zeilen der Zinsabrechnung: Seite 1. Passt die Buchung nicht mehr darauf, folgt sie von Seite 2, ohne die
+// Fußzeilen von Seite 1 und den Seitenkopf von Seite 2. In diesen darf kein Betrag stehen.
+function interestRows(rows: Row[], fail: Fail): Row[] {
+  const first = rows.filter((r) => r.page === 1);
+  if (first.some((r) => r.text === 'BUCHUNG')) return first;
+  const second = rows.filter((r) => r.page === 2);
+  const bookingIdx = second.findIndex((r) => r.text === 'BUCHUNG');
+  const end = first.findLastIndex((r) => r.text.startsWith('Gesamt'));
+  if (bookingIdx === -1 || end === -1) return first;
+  const skipped = [...first.slice(end + 1), ...second.slice(0, bookingIdx)].find((r) => AMOUNT_LIKE.test(r.text));
+  if (skipped !== undefined) return fail('unreadable_line', skipped.index);
+  return [...first.slice(0, end + 1), ...second.slice(bookingIdx)];
+}
+
 // Zinsabrechnung: Zinssätze mit Zeiträumen, Erträge je Art und Gesamt; dann die Abschnitte Zinsen und Dividende mit
-// Bemessungsgrundlage, Steuern und Gesamt, zuletzt die Buchung mit IBAN, Tag und Betrag in einer Zeile. Nur Seite 1.
+// Bemessungsgrundlage, Steuern und Gesamt, zuletzt die Buchung mit IBAN, Tag und Betrag in einer Zeile.
 function parseInterest(rows: Row[], fail: Fail, options?: { sums?: boolean }): BrokerDocument {
   const sums = options?.sums !== false;
   const titleIdx = rows.findIndex((r) => r.text === INTEREST_TITLE);
@@ -398,7 +412,7 @@ export const tradeRepublicLists: DocumentParser = {
     const rows = rowsOf(lines);
 
     if (rows.some((r) => r.page === 1 && r.text === INTEREST_TITLE)) {
-      return parseInterest(rows.filter((r) => r.page === 1), fail, options);
+      return parseInterest(interestRows(rows, fail), fail, options);
     }
     const titleIdx = rows.findIndex((r) => r.page === 1 && (r.text === DEPOT_TITLE || r.text === OVERVIEW_TITLE));
     if (titleIdx === -1) return fail('unsupported', null);
