@@ -479,3 +479,87 @@ describe('StatementImport: Übernahme der Belege', () => {
     expect(api.commit.mock.calls[0]![1]).not.toHaveProperty('documents');
   });
 });
+
+describe('StatementImport: Verknüpfungen ohne Beleg übernehmen', () => {
+  const LINKED: DocumentPlan = {
+    ...EMPTY,
+    rowLinks: [{ row: 'a', tradeId: 11, kind: 'buy', securityName: 'Beispiel ETF', linked: true }],
+  };
+
+  /** Nur ein Kontoauszug, bis zur Prüfung; die Planantworten kommen vom Test. */
+  async function review(documentPlan: ReturnType<typeof vi.fn<(importId: string, body: unknown) => Promise<DocumentPlan>>>) {
+    const user = userEvent.setup();
+    const statement: UploadedStatement = {
+      fileName: 'a.pdf', accepted: true,
+      accounts: [{ iban: 'DE11', name: 'Tagesgeld', from: '2026-03-01', to: '2026-03-31', lines: 1 }],
+      rejection: null, draft: null, confirmation: null, document: null,
+    };
+    const api = {
+      start: vi.fn(async () => ({ importId: 'imp-1' })),
+      addFile: vi.fn(async () => statement),
+      removeFile: vi.fn(async () => {}),
+      accounts: vi.fn(async () => [SAVINGS_ACCOUNT]),
+      documentAccounts: vi.fn(async () => ({ depots: [], interest: [] })),
+      documentPlan,
+      preview: vi.fn(async () => STATEMENT_PREVIEW),
+      group: vi.fn(async () => ({ block: null, candidates: [] })),
+      commit: vi.fn(async (_id: string, _body: Record<string, unknown>) => ({ created: 1, linked: 0, skipped: 0, pairs: 0, balances: 0, conflicts: 0, deposits: 0, trades: 0, prices: 0, rates: 0, needsSplit: false, month: '2026-03', backupFile: 'backup.db', canUndo: true, canRedo: false })),
+      discard: vi.fn(async () => {}),
+    };
+    const ledger = { categories: vi.fn(async () => []), accounts: vi.fn(async () => [{ id: 3, name: 'Giro', archived: false }]) } as unknown as LedgerApi;
+    const portfolio = { options: vi.fn(async () => ({ securities: [], depots: [] })) } as unknown as PortfolioApi;
+    const balances = { bankAccounts: vi.fn(async () => []) } as unknown as BalancesApi;
+    render(<StatementImport api={api as unknown as StatementsApi} ledger={ledger} portfolio={portfolio} balances={balances} onNavigate={vi.fn()} />);
+
+    await user.upload(screen.getByLabelText(t('statements.choose')), new File(['%PDF'], 'a.pdf', { type: 'application/pdf' }));
+    await screen.findByText('a.pdf');
+    await user.click(screen.getByRole('button', { name: t('import.next') }));
+    await user.click(await screen.findByRole('button', { name: t('import.next') }));
+    await screen.findByRole('switch', { name: t('statements.row.linkSwitch') });
+
+    const commit = async (): Promise<Record<string, unknown>> => {
+      await user.click(screen.getByRole('button', { name: t('import.next') }));
+      await user.click(await screen.findByRole('button', { name: / übernehmen$/ }));
+      expect(api.commit).toHaveBeenCalledTimes(1);
+      return api.commit.mock.calls[0]![1];
+    };
+    return { user, commit };
+  }
+
+  const toggle = () => screen.queryByRole('switch', { name: t('statements.row.linkSwitch') });
+
+  test('a link shown as on is committed without touching the switch', async () => {
+    const { commit } = await review(vi.fn<(importId: string, body: unknown) => Promise<DocumentPlan>>().mockResolvedValue(LINKED));
+    expect(await commit()).toMatchObject({ documents: { rows: ['a'], decisions: {} } });
+  });
+
+  test('a failed plan after an answer hides the switch and commits no links', async () => {
+    const { user, commit } = await review(
+      vi.fn<(importId: string, body: unknown) => Promise<DocumentPlan>>().mockResolvedValueOnce(LINKED).mockRejectedValue(new Error('offline')),
+    );
+    await user.click(toggle()!);
+    await vi.waitFor(() => expect(toggle()).toBeNull());
+    expect(next().disabled).toBe(false);
+    expect(await commit()).not.toHaveProperty('documents');
+  });
+
+  test('"Next" waits for a running plan request, so nothing unseen is committed', async () => {
+    const answer = deferred<DocumentPlan>();
+    const { user } = await review(
+      vi.fn<(importId: string, body: unknown) => Promise<DocumentPlan>>().mockResolvedValueOnce(LINKED).mockReturnValue(answer.promise),
+    );
+    await user.click(toggle()!);
+    expect(next().disabled).toBe(true);
+    await act(async () => answer.resolve(LINKED));
+    expect(next().disabled).toBe(false);
+  });
+
+  test('a decision for a row that left the plan is not sent', async () => {
+    const { user, commit } = await review(
+      vi.fn<(importId: string, body: unknown) => Promise<DocumentPlan>>().mockResolvedValueOnce(LINKED).mockResolvedValue(EMPTY),
+    );
+    await user.click(toggle()!);
+    await vi.waitFor(() => expect(toggle()).toBeNull());
+    expect(await commit()).not.toHaveProperty('documents');
+  });
+});

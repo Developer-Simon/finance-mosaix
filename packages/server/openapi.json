@@ -5474,6 +5474,7 @@
                       "loose",
                       "options",
                       "addAs",
+                      "noPrice",
                       "choice"
                     ],
                     "additionalProperties": false,
@@ -5511,6 +5512,9 @@
                           "buy",
                           "sell"
                         ]
+                      },
+                      "noPrice": {
+                        "type": "boolean"
                       },
                       "choice": {
                         "type": [
@@ -8214,6 +8218,7 @@
           "performance",
           "dividendsByYear",
           "depots",
+          "depotNames",
           "trades",
           "prices",
           "chart"
@@ -8278,6 +8283,25 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PositionDepot"
+            }
+          },
+          "depotNames": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
             }
           },
           "trades": {
@@ -15275,7 +15299,7 @@
       },
       "delete": {
         "operationId": "deleteSecurity",
-        "summary": "Löscht ein Wertpapier samt Kursen. Vorgänge und Buchungen bleiben.",
+        "summary": "Löscht ein Wertpapier samt Vorgängen und Kursen. Buchungen bleiben.",
         "tags": [
           "portfolio"
         ],

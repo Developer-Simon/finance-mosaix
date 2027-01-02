@@ -52,7 +52,7 @@ A depot statement provides prices and checks the quantities.
 
 - A missing price is taken over. A price entered by hand or from Excel with a different value is a conflict: **Take statement** or **Keep**.
 - When the quantity differs, the difference can be added as a purchase, a sale or an opening holding, or left as it is. Shares without a depot that explain the difference can be assigned to this depot.
-- Added trades are marked **estimated**. A purchase or sale uses the price of the statement, or the price in the app when the statement does not list the security. An opening holding uses the purchase value printed in the statement. Without one, the invested amount is missing and can be added later.
+- Added trades are marked **estimated**. A purchase or sale uses the price of the statement, or the price in the app when the statement does not list the security. Without any known price, the purchase or sale cannot be added. An opening holding uses the purchase value printed in the statement. Without one, the invested amount is missing and can be added later.
 - **Take all**, **Keep all**, **Add all** and **Leave all** decide many rows at once.
 
 ## Interest statements

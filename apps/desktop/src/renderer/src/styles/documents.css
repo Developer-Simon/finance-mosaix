@@ -1,5 +1,8 @@
 /* Broker-Belege: Vorgänge je Wertpapier, Zeilen mit Wahl */
 
+/* Vorgänge, Depotauszüge und Zinsen stehen mit demselben Abstand wie ihre Zeilen. */
+.document-review { display: flex; flex-direction: column; gap: 12px; }
+
 /* Die Breite zählt, nicht das Fenster: Seitenleiste und Assistent nehmen Platz weg. */
 .document-entries { display: flex; flex-direction: column; gap: 12px; container-type: inline-size; }
 .document-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; }
@@ -61,6 +64,7 @@
 .document-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 13px; }
 .document-line-name { flex: 1 1 200px; min-width: 0; color: var(--text); }
 .document-choices { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.document-line-reason { flex-basis: 100%; color: var(--text-2); }
 /* Offene Abweichungen wie offene Zeilen; die gewählte Antwort ist gefüllt. */
 .document-line[data-open] { padding: 6px 10px; border-radius: 8px; background: var(--warn-soft); box-shadow: inset 3px 0 0 var(--warn); }
 .document-choices .btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); font-weight: 600; }

@@ -1,3 +1,4 @@
+import { setLocale } from '../../src/renderer/src/i18n';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { BalancesApi } from '../../src/renderer/src/api/balances';
@@ -437,4 +438,11 @@ describe('LedgerScreen: Sprung aus dem Assistenten', () => {
     expect(api.duplicateCheck).toHaveBeenCalledTimes(calls);
     expect(onJumped).toHaveBeenCalledTimes(1);
   });
+});
+
+test('undo and redo name the keys in the chosen language', async () => {
+  setLocale('en');
+  renderScreen(fakeApi());
+  expect((await screen.findByRole('button', { name: 'Undo' })).getAttribute('title')).toBe('Undo (Ctrl+Z)');
+  expect(screen.getByRole('button', { name: 'Redo' }).getAttribute('title')).toBe('Redo (Ctrl+Shift+Z)');
 });

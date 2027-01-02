@@ -38,7 +38,7 @@ export interface PlannedEntry {
   choice: EntryChoice | null;             // gültige Wahl aus Entscheidung oder Vorgabe; null = offen
   options: { tradeId: number; date: string; quantity: number; amountCents: number | null }[];   // Ziele für fill oder remove
   reason: EntryReason | null;
-  estimate: { from: number; to: number } | null;   // Stückzahl des geschätzten Vorgangs vorher und nachher
+  estimate: { from: number; to: number } | null;   // Stückzahl der Schätzung vorher und nachher; 0, wenn ihre Richtung kippt
   missing: number;                        // fehlende Stücke; > 0 sperrt
   depotFixed?: boolean;                   // Übertrag: das andere Depot steht durch die Belege fest
   booking: { candidates: { pick: BookingPick; date: string; text: string }[]; picked: BookingPick | null } | null;
@@ -48,7 +48,7 @@ export interface PlannedHoldings {
   prices: { key: string; securityKey: string; month: string; micro: number; appMicro: number | null; state: 'new' | 'conflict'; choice: 'take' | 'keep' | null }[];
   equalPrices: number;
   quantities: { key: string; securityKey: string; statement: number; app: number; loose: number;
-    options: ('add' | 'leave' | 'assign')[]; addAs: 'open' | 'buy' | 'sell'; choice: 'add' | 'leave' | 'assign' | null }[];
+    options: ('add' | 'leave' | 'assign')[]; addAs: 'open' | 'buy' | 'sell'; noPrice: boolean; choice: 'add' | 'leave' | 'assign' | null }[];
 }
 export type InterestState = 'done' | 'mark' | 'no_category' | 'other_amount' | 'missing' | 'with_statement';
 export interface PlannedInterest {

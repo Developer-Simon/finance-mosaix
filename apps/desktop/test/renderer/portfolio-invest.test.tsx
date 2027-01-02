@@ -24,7 +24,7 @@ function detailOf(trades: (Trade & { booking: null })[]): Awaited<ReturnType<Por
   return {
     security: { id: 1, name: 'Apple', isin: null, symbol: null, excelCode: null, sortOrder: 0 },
     month: '2026-12', quantity: 0, price: null, valueCents: 0, investCents: 0, performance: null,
-    dividendsByYear: [], depots: [{ depotId: 2, name: 'Trade Republic', quantity: 0, investCents: 0 }], trades, prices: [], chart: [],
+    dividendsByYear: [], depotNames: [], depots: [{ depotId: 2, name: 'Trade Republic', quantity: 0, investCents: 0 }], trades, prices: [], chart: [],
   };
 }
 

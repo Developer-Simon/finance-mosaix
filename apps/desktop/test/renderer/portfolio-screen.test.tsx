@@ -129,7 +129,7 @@ describe('Depot-Seite', () => {
     } as unknown as PortfolioPosition;
     const detail = {
       security: position.security, month: '2026-03', quantity: UNITS, price: null, valueCents: 0, investCents: 15_000,
-      performance: null, dividendsByYear: [], depots: [], prices: [], chart: [],
+      performance: null, dividendsByYear: [], depotNames: [], depots: [], prices: [], chart: [],
       trades: [{
         id: 2, securityId: 1, depotId: null, kind: 'buy', date: '2026-02-10', quantity: UNITS, amountCents: 50_000,
         feeCents: 0, priceMicro: null, split: null, source: 'manual', estimated: false, transactionId: null, booking: null,
@@ -156,7 +156,7 @@ describe('Depot-Seite', () => {
     } as unknown as PortfolioPosition;
     const detail = {
       security, month: '2026-03', quantity: UNITS, price: null, valueCents: 0, investCents: 15_000,
-      performance: null, dividendsByYear: [], depots: [], prices: [], chart: [],
+      performance: null, dividendsByYear: [], depotNames: [], depots: [], prices: [], chart: [],
       trades: [{
         id: 1, securityId: 1, depotId: 1, kind: 'buy', date: '2026-01-10', quantity: UNITS, amountCents: 50_000,
         feeCents: 0, priceMicro: null, split: null, source: 'manual', estimated: false, transactionId: null, booking: null,
@@ -198,4 +198,11 @@ describe('Depots verwalten', () => {
     await user.click(used.getByRole('button', { name: t('portfolio.depots.archive') }));
     expect(updateDepot).toHaveBeenCalledWith(1, { archived: true });
   });
+});
+
+test('undo and redo name the keys in the chosen language', async () => {
+  setLocale('en');
+  setup({ months: ['2026-03'] });
+  expect((await screen.findByRole('button', { name: 'Undo' })).getAttribute('title')).toBe('Undo (Ctrl+Z)');
+  expect(screen.getByRole('button', { name: 'Redo' }).getAttribute('title')).toBe('Redo (Ctrl+Shift+Z)');
 });

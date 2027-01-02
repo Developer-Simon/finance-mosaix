@@ -195,10 +195,10 @@ export function BalancesScreen({ bookId = '', api, ledger, month, registerAction
 
   const undoBar = (
     <div className="balances-undo">
-      <button type="button" className="btn icon-only" aria-label={t('ledger.undo')} title={`${t('ledger.undo')} (Strg+Z)`} disabled={!history.canUndo} onClick={() => void undo()}>
+      <button type="button" className="btn icon-only" aria-label={t('ledger.undo')} title={`${t('ledger.undo')} (${t('shortcut.undo')})`} disabled={!history.canUndo} onClick={() => void undo()}>
         <Icon name="undo" />
       </button>
-      <button type="button" className="btn icon-only" aria-label={t('ledger.redo')} title={`${t('ledger.redo')} (Strg+Umschalt+Z)`} disabled={!history.canRedo} onClick={() => void redo()}>
+      <button type="button" className="btn icon-only" aria-label={t('ledger.redo')} title={`${t('ledger.redo')} (${t('shortcut.redo')})`} disabled={!history.canRedo} onClick={() => void redo()}>
         <Icon name="redo" />
       </button>
     </div>

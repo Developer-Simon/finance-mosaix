@@ -33,7 +33,7 @@ function detailOf(trades: Row[]): SecurityDetail {
   return {
     security: { id: 1, name: 'Apple', isin: null, symbol: null, excelCode: null, sortOrder: 0 },
     month: '2026-03', quantity: 1_000_000_000, price: null, valueCents: 0, investCents: 50_000, performance: null,
-    dividendsByYear: [], depots: [{ depotId: 2, name: 'Trade Republic', quantity: 1_000_000_000, investCents: 50_000 }],
+    dividendsByYear: [], depotNames: [], depots: [{ depotId: 2, name: 'Trade Republic', quantity: 1_000_000_000, investCents: 50_000 }],
     trades, prices: [], chart: [],
   };
 }

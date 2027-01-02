@@ -15,6 +15,8 @@ export interface SecurityDetail {
   /** Bis month, neuestes Jahr zuerst. */
   dividendsByYear: { year: number; cents: number }[];
   depots: PortfolioPosition['depots'];
+  /** Namen aller Depots, auch derer ohne Bestand; Überträge nennen sie. */
+  depotNames: { id: number; name: string }[];
   /** Alle Vorgänge, auch nach month, neueste zuerst. */
   trades: TradeRow[];
   /** Alle Kurse, wie gespeichert. */
@@ -58,7 +60,8 @@ function bookingOf(db: Db, transactionId: number): TradeLinkCandidate | null {
 export function securityDetail(db: Db, securityId: number, month: string): SecurityDetail {
   const { security, trades, prices } = getSecurity(db, securityId);
   const h = holdingAt(trades, prices, month);
-  const names = new Map(listDepots(db).map((d) => [d.id, d.name]));
+  const depotNames = listDepots(db).map((d) => ({ id: d.id, name: d.name }));
+  const names = new Map(depotNames.map((d) => [d.id, d.name]));
 
   const byYear = new Map<number, number>();
   for (const t of trades) {
@@ -74,6 +77,7 @@ export function securityDetail(db: Db, securityId: number, month: string): Secur
     performance: hasInvest(trades) ? partsOf(h) : null,
     dividendsByYear,
     depots: depotsOf(h, names),
+    depotNames,
     trades: [...sortTrades(trades)].reverse().map((t): TradeRow => ({
       ...t, booking: t.transactionId === null ? null : bookingOf(db, t.transactionId),
     })),

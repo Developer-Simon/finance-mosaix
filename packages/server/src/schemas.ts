@@ -2664,7 +2664,7 @@ const tradeRow = {
 const securityDetail = {
   $id: 'SecurityDetail',
   type: 'object',
-  required: ['security', 'month', 'quantity', 'price', 'valueCents', 'investCents', 'performance', 'dividendsByYear', 'depots', 'trades', 'prices', 'chart'],
+  required: ['security', 'month', 'quantity', 'price', 'valueCents', 'investCents', 'performance', 'dividendsByYear', 'depots', 'depotNames', 'trades', 'prices', 'chart'],
   additionalProperties: false,
   properties: {
     security: { $ref: 'Security#' },
@@ -2676,6 +2676,7 @@ const securityDetail = {
     performance: { anyOf: [{ $ref: 'PerformanceParts#' }, { type: 'null' }] },
     dividendsByYear: { type: 'array', items: { type: 'object', required: ['year', 'cents'], additionalProperties: false, properties: { year: portfolioInt, cents: portfolioInt } } },
     depots: { type: 'array', items: { $ref: 'PositionDepot#' } },
+    depotNames: { type: 'array', items: { type: 'object', required: ['id', 'name'], additionalProperties: false, properties: { id: portfolioInt, name: { type: 'string' } } } },
     trades: { type: 'array', items: { $ref: 'TradeRow#' } },
     prices: { type: 'array', items: { $ref: 'MonthPrice#' } },
     chart: { type: 'array', items: { type: 'object', required: ['month', 'micro'], additionalProperties: false, properties: { month: { type: 'string' }, micro: portfolioInt } } },
@@ -2907,7 +2908,7 @@ const documentPlanFields = {
           type: 'array',
           items: {
             type: 'object',
-            required: ['key', 'securityKey', 'statement', 'app', 'loose', 'options', 'addAs', 'choice'],
+            required: ['key', 'securityKey', 'statement', 'app', 'loose', 'options', 'addAs', 'noPrice', 'choice'],
             additionalProperties: false,
             properties: {
               key: { type: 'string' },
@@ -2917,6 +2918,7 @@ const documentPlanFields = {
               loose: { type: 'number' },
               options: { type: 'array', items: { type: 'string', enum: ['add', 'leave', 'assign'] } },
               addAs: { type: 'string', enum: ['open', 'buy', 'sell'] },
+              noPrice: { type: 'boolean' },
               choice: { type: ['string', 'null'], enum: ['add', 'leave', 'assign', null] },
             },
           },

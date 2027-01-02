@@ -127,8 +127,9 @@ export function StatementImport({ api, ledger, portfolio, balances, onNavigate, 
   const confirmationsBlocked = hasConfirmations && (
     confirmationPlan === null || confirmed.open > 0 || checkResult === null || checkResult.problems.length > 0
   );
-  // Belegs-Vorgänge sperren „Weiter“, solange eine Entscheidung offen ist, eine Anfrage läuft oder noch kein Plan da ist.
-  const documentsBlocked = documents !== null && (documentPlan === null || documentBusy || documentFailed !== null || documentPlan.open.length > 0);
+  // Eine laufende Planabfrage sperrt „Weiter“ immer, sonst gingen Verknüpfungen mit, die nie zu sehen waren.
+  // Belegs-Vorgänge sperren auch, solange eine Entscheidung offen ist, die Anfrage gescheitert oder noch kein Plan da ist.
+  const documentsBlocked = documentBusy || (documents !== null && (documentPlan === null || documentFailed !== null || documentPlan.open.length > 0));
   const onLoaded = useCallback((next: StatementPlan, cats: CategoryNode[], confirmations: ConfirmationPlan | null) => {
     setPlan(next);
     setCategories(cats);
@@ -199,20 +200,26 @@ export function StatementImport({ api, ledger, portfolio, balances, onNavigate, 
     );
   }, [api, step, shown, choices, documentChoices, documentDecisions, documentRows, documentRetries]);
 
-  // Was die Übernahme von den Belegen schickt. Ohne Belege gehen nur Verknüpfungen mit, und nur wenn die letzte
-  // Planabfrage nicht gescheitert ist; sonst bleibt „Weiter“ frei und die Übernahme ohne Verknüpfungen.
-  const linksChosen = Object.keys(documentDecisions.rowLinks ?? {}).length > 0;
+  // Nach gescheiterter Anfrage geht ein Import nur aus Auszügen ohne Verknüpfungen durch; dann zeigt er auch keine Schalter.
+  const linksDropped = documents === null && documentFailed !== null;
   // Der Schalter zeigt die eigene Wahl sofort; der Plan kommt erst mit der nächsten Antwort nach.
   const rowLinksShown = useMemo(
-    () => documentPlan?.rowLinks.map((link) => ({ ...link, linked: documentDecisions.rowLinks?.[link.row] ?? link.linked })),
-    [documentPlan, documentDecisions],
+    () => (linksDropped ? undefined
+      : documentPlan?.rowLinks.map((link) => ({ ...link, linked: documentDecisions.rowLinks?.[link.row] ?? link.linked }))),
+    [documentPlan, documentDecisions, linksDropped],
   );
-  const documentCommit: DocumentCommit | undefined = documents !== null || (linksChosen && documentFailed === null)
+  // Was die Übernahme von den Belegen schickt. Ohne Belege gehen nur die angezeigten Verknüpfungen mit. Wahlen zu
+  // Zeilen, die nicht mehr im Plan stehen, bleiben weg; der Server lehnt sie ab.
+  const documentCommit: DocumentCommit | undefined = documents !== null || (rowLinksShown?.length ?? 0) > 0
     ? {
       body: {
         depots: documentChoices.depots,
         interestAccounts: documentChoices.interestAccounts,
-        decisions: documentDecisions,
+        decisions: documentDecisions.rowLinks === undefined ? documentDecisions : {
+          ...documentDecisions,
+          rowLinks: Object.fromEntries(Object.entries(documentDecisions.rowLinks)
+            .filter(([row]) => documentPlan?.rowLinks.some((link) => link.row === row))),
+        },
         rows: documentRows,
       },
       counts: documents !== null ? (documentPlan?.counts ?? { trades: 0, prices: 0, rates: 0 }) : null,

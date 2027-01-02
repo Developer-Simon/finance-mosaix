@@ -419,4 +419,18 @@ describe('unbekannte Ids in der Eingabe stoppen den Abgleich', () => {
   test('ein unbekanntes Zieldepot beim Übertrag: UnresolvedConflictsError', () => {
     expect(() => planDocuments(db, input({ decisions: { entries: { [key]: { otherDepot: 999 } } } }))).toThrow(UnresolvedConflictsError);
   });
+
+  test('ein Wertpapier im Depot, das im Auszug fehlt, hat seinen Namen im Plan', () => {
+    history.apply([
+      security(1, 'Beispiel ETF', { isin: 'IE00B0000001' }),
+      { type: 'saveDepot', depotId: 1, name: 'Scalable', bankAccountId: null },
+      { type: 'setDepotNumber', broker: 'scalable', number: '2345678901', depotId: 1 },
+    ]);
+    history.apply(saves(db, trade('buy', '2026-01-05', 10, 1000_00, { depotId: 1 })));
+    const empty = { ...doc.holdings('2026-03-31', 0), positions: [] };
+    const result = plan(db, [file(empty)], {}, { 'scalable|2345678901': { id: 1 } });
+    const isinKey = 'isin:ie00b0000001';
+    expect(result.holdings[0]!.quantities.map((q) => q.securityKey)).toEqual([isinKey]);
+    expect(result.securities.find((s) => s.key === isinKey)?.ref.name).toBe('Beispiel ETF');
+  });
 });

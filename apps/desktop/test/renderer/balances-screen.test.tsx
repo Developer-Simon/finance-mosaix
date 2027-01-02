@@ -1,3 +1,4 @@
+import { setLocale } from '../../src/renderer/src/i18n';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BalanceGroup, BalanceReport, BankRow } from '@mosaix/core';
@@ -483,3 +484,10 @@ async function summaryDiff(): Promise<HTMLElement> {
 function user() {
   return userEvent.setup();
 }
+
+test('undo and redo name the keys in the chosen language', async () => {
+  setLocale('en');
+  renderScreen(fakeBalances());
+  expect((await screen.findByRole('button', { name: 'Undo' })).getAttribute('title')).toBe('Undo (Ctrl+Z)');
+  expect(screen.getByRole('button', { name: 'Redo' }).getAttribute('title')).toBe('Redo (Ctrl+Shift+Z)');
+});

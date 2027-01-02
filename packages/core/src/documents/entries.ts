@@ -157,7 +157,8 @@ export function absorb(
   }
 
   replaceEstimate(draft, statement, { kind, quantity: size, date, amountCents });
-  return { from, to: size };
+  // Kippt die Richtung, ist von der Schätzung nichts übrig; der Rest ist die Gegenbuchung.
+  return { from, to: Math.sign(after) === -Math.sign(before) ? 0 : size };
 }
 
 /**

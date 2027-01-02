@@ -10,7 +10,9 @@ import { planHoldings } from './holdings.ts';
 import { planInterest } from './interest.ts';
 import { planLinks } from './links.ts';
 import { cancelPairs, planExchanges, planStornos, planTransfers, settleExchanges } from './moves.ts';
-import type { BookingPick, DocumentInput, DocumentPlan, EntryContext, PlannedEntry } from './planTypes.ts';
+import type {
+  BookingPick, DocumentInput, DocumentPlan, EntryContext, PlannedEntry, PlannedHoldings, PlannedSecurity,
+} from './planTypes.ts';
 import type { PortfolioDraft as Draft } from './draft.ts';
 import type { BrokerDocument, SecurityRef } from './types.ts';
 
@@ -51,6 +53,24 @@ function securityRefsOf(document: BrokerDocument): SecurityRef[] {
     case 'holdings': return document.positions.map((position) => position.security);
     case 'interest': return [];
   }
+}
+
+/**
+ * Wertpapiere des Plans: die des Imports, dazu die Wertpapiere des Bestands, die im Auszug fehlen (Sollwert 0). Die
+ * Oberfläche zeigt die Zeilen über den Namen dieser Liste, also braucht auch ein solches Wertpapier einen Eintrag.
+ */
+function withHeldSecurities(draft: Draft, securities: PlannedSecurity[], holdings: PlannedHoldings[]): PlannedSecurity[] {
+  const named = new Set(securities.map((security) => security.key));
+  const referenced = new Set(holdings.flatMap((item) => [...item.prices, ...item.quantities].map((row) => row.securityKey)));
+  const held: PlannedSecurity[] = [];
+  for (const securityId of draft.securityIds()) {
+    const ref = draft.securityRef(securityId);
+    const key = securityKey(ref);
+    if (!referenced.has(key) || named.has(key)) continue;
+    named.add(key);
+    held.push({ key, ref, target: { id: securityId }, known: true });
+  }
+  return [...securities, ...held];
 }
 
 /** Zeilen, die eine Zinsabrechnung mit dem Auszug belegt. Sie gelten nicht als Buchungs- oder Vorgangszeile. */
@@ -256,7 +276,7 @@ export function evaluateDocuments(db: Db, input: DocumentInput): {
   }
 
   const plan: DocumentPlan = {
-    securities,
+    securities: withHeldSecurities(draft, securities, holdings),
     depots,
     entries,
     known: trades.known + transfers.known + exchanges.known,

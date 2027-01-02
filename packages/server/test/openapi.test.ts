@@ -87,3 +87,9 @@ test('every api route is described with an operationId and a 401 response', asyn
   }
   expect(new Set(ops.map((o) => o.op.operationId)).size).toBe(ops.length);
 });
+
+test('deleting a security is described with what it removes and what it keeps', async () => {
+  const spec = (await generateOpenApi()) as { paths: Record<string, Record<string, { summary?: string }>> };
+  expect(spec.paths['/api/books/{id}/portfolio/securities/{securityId}']?.['delete']?.summary)
+    .toBe('Löscht ein Wertpapier samt Vorgängen und Kursen. Buchungen bleiben.');
+});

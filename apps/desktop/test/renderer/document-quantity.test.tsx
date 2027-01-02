@@ -18,7 +18,7 @@ const entry: PlannedEntry = {
 
 const holdings: PlannedHoldings = {
   key: 'h', broker: 'scalable', depotId: 1, date: '2026-03-31', omitted: [], prices: [], equalPrices: 0,
-  quantities: [{ key: 'q', securityKey: 'isin:a', statement: SHARES, app: 50_000_000, loose: 0, options: ['add', 'leave'], addAs: 'open', choice: null }],
+  quantities: [{ key: 'q', securityKey: 'isin:a', statement: SHARES, app: 50_000_000, loose: 0, options: ['add', 'leave'], addAs: 'open', noPrice: false, choice: null }],
 };
 
 const plan: DocumentPlan = {
@@ -35,6 +35,22 @@ describe('Belege: Stückzahlen', () => {
     expect(text).toContain(formatQuantity(SHARES));
     expect(text).toContain(t('statements.entries.missing', { n: formatQuantity(SHARES) }));
     expect(text).toContain(t('statements.entries.estimated', { n: formatQuantity(SHARES) }));
+  });
+
+  test('die Meldung nennt die ersetzte Menge, nicht die ganze Schätzung', () => {
+    const one = { ...plan, entries: [{ ...entry, missing: 0, estimate: { from: 10 * 100_000_000, to: 6 * 100_000_000 } }] };
+    const { container } = render(<DocumentEntries plan={one} decisions={{}} onChange={vi.fn()} />);
+    expect(container.textContent).toContain(t('statements.entries.estimated', { n: formatQuantity(4 * 100_000_000) }));
+  });
+
+  test.each([
+    ['ohne Ausgleich', null],
+    ['wenn die Schätzung wächst', { from: 5 * 100_000_000, to: 8 * 100_000_000 }],
+  ])('%s steht keine „ersetzt“-Meldung', (_name, estimate) => {
+    const one = { ...plan, entries: [{ ...entry, missing: 0, estimate }] };
+    const { container } = render(<DocumentEntries plan={one} decisions={{}} onChange={vi.fn()} />);
+    const prefix = t('statements.entries.estimated', { n: '#' }).split('#')[0]!;
+    expect(container.textContent).not.toContain(prefix);
   });
 
   test('der Vergleich im Depotauszug zeigt beide Stände formatiert', () => {

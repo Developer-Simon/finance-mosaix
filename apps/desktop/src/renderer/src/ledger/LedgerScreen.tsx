@@ -270,10 +270,10 @@ export function LedgerScreen({ api, bookId, balances, month, onMonthHint, regist
           <Icon name="wallet" />{t('accounts.manage')}
         </button>
         <div className="ledger-undo">
-          <button type="button" className="btn icon-only" aria-label={t('ledger.undo')} title={`${t('ledger.undo')} (Strg+Z)`} disabled={!ledger.history.canUndo} onClick={() => void undo()}>
+          <button type="button" className="btn icon-only" aria-label={t('ledger.undo')} title={`${t('ledger.undo')} (${t('shortcut.undo')})`} disabled={!ledger.history.canUndo} onClick={() => void undo()}>
             <Icon name="undo" />
           </button>
-          <button type="button" className="btn icon-only" aria-label={t('ledger.redo')} title={`${t('ledger.redo')} (Strg+Umschalt+Z)`} disabled={!ledger.history.canRedo} onClick={() => void redo()}>
+          <button type="button" className="btn icon-only" aria-label={t('ledger.redo')} title={`${t('ledger.redo')} (${t('shortcut.redo')})`} disabled={!ledger.history.canRedo} onClick={() => void redo()}>
             <Icon name="redo" />
           </button>
         </div>

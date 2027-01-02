@@ -164,7 +164,7 @@ describe('Stückzahlen', () => {
   test('leeres Depot mit Invest: Vorschlag Anfangsbestand, Entscheidung legt ihn mit dem Invest an', () => {
     const { planned } = run([file(stock('2026-03-31', 10 * S, 0, 500_00))]);
     expect(planned[0]!.quantities).toEqual([{
-      key: QKEY, securityKey: 'isin:ie00b0000001', statement: 10 * S, app: 0, loose: 0, options: ['add', 'leave'], addAs: 'open', choice: null,
+      key: QKEY, securityKey: 'isin:ie00b0000001', statement: 10 * S, app: 0, loose: 0, options: ['add', 'leave'], addAs: 'open', noPrice: false, choice: null,
     }]);
     const again = run([file(stock('2026-03-31', 10 * S, 0, 500_00))], { quantities: { [QKEY]: 'add' } });
     expect(again.planned[0]!.quantities[0]).toMatchObject({ choice: 'add', addAs: 'open' });
@@ -291,4 +291,14 @@ test('zwei verschiedene Auszüge mit Depot und Stichtag und gleichem Scope: die 
     expect(planned).toHaveLength(1);
     expect(planned[0]!.prices).toMatchObject([{ key: KEY, micro: 45 * MICRO_PER_EURO }]);
   }
+});
+
+describe('Stückzahlen ohne Kurs', () => {
+  test('without a price, adding a sale is refused in the review instead of on apply', () => {
+    addTrades(trade('open', '2026-01-05', 4, null, { depotId: 1 }));
+    const empty = { ...stock('2026-03-31', 0, 0), positions: [] };
+    const { ctx, planned } = run([file(empty)], { quantities: { [QKEY]: 'add' } });
+    expect(() => apply(db, ctx.draft)).not.toThrow();
+    expect(planned[0]!.quantities[0]).toMatchObject({ addAs: 'sell', noPrice: true, choice: null });
+  });
 });

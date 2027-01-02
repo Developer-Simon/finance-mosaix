@@ -7,7 +7,7 @@ import type { ImportsApi } from '../../src/renderer/src/api/imports';
 import type { StatementsApi } from '../../src/renderer/src/api/statements';
 import type { AnonymizeBridge } from '../../src/renderer/src/anonymize/AnonymizeDialog';
 import { ImportHub } from '../../src/renderer/src/import/ImportHub';
-import { t } from '../../src/renderer/src/i18n';
+import { setLocale, t } from '../../src/renderer/src/i18n';
 import { accounts, cats } from './fixtures';
 
 const ledger = {
@@ -71,4 +71,13 @@ describe('ImportHub: Einstieg in den Anonymisierungs-Dialog', () => {
     expect(screen.queryByRole('region', { name: t('import.anonymize.title') })).toBeNull();
     expect(screen.queryByRole('button', { name: t('import.anonymize.button') })).toBeNull();
   });
+});
+
+test.each([
+  ['en', 'Bank statements, deposit confirmations and broker documents, several at once'],
+  ['de', 'Kontoauszüge, Einlagebestätigungen und Broker-Belege, mehrere gleichzeitig'],
+] as const)('the PDF entry names broker documents (%s)', (locale, hint) => {
+  setLocale(locale);
+  render(<ImportHub api={api} ledger={ledger} bookId="privat" onNavigate={vi.fn()} />);
+  expect(screen.getByText(hint)).toBeTruthy();
 });
