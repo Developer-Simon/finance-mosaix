@@ -285,10 +285,13 @@ export function setImportSource(db: Db, txId: number, source: ImportSourceInput)
   ).get(source.month, source.excelNr, txId);
   if (holder) throw new InvalidTransactionError('Die Excel-Nummer gehört schon zu einer anderen Buchung.');
   db.prepare('DELETE FROM import_tombstones WHERE month = ? AND excel_nr = ?').run(source.month, source.excelNr);
+  // Sagt die Quelle nichts zur Teilung, bleibt das bisherige Merkmal erhalten.
+  const old = db.prepare('SELECT split FROM import_sources WHERE transaction_id = ?').get(txId) as { split: number } | undefined;
+  const split = source.split ?? old?.split === 1;
   db.prepare(
-    `INSERT OR REPLACE INTO import_sources (transaction_id, file_name, sheet_name, month, excel_nr, last_imported, imported_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-  ).run(txId, source.fileName, source.sheetName, source.month, source.excelNr, source.lastImported, new Date().toISOString());
+    `INSERT OR REPLACE INTO import_sources (transaction_id, file_name, sheet_name, month, excel_nr, last_imported, imported_at, split)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(txId, source.fileName, source.sheetName, source.month, source.excelNr, source.lastImported, new Date().toISOString(), split ? 1 : 0);
 }
 
 /** Merkt sich eine Excel-Zeile, die nicht (mehr) als Buchung übernommen werden soll. */

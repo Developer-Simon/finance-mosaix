@@ -644,6 +644,7 @@ const diffRow = {
     previouslyDeleted: { type: 'boolean' },
     adopted: { type: 'boolean' },
     correction: { const: true },
+    split: { const: true },
     links: {
       type: 'array',
       items: {

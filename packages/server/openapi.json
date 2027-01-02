@@ -1688,6 +1688,11 @@
               true
             ]
           },
+          "split": {
+            "enum": [
+              true
+            ]
+          },
           "links": {
             "type": "array",
             "items": {
@@ -17302,6 +17307,39 @@
                       "type": "string",
                       "pattern": "^(estimate|gift|leave|reset|keep|take_excel|keep_app|booking:(\\d+|row:.+))$"
                     }
+                  },
+                  "splits": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "array",
+                      "minItems": 2,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "cents",
+                          "text"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "cents": {
+                            "type": "integer"
+                          },
+                          "text": {
+                            "type": "string"
+                          },
+                          "categoryId": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "integer"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
                   }
                 }
               }
@@ -17506,6 +17544,39 @@
                     "additionalProperties": {
                       "type": "string",
                       "pattern": "^(estimate|gift|leave|reset|keep|take_excel|keep_app|booking:(\\d+|row:.+))$"
+                    }
+                  },
+                  "splits": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "array",
+                      "minItems": 2,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "cents",
+                          "text"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "cents": {
+                            "type": "integer"
+                          },
+                          "text": {
+                            "type": "string"
+                          },
+                          "categoryId": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "integer"
+                              }
+                            ]
+                          }
+                        }
+                      }
                     }
                   }
                 }

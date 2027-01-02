@@ -52,7 +52,7 @@ test('undoing a delete restores ids, links and the import source', () => {
   const [repayId] = h.apply([{ type: 'create', input: { date: '2026-07-01', accountId: 1, text: 'Rückzahlung', lines: [{ categoryId: null, amountCents: 85099 }] } }]).created;
   const target = getTransaction(db, repayId!).lines[0]!.id;
   const [loanId] = h.apply([{ type: 'create', input: { date: '2026-06-10', accountId: 1, text: 'Darlehen', lines: [{ categoryId: null, linkedLineId: target }] } }]).created;
-  db.prepare("INSERT INTO import_sources VALUES (?, 'x.xlsx', 'Juli 2026', '2026-07', 5, '{}', '2026-12-18')").run(repayId);
+  db.prepare("INSERT INTO import_sources VALUES (?, 'x.xlsx', 'Juli 2026', '2026-07', 5, '{}', '2026-12-18', 0)").run(repayId);
   h.apply([{ type: 'delete', id: repayId! }]);
   expect(getTransaction(db, loanId!).lines[0]!.linkedLineId).toBeNull();
   h.undo();

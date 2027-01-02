@@ -28,6 +28,8 @@ import type { PositionTarget } from './portfolioImport';
 import type { PortfolioAction } from './portfolioReconcile';
 
 export interface SheetSelection { name: string; month: string }          // month überschreibt/ersetzt die Erkennung
+/** Ein Teil einer geteilten Excel-Zeile; ohne categoryId gilt die Kategorie der Zeile. */
+export interface SplitPart { cents: number; text: string; categoryId?: number | null }
 export interface CommitRequest {
   fileName: string; data: Uint8Array; workbook: ParsedWorkbook;
   sheets: SheetSelection[];
@@ -40,6 +42,7 @@ export interface CommitRequest {
   depositAssignments?: Record<string, number>; // DepositDiffRow.key (Summenzeile) → Festgeld, dem die Differenz gehört
   positions?: Record<string, PositionTarget>;  // PositionProposal.key → Ziel; fehlende → Vorschlag
   portfolioDecisions?: Record<string, PortfolioAction>; // Schlüssel des Depot-Abgleichs → Entscheidung; fehlende → Vorgabe
+  splits?: Record<string, SplitPart[]>;       // DiffRow.key → Teile; eine neue Zeile wird zu mehreren Buchungen
 }
 export interface CommitResult { created: number; updated: number; deleted: number; ignored: number; skipped: number; balances: number; deposits: number; trades: number; prices: number; backupFile: string; canUndo: boolean; canRedo: boolean }
 
@@ -375,6 +378,19 @@ function checkDepositWrites(actions: DepositAction[], targets: Record<string, De
   }
 }
 
+/** Teilen geht nur bei neuen Zeilen mit einer Teilzeile ohne Verweise; die Teile ergeben den Zeilenbetrag. */
+function assertSplittable(row: DiffRow, diffs: SheetDiff[], parts: readonly SplitPart[]): void {
+  const line = row.excel?.lines[0];
+  const prefix = `${row.month}#${row.excelNr}#`;
+  const referred = diffs.some((d) => d.rows.some((other) => other.excel?.lines.some((l) => l.link?.startsWith(prefix))));
+  if (row.status !== 'new' || row.excel?.lines.length !== 1 || row.excel.totalCents !== null || !line || line.link !== null || referred) {
+    throw new UnresolvedConflictsError('Diese Zeile lässt sich nicht aufteilen.');
+  }
+  if (parts.length < 2 || parts.reduce((sum, p) => sum + p.cents, 0) !== line.cents) {
+    throw new UnresolvedConflictsError('Die Teilbeträge ergeben nicht den Betrag der Zeile.');
+  }
+}
+
 const lastDayOf = (month: string): string => {
   const [year, mon] = month.split('-').map(Number) as [number, number];
   return new Date(Date.UTC(year, mon, 0)).toISOString().slice(0, 10);
@@ -633,6 +649,7 @@ export function commitImport(db: Db, history: LedgerHistory, backup: () => strin
     const counts = { created: 0, updated: 0, deleted: 0, ignored: 0, skipped: 0 };
     // Index unter den Creates des Batches je Abgleichszeile, für Verweise aus dem Depot.
     const creates = new Map<string, number>();
+    let createCount = 0;
     for (const { row, action, sheet } of actions) {
       const excel = row.excel ? resolveCanon(row.excel, categoryIds, accountIds) : null;
       const lastImported = excel ? canonKey(excel) : '';
@@ -646,14 +663,33 @@ export function commitImport(db: Db, history: LedgerHistory, backup: () => strin
       const kind: DiffAction = isLinkAction(action) ? 'take_excel' : action;
 
       switch (kind) {
-        case 'add':
+        case 'add': {
           // Bei einer offenen Korrektur entsteht trotz transactionId eine neue Buchung.
-          creates.set(row.key, creates.size);
-          ops.push({ type: 'create', source, input: inputFromExcel(excel!, row.month, null) });
-          counts.created++;
+          creates.set(row.key, createCount);
+          const input = inputFromExcel(excel!, row.month, null);
+          const parts = req.splits?.[row.key];
+          if (parts === undefined) {
+            ops.push({ type: 'create', source, input });
+            createCount++;
+            counts.created++;
+            break;
+          }
+          assertSplittable(row, plan.diffs, parts);
+          parts.forEach((part, i) => {
+            const categoryId = part.categoryId === undefined ? input.lines[0]!.categoryId : part.categoryId;
+            ops.push({
+              type: 'create',
+              source: i === 0 && source ? { ...source, split: true } : undefined,
+              input: { ...input, text: part.text, lines: [{ categoryId, amountCents: part.cents }] },
+            });
+            createCount++;
+            counts.created++;
+          });
           break;
+        }
         case 'take_excel':
-          ops.push({ type: 'update', id: existing!.id, source, input: inputFromExcel(excel!, row.month, existing) });
+          // Die volle Zeile liegt danach wieder auf einer Buchung.
+          ops.push({ type: 'update', id: existing!.id, source: source && { ...source, split: false }, input: inputFromExcel(excel!, row.month, existing) });
           counts.updated++;
           break;
         case 'keep_app':

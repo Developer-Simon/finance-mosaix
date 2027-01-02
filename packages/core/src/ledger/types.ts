@@ -14,7 +14,7 @@ export interface Transaction {
   lines: Line[];               // nach position sortiert
   excelNr: number | null;      // aus import_sources, sonst null
 }
-export interface ImportSourceInput { fileName: string; sheetName: string; month: string; excelNr: number; lastImported: string }
+export interface ImportSourceInput { fileName: string; sheetName: string; month: string; excelNr: number; lastImported: string; split?: boolean }
 export interface LinkRef { month: string; excelNr: number; categoryId: number }
 // linkRef wird innerhalb von apply in linkedLineId aufgelöst.
 export interface LineInput { id?: number; categoryId: number | null; amountCents?: number; expression?: string | null; linkedLineId?: number | null; linkRef?: LinkRef }

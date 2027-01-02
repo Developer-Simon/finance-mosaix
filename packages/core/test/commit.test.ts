@@ -237,3 +237,62 @@ test('two bookings swapping numbers in one batch keep both origins', () => {
   expect(db.prepare('SELECT transaction_id AS id, excel_nr AS nr FROM import_sources ORDER BY excel_nr').all())
     .toEqual([{ id: b, nr: 5 }, { id: a, nr: 6 }]);
 });
+
+// Eine neue Zeile mit genau einer Teilzeile ohne Verweis; Nr. 27 ist Ziel eines Verweises aus Nr. 20.
+const splittableRow = async () => {
+  const { db, history, backups } = freshBook();
+  const src = await load('SampleDE.xlsx');
+  const row = previewImport(db, req(src)).flatMap((diff) => diff.rows).find((r) => r.status === 'new'
+    && r.excel!.lines.length === 1 && r.excel!.totalCents === null && r.excel!.lines[0]!.link === null && r.excelNr !== 27)!;
+  return { db, history, backups, src, row, cents: row.excel!.lines[0]!.cents };
+};
+
+test('a split excel row becomes several bookings', async () => {
+  const { db, history, backups, src, row, cents } = await splittableRow();
+  commitImport(db, history, backups.fn, {
+    ...req(src), splits: { [row.key]: [{ cents: cents - 100, text: 'Teil A' }, { cents: 100, text: 'Teil B' }] },
+  });
+  const txs = listTransactions(db, { month: MONTH });
+  expect(txs.find((t) => t.text === 'Teil A')?.excelNr).toBe(row.excelNr);
+  expect(txs.find((t) => t.text === 'Teil B')).toBeDefined();
+  expect(txs.find((t) => t.text === 'Teil B')?.excelNr).toBeNull();
+});
+
+test('a split row stays split on the next preview and a second commit creates nothing', async () => {
+  const { db, history, backups, src, row, cents } = await splittableRow();
+  commitImport(db, history, backups.fn, {
+    ...req(src), splits: { [row.key]: [{ cents: cents - 100, text: 'Teil A' }, { cents: 100, text: 'Teil B' }] },
+  });
+  const again = previewImport(db, req(src)).flatMap((diff) => diff.rows).find((r) => r.excelNr === row.excelNr)!;
+  expect(again).toMatchObject({ status: 'app_changed', defaultAction: 'keep_app', split: true });
+  expect(commitImport(db, history, backups.fn, req(src)).created).toBe(0);
+});
+
+test('splits that do not add up to the row amount are refused and nothing is written', async () => {
+  const { db, history, backups, src, row, cents } = await splittableRow();
+  expect(() => commitImport(db, history, backups.fn, {
+    ...req(src), splits: { [row.key]: [{ cents: cents - 100, text: 'Teil A' }, { cents: 99, text: 'Teil B' }] },
+  })).toThrow(UnresolvedConflictsError);
+  expect(listTransactions(db, { month: MONTH })).toEqual([]);
+});
+
+test('an excel change after a split makes the row a conflict', async () => {
+  const { db, history, backups, src, row, cents } = await splittableRow();
+  commitImport(db, history, backups.fn, {
+    ...req(src), splits: { [row.key]: [{ cents: cents - 100, text: 'Teil A' }, { cents: 100, text: 'Teil B' }] },
+  });
+  const changed = {
+    ...src,
+    workbook: {
+      ...src.workbook,
+      sheets: src.workbook.sheets.map((sheet) => ({
+        ...sheet,
+        rows: sheet.rows.map((r) => (r.excelNr === row.excelNr
+          ? { ...r, cells: r.cells.map((c) => ({ ...c, cents: c.cents + 1, expression: null })) }
+          : r)),
+      })),
+    },
+  };
+  const after = previewImport(db, req(changed)).flatMap((diff) => diff.rows).find((r) => r.excelNr === row.excelNr)!;
+  expect(after).toMatchObject({ status: 'conflict', defaultAction: null, split: true });
+});

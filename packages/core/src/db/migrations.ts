@@ -19,6 +19,7 @@ import { PORTFOLIO_SQL } from './schema/015-portfolio';
 import { EXCEL_MARKS_SQL } from './schema/016-excel-marks';
 import { DOCUMENTS_SQL } from './schema/017-documents';
 import { DEPOT_ARCHIVE_SQL } from './schema/018-depot-archive';
+import { IMPORT_SPLIT_SQL } from './schema/019-import-split';
 
 export interface Migration { version: number; sql: string }
 
@@ -43,6 +44,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 16, sql: EXCEL_MARKS_SQL },
   { version: 17, sql: DOCUMENTS_SQL },
   { version: 18, sql: DEPOT_ARCHIVE_SQL },
+  { version: 19, sql: IMPORT_SPLIT_SQL },
 ];
 
 export const LATEST_SCHEMA_VERSION = Math.max(...MIGRATIONS.map((m) => m.version));

@@ -21,6 +21,7 @@ export interface DiffRow {
   sheet: string; month: string; excelNr: number | null; transactionId: number | null;
   status: DiffStatus; renumbered: boolean; previouslyDeleted: boolean; adopted: boolean;
   correction?: true;                // offene Korrektur, die mit der Excel-Zeile übernommen werden kann
+  split?: true;                     // Excel-Zeile steht als mehrere Buchungen im Buch
   links?: DiffLink[];               // Verknüpfungskandidaten bei Zeilen ohne Zuordnung, die Buchungen aus Auszügen treffen
   excel: CanonRow | null; app: CanonRow | null; base: CanonRow | null;
   defaultAction: RowAction | null; allowed: DiffAction[];
@@ -37,7 +38,7 @@ export interface SheetDiff {
   deposits: DepositDiffRow[];       // Festgelder des Blatts; counts bleibt Sache der Buchungen
 }
 
-interface Existing { tx: Transaction; excelNr: number; base: CanonRow; app: CanonRow }
+interface Existing { tx: Transaction; excelNr: number; base: CanonRow; app: CanonRow; split: boolean }
 interface Booking { tx: Transaction; canon: CanonRow; net: number }
 
 const normalizedText = (text: string): string => text.trim().toLowerCase();
@@ -49,8 +50,8 @@ export function reconcileSheet(
   const incoming = sheet.rows.map((row) => ({ excelNr: row.excelNr, canon: canonFromSheetRow(row, sheet, ctx) }));
 
   const sources = db.prepare(
-    'SELECT transaction_id, excel_nr, last_imported FROM import_sources WHERE month = ? ORDER BY excel_nr',
-  ).all(month) as { transaction_id: number; excel_nr: number; last_imported: string }[];
+    'SELECT transaction_id, excel_nr, last_imported, split FROM import_sources WHERE month = ? ORDER BY excel_nr',
+  ).all(month) as { transaction_id: number; excel_nr: number; last_imported: string; split: number }[];
   const existing: Existing[] = sources.map((source) => {
     const tx = getTransaction(db, source.transaction_id);
     return {
@@ -58,6 +59,7 @@ export function reconcileSheet(
       excelNr: source.excel_nr,
       base: JSON.parse(source.last_imported) as CanonRow,
       app: canonFromTransaction(db, tx),
+      split: source.split === 1,
     };
   });
 
@@ -231,6 +233,7 @@ export function reconcileSheet(
       key: `${month}#${inc.excelNr}`, sheet: sheet.name, month, excelNr: inc.excelNr, transactionId: ex.tx.id,
       status, renumbered: renumbered.has(i), previouslyDeleted: false, adopted: false,
       excel: inc.canon, app: ex.app, base: ex.base, defaultAction, allowed,
+      ...(ex.split ? { split: true as const } : {}),
     });
     counts[status]++;
   });
