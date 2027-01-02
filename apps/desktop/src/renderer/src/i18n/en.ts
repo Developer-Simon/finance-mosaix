@@ -221,6 +221,8 @@ export const en: Messages = {
   'ledger.add': 'Booking',
   'ledger.undo': 'Undo',
   'ledger.redo': 'Redo',
+  'shortcut.undo': 'Ctrl+Z',
+  'shortcut.redo': 'Ctrl+Shift+Z',
   'ledger.footer': '{n} bookings · balance {amount} €',
   'ledger.footer.selection': '· selection Σ {amount} €',
   'ledger.movedTo': 'Booking moved to {month}',

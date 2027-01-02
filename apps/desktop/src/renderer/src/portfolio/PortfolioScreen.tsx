@@ -226,10 +226,10 @@ export function PortfolioScreen({ api, ledger, balances, month, setMonth, regist
   const bar = (
     <div className="pf-bar-top">
       <div className="pf-undo">
-        <button type="button" className="btn icon-only" aria-label={t('ledger.undo')} title={`${t('ledger.undo')} (Strg+Z)`} disabled={!history.canUndo} onClick={undo}>
+        <button type="button" className="btn icon-only" aria-label={t('ledger.undo')} title={`${t('ledger.undo')} (${t('shortcut.undo')})`} disabled={!history.canUndo} onClick={undo}>
           <Icon name="undo" />
         </button>
-        <button type="button" className="btn icon-only" aria-label={t('ledger.redo')} title={`${t('ledger.redo')} (Strg+Umschalt+Z)`} disabled={!history.canRedo} onClick={redo}>
+        <button type="button" className="btn icon-only" aria-label={t('ledger.redo')} title={`${t('ledger.redo')} (${t('shortcut.redo')})`} disabled={!history.canRedo} onClick={redo}>
           <Icon name="redo" />
         </button>
       </div>

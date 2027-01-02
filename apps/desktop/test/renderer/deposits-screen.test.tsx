@@ -443,3 +443,10 @@ describe('Fest- & Tagesgeld: Meldung beim Monatswechsel', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 });
+
+test('undo and redo name the keys in the chosen language', async () => {
+  setLocale('en');
+  renderScreen(fakeDeposits());
+  expect((await screen.findByRole('button', { name: 'Undo' })).getAttribute('title')).toBe('Undo (Ctrl+Z)');
+  expect(screen.getByRole('button', { name: 'Redo' }).getAttribute('title')).toBe('Redo (Ctrl+Shift+Z)');
+});

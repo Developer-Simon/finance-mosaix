@@ -199,3 +199,10 @@ describe('Depots verwalten', () => {
     expect(updateDepot).toHaveBeenCalledWith(1, { archived: true });
   });
 });
+
+test('undo and redo name the keys in the chosen language', async () => {
+  setLocale('en');
+  setup({ months: ['2026-03'] });
+  expect((await screen.findByRole('button', { name: 'Undo' })).getAttribute('title')).toBe('Undo (Ctrl+Z)');
+  expect(screen.getByRole('button', { name: 'Redo' }).getAttribute('title')).toBe('Redo (Ctrl+Shift+Z)');
+});

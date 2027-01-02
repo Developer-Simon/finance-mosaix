@@ -219,6 +219,8 @@ export const de = {
   'ledger.add': 'Buchung',
   'ledger.undo': 'Rückgängig',
   'ledger.redo': 'Wiederholen',
+  'shortcut.undo': 'Strg+Z',
+  'shortcut.redo': 'Strg+Umschalt+Z',
   'ledger.footer': '{n} Buchungen · Saldo {amount} €',
   'ledger.footer.selection': '· Auswahl Σ {amount} €',
   'ledger.movedTo': 'Buchung nach {month} verschoben',
