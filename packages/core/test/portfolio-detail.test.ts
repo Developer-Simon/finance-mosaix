@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from 'vitest';
 import type { Db } from '../src/db/database';
 import type { LedgerHistory } from '../src/ledger/history';
 import { portfolioOptions, securityDetail } from '../src/portfolio';
-import { example, S, setup } from './portfolio-helpers';
+import { example, S, saves, security, setup, trade } from './portfolio-helpers';
 
 let db: Db;
 let history: LedgerHistory;
@@ -40,4 +40,19 @@ test('options list every security and whether a trade uses the depot', () => {
     { id: 1, name: 'Bank A', bankAccountId: null, archived: false, used: true },
     { id: 2, name: 'Bank B', bankAccountId: null, archived: false, used: false },
   ]);
+});
+
+test('depot names stay known when no depot holds the security any more', () => {
+  history.apply([
+    { type: 'saveDepot', depotId: 1, name: 'Bank A', bankAccountId: null },
+    { type: 'saveDepot', depotId: 2, name: 'Bank B', bankAccountId: null },
+    security(1, 'Welt ETF'),
+    ...saves(db,
+      trade('buy', '2026-01-05', 10, 1000_00, { depotId: 1 }),
+      trade('transfer', '2026-02-05', 10, null, { depotId: 1, toDepotId: 2 }),
+      trade('sell', '2026-03-05', 10, 1200_00, { depotId: 2 })),
+  ]);
+  const detail = securityDetail(db, 1, '2026-03');
+  expect(detail.depots).toEqual([]);
+  expect(detail.depotNames).toEqual([{ id: 1, name: 'Bank A' }, { id: 2, name: 'Bank B' }]);
 });

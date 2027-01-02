@@ -34,7 +34,7 @@ function apiOf(trades: (Trade & { booking: null })[] = []) {
     options: vi.fn(async () => ({ securities, depots })),
     detail: vi.fn(async () => ({
       security: securities[0], month, quantity: 0, price: null, valueCents: 0, investCents: 0, performance: null,
-      dividendsByYear: [], depots: [], trades, prices: [], chart: [],
+      dividendsByYear: [], depotNames: [], depots: [], trades, prices: [], chart: [],
     })),
     removeDepot: vi.fn(async () => ({ canUndo: true, canRedo: false })),
   };
@@ -114,7 +114,7 @@ describe('Dialog: Vorgang eintragen', () => {
     const api = apiOf();
     api.detail.mockImplementation(async () => ({
       security: securities[0], month: '2026-11', quantity: 0, price: null, valueCents: 0, investCents: 0, performance: null,
-      dividendsByYear: [{ year: 2026, cents: 1000 }], depots: [], trades: [], prices: [], chart: [],
+      dividendsByYear: [{ year: 2026, cents: 1000 }], depotNames: [], depots: [], trades: [], prices: [], chart: [],
     }) as never);
     setup({ api, props: { month: '2026-11' } });
     await pick(user, 'Art: Kauf', 'Dividende');

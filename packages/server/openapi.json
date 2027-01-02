@@ -8218,6 +8218,7 @@
           "performance",
           "dividendsByYear",
           "depots",
+          "depotNames",
           "trades",
           "prices",
           "chart"
@@ -8282,6 +8283,25 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PositionDepot"
+            }
+          },
+          "depotNames": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
             }
           },
           "trades": {

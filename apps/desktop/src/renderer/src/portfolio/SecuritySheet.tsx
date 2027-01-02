@@ -299,8 +299,8 @@ export function SecuritySheet({ selected, api, month, revision, commit, onClose,
                     const isOpen = expanded === tr.id;
                     const free = tr.kind === 'buy' && tr.amountCents === 0;
                     const kind = free ? t('portfolio.sheet.free') : t(`portfolio.kind.${tr.kind}`);
-                    // Name eines Depots aus der Ansicht; ein Depot ohne Bestand kennt sie nicht, dann die Nummer.
-                    const depotName = (id: number) => d.depots.find((x) => x.depotId === id)?.name ?? t('portfolio.sheet.depotNumber', { id: String(id) });
+                    // Auch ein Depot ohne Bestand hat seinen Namen; die Nummer bleibt nur für ein unbekanntes.
+                    const depotName = (id: number) => d.depotNames.find((x) => x.id === id)?.name ?? t('portfolio.sheet.depotNumber', { id: String(id) });
                     const quantity = tr.kind === 'split' && tr.split !== null
                       ? `${tr.split.old} → ${tr.split.new}`
                       : tr.kind === 'transfer'

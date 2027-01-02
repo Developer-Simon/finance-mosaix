@@ -37,6 +37,7 @@ function detailOf(trades: Row[], prices: SecurityDetail['prices'] = []): Securit
     security: { id: 1, name: 'Apple', isin: null, symbol: null, excelCode: null, sortOrder: 0 },
     month: '2026-03', quantity: 1_000_000_000, price: null, valueCents: 0, investCents: 0, performance: null,
     dividendsByYear: [], depots: [{ depotId: 2, name: 'Trade Republic', quantity: 1_000_000_000, investCents: 0 }],
+    depotNames: [{ id: 2, name: 'Trade Republic' }],
     trades, prices, chart: [],
   };
 }
@@ -347,4 +348,13 @@ describe('Seitenblatt: Übertrag', () => {
     expect(screen.getByText(/Trade Republic → Depot 3/)).toBeTruthy();
     expect(screen.queryByText('Buchung verknüpfen')).toBeNull();
   });
+});
+
+test('a transfer names depots that no longer hold the security', async () => {
+  const detail = {
+    ...detailOf([trade({ id: 1, kind: 'transfer', depotId: 2, toDepotId: 3, amountCents: null })]),
+    depots: [], depotNames: [{ id: 2, name: 'Bank A' }, { id: 3, name: 'Bank B' }],
+  };
+  setup(detail);
+  expect(await screen.findByText(/Bank A → Bank B/)).toBeTruthy();
 });
