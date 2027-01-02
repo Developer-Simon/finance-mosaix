@@ -72,6 +72,16 @@ const commitBody = {
     },
     positions: { type: 'object', additionalProperties: { $ref: 'PositionTarget#' } },
     portfolioDecisions: { type: 'object', additionalProperties: { type: 'string', pattern: PORTFOLIO_ACTION_PATTERN } },
+    splits: {
+      type: 'object',
+      additionalProperties: {
+        type: 'array', minItems: 2,
+        items: {
+          type: 'object', required: ['cents', 'text'], additionalProperties: false,
+          properties: { cents: { type: 'integer' }, text: { type: 'string' }, categoryId: { anyOf: [{ type: 'null' }, { type: 'integer' }] } },
+        },
+      },
+    },
   },
 } as const;
 

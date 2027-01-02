@@ -62,10 +62,10 @@ function load(db: Db, id: number): Loaded {
 
 export function excelSource(db: Db, txId: number): ImportSourceInput | null {
   const row = db.prepare(
-    `SELECT file_name AS fileName, sheet_name AS sheetName, month, excel_nr AS excelNr, last_imported AS lastImported
+    `SELECT file_name AS fileName, sheet_name AS sheetName, month, excel_nr AS excelNr, last_imported AS lastImported, split
        FROM import_sources WHERE transaction_id = ?`,
-  ).get(txId) as ImportSourceInput | undefined;
-  return row ?? null;
+  ).get(txId) as (Omit<ImportSourceInput, 'split'> & { split: number }) | undefined;
+  return row ? { ...row, split: row.split === 1 } : null;
 }
 
 const total = (l: Loaded) => l.tx.lines.reduce((sum, line) => sum + line.amountCents, 0);

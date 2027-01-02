@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Account, CategoryNode } from '@mosaix/core';
-import type { RowAction, ImportSession, ImportsApi, CommitBody, PortfolioAction, PortfolioReview, PreviewBody, SheetDiff } from '../api/imports';
+import type { RowAction, ImportSession, ImportsApi, CommitBody, PortfolioAction, PortfolioReview, PreviewBody, SheetDiff, SplitPart } from '../api/imports';
 import type { LedgerApi } from '../api/ledger';
 import { errorText, t, useLocale, type MessageKey } from '../i18n';
 import { keptDecisions } from './bulk';
@@ -88,6 +88,8 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
   const [error, setError] = useState<string | null>(null);
   const [diffs, setDiffs] = useState<SheetDiff[] | null>(null);
   const [decisions, setDecisions] = useState<Record<string, RowAction>>({});
+  // Teile aufgeteilter neuer Excel-Zeilen, Zeilenschlüssel → Teile.
+  const [splits, setSplits] = useState<Record<string, SplitPart[]>>({});
   const [depositKinds, setDepositKinds] = useState<Record<string, DepositKind>>({});
   const [assignments, setAssignments] = useState<Record<string, number>>({});
   const [portfolio, setPortfolio] = useState<PortfolioReview | null>(null);
@@ -133,6 +135,7 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
     dropPortfolio();
     setPortfolioDecisions({});
     setDecisions({});
+    setSplits({});
     setDepositKinds({});
     setAssignments({});
   }
@@ -143,6 +146,8 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
       ...previewBody(current, mapping, rows, accounts),
       ...positionsBody(current, mapping, depot),
       decisions,
+      // Der Server wertet Teile nur bei der Aktion „Hinzufügen“ aus; andere Zeilen schicken keine Teile mit.
+      splits: Object.fromEntries(Object.entries(splits).filter(([key]) => (decisions[key] ?? 'add') === 'add')),
       depositKinds,
       depositAssignments: assignments,
     };
@@ -231,6 +236,15 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
     setDecisions((prev) => ({ ...prev, ...many }));
   }
 
+  function onSplit(key: string, parts: SplitPart[] | undefined) {
+    setSplits((prev) => {
+      const next = { ...prev };
+      if (parts === undefined) delete next[key];
+      else next[key] = parts;
+      return next;
+    });
+  }
+
   return (
     <div className="import" ref={root}>
       <Steps steps={steps} current={step === 'commit' ? steps.length - 1 : STEP_INDEX[step]} />
@@ -257,6 +271,8 @@ export function ImportScreen({ api, ledger, bookId, onNavigate, initialFile, onL
           decisions={decisions}
           onDecide={onDecide}
           onDecideMany={onDecideMany}
+          splits={splits}
+          onSplit={onSplit}
           kinds={depositKinds}
           onKind={(key, kind) => setDepositKinds((prev) => ({ ...prev, [key]: kind }))}
           assignments={assignments}

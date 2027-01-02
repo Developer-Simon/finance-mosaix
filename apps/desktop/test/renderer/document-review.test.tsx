@@ -23,7 +23,7 @@ const PLAN: DocumentPlan = {
   securities: [security('isin:a', 'Alpha ETF'), security('isin:b', 'Beta ETF')],
   depots: [{ id: 1, name: 'Depot Eins' }, { id: 2, name: 'Zweitdepot' }],
   entries: [entry('open-buy', { securityKey: 'isin:a', choice: null, options: [] })],
-  known: 2, holdings: [], interest: [], rowLinks: [], open: ['open-buy'], counts: { trades: 1, prices: 0, rates: 0 },
+  known: 2, holdings: [], interest: [], rowLinks: [], open: ['open-buy'], tradePrices: 0, counts: { trades: 1, prices: 0, rates: 0 },
 };
 
 const label = (key: 'colChoice' | 'depot' | 'booking') => new RegExp(`^${t(`statements.entries.${key}`)}:`);

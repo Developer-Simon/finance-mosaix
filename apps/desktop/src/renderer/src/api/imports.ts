@@ -28,6 +28,7 @@ import type {
   SheetIssue,
   SheetSelection,
   SkippedSheet,
+  SplitPart,
 } from '@mosaix/core/import';
 import { ApiError, type Connection } from './client';
 import type { Request } from './ledger';
@@ -61,6 +62,7 @@ export type {
   SheetDiff,
   SheetIssue,
   SkippedSheet,
+  SplitPart,
 };
 
 // Aus den Depot-Zeilen abgeleitet, weil der Core diese Typen nicht über @mosaix/core/import exportiert.
@@ -110,6 +112,8 @@ export interface CommitBody extends PreviewBody {
   depositAssignments?: Record<string, number>;
   /** Einordnung geänderter Festgeld-Stände; fehlende Schlüssel nehmen den Vorschlag. */
   depositKinds?: Record<string, 'interest' | 'flow'>;
+  /** Teile je Excel-Zeile (DiffRow.key), die als mehrere Buchungen angelegt werden. */
+  splits?: Record<string, SplitPart[]>;
 }
 
 export interface ImportsApi {

@@ -644,6 +644,7 @@ const diffRow = {
     previouslyDeleted: { type: 'boolean' },
     adopted: { type: 'boolean' },
     correction: { const: true },
+    split: { const: true },
     links: {
       type: 'array',
       items: {
@@ -2628,6 +2629,7 @@ const tradeLinkCandidate = {
     text: { type: 'string' },
     accountId: portfolioInt,
     cents: portfolioInt,
+    securityName: { type: 'string' },
   },
 } as const;
 
@@ -2840,6 +2842,16 @@ const documentPlanFields = {
           },
         },
         reason: { type: ['string', 'null'], enum: ['estimated', 'manual', 'before_opening', 'skipped', 'stornoed', 'cancelled', 'no_match', 'same_depot', null] },
+        estimates: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['tradeId', 'date', 'quantity'],
+            additionalProperties: false,
+            properties: { tradeId: { type: 'integer' }, date: { type: 'string' }, quantity: { type: 'number' } },
+          },
+        },
+        estimateId: { anyOf: [{ type: 'null' }, { type: 'integer' }] },
         estimate: {
           anyOf: [
             { type: 'object', required: ['from', 'to'], additionalProperties: false, properties: { from: { type: 'number' }, to: { type: 'number' } } },
@@ -2874,6 +2886,7 @@ const documentPlanFields = {
     },
   },
   known: { type: 'integer' },
+  tradePrices: { type: 'integer' },
   holdings: {
     type: 'array',
     items: {
@@ -3012,7 +3025,7 @@ const documentPlanFields = {
 const documentPlan = {
   $id: 'DocumentPlan',
   type: 'object',
-  required: ['securities', 'depots', 'entries', 'known', 'holdings', 'interest', 'rowLinks', 'open', 'counts'],
+  required: ['securities', 'depots', 'entries', 'known', 'tradePrices', 'holdings', 'interest', 'rowLinks', 'open', 'counts'],
   additionalProperties: false,
   properties: documentPlanFields,
 } as const;

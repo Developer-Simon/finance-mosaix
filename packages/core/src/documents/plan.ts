@@ -14,7 +14,8 @@ import type {
   BookingPick, DocumentInput, DocumentPlan, EntryContext, PlannedEntry, PlannedHoldings, PlannedSecurity,
 } from './planTypes.ts';
 import type { PortfolioDraft as Draft } from './draft.ts';
-import type { BrokerDocument, SecurityRef } from './types.ts';
+import type { Broker } from '../portfolio/types.ts';
+import type { BrokerDocument, DocumentFile, SecurityRef } from './types.ts';
 
 // Höchstens so viele Tage zwischen Buchungstag und Tag des Vorgangs, wie bei der Verknüpfung.
 const CLAIM_DAYS = 5;
@@ -256,6 +257,7 @@ export function evaluateDocuments(db: Db, input: DocumentInput): {
   const idOfKey = (key: string): number | undefined => securityIds.get(key);
   assignShortfalls(draft, ctx, entries, idOfKey, touched);
   const holdings = planHoldings(paired.rest, ctx);
+  const tradePrices = planTradePrices(paired.rest, ctx, input.decisions.tradePrices === true);
 
   // Zinsen: ihre Zeilen gelten nicht mehr als Buchung oder als Zeile eines Vorgangs.
   const interest = planInterest(db, effective);
@@ -284,9 +286,11 @@ export function evaluateDocuments(db: Db, input: DocumentInput): {
     interest,
     rowLinks,
     open,
+    tradePrices,
     counts: {
       trades: entries.filter((entry) => entry.choice !== null && ['new', 'fill', 'remove'].includes(entry.choice.as)).length,
-      prices: holdings.reduce((sum, item) => sum + item.prices.filter((price) => price.choice === 'take').length, 0),
+      prices: holdings.reduce((sum, item) => sum + item.prices.filter((price) => price.choice === 'take').length, 0)
+        + (input.decisions.tradePrices === true ? tradePrices : 0),
       rates: interest.reduce((sum, item) => sum + item.rates.filter((rate) => rate.choice === 'take').length, 0),
     },
   };
@@ -307,6 +311,28 @@ export function evaluateDocuments(db: Db, input: DocumentInput): {
   }
 
   return { plan, draft, links, depotIds };
+}
+
+/** Kurse aus Käufen und Verkäufen für Monate ohne Kurs; je Monat zählt der späteste Handelstag. */
+function planTradePrices(files: readonly DocumentFile[], ctx: EntryContext, take: boolean): number {
+  const latest = new Map<string, { securityId: number; month: string; micro: number; date: string; broker: Broker }>();
+  for (const { document: d } of files) {
+    if (d.form !== 'trade' || d.kind === 'dividend' || d.priceMicro === null) continue;
+    const securityId = ctx.securityId(d.security);
+    const month = d.date.slice(0, 7);
+    if (ctx.draft.prices(securityId).some((p) => p.month === month && p.value !== null)) continue;
+    const key = `${securityId}|${month}`;
+    const known = latest.get(key);
+    if (known === undefined || known.date < d.date) {
+      latest.set(key, { securityId, month, micro: d.priceMicro, date: d.date, broker: d.depot.broker });
+    }
+  }
+  if (take) {
+    for (const price of latest.values()) {
+      ctx.draft.setPrice(price.securityId, { month: price.month, micro: price.micro, date: price.date, provider: price.broker });
+    }
+  }
+  return latest.size;
 }
 
 /** Plan eines Imports. Schreibt nichts in die Datenbank. */

@@ -54,7 +54,7 @@ const KNOWN_DEPOT: DepotProposal = {
 /** Plan ohne Vorgänge: „Weiter“ ist frei. */
 const EMPTY: DocumentPlan = {
   securities: [], depots: [{ id: 5, name: 'Scalable Hauptdepot' }], entries: [], known: 0,
-  holdings: [], interest: [], rowLinks: [], open: [], counts: { trades: 0, prices: 0, rates: 0 },
+  holdings: [], interest: [], rowLinks: [], open: [], tradePrices: 0, counts: { trades: 0, prices: 0, rates: 0 },
 };
 
 /** Ein Kauf ohne Wahl: offen, bis die Wahl „Neu anlegen“ oder „Überspringen“ trifft. */
@@ -64,7 +64,7 @@ const OPEN_ENTRY: PlannedEntry = {
   choice: null, options: [], reason: null, estimate: null, missing: 0, booking: null,
 };
 const WELT: PlannedSecurity = { key: 'isin:a', ref: { name: 'Welt ETF', isin: null, symbol: null }, target: { id: 7 }, known: true };
-const OPEN: DocumentPlan = { ...EMPTY, securities: [WELT], entries: [OPEN_ENTRY], open: ['k'], counts: { trades: 1, prices: 0, rates: 0 } };
+const OPEN: DocumentPlan = { ...EMPTY, securities: [WELT], entries: [OPEN_ENTRY], open: ['k'], tradePrices: 0, counts: { trades: 1, prices: 0, rates: 0 } };
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -242,7 +242,7 @@ describe('StatementImport: Prüfung der Broker-Belege', () => {
 
 describe('StatementImport: Fehler der Belegs-Anfrage', () => {
   const DONE: DocumentPlan = {
-    ...EMPTY, securities: [WELT], entries: [{ ...OPEN_ENTRY, choice: { as: 'new' } }], open: [], counts: { trades: 1, prices: 0, rates: 0 },
+    ...EMPTY, securities: [WELT], entries: [{ ...OPEN_ENTRY, choice: { as: 'new' } }], open: [], tradePrices: 0, counts: { trades: 1, prices: 0, rates: 0 },
   };
   const retry = () => screen.getByRole('button', { name: t('statements.documents.retry') });
   const choose = async (user: ReturnType<typeof userEvent.setup>, option: string) => {

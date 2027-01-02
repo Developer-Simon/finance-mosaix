@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react';
 import type { Account, CategoryNode } from '@mosaix/core';
-import type { DiffAction, DiffRow, DiffStatus, RowAction, SheetDiff } from '../api/imports';
+import type { DiffAction, DiffRow, DiffStatus, RowAction, SheetDiff, SplitPart } from '../api/imports';
 import { t } from '../i18n';
 import { Icon } from '../shell/icons';
 import { CategoryPill } from '../ui/CategoryPill';
@@ -10,6 +10,7 @@ import { BalanceReview, changedValue } from './BalanceReview';
 import { bulkDecisions } from './bulk';
 import { ROW_CLASS, STATUS_KEYS, actionLabel, isLinkAction } from './labels';
 import { rowSummary } from './rowView';
+import { SplitRowDialog } from './SplitRowDialog';
 
 type Tab = 'bookings' | 'balances' | 'deposits';
 const TAB_KEYS = { bookings: 'import.tab.bookings', balances: 'import.tab.balances', deposits: 'import.tab.deposits' } as const;
@@ -22,6 +23,9 @@ interface Props {
   decisions: Record<string, RowAction>;
   onDecide(key: string, action: RowAction): void;
   onDecideMany(decisions: Record<string, RowAction>): void;
+  /** Aufteilungen neuer Excel-Zeilen: Zeilenschlüssel → Teile. */
+  splits?: Record<string, SplitPart[]>;
+  onSplit?(key: string, parts: SplitPart[] | undefined): void;
   /** Einordnung geänderter Festgeld-Stände: Zins oder Ein-/Auszahlung. */
   kinds?: Record<string, 'interest' | 'flow'>;
   onKind?(key: string, kind: 'interest' | 'flow'): void;
@@ -32,8 +36,9 @@ interface Props {
   onNext(): void;
 }
 
-export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, onBack, onNext, kinds = {}, onKind = () => {}, assignments = {}, onAssign = () => {} }: Props) {
+export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, onBack, onNext, kinds = {}, onKind = () => {}, assignments = {}, onAssign = () => {}, splits = {}, onSplit = () => {} }: Props) {
   const [selected, setSelected] = useState(0);
+  const [splitKey, setSplitKey] = useState<string | null>(null);
   const [picked, setPicked] = useState<Tab | null>(null);
   const [appOpen, setAppOpen] = useState(false);
   const [bulkSkipped, setBulkSkipped] = useState<number | null>(null);
@@ -58,6 +63,12 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
     0,
   );
   const ignored = diffs.reduce((n, d) => n + d.counts.ignored, 0);
+
+  // Teilbar sind neue Excel-Zeilen mit genau einer Zeile, ohne Verknüpfung und ohne Summe, die auf „Hinzufügen“ stehen.
+  const splittable = (r: DiffRow) => r.status === 'new' && r.excel !== null && r.excel.totalCents === null
+    && r.excel.lines.length === 1 && r.excel.lines[0]!.link === null
+    && (decisions[r.key] ?? r.defaultAction) === 'add'
+    && !diffs.some((d) => d.rows.some((o) => o.excel?.lines.some((l) => l.link?.startsWith(`${r.month}#${r.excelNr}#`))));
 
   const visible = sheet.rows.filter((r) => r.status !== 'unchanged');
   const mainRows = visible.filter((r) => r.status !== 'app_changed');
@@ -124,6 +135,7 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
             <span className={`review-mark ${r.status}`}>{t(STATUS_KEYS[r.status as Exclude<DiffStatus, 'unchanged'>])}</span>
             {r.renumbered && <span className="review-tag">{t('import.renumbered')}</span>}
             {r.previouslyDeleted && <span className="review-tag">{t('import.previouslyDeleted')}</span>}
+            {r.split && <span className="review-tag">{t('import.split.done')}</span>}
           </td>
           <td className="rn">{r.excelNr ?? ''}</td>
           <td className="cut">{changedValue(s.text, old?.text)}</td>
@@ -150,6 +162,12 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
                     if (action !== '') onDecide(r.key, action);
                   }}
                 />
+                {splittable(r) && (
+                  <button type="button" className="btn with-icon" onClick={() => setSplitKey(r.key)}>
+                    <Icon name="split" />
+                    {splits[r.key] ? t('import.split.parts', { n: splits[r.key]!.length }) : t('import.split.action')}
+                  </button>
+                )}
               </div>
             )}
           </td>
@@ -165,6 +183,9 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
       </Fragment>
     );
   }
+
+  const splitRow = sheet.rows.find((r) => r.key === splitKey);
+  const splitLine = splitRow?.excel?.lines[0];
 
   return (
     <div className="review">
@@ -283,6 +304,21 @@ export function ReviewStep({ diffs, lookups, decisions, onDecide, onDecideMany, 
         </div>
         {bulkSkipped !== null && <p className="review-hint">{t('import.bulk.skipped', { n: bulkSkipped })}</p>}
       </section>
+
+      {splitRow?.excel && splitLine && (
+        <SplitRowDialog
+          cents={splitLine.cents}
+          text={splitRow.excel.text}
+          categoryId={typeof splitLine.category === 'number' ? splitLine.category : null}
+          categories={lookups.categories}
+          initial={splits[splitRow.key]}
+          onSave={(parts) => {
+            onSplit(splitRow.key, parts);
+            setSplitKey(null);
+          }}
+          onClose={() => setSplitKey(null)}
+        />
+      )}
 
       <footer className="review-foot">
         <span>{t('import.hidden', { n: hidden, m: ignored })}</span>

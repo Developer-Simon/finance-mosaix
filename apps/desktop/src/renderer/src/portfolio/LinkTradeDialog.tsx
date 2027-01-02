@@ -9,6 +9,7 @@ import { errorText, t, useLocale } from '../i18n';
 import { formatEuro } from '../reports/format';
 import { Icon } from '../shell/icons';
 import { Modal } from '../ui/Modal';
+import { Switch } from '../ui/Switch';
 
 /** Wie viele Treffer die Suche liefert; steht auch in der Kernfunktion. */
 const LIMIT = 50;
@@ -34,14 +35,17 @@ export function LinkTradeDialog({ api, tradeId, onLink, onClose }: LinkTradeDial
   // Sperre gegen Doppelklick: das Zustandsfeld allein wirkt erst nach dem nächsten Rendern.
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
+  const [hideLinked, setHideLinked] = useState(true);
   // Jede Suche bekommt eine Nummer; nur die Antwort der neuesten Suche wird angezeigt.
   const seq = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // Der Suchtext, damit Umschalten mit dem aktuellen Text neu sucht.
+  const queryRef = useRef('');
 
   const search = useCallback((q: string) => {
     seq.current += 1;
     const mine = seq.current;
-    api.candidates(tradeId, q).then(
+    api.candidates(tradeId, q, !hideLinked).then(
       (found) => {
         if (mine !== seq.current) return;
         setRows(found);
@@ -54,11 +58,11 @@ export function LinkTradeDialog({ api, tradeId, onLink, onClose }: LinkTradeDial
         setError(errorText(err));
       },
     );
-  }, [api, tradeId]);
+  }, [api, tradeId, hideLinked]);
 
-  // Beim Öffnen die neuesten Buchungen; danach sucht das Tippen mit Verzögerung.
+  // Beim Öffnen die neuesten Buchungen; Umschalten sucht mit dem aktuellen Text neu; Tippen sucht mit Verzögerung.
   useEffect(() => {
-    search('');
+    search(queryRef.current);
     return () => {
       seq.current += 1;
       clearTimeout(timer.current);
@@ -67,6 +71,7 @@ export function LinkTradeDialog({ api, tradeId, onLink, onClose }: LinkTradeDial
 
   const onQuery = (value: string) => {
     setQuery(value);
+    queryRef.current = value;
     clearTimeout(timer.current);
     timer.current = setTimeout(() => search(value), DEBOUNCE_MS);
   };
@@ -104,6 +109,10 @@ export function LinkTradeDialog({ api, tradeId, onLink, onClose }: LinkTradeDial
             }}
           />
         </label>
+        <label className="wide document-switch">
+          <Switch checked={hideLinked} label={t('portfolio.link.hideLinked')} onChange={setHideLinked} />
+          <span>{t('portfolio.link.hideLinked')}</span>
+        </label>
 
         <fieldset className="wide dep-pick-list">
           <legend>{t('portfolio.link.results')}</legend>
@@ -119,7 +128,7 @@ export function LinkTradeDialog({ api, tradeId, onLink, onClose }: LinkTradeDial
               <span>
                 {c.text}
                 <br />
-                <span className="dep-sub">{formatDate(c.date)}</span>
+                <span className="dep-sub">{formatDate(c.date)}{c.securityName !== undefined && ` · ${c.securityName}`}</span>
               </span>
               <b className="num">{formatEuro(c.cents)}</b>
             </label>

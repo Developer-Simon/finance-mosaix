@@ -434,3 +434,36 @@ describe('unbekannte Ids in der Eingabe stoppen den Abgleich', () => {
     expect(result.securities.find((s) => s.key === isinKey)?.ref.name).toBe('Beispiel ETF');
   });
 });
+
+describe('Kurse aus Abrechnungen', () => {
+  const input = (files: DocumentFile[], decisions: DocumentInput['decisions'] = {}): DocumentInput =>
+    ({ files, depots: EXAMPLE_DEPOTS, interestAccounts: {}, decisions, rows: [], statementIbans: [] });
+
+  test('Kurse aus Abrechnungen: nur Monate ohne Kurs, der spätere Tag gewinnt', () => {
+    const files = [
+      file(doc.buy('2026-01-05', 1, 1000, { priceMicro: 10_000_000, iban: IBAN_A })),
+      file(doc.buy('2026-01-20', 1, 1100, { priceMicro: 11_000_000, iban: IBAN_A })),
+    ];
+    const off = planDocuments(db, input(files));
+    expect(off.tradePrices).toBe(1);
+    expect(off.counts.prices).toBe(0);
+    const on = planDocuments(db, input(files, { tradePrices: true }));
+    expect(on.counts.prices).toBe(1);
+  });
+
+  test('der spätere Tag gewinnt: der Entwurf trägt 11 Euro für 2026-01', () => {
+    const files = [
+      file(doc.buy('2026-01-05', 1, 1000, { priceMicro: 10_000_000, iban: IBAN_A })),
+      file(doc.buy('2026-01-20', 1, 1100, { priceMicro: 11_000_000, iban: IBAN_A })),
+    ];
+    const { draft } = evaluateDocuments(db, input(files, { tradePrices: true }));
+    expect(draft.ops()).toContainEqual(expect.objectContaining({
+      type: 'setPrice', month: '2026-01', value: { micro: 11_000_000, expression: null },
+    }));
+  });
+
+  test('eine Dividende liefert keinen Kurs', () => {
+    const files = [file(doc.dividend('2026-01-15', 10, 50_00, { iban: IBAN_A }))];
+    expect(planDocuments(db, input(files)).tradePrices).toBe(0);
+  });
+});

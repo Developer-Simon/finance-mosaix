@@ -173,6 +173,20 @@ describe('combineTransactions', () => {
     expect(count(db, 'SELECT COUNT(*) AS n FROM import_sources')).toBe(1);
   });
 
+  test('the split mark moves with the Excel number to the combined booking', () => {
+    const db = freshDb();
+    seedDefaults(db);
+    const h = new LedgerHistory(db);
+    const accountId = createAccount(db, 'Giro').id;
+    const part = createTransaction(db, { date: '2025-03-04', accountId, text: 'Teil', lines: [{ categoryId: lebensmittel(db), amountCents: -6430 }] });
+    setImportSource(db, part.id, { fileName: 'Excel.xlsx', sheetName: 'März', month: MONTH, excelNr: 1, lastImported: '{}', split: true });
+    const manual = createTransaction(db, { date: '2025-03-04', accountId, text: 'Einkauf', lines: [{ categoryId: lebensmittel(db), amountCents: -20000 }] });
+
+    combineTransactions(db, h, [manual.id, part.id]);
+    expect(getTransaction(db, manual.id).excelNr).toBe(1);
+    expect(db.prepare('SELECT split FROM import_sources WHERE transaction_id = ?').get(manual.id)).toEqual({ split: 1 });
+  });
+
   test('an exported and imported month shows no changes after combining', async () => {
     const db = freshDb();
     seedDefaults(db);

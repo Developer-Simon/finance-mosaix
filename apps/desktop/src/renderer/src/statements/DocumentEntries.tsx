@@ -7,6 +7,7 @@ import { t, useLocale } from '../i18n';
 import { Icon } from '../shell/icons';
 import { formatEuro } from '../reports/format';
 import { SelectMenu, type MenuChoice } from '../ui/SelectMenu';
+import { Switch } from '../ui/Switch';
 import { groupEntries, isOpenEntry, withEntry, withTransferDepot } from './documentModel';
 
 /** Ab so vielen Vorgängen ist „Nur offene“ von selbst an. */
@@ -115,6 +116,16 @@ export function DocumentEntries({ plan, decisions, onChange, focusRequest = 0 }:
           {t(allExpanded ? 'statements.entries.collapseAll' : 'statements.entries.expandAll')}
         </button>
       </header>
+      {plan.tradePrices > 0 && (
+        <label className="document-switch">
+          <Switch
+            checked={decisions.tradePrices === true}
+            label={t('statements.entries.tradePrices')}
+            onChange={(on) => onChange({ ...decisions, tradePrices: on })}
+          />
+          <span>{t('statements.entries.tradePrices')}</span>
+        </label>
+      )}
 
       {groups.map((group) => {
         const visible = onlyOpen ? group.entries.filter((e) => isOpenEntry(e) || pinned.has(e.key)) : group.entries;
@@ -209,6 +220,21 @@ function EntryRow({ plan, entry, decisions, onEdit }: RowProps) {
         )}
         {investable && (
           <InvestField cents={decision?.investCents} onCommit={(investCents) => onEdit(null, withEntry(decisions, entry.key, { investCents }))} />
+        )}
+        {entry.estimates !== undefined && entry.estimates.length > 0 && (
+          <SelectMenu<string>
+            label={t('statements.entries.replaces')}
+            className="stacked"
+            value={entry.estimateId == null ? 'none' : String(entry.estimateId)}
+            choices={[
+              { value: 'none', label: t('statements.entries.replacesNone') },
+              ...entry.estimates.map((e) => ({
+                value: String(e.tradeId),
+                label: t('statements.entries.option', { date: formatDate(e.date), n: formatQuantity(e.quantity) }),
+              })),
+            ]}
+            onChange={(value) => onEdit(null, withEntry(decisions, entry.key, { estimate: value === 'none' ? null : Number(value) }))}
+          />
         )}
         {entry.booking !== null && entry.booking.candidates.length > 0 && (
           <SelectMenu<string>

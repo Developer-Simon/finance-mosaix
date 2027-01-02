@@ -327,6 +327,12 @@ export function SecuritySheet({ selected, api, month, revision, commit, onClose,
                             <span className="dep-sub num">
                               {formatDate(tr.date)}
                               {tr.estimated && <span className="pf-estimated">{t('portfolio.estimated')}</span>}
+                              {tr.kind !== 'open' && tr.kind !== 'split' && tr.kind !== 'transfer' && !free && (
+                                <span className="pf-linkstate">
+                                  {tr.booking !== null && <Icon name="link" />}
+                                  {t(tr.booking !== null ? 'portfolio.sheet.linked' : 'portfolio.sheet.unlinked')}
+                                </span>
+                              )}
                             </span>
                           </span>
                           <b className="num">{amount}</b>

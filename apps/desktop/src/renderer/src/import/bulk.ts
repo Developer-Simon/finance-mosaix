@@ -16,6 +16,11 @@ export function bulkDecisions(sheet: SheetDiff, action: DiffAction): BulkDecisio
   let skipped = 0;
   for (const row of [...sheet.rows, ...sheet.balances, ...sheet.deposits]) {
     if (row.status === 'unchanged') continue;
+    // Geteilte Zeilen nie über „Excel übernehmen“ setzen: sonst stünde der volle Betrag zusätzlich zu den Teilen im Buch.
+    if (action === 'take_excel' && 'split' in row && row.split === true) {
+      skipped += 1;
+      continue;
+    }
     if (row.allowed.includes(action)) {
       decisions[row.key] = action;
       applied += 1;

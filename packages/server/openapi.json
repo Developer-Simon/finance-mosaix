@@ -1688,6 +1688,11 @@
               true
             ]
           },
+          "split": {
+            "enum": [
+              true
+            ]
+          },
           "links": {
             "type": "array",
             "items": {
@@ -4919,6 +4924,7 @@
           "depots",
           "entries",
           "known",
+          "tradePrices",
           "holdings",
           "interest",
           "rowLinks",
@@ -5229,6 +5235,39 @@
                     null
                   ]
                 },
+                "estimates": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "tradeId",
+                      "date",
+                      "quantity"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "tradeId": {
+                        "type": "integer"
+                      },
+                      "date": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                },
+                "estimateId": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
+                },
                 "estimate": {
                   "anyOf": [
                     {
@@ -5362,6 +5401,9 @@
             }
           },
           "known": {
+            "type": "integer"
+          },
+          "tradePrices": {
             "type": "integer"
           },
           "holdings": {
@@ -8080,6 +8122,9 @@
           },
           "cents": {
             "type": "integer"
+          },
+          "securityName": {
+            "type": "string"
           }
         }
       },
@@ -16361,6 +16406,17 @@
           },
           {
             "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            },
+            "in": "query",
+            "name": "linked",
+            "required": false
+          },
+          {
+            "schema": {
               "type": "string"
             },
             "in": "path",
@@ -17251,6 +17307,39 @@
                       "type": "string",
                       "pattern": "^(estimate|gift|leave|reset|keep|take_excel|keep_app|booking:(\\d+|row:.+))$"
                     }
+                  },
+                  "splits": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "array",
+                      "minItems": 2,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "cents",
+                          "text"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "cents": {
+                            "type": "integer"
+                          },
+                          "text": {
+                            "type": "string"
+                          },
+                          "categoryId": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "integer"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
                   }
                 }
               }
@@ -17455,6 +17544,39 @@
                     "additionalProperties": {
                       "type": "string",
                       "pattern": "^(estimate|gift|leave|reset|keep|take_excel|keep_app|booking:(\\d+|row:.+))$"
+                    }
+                  },
+                  "splits": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "array",
+                      "minItems": 2,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "cents",
+                          "text"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "cents": {
+                            "type": "integer"
+                          },
+                          "text": {
+                            "type": "string"
+                          },
+                          "categoryId": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "integer"
+                              }
+                            ]
+                          }
+                        }
+                      }
                     }
                   }
                 }
@@ -19297,6 +19419,16 @@
                                     "integer",
                                     "null"
                                   ]
+                                },
+                                "estimate": {
+                                  "anyOf": [
+                                    {
+                                      "type": "null"
+                                    },
+                                    {
+                                      "type": "integer"
+                                    }
+                                  ]
                                 }
                               }
                             }
@@ -19310,6 +19442,9 @@
                                 "keep"
                               ]
                             }
+                          },
+                          "tradePrices": {
+                            "type": "boolean"
                           },
                           "quantities": {
                             "type": "object",
@@ -19993,6 +20128,16 @@
                                 "integer",
                                 "null"
                               ]
+                            },
+                            "estimate": {
+                              "anyOf": [
+                                {
+                                  "type": "null"
+                                },
+                                {
+                                  "type": "integer"
+                                }
+                              ]
                             }
                           }
                         }
@@ -20006,6 +20151,9 @@
                             "keep"
                           ]
                         }
+                      },
+                      "tradePrices": {
+                        "type": "boolean"
                       },
                       "quantities": {
                         "type": "object",

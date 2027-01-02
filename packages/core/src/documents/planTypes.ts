@@ -13,11 +13,13 @@ export interface EntryDecision {
   booking?: BookingPick | null;          // null: ausdrücklich nicht verknüpfen
   otherDepot?: number | 'foreign';       // Übertrag
   investCents?: number | null;           // Eingang aus fremdem Depot
+  estimate?: number | null;              // Vorgangs-Id der Schätzung, die verrechnet wird; null: keine
 }
 export interface DocumentDecisions {
   securities?: Record<string, { id: number } | { create: { name: string } }>;
   entries?: Record<string, EntryDecision>;
   prices?: Record<string, 'take' | 'keep'>;
+  tradePrices?: boolean;                 // Kurse aus Käufen und Verkäufen für Monate ohne Kurs übernehmen
   quantities?: Record<string, 'add' | 'leave' | 'assign'>;
   rates?: Record<string, 'take' | 'keep'>;
   interest?: Record<string, boolean>;    // Als Zins zählen
@@ -38,6 +40,8 @@ export interface PlannedEntry {
   choice: EntryChoice | null;             // gültige Wahl aus Entscheidung oder Vorgabe; null = offen
   options: { tradeId: number; date: string; quantity: number; amountCents: number | null }[];   // Ziele für fill oder remove
   reason: EntryReason | null;
+  estimates?: { tradeId: number; date: string; quantity: number }[];   // wählbare Schätzungen
+  estimateId?: number | null;             // gewählte Schätzung; null: keine
   estimate: { from: number; to: number } | null;   // Stückzahl der Schätzung vorher und nachher; 0, wenn ihre Richtung kippt
   missing: number;                        // fehlende Stücke; > 0 sperrt
   depotFixed?: boolean;                   // Übertrag: das andere Depot steht durch die Belege fest
@@ -62,6 +66,7 @@ export interface DocumentPlan {
   depots: { id: number; name: string; archived?: boolean }[]; entries: PlannedEntry[]; known: number;
   holdings: PlannedHoldings[]; interest: PlannedInterest[]; rowLinks: PlannedRowLink[];
   open: string[];                         // Schlüssel mit fehlender Entscheidung, in Anzeigereihenfolge
+  tradePrices: number;                    // Monate ohne Kurs, die Abrechnungen füllen können
   counts: { trades: number; prices: number; rates: number };
 }
 

@@ -136,6 +136,24 @@ test('no action touches bookings or balances', () => {
   expect(searchTradeBookings(db, 'Wertpapier').map((c) => c.transactionId)).toEqual([b]);
 });
 
+test('linked bookings are hidden unless asked for; a deposit booking stays hidden', () => {
+  history.apply([security(1, 'Welt ETF'), { type: 'saveDepot', depotId: 1, name: 'Bank A', bankAccountId: null }]);
+  const a = booking(-300_00);
+  const b = booking(-200_00);
+  const { id } = createTrade(db, history, { ...fields('2026-06-04', 10 * S, 300_00), kind: 'buy', security: { id: 1 }, depot: { id: 1 } }, TODAY);
+  setTradeLink(db, history, id, a);
+
+  expect(searchTradeBookings(db, 'Wertpapier').map((c) => c.transactionId)).not.toContain(a);
+  const all = searchTradeBookings(db, 'Wertpapier', true);
+  expect(all.find((c) => c.transactionId === a)?.securityName).toBeTruthy();
+  expect(all.find((c) => c.transactionId === b)?.securityName).toBeUndefined();
+
+  const c = booking(-100_00);
+  const depositId = Number(db.prepare("INSERT INTO deposits (name) VALUES ('Festgeld')").run().lastInsertRowid);
+  db.prepare("INSERT INTO deposit_links (transaction_id, deposit_id, role) VALUES (?, ?, 'interest')").run(c, depositId);
+  expect(searchTradeBookings(db, 'Wertpapier', true).map((x) => x.transactionId)).not.toContain(c);
+});
+
 test('a transfer is created and edited with its target depot', () => {
   history.apply([
     { type: 'saveDepot', depotId: 1, name: 'Bank A', bankAccountId: null },

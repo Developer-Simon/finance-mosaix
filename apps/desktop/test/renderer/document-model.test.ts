@@ -17,7 +17,7 @@ const entry = (key: string, over: Partial<PlannedEntry> = {}): PlannedEntry => (
 
 const plan = (entries: PlannedEntry[], securities: PlannedSecurity[] = []): DocumentPlan => ({
   securities, depots: [{ id: 1, name: 'Depot Eins' }, { id: 2, name: 'Depot Zwei' }], entries, known: 0,
-  holdings: [], interest: [], rowLinks: [], open: [], counts: { trades: entries.length, prices: 0, rates: 0 },
+  holdings: [], interest: [], rowLinks: [], open: [], tradePrices: 0, counts: { trades: entries.length, prices: 0, rates: 0 },
 });
 
 describe('groupEntries', () => {
