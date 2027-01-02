@@ -120,15 +120,14 @@ describe('Zinsabrechnung: Sätze', () => {
     })])[0]!;
     expect(planned.rates).toEqual([{
       key: `rate|${IBAN_A}|2026-01-17|2026-01-31`, from: '2026-01-17', rateMilli: 2000, appMilli: 2250, state: 'new', choice: 'take',
-      restore: { from: '2026-02-01', rateMilli: 2250 },
     }]);
     const result = interestOps(db, [planned], () => bank);
     expect(result.rates).toBe(1);
     history.apply(result.ops);
     const after = getBankAccount(db, bank);
-    expect(after.rateChanges).toEqual([{ from: '2026-01-17', rateMilli: 2000 }, { from: '2026-02-01', rateMilli: 2250 }]);
+    expect(after.rateChanges).toEqual([{ from: '2026-01-17', rateMilli: 2000 }]);
     expect(rateAt(after, '2026-01-20')).toBe(2000);
-    expect(rateAt(after, '2026-02-01')).toBe(2250);
+    expect(rateAt(after, '2026-02-01')).toBe(2000);
   });
 
   test('neuer Satz mit Vorgabe keep: Zeile trägt keep, es wird nichts geschrieben', () => {
@@ -140,26 +139,24 @@ describe('Zinsabrechnung: Sätze', () => {
     expect(interestOps(db, [planned], () => bank)).toEqual({ ops: [], rates: 0 });
   });
 
-  test('Wiederherstellung entfällt, wenn direkt danach ein Zeitraum derselben Abrechnung beginnt', () => {
+  test('zwei Zeiträume einer Abrechnung: der letzte Satz bleibt', () => {
     const bank = makeBank('savings', 2250);
     const planned = run(bank, [statement('2026-01-31', 1000, {
       periods: [{ from: '2026-01-01', to: '2026-01-16', rateMilli: 2000 }, { from: '2026-01-17', to: '2026-01-31', rateMilli: 2250 }],
       bookedOn: '2026-02-02',
     })])[0]!;
-    expect(planned.rates.map((rate) => rate.restore)).toEqual([undefined, { from: '2026-02-01', rateMilli: 2000 }]);
     history.apply(interestOps(db, [planned], () => bank).ops);
     const after = getBankAccount(db, bank);
-    expect(after.rateChanges).toEqual([
-      { from: '2026-01-01', rateMilli: 2000 }, { from: '2026-01-17', rateMilli: 2250 }, { from: '2026-02-01', rateMilli: 2000 },
-    ]);
-    expect(rateAt(after, '2026-01-17')).toBe(2250);
+    expect(after.rateChanges).toEqual([{ from: '2026-01-01', rateMilli: 2000 }, { from: '2026-01-17', rateMilli: 2250 }]);
+    expect(rateAt(after, '2026-03-01')).toBe(2250);
   });
 
-  test('Wiederherstellung entfällt, wenn der Tag danach eine Änderung hat', () => {
+  test('eine spätere Änderung bleibt und teilt die Zeitlinie', () => {
     const bank = makeBank('savings', 2250);
     history.apply([{ type: 'setRateChanges', bankAccountId: bank, changes: [{ from: '2026-02-01', rateMilli: 2500 }] }]);
     const planned = run(bank, [statement('2026-01-31', 1000, { periods: [{ from: '2026-01-01', to: '2026-01-31', rateMilli: 2000 }], bookedOn: '2026-02-02' })])[0]!;
-    expect(planned.rates[0]!.restore).toBeUndefined();
+    history.apply(interestOps(db, [planned], () => bank).ops);
+    expect(getBankAccount(db, bank).rateChanges).toEqual([{ from: '2026-01-01', rateMilli: 2000 }, { from: '2026-02-01', rateMilli: 2500 }]);
   });
 
   test('zwei Abrechnungen hintereinander mit gleichem Satz ergeben eine Zeile', () => {
@@ -189,7 +186,7 @@ describe('Zinsabrechnung: Sätze', () => {
 
     const take = run(bank, files, { decisions: { rates: { [key]: 'take' } } })[0]!;
     expect(interestOps(db, [take], () => bank)).toEqual({
-      ops: [{ type: 'setRateChanges', bankAccountId: bank, changes: [{ from: '2026-01-01', rateMilli: 2000 }, { from: '2026-02-01', rateMilli: 2500 }] }],
+      ops: [{ type: 'setRateChanges', bankAccountId: bank, changes: [{ from: '2026-01-01', rateMilli: 2000 }] }],
       rates: 1,
     });
   });
@@ -211,8 +208,42 @@ describe('Zinsabrechnung: Sätze', () => {
       bookedOn: '2026-02-02',
     })]);
     history.apply(interestOps(db, plan, () => bank).ops);
-    expect(getBankAccount(db, bank).rateChanges).toHaveLength(2);
+    expect(getBankAccount(db, bank).rateChanges).toHaveLength(1);
     history.undo();
     expect(getBankAccount(db, bank).rateChanges).toEqual([]);
+  });
+
+  const period = (from: string, to: string, rateMilli: number) => ({ from, to, rateMilli });
+  const may = () => statement('2024-05-31', 4004, { bookedOn: '2024-06-01', periods: [period('2024-05-01', '2024-05-31', 4000)] });
+  const june = () => statement('2024-06-30', 4004, {
+    bookedOn: '2024-07-01', periods: [period('2024-06-01', '2024-06-16', 4000), period('2024-06-17', '2024-06-30', 3750)],
+  });
+  const july = () => statement('2024-07-31', 4004, { bookedOn: '2024-08-01', periods: [period('2024-07-01', '2024-07-31', 3750)] });
+  const take = (bank: number, files: DocumentFile[]) => history.apply(interestOps(db, run(bank, files), () => bank).ops);
+
+  test.each<[string, (() => DocumentFile)[][]]>([
+    ['nur Juni', [[june]]],
+    ['Mai und Juni zusammen', [[may, june]]],
+    ['Mai und Juni nacheinander', [[may], [june]]],
+    ['Juni nach Juli', [[july], [june]]],
+  ])('%s: ab dem 17.06. gilt der neue Satz weiter', (_name, imports) => {
+    const bank = makeBank('savings', null);
+    for (const files of imports) take(bank, files.map((make) => make()));
+    const after = getBankAccount(db, bank);
+    expect(rateAt(after, '2024-06-16')).toBe(4000);
+    expect(rateAt(after, '2024-06-17')).toBe(3750);
+    expect(rateAt(after, '2024-08-15')).toBe(3750);
+  });
+
+  test('passt der vorherige Satz, gibt es nur die Zeile für den Wechsel', () => {
+    const bank = makeBank('savings', 4000);
+    const planned = run(bank, [june()])[0]!;
+    expect(planned.rates.map((rate) => rate.from)).toEqual(['2024-06-17']);
+  });
+
+  test('dieselbe Abrechnung noch einmal ergibt keine Satzzeile', () => {
+    const bank = makeBank('savings', null);
+    take(bank, [june()]);
+    expect(run(bank, [june()])[0]!.rates).toEqual([]);
   });
 });

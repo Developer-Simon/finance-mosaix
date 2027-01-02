@@ -32,12 +32,10 @@ const partOfKey = (key: string, index: number): string => key.split('|')[index]!
 
 type RateBank = Pick<BankAccount, 'kind' | 'rateMilli' | 'rateChanges'>;
 
-/** Ersetzt die Änderungen im Zeitraum (Grenzen eingeschlossen) durch eine Änderung zum ersten Tag, optional mit Wiederherstellung. */
-function replaceRates(
-  changes: readonly RateChange[], from: string, to: string, rateMilli: number, restore: RateChange | null,
-): RateChange[] {
+/** Ersetzt die Änderungen im Zeitraum (Grenzen eingeschlossen) durch eine Änderung zum ersten Tag. */
+function replaceRates(changes: readonly RateChange[], from: string, to: string, rateMilli: number): RateChange[] {
   const kept = changes.filter((change) => change.from < from || change.from > to);
-  return [...kept, { from, rateMilli }, ...(restore ? [restore] : [])].sort((a, b) => a.from.localeCompare(b.from));
+  return [...kept, { from, rateMilli }].sort((a, b) => a.from.localeCompare(b.from));
 }
 
 /** Buchungen auf dem Buchungskonto im Fenster um bookedOn, mit ihrer Summe. */
@@ -67,9 +65,6 @@ export function planInterest(db: Db, input: DocumentInput): PlannedInterest[] {
     .flatMap(({ document }) => (document.form === 'interest' ? [document] : []))
     .sort((a, b) => a.date.localeCompare(b.date) || ibanOf(a.iban).localeCompare(ibanOf(b.iban)));
 
-  // Beginnsdaten aller Zeiträume des Imports je IBAN: Beginnt dort ein Zeitraum, gewinnt dessen Satz über eine Wiederherstellung.
-  const starts = new Set(documents.flatMap((document) => document.periods.map((period) => `${ibanOf(document.iban)}|${period.from}`)));
-
   const planned: PlannedInterest[] = [];
   const seen = new Set<string>();
   for (const document of documents) {
@@ -93,22 +88,11 @@ export function planInterest(db: Db, input: DocumentInput): PlannedInterest[] {
         const conflict = rateBank.rateChanges.some((change) => change.from >= period.from && change.from <= period.to && change.rateMilli !== period.rateMilli);
         const decided = input.decisions.rates?.[rateKey];
         const choice: 'take' | 'keep' | null = conflict ? (decided ?? null) : (decided ?? 'take');
-        // Nach dem Zeitraum gilt wieder der Satz, der vorher galt, sofern kein Zeitraum dort beginnt und keine Änderung liegt.
-        let restore: RateChange | null = null;
-        if (choice === 'take') {
-          const after = shiftDays(period.to, 1);
-          const previous = rateAt(rateBank, after);
-          restore = !starts.has(`${iban}|${after}`) && previous !== null && previous !== period.rateMilli
-            && !rateBank.rateChanges.some((change) => change.from === after)
-            ? { from: after, rateMilli: previous }
-            : null;
-        }
         rates.push({
           key: rateKey, from: period.from, rateMilli: period.rateMilli, appMilli, state: conflict ? 'conflict' : 'new', choice,
-          ...(restore ? { restore } : {}),
         });
         if (choice === 'take') {
-          rateBank.rateChanges = replaceRates(rateBank.rateChanges, period.from, period.to, period.rateMilli, restore);
+          rateBank.rateChanges = replaceRates(rateBank.rateChanges, period.from, period.to, period.rateMilli);
         }
       }
     }
@@ -178,7 +162,7 @@ export function interestOps(
     for (const rate of item.rates) {
       if (rate.choice !== 'take') continue;
       const current = changes.get(bankId) ?? getBankAccount(db, bankId).rateChanges;
-      changes.set(bankId, replaceRates(current, rate.from, partOfKey(rate.key, 3), rate.rateMilli, rate.restore ?? null));
+      changes.set(bankId, replaceRates(current, rate.from, partOfKey(rate.key, 3), rate.rateMilli));
       rates++;
     }
     if (item.state === 'mark' && item.mark && item.booking) {

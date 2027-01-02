@@ -128,6 +128,18 @@ export function PositionTable({ report, view, filters, selected, pending, errors
     if (p.performance === null) {
       return <button type="button" className="pf-link" onClick={() => onInvest(id)}>{t('portfolio.invest.add')}</button>;
     }
+    // Ohne Bestand gibt es keinen Kursgewinn; gezeigt wird der realisierte, auch ohne den Filter „Verkäufe“.
+    if (p.quantity === 0) {
+      const { totalCents, baseCents } = view === 'value'
+        ? { totalCents: p.performance.realisedCents, baseCents: p.performance.soldInvestCents }
+        : performanceOf(p.performance, { ...filters, sales: true });
+      return (
+        <>
+          <span className={toneOf(totalCents)}>{signed(totalCents)}</span>
+          <small>{formatChange(baseCents === 0 ? null : totalCents / baseCents)}</small>
+        </>
+      );
+    }
     if (view === 'value') {
       const gain = p.performance.gainCents;
       const invest = p.performance.investCents;

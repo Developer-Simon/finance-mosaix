@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import type { DocumentPlan, PlannedEntry, PlannedHoldings } from '@mosaix/core/documents';
 import { DocumentEntries } from '../../src/renderer/src/statements/DocumentEntries';
-import { DocumentHoldings } from '../../src/renderer/src/statements/DocumentHoldings';
+import { DocumentHoldings, formatPrice } from '../../src/renderer/src/statements/DocumentHoldings';
 import { formatQuantity } from '../../src/renderer/src/portfolio/format';
 import { t } from '../../src/renderer/src/i18n';
 
@@ -110,5 +110,22 @@ describe('Belege: Auswahlen', () => {
     const buttons = container.querySelectorAll('.document-choices .btn');
     expect(buttons.length).toBe(2);
     for (const button of buttons) expect(button.querySelector('svg')).not.toBeNull();
+  });
+});
+
+describe('Belege: Kurse im Depotauszug', () => {
+  const price = (key: string, state: 'new' | 'conflict') => ({
+    key, securityKey: 'isin:a', month: '2026-03', micro: 12_340_000, appMicro: state === 'new' ? null : 11_000_000,
+    state, choice: state === 'new' ? 'take' as const : null,
+  });
+
+  test('neue Kurse und Konflikte stehen je genau einmal da', () => {
+    const one = { ...plan, holdings: [{ ...holdings, quantities: [], prices: [price('neu', 'new'), price('anders', 'conflict')] }] };
+    const { container } = render(<DocumentHoldings plan={one} decisions={{}} onChange={vi.fn()} />);
+    const fresh = container.querySelectorAll('[data-price="neu"]');
+    expect(fresh).toHaveLength(1);
+    expect(fresh[0]!.textContent).toContain('Alpha ETF');
+    expect(fresh[0]!.textContent).toContain(`${formatPrice(12_340_000)} €`);
+    expect(container.querySelectorAll('[data-price="anders"]')).toHaveLength(1);
   });
 });

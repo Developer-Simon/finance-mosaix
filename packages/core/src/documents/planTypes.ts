@@ -53,8 +53,7 @@ export interface PlannedHoldings {
 export type InterestState = 'done' | 'mark' | 'no_category' | 'other_amount' | 'missing' | 'with_statement';
 export interface PlannedInterest {
   key: string; bankAccountId: number | null; bankName: string | null; date: string; netCents: number; bookedOn: string;
-  rates: { key: string; from: string; rateMilli: number; appMilli: number | null; state: 'new' | 'conflict'; choice: 'take' | 'keep' | null;
-    restore?: { from: string; rateMilli: number } }[];   // Satz ab dem Tag nach dem Zeitraum, nur wenn er wiederhergestellt werden muss
+  rates: { key: string; from: string; rateMilli: number; appMilli: number | null; state: 'new' | 'conflict'; choice: 'take' | 'keep' | null }[];
   state: InterestState; booking: { id: number; date: string; cents: number } | null; mark: boolean; firstRate: boolean;
 }
 export interface PlannedRowLink { row: string; tradeId: number; kind: 'buy' | 'sell' | 'dividend'; securityName: string; linked: boolean }

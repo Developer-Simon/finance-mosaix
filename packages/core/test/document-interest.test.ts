@@ -111,4 +111,54 @@ describe('Trade Republic: Zinsabrechnung', () => {
     const lines = insertBefore(linesOf('trade-republic', 'zinsen-2025-06.items.json'), 'ABRECHNUNG - DIVIDENDE', 'ABRECHNUNG - ZINSEN', 'ABRECHNUNG - ZINSEN');
     expect(rejectionOf(() => tradeRepublicLists.parse(lines)).reason).toBe('unreadable_line');
   });
+
+  test('ohne Satzwechsel: Satz in der Ertragszeile, ohne Dividende', async () => {
+    expect(await readDocument('trade-republic', 'zinsen-2024-04.pdf')).toEqual({
+      form: 'interest',
+      broker: 'trade_republic',
+      iban: TR_IBAN,
+      date: '2024-04-30',
+      periods: [{ from: '2024-04-01', to: '2024-04-30', rateMilli: 4000 }],
+      netCents: 22_09,
+      bookedOn: '2024-05-01',
+    });
+  });
+
+  // Passt die Buchung nicht mehr auf Seite 1, folgen Fußzeilen, Seitenkopf und dann die Buchung auf Seite 2.
+  const bookingOnSecondPage = () => {
+    const lines = linesOf('trade-republic', 'zinsen-2025-06.items.json');
+    const at = lines.findIndex((l) => l.text === 'BUCHUNG');
+    const footer = lines.slice(at + 3).filter((l) => l.page === 1);
+    const second = lines.filter((l) => l.page === 2);
+    const head = second.slice(0, second.findIndex((l) => l.text === 'STEUERLICHE DETAILS'));
+    const booking = lines.slice(at, at + 3).map((l) => ({ ...l, page: 2 }));
+    return [...lines.slice(0, at), ...footer, ...head, ...booking];
+  };
+
+  test('die Buchung darf auf Seite 2 stehen', () => {
+    expect(tradeRepublicLists.parse(bookingOnSecondPage()))
+      .toEqual(tradeRepublicLists.parse(linesOf('trade-republic', 'zinsen-2025-06.items.json')));
+  });
+
+  test('Buchung auf Seite 2: ein Betrag zwischen den Seiten wird nicht übergangen', () => {
+    const lines = bookingOnSecondPage();
+    const at = lines.findIndex((l) => l.text === 'BUCHUNG');
+    lines.splice(at, 0, { ...lines.find((l) => l.text.startsWith('Cash'))!, page: 2 });
+    expect(rejectionOf(() => tradeRepublicLists.parse(lines)).reason).toBe('unreadable_line');
+  });
+
+  test('ohne Satzwechsel: die Summe der Ertragszeilen wird geprüft', () => {
+    const lines = linesOf('trade-republic', 'zinsen-2024-04.items.json');
+    mutate(lines, '30,00 EUR', '30,01 EUR', 'Cash');
+    expect(rejectionOf(() => tradeRepublicLists.parse(lines)).reason).toBe('document_mismatch');
+  });
+
+  test('Dividende in der Übersicht ohne eigenen Abschnitt: unvollständig', () => {
+    const lines = linesOf('trade-republic', 'zinsen-2025-06.items.json');
+    mutate(lines, '0,00 EUR', '1,00 EUR', 'Geldmarkt');
+    const from = lines.findIndex((l) => l.text.replace(/\s+/g, ' ') === 'ABRECHNUNG - DIVIDENDE');
+    const to = lines.findIndex((l) => l.text === 'BUCHUNG');
+    const cut = [...lines.slice(0, from), ...lines.slice(to)];
+    expect(rejectionOf(() => tradeRepublicLists.parse(cut, { sums: false })).reason).toBe('truncated');
+  });
 });

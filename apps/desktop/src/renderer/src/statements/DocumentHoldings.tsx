@@ -64,7 +64,7 @@ interface BlockProps extends DocumentHoldingsProps {
 function HoldingBlock({ plan, item, decisions, onChange }: BlockProps) {
   const depot = plan.depots.find((d) => d.id === item.depotId)?.name ?? null;
   const name = (key: string) => plan.securities.find((s) => s.key === key)?.ref.name ?? key;
-  const news = item.prices.filter((price) => price.state === 'new').length;
+  const news = item.prices.filter((price) => price.state === 'new');
   const conflicts = item.prices.filter((price) => price.state === 'conflict');
   const conflictText = conflicts.length === 1 ? t('statements.holdings.conflict', { n: 1 }) : t('statements.holdings.conflicts', { n: conflicts.length });
 
@@ -80,13 +80,21 @@ function HoldingBlock({ plan, item, decisions, onChange }: BlockProps) {
       {known && <p className="document-count">{t('statements.holdings.known')}</p>}
       {!known && item.prices.length + item.equalPrices > 0 && (
         <p className="document-count">
-          {t('statements.holdings.head', { new: news, conflicts: conflictText, equal: item.equalPrices })}
+          {t('statements.holdings.head', { new: news.length, conflicts: conflictText, equal: item.equalPrices })}
         </p>
       )}
       {item.omitted.length > 0 && (
         <p className="document-omitted">{t('statements.holdings.omitted', { list: item.omitted.join(', ') })}</p>
       )}
       <ul className="document-lines">
+        {news.map((price) => (
+          <li key={price.key} className="document-line" data-price={price.key}>
+            <span className="document-line-name">
+              {name(price.securityKey)} · {monthLabel(price.month)}
+            </span>
+            <span className="document-cell num">{`${formatPrice(price.micro)} €`}</span>
+          </li>
+        ))}
         {conflicts.map((price) => (
           <li key={price.key} className="document-line" data-price={price.key} data-open={price.choice === null ? 'true' : undefined}>
             <span className="document-line-name">

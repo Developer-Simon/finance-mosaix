@@ -358,3 +358,15 @@ test('a transfer names depots that no longer hold the security', async () => {
   setup(detail);
   expect(await screen.findByText(/Bank A → Bank B/)).toBeTruthy();
 });
+
+describe('Blatt: verkaufte Position', () => {
+  test('zeigt den realisierten Gewinn statt des Kursgewinns von 0', async () => {
+    setup({
+      ...detailOf(sample()), quantity: 0,
+      performance: { gainCents: 0, realisedCents: 2_000, dividendCents: 0, investCents: 0, soldInvestCents: 4_000 },
+    });
+    expect(await screen.findByText('Verkaufsgewinn')).toBeTruthy();
+    expect(screen.getAllByText('Verkaufsgewinn')).toHaveLength(1);
+    expect(screen.queryByText('Kursgewinn')).toBeNull();
+  });
+});
