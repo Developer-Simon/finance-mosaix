@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.1](https://github.com/Developer-Simon/finance-mosaix/compare/v0.6.0...v0.6.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **core:** name held securities missing from the statement ([#68](https://github.com/Developer-Simon/finance-mosaix/issues/68)) ([141b89d](https://github.com/Developer-Simon/finance-mosaix/commit/141b89d3a5ed683d55efd92adcc36de163e70c5e))
+* read interest statements and show sold positions correctly ([#70](https://github.com/Developer-Simon/finance-mosaix/issues/70)) ([de36ce2](https://github.com/Developer-Simon/finance-mosaix/commit/de36ce2e29536d6e00077f0f0a1fbfb2aba708a3))
+
 ## [0.6.0](https://github.com/Developer-Simon/finance-mosaix/compare/v0.5.1...v0.6.0) (2027-01-01)
 
 
